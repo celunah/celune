@@ -1074,15 +1074,15 @@ def _normalize_tts_token(match: re.Match[str]) -> str:
     filename, separator, extension = normalized_token.rpartition(".")
     if separator and extension.casefold() in _TTS_SPELLED_FILE_EXTENSIONS:
         normalized_token = f"{filename}.{' '.join(extension.upper())}"
-        token = normalized_token + trailing_punctuation
 
+    normalized_token = re.sub(r"(?<=\w)-(?=\w)", "", normalized_token)
     is_technical = any(
         mark in normalized_token for mark in ("_", "\\", "/", ":")
     ) or bool(re.search(r"\.[A-Za-z0-9]{1,8}$", token_without_trailing))
     if not is_technical:
-        return token
+        return normalized_token + trailing_punctuation
     normalized_token = normalized_token.replace("_", " underscore ").replace(
-        ".", " dot "
+        ".", " point "
     )
     return normalized_token + trailing_punctuation
 
