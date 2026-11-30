@@ -527,7 +527,9 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             core_binary_output, worker_binary_output = os.pipe()
             command = [
                 str(environment.python),
-                str(runtime_root() / "celune" / "cedts" / "bootstrap.py"),
+                "-m",
+                "celune",
+                "cedts",
                 "--backend",
                 self._manifest.backend_id,
                 "--backend-kwargs",

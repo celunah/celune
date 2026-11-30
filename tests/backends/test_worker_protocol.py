@@ -1898,7 +1898,9 @@ raise SystemExit(worker.main())
         assert popen.call_args.kwargs["env"]["CUDA_PATH"] == "C:/CUDA"
         assert popen.call_args.kwargs["env"]["LD_LIBRARY_PATH"] == "/opt/cuda/lib64"
         assert popen.call_args.kwargs["env"]["PYTHONNOUSERSITE"] == "1"
-        assert popen.call_args.args[0][2] == "--backend"
+        command = popen.call_args.args[0]
+        assert command[1:4] == ["-m", "celune", "cedts"]
+        assert command[4] == "--backend"
         assert proxy._binary_input is not None
         assert proxy._binary_output is not None
         proxy._binary_input.close()
@@ -1929,7 +1931,7 @@ raise SystemExit(worker.main())
 
             def __str__(self) -> str:
                 """Return a mock path string."""
-                return "/root/VoiceSpeaker/celune/cedts/bootstrap.py"
+                return "/root/VoiceSpeaker"
 
         class StartupInfo:
             """Mock startup info."""

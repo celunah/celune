@@ -20,6 +20,18 @@ Worker setup gives uv a 300-second HTTP read timeout for package downloads and
 a separate 900-second timeout for the full uv operation.
 `tests/backends/test_environment.py` covers this cleanup behavior.
 
+The packaged `celune` launcher, `python main.py`, and `python -m celune`
+expose the same internal `cedts` entry point. `RemoteBackendProxy` launches it
+under the selected backend environment's Python as
+`python -m celune cedts --backend <id>`, followed by backend options and the
+platform's inherited binary-channel descriptors. The worker receives these
+arguments unchanged and owns the CEDTS handshake and
+request loop. Do not launch the worker without the core-created pipe or handle
+pair. The packaged `celune/` source remains necessary: each worker runs in its
+own Python environment and imports the shared worker and adapter modules from
+the runtime root. The compiled core is not a substitute for these isolated
+Python dependencies.
+
 CEDTS worker startup distinguishes a missing initial handshake from invalid
 client input and reports the typed stream error. See [CEDTS transport](../formats/cedts.md#handshake)
 for the timeout and invalid-client conditions.
@@ -31,11 +43,11 @@ for the timeout and invalid-client conditions.
 | `mini` | TTS | `celune.backends.tts.mini:Mini` | `pocket-tts>=3.2.0` |
 | `qwen3` | TTS | `celune.backends.tts.qwen3:Qwen3` | `faster-qwen3-tts>=0.2.4` |
 | `fireredtts3` | TTS | `celune.backends.tts.fireredtts3:FireRedTTS3` | FireRedTTS3 source, Transformers 5.6.2, and TorchCodec 0.16.0. BF16 transformer path with PyTorch SDPA and latent streaming. |
-| `dotstts` | TTS | `celune.backends.tts.dotstts:DotsTtsMF` | Celune's `dots.tts` fork. Python 3.12. |
-| `voxcpm2` | TTS | `celune.backends.tts.voxcpm2:VoxCPM2` | Celune's VoxCPM `fix/latent-consistency` branch. Python 3.12. |
+| `dotstts` | TTS | `celune.backends.tts.dotstts:DotsTtsMF` | Celune's `dots.tts` fork. Python 3.13. |
+| `voxcpm2` | TTS | `celune.backends.tts.voxcpm2:VoxCPM2` | Celune's VoxCPM `fix/latent-consistency` branch. Python 3.13. |
 | `ming3` | TTS | `celune.backends.tts.ming3:Ming3` | Multilingual Ming 3.0 voice cloning through audio.cpp v0.9.4's native streaming CUDA server. |
-| `zonos3` | TTS | `celune.backends.tts.zonos3:Zonos3` | ZONOS3-Mini reference model with progressive PCM callbacks. Python 3.12 and PyTorch 2.9.1 CUDA 12.8. |
-| `soulxsinger` | TTS | `celune.backends.tts.soulxsinger:SoulXSinger` | Score-conditioned singing. Python 3.12, pinned upstream source and Transformers 4.41.2, `iso639-lang` for CESN, explicit English IPA, CUDA. |
+| `zonos3` | TTS | `celune.backends.tts.zonos3:Zonos3` | ZONOS3-Mini reference model with progressive PCM callbacks. Python 3.13 and PyTorch 2.9.1 CUDA 12.8. |
+| `soulxsinger` | TTS | `celune.backends.tts.soulxsinger:SoulXSinger` | Score-conditioned singing. Python 3.13, pinned upstream source and Transformers 4.45.2, `iso639-lang` for CESN, explicit English IPA, CUDA. |
 | `seed-vc` | VC | `celune.backends.vc.seedvc:CeluneSeedVCBackend` | Celune's Seed-VC fork. |
 
 Most workers share a compatibility baseline that includes GitPython for
@@ -66,13 +78,13 @@ backend environments are intentionally not the same lockfile. PyTorch does not
 publish every release for every CUDA index, so check the
 [release compatibility matrix](https://github.com/pytorch/pytorch/blob/main/RELEASE.md)
 and resolve the complete stack before changing the lockfile. For PyTorch 2.15,
-CUDA 13.2 is stable and CUDA 13.4 is experimental. SoulX-Singer pins
-Transformers 4.41.2 to match its upstream requirements. Its custom Llama
-decoder omits the `position_embeddings` argument required by newer
-`LlamaAttention` implementations. Its worker uses Python 3.12 because
-Transformers 4.41.2 selects `tokenizers==0.19.1`, whose Windows wheel is
-available for Python 3.12. Python 3.13 falls back to a source distribution that
-fails to parse its incomplete project metadata.
+CUDA 13.2 is stable and CUDA 13.4 is experimental. DotsTTS, VoxCPM2,
+ZONOS3-Mini, and SoulX-Singer have each passed a real CEDTS load-and-generation
+check under Python 3.13. SoulX-Singer now pins Transformers 4.45.2: its
+original 4.41.2 and Tokenizers 0.19.1 combination did not install on Windows
+Python 3.13, while 4.45.2 installed and completed inference with Celune's
+pinned adapter. Transformers emits an upstream attention API transition
+warning, but the tested score-generation path succeeds.
 
 ## Backend behavior
 
@@ -80,9 +92,9 @@ fails to parse its incomplete project metadata.
 
 `zonos3` adapts the Apache-2.0 [ZONOS3-Mini model](https://huggingface.co/Zyphra/ZONOS3-Mini) through Zyphra's pinned [PyTorch reference implementation](https://github.com/Zyphra/ZONOS3-Mini/tree/a50e14117d99181ba7f28047b451ba03ba1a09a9/model). The model snapshot is pinned to Hugging Face revision `2921b8821772b0bd10a04456863d21abf9d2f283`. The upstream Python package is MIT licensed, separately from the Apache-2.0 model weights.
 
-The backend uses Python 3.12 and a separate PyTorch 2.9.1 CUDA 12.8 environment to match the reference package's torchaudio and Transformers constraints. Its worker manifest also installs Celune's shared CEDTS runtime dependencies, including Lingua language detection. It clones from the active CEVOICE/CECHAR reference WAV in speaker-embedding mode. ZONOS3 does not need the voice pack's reference transcript. Celune's language detector maps to the model's 43 languages, and missing or unsupported codes fall back to US English.
+The backend uses Python 3.13 and a separate PyTorch 2.9.1 CUDA 12.8 environment to match the reference package's torchaudio and Transformers constraints. Its worker manifest also installs Celune's shared CEDTS runtime dependencies, including Lingua language detection. It clones from the active CEVOICE/CECHAR reference WAV in speaker-embedding mode. ZONOS3 does not need the voice pack's reference transcript. Celune's language detector maps to the model's 43 languages, and missing or unsupported codes fall back to US English.
 
-The pinned upstream package caps `pyicu-wheels` below 2.15, but that range has no Windows CPython 3.12 wheel. On Windows, Celune uses the available [2.15.2 wheel](https://pypi.org/project/pyicu-wheels/2.15.2/) through a uv resolver override. Other platforms keep the upstream range.
+The pinned upstream package caps `pyicu-wheels` below 2.15. On Windows, Celune uses the available [2.15.2 wheel](https://pypi.org/project/pyicu-wheels/2.15.2/) through a uv resolver override. Other platforms keep the upstream range.
 
 The first model download is about 11 GB. It includes the 1.77 GB language model and the matched codec's 7.96 GB generator checkpoint, teacher, decoder, tokenizer, pause rows, and speaker encoder. The language model loads in BF16 on CUDA. Celune preloads the matched decoder during model loading and defaults it to the language model's CUDA device for faster progressive decoding. If it does not fit, Celune clears the failed allocation and retries on CPU. Set `ZONOS3_AUDIO_CODEC_DEVICE` to `cpu`, `cuda`, or a device such as `cuda:1` to override automatic placement. The reference implementation emits progressive PCM chunks through its `on_audio` callback. Celune forwards these callbacks through a bounded producer thread as normalized float32 audio at 44.1 kHz.
 

@@ -54,7 +54,7 @@ _WORKER_HUGGINGFACE_REQUIREMENTS = (
 _SOULX_WORKER_HUGGINGFACE_REQUIREMENTS = (
     "huggingface-hub>=0.36,<1.0.0",
     "hf-xet",
-    "transformers==4.41.2",
+    "transformers==4.45.2",
     *_WORKER_SHARED_REQUIREMENTS,
 )
 _FIRERED_WORKER_HUGGINGFACE_REQUIREMENTS = (
@@ -213,7 +213,7 @@ BACKEND_MANIFESTS = {
         ),
         backend_module="celune.backends.tts.dotstts",
         backend_class="DotsTtsMF",
-        python="3.12",
+        python="3.13",
         index_urls=_PYTORCH_INDEX_URLS,
         supports_audio_cpp=True,
     ),
@@ -227,7 +227,7 @@ BACKEND_MANIFESTS = {
         ),
         backend_module="celune.backends.tts.voxcpm2",
         backend_class="VoxCPM2",
-        python="3.12",
+        python="3.13",
         index_urls=_PYTORCH_INDEX_URLS,
         supports_audio_cpp=True,
     ),
@@ -270,7 +270,7 @@ BACKEND_MANIFESTS = {
         ),
         backend_module="celune.backends.tts.zonos3",
         backend_class="Zonos3",
-        python="3.12",
+        python="3.13",
         index_urls=_PYTORCH_INDEX_URLS,
         uv_overrides=_ZONOS3_UV_OVERRIDES,
     ),
@@ -288,7 +288,7 @@ BACKEND_MANIFESTS = {
         ),
         backend_module="celune.backends.tts.soulxsinger",
         backend_class="SoulXSinger",
-        python="3.12",
+        python="3.13",
         index_urls=_PYTORCH_INDEX_URLS,
     ),
     "seed-vc": BackendManifest(

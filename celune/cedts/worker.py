@@ -206,7 +206,7 @@ class RaisingArgumentParser(argparse.ArgumentParser):
         raise CEDTSBadInvocationError(message)
 
 
-def _parse_args() -> argparse.Namespace:
+def _parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     """Parse the private worker command line."""
     parser = RaisingArgumentParser()
     parser.add_argument("--backend", required=True)
@@ -215,7 +215,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--binary-output-fd", type=int)
     parser.add_argument("--binary-input-handle", type=int)
     parser.add_argument("--binary-output-handle", type=int)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     fd_mode = args.binary_input_fd is not None and args.binary_output_fd is not None
     handle_mode = (
         args.binary_input_handle is not None and args.binary_output_handle is not None
@@ -1022,10 +1022,14 @@ def _negotiate_hello(
     return negotiated
 
 
-def main() -> int:
-    """Run the backend request loop until the core closes the pipe."""
+def main(argv: Optional[list[str]] = None) -> int:
+    """Run the backend request loop until the core closes the pipe.
+
+    Args:
+        argv: Worker arguments, or ``None`` to read them from ``sys.argv``.
+    """
     try:
-        args = _parse_args()
+        args = _parse_args(argv)
     except CEDTSBadInvocationError as message:
         print("error: you are running the CEDTS worker in the wrong way")
         print(f"error: {message}")

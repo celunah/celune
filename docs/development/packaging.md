@@ -168,10 +168,10 @@ fallback when the hook is not installed.
 
 The runtime root is the directory containing the compiled launcher, not a Git
 checkout discovered above it. Release archives carry the default config,
-voice packs, fonts, icon, and CEDTS worker source there. CEDTS workers import
-that packaged source while running under the selected backend environment's
-Python, so backend dependencies remain isolated without reaching into the
-checkout.
+voice packs, fonts, icon, and CEDTS worker source there. Workers import the
+packaged source under their selected backend environment's Python, keeping
+backend dependencies isolated from the core. See [Backend environments](backends.md#application-environment)
+for the shared dispatch contract.
 
 When `celune.portable` is present, mutable state lives under `data/` beside
 the runtime: configuration, installed voices, extensions, outputs, caches,

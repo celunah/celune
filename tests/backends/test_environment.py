@@ -432,13 +432,18 @@ class TestBackendEnvironment:
         )
         assert "omegaconf==2.3.0" in requirements
 
-    def test_soulxsinger_pins_its_upstream_transformers_compatibility(self) -> None:
-        """Keep SoulX on its supported Transformers and Python versions."""
+    def test_soulxsinger_pins_its_validated_transformers_compatibility(self) -> None:
+        """Keep SoulX on the Python 3.13 and Transformers versions that passed CEDTS inference."""
         manifest = BACKEND_MANIFESTS["soulxsinger"]
         requirements = manifest.requirements
-        assert manifest.python == "3.12"
-        assert "transformers==4.41.2" in requirements
+        assert manifest.python == "3.13"
+        assert "transformers==4.45.2" in requirements
         assert "transformers>=4.56,<5.0.0" not in requirements
+
+    def test_inference_checked_manifests_use_python_313(self) -> None:
+        """Keep inference-validated backends on the shared Python 3.13 ABI."""
+        for backend_id in ("dotstts", "voxcpm2", "zonos3", "soulxsinger"):
+            assert BACKEND_MANIFESTS[backend_id].python == "3.13"
 
     def test_manifests_use_the_main_branch_huggingface_versions(self) -> None:
         """Verify standard isolated backends use the main Hugging Face ranges."""
@@ -504,7 +509,7 @@ class TestBackendEnvironment:
         """Keep ZONOS3's shared dependencies and dedicated CUDA stack declared."""
         manifest = BACKEND_MANIFESTS["zonos3"]
 
-        assert manifest.python == "3.12"
+        assert manifest.python == "3.13"
         assert all(
             requirement in manifest.requirements
             for requirement in environment._WORKER_SHARED_REQUIREMENTS

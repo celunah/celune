@@ -2340,6 +2340,10 @@ def main(argv: Optional[list[str]] = None) -> None:
             )
             sys.exit(EXIT_CODES.EXIT_FAILURE.value)
 
+    if args and args[0] == "cedts":
+        from celune.cedts.worker import main as cedts_worker_main
+
+        sys.exit(cedts_worker_main(args[1:]))
     if not args:
         start()
     elif args[0] in {"start", "run"}:

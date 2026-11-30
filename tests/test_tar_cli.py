@@ -3,6 +3,7 @@
 
 import io
 import wave
+from unittest import mock
 
 import pytest
 
@@ -224,6 +225,22 @@ def test_malformed_pack_and_focused_help_are_reported(tmp_path, capsys):
     assert "supported CEVOICE pack" in output
     assert "-tf <pack.cevoice>" in output
     assert "-af<N> <pack.cevoice>" in output
+
+
+def test_main_dispatches_cedts_to_the_worker() -> None:
+    """Forward worker arguments through the shared Celune command entrypoint."""
+    worker_arguments = ["--backend", "mini", "--binary-input-handle", "101"]
+    with (
+        mock.patch(
+            "celune.cedts.worker.main",
+            return_value=0,
+        ) as worker_main,
+        pytest.raises(SystemExit) as exit_info,
+    ):
+        entrypoint.main(["celune", "cedts", *worker_arguments])
+
+    assert exit_info.value.code == 0
+    worker_main.assert_called_once_with(worker_arguments)
 
 
 def test_main_dispatches_ls_and_tar_help(tmp_path, capsys):
