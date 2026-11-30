@@ -586,7 +586,7 @@ class TestUtils:
             "C drive, Users, user"
         )
         assert (utils.normalize_special_characters("foo_bar.py", for_tts=True)) == (
-            "foo underscore bar point P Y"
+            "foo underscore bar dot P Y"
         )
         assert (
             utils.normalize_special_characters("soft-pad - now", for_tts=True)
@@ -597,11 +597,15 @@ class TestUtils:
                 "Run rg from script.py. Use the API.",
                 for_tts=True,
             )
-            == "Run R G from script point P Y. Use the A P I."
+            == "Run R G from script dot P Y. Use the A P I."
         )
         assert (
             utils.normalize_special_characters("Save config.json", for_tts=True)
-            == "Save config point J S O N"
+            == "Save config dot J S O N"
+        )
+        assert (
+            utils.normalize_special_characters("Version 3.14 is current.", for_tts=True)
+            == "Version 3 point 14 is current."
         )
         assert (
             utils.normalize_special_characters("Use yt-dlp and ffmpeg", for_tts=True)

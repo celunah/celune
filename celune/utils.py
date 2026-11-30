@@ -1081,9 +1081,9 @@ def _normalize_tts_token(match: re.Match[str]) -> str:
     ) or bool(re.search(r"\.[A-Za-z0-9]{1,8}$", token_without_trailing))
     if not is_technical:
         return normalized_token + trailing_punctuation
-    normalized_token = normalized_token.replace("_", " underscore ").replace(
-        ".", " point "
-    )
+    normalized_token = normalized_token.replace("_", " underscore ")
+    normalized_token = re.sub(r"(?<=\d)\.(?=\d)", " point ", normalized_token)
+    normalized_token = normalized_token.replace(".", " dot ")
     return normalized_token + trailing_punctuation
 
 
