@@ -820,10 +820,17 @@ def _queue_speech_after_ready(
     if singing_backend and contains_cesn_note_event(preserved_display_text):
         preserved_display_text = cesn_to_text(preserved_display_text)
     supported_languages = list(engine.backend.supported_languages)
-    language_meta = (
-        None if singing_backend else detect_language(speech_text, supported_languages)
-    )
     requested_language = engine.language
+    has_explicit_language = (
+        isinstance(requested_language, str)
+        and bool(requested_language.strip())
+        and requested_language.strip().lower() != "auto"
+    )
+    language_meta = (
+        None
+        if singing_backend or has_explicit_language
+        else detect_language(speech_text, supported_languages)
+    )
     backend_name = str(getattr(engine.backend, "name", "")).strip().lower()
     if (
         not isinstance(requested_language, str)

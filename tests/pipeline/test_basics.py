@@ -934,6 +934,20 @@ class TestPipelineAsync:
         request = engine.text_queue.get_nowait()
         assert request.language == "ja"
 
+    def test_queue_speech_skips_detection_for_explicit_language(self) -> None:
+        """An explicit language code bypasses auto-detection and its warnings."""
+        engine = make_pipeline_engine()
+        engine.language = "en"
+
+        with mock.patch(
+            "celune.pipeline.submission.detect_language",
+            side_effect=AssertionError("language detection should be skipped"),
+        ):
+            assert submission.queue_speech(cast(Celune, engine), "Hello from Pi.")
+
+        request = engine.text_queue.get_nowait()
+        assert request.language == "en"
+
     def test_persona_wait_does_not_cross_a_model_reload_boundary(self) -> None:
         """Verify Persona waits for reload completion before changing engine state."""
         engine = make_pipeline_engine()
