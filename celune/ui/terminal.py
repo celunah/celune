@@ -4,25 +4,25 @@
 import re
 import sys
 import time
+import shutil
 import logging
-import traceback
 import threading
+import traceback
 from typing import Literal, Optional
+from collections import abc, deque
 from dataclasses import replace, dataclass
-from collections import deque
-from collections.abc import Callable, Collection, Mapping, Sequence
 
 from rich.text import Text
 from rich.cells import cell_len
 from textual.dom import NoScreen
+from textual.events import Key, Click, Leave, MouseMove
 from textual.widget import Widget
 from textual.message import Message
-from textual.events import Key, Click, Leave, MouseMove
 
 from ..i18n import string
 from ..terminal import infer_log_severity
-from ..typing.aliases import LogCallback
 from ..typing.common import JSONSerializable
+from ..typing.aliases import LogCallback
 
 _MCP_DISCONNECT_CORRELATION_SECONDS = 5.0
 
@@ -51,17 +51,31 @@ class SelectMenu:
         self.raw_choices = raw_choices
         self.prompt = prompt
         self.idx = 0
+        self._rendered_rows = 0
 
     def render(self) -> None:
-        """Render available selections."""
+        """Render the selected window of choices within the terminal bounds."""
+        terminal_size = shutil.get_terminal_size(fallback=(80, 24))
+        width = max(1, terminal_size.columns)
+        visible_count = min(len(self.choices), max(1, terminal_size.lines - 3))
+        first_index = min(
+            max(0, self.idx - visible_count // 2),
+            len(self.choices) - visible_count,
+        )
+        last_index = first_index + visible_count
+
         sys.stdout.write("\r")
-        for n, choice in enumerate(self.choices):
+        for n in range(first_index, last_index):
+            choice = SelectMenuWidget._truncate_cells(
+                self.choices[n], max(0, width - 5)
+            )
             if n == self.idx:
                 sys.stdout.write(f"\033[7m -> {choice} \033[0m\n")
             else:
                 sys.stdout.write(f"    {choice} \n")
 
-        sys.stdout.write(f"\033[{len(self.choices)}A")
+        self._rendered_rows = visible_count
+        sys.stdout.write(f"\033[{visible_count}A")
         sys.stdout.flush()
 
     def start(self) -> JSONSerializable:
@@ -87,7 +101,7 @@ class SelectMenu:
                 elif key == readchar.key.ENTER:
                     return self.raw_choices[self.idx]
         finally:
-            sys.stdout.write(f"\033[{len(self.choices)}B")
+            sys.stdout.write(f"\033[{self._rendered_rows}B")
             sys.stdout.write("\033[?25h\n")
 
 
@@ -115,12 +129,12 @@ class SelectMenuOption:
     value: JSONSerializable = None
     editable: bool = True
     keybind: Optional[str] = None
-    autocomplete_values: Optional[Collection[JSONSerializable]] = None
+    autocomplete_values: Optional[abc.Collection[JSONSerializable]] = None
     display_value: Optional[str] = None
     show_value: bool = True
     confirm_value: Optional[JSONSerializable] = None
     explanation: Optional[str] = None
-    autocomplete_labels: Optional[Sequence[str]] = None
+    autocomplete_labels: Optional[abc.Sequence[str]] = None
     allow_free_text: bool = False
 
 
@@ -182,13 +196,15 @@ class SelectMenuWidget(Widget):
     def __init__(
         self,
         title: str,
-        options: Collection[SelectMenuOption],
+        options: abc.Collection[SelectMenuOption],
         footer: Optional[str] = None,
         value_display: Literal["all", "current"] = "all",
         return_value: bool = True,
-        keybinds: Optional[Mapping[str, int]] = None,
+        keybinds: Optional[abc.Mapping[str, int]] = None,
         widget_id: Optional[str] = None,
-        footer_builder: Optional[Callable[[SelectMenuOption], Optional[str]]] = None,
+        footer_builder: Optional[
+            abc.Callable[[SelectMenuOption], Optional[str]]
+        ] = None,
     ) -> None:
         super().__init__(id=widget_id)
         self.title = title
@@ -409,7 +425,9 @@ class SelectMenuWidget(Widget):
             return option.value
         return option.confirm_value
 
-    def _build_keybinds(self, keybinds: Optional[Mapping[str, int]]) -> dict[str, int]:
+    def _build_keybinds(
+        self, keybinds: Optional[abc.Mapping[str, int]]
+    ) -> dict[str, int]:
         """Validate and combine option and explicit keybinds."""
         bindings: dict[str, int] = {}
         for index, option in enumerate(self.options):
@@ -685,9 +703,9 @@ class LogRedirect:
         self,
         stdout,
         stderr,
-        write_callback: Callable[[str, str], None],
+        write_callback: abc.Callable[[str, str], None],
         default_severity: str = "info",
-        filter_messages: Optional[Collection[str]] = None,
+        filter_messages: Optional[abc.Collection[str]] = None,
     ) -> None:
         self.write_callback = write_callback
         self.default_severity = default_severity
@@ -793,7 +811,7 @@ class UILogHandler(logging.Handler):
     def __init__(
         self,
         write_callback: LogCallback,
-        filter_messages: Optional[Collection[str]] = None,
+        filter_messages: Optional[abc.Collection[str]] = None,
     ) -> None:
         super().__init__()
         self.write_callback = write_callback
