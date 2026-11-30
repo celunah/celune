@@ -36,7 +36,7 @@ else()
 endif()
 
 file(MAKE_DIRECTORY "${OUTPUT_DIR}")
-file(REMOVE "${OUTPUT_DIR}/celune" "${OUTPUT_DIR}/celune.exe")
+file(REMOVE "${OUTPUT_DIR}/bin/celune" "${OUTPUT_DIR}/celune.exe")
 file(REMOVE_RECURSE
     "${ARCHIVE_PATH}"
     "${OUTPUT_DIR}/celune.AppImage"

@@ -128,6 +128,12 @@ endif()
 include(ExternalProject)
 
 set(_output_dir "${CMAKE_CURRENT_SOURCE_DIR}/bin")
+if(WIN32)
+    set(_binary_output_dir "${_output_dir}")
+else()
+    set(_binary_output_dir "${_output_dir}/bin")
+endif()
+file(MAKE_DIRECTORY "${_binary_output_dir}")
 if(CELUNE_BUILD_MODE STREQUAL "signed" OR CELUNE_RELEASE_SIGNING_KEY_FILE)
     if(WIN32)
         set(_archive_name "Celune-win-x64-signed.zip")
@@ -244,7 +250,7 @@ endif()
 add_executable(celune_launcher ${_launcher_sources})
 set_target_properties(celune_launcher PROPERTIES OUTPUT_NAME celune)
 foreach(_configuration DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
-    set_property(TARGET celune_launcher PROPERTY "RUNTIME_OUTPUT_DIRECTORY_${_configuration}" "${_output_dir}")
+    set_property(TARGET celune_launcher PROPERTY "RUNTIME_OUTPUT_DIRECTORY_${_configuration}" "${_binary_output_dir}")
 endforeach()
 target_include_directories(celune_launcher PRIVATE launcher)
 target_link_libraries(celune_launcher PRIVATE celune_sodium)
@@ -294,7 +300,7 @@ set(_nuitka_arguments
     --jobs=2
     --follow-import-to=celune
     --include-package-data=celune
-    "--output-dir=${_output_dir}"
+    "--output-dir=${_binary_output_dir}"
     --lto=no
     "${CMAKE_CURRENT_SOURCE_DIR}/nuitka_main.py"
 )
@@ -326,9 +332,9 @@ else()
 endif()
 
 if(WIN32)
-    set(_python_core_output "${_output_dir}/celune-bin.exe")
+    set(_python_core_output "${_binary_output_dir}/celune-bin.exe")
 else()
-    set(_python_core_output "${_output_dir}/celune-bin")
+    set(_python_core_output "${_binary_output_dir}/celune-bin")
 endif()
 file(GLOB_RECURSE _celune_core_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false "${CMAKE_CURRENT_SOURCE_DIR}/celune/*")
 list(FILTER _celune_core_sources EXCLUDE REGEX "/__pycache__/")

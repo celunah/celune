@@ -168,8 +168,9 @@ jobs:
         run: |
           python3 ./scripts/ci_warnings.py -- cmake --preset unsigned
           python3 ./scripts/ci_warnings.py -- cmake --build --preset unsigned
-          test -x bin/celune
-          test -x bin/celune-bin
+          test -x bin/bin/celune
+          test -x bin/bin/celune-bin
+          test -d bin/celune
           test -f bin/celune.AppImage
           test -f bin/Celune-linux-x64.zip
 

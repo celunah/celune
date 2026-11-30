@@ -104,7 +104,7 @@ Typical output files are:
 | Platform | Artifacts |
 | --- | --- |
 | Windows | `bin/celune.exe`, `bin/celune-bin.exe`, `bin/vcruntime140.dll`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-win-x64.zip` or `bin/Celune-win-x64-signed.zip` |
-| Linux | `bin/celune`, `bin/celune-bin`, `bin/celune.AppImage`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-linux-x64.zip` or `bin/Celune-linux-x64-signed.zip` |
+| Linux | `bin/bin/celune`, `bin/bin/celune-bin`, `bin/celune/`, `bin/celune.AppImage`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-linux-x64.zip` or `bin/Celune-linux-x64-signed.zip` |
 
 The Windows archive contains `celune.exe`, `celune-bin.exe`,
 `vcruntime140.dll`, update metadata, the packaged `celune` worker sources,
@@ -117,10 +117,15 @@ install that stores mutable state in the platform's user-data directory. To
 install it portably, create an empty `celune.portable` beside the launcher
 before first launch, or set `CELUNE_PORTABLE=1` for the launch process.
 The archive does not contain the legacy `celune-bin.cmd` compatibility wrapper.
-The Linux ZIP also carries these sidecars and runtime trees alongside the
-AppImage. The native launcher owns the runtime environment setup. The launcher
-checks for AVX in native C before starting
-Python on x86-64,
+The Linux ZIP contains the launcher and compiled runtime under `bin/`, with
+the Python package under `celune/`, alongside these sidecars and runtime trees.
+Inside the AppImage, the launcher and compiled runtime live in
+`usr/bin/`, while the Python `celune/` package and repository marker remain at
+the AppDir root. This keeps the executable name distinct from the package
+directory and lets the launcher find the runtime and root marker by walking up
+from `usr/bin`. `AppRun` resolves the launcher through the AppImage mount
+point. The native launcher owns the runtime environment setup and checks for
+AVX in native C before starting Python on x86-64,
 consistently on Windows and Linux. The `doctor`, help, and version commands
 remain available so a missing AVX capability can be diagnosed. The launcher
 sets the compiled environment, owns update handoff, and preserves
