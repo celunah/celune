@@ -127,6 +127,7 @@ class TestRuntimePath:
         for filename in (
             "default_config.yaml",
             "configure.py",
+            "main.py",
             "pyproject.toml",
             "uv.lock",
         ):

@@ -27,6 +27,7 @@ file(COPY_FILE "${REPO_ROOT}/resources/celune.ico" "${OUTPUT_DIR}/resources/celu
 file(COPY_FILE "${REPO_ROOT}/default_config.yaml" "${OUTPUT_DIR}/default_config.yaml")
 file(COPY_FILE "${REPO_ROOT}/.celune-root" "${OUTPUT_DIR}/.celune-root")
 file(COPY_FILE "${REPO_ROOT}/configure.py" "${OUTPUT_DIR}/configure.py")
+file(COPY_FILE "${REPO_ROOT}/main.py" "${OUTPUT_DIR}/main.py")
 file(COPY_FILE "${REPO_ROOT}/pyproject.toml" "${OUTPUT_DIR}/pyproject.toml")
 file(COPY_FILE "${REPO_ROOT}/uv.lock" "${OUTPUT_DIR}/uv.lock")
 file(COPY_FILE "${REPO_ROOT}/README.md" "${OUTPUT_DIR}/README.md")
@@ -62,6 +63,7 @@ else()
     file(COPY_FILE "${OUTPUT_DIR}/default_config.yaml" "${_appdir}/default_config.yaml")
     file(COPY_FILE "${OUTPUT_DIR}/.celune-root" "${_appdir}/.celune-root")
     file(COPY_FILE "${OUTPUT_DIR}/configure.py" "${_appdir}/configure.py")
+    file(COPY_FILE "${OUTPUT_DIR}/main.py" "${_appdir}/main.py")
     file(COPY_FILE "${OUTPUT_DIR}/pyproject.toml" "${_appdir}/pyproject.toml")
     file(COPY_FILE "${OUTPUT_DIR}/uv.lock" "${_appdir}/uv.lock")
     file(COPY_FILE "${OUTPUT_DIR}/README.md" "${_appdir}/README.md")
@@ -142,6 +144,7 @@ set(_manifest_args
     --file "default_config.yaml"
     --file ".celune-root"
     --file "configure.py"
+    --file "main.py"
     --file "pyproject.toml"
     --file "uv.lock"
     --file "README.md"
@@ -167,6 +170,7 @@ list(APPEND _archive_files
     default_config.yaml
     .celune-root
     configure.py
+    main.py
     pyproject.toml
     uv.lock
     README.md

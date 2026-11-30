@@ -374,12 +374,15 @@ def sync_arguments(
     system_name: str,
     uv: Path,
     pytorch_index: str = DEFAULT_PYTORCH_INDEX,
+    python_version: Optional[str] = None,
 ) -> list[str]:
     """Return the platform-safe dependency synchronization command."""
     if pytorch_index not in PYTORCH_INDEXES:
         raise ValueError(f"unsupported CUDA index: {pytorch_index}")
 
     command = [str(uv), "sync", "--dev"]
+    if python_version is not None:
+        command.extend(("--python", python_version))
     if system_name == "Windows":
         command.extend(("--extra", "api"))
     else:
@@ -433,6 +436,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         choices=PYTORCH_INDEXES,
         default=DEFAULT_PYTORCH_INDEX,
         help="PyTorch CUDA index to install (default: cu132)",
+    )
+    parser.add_argument(
+        "--python-version",
+        choices=("3.12", "3.13", "3.14"),
+        help=argparse.SUPPRESS,
     )
     arguments = parser.parse_args(argv)
 
@@ -517,7 +525,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if repair_requested and not _recreate_virtual_environment(uv):
         print("Celune setup did not complete successfully.")
         return 1
-    if not _run(sync_arguments(system_name, uv, arguments.cuda_index)):
+    if not _run(
+        sync_arguments(
+            system_name,
+            uv,
+            arguments.cuda_index,
+            arguments.python_version,
+        )
+    ):
         print("Celune's Python environment could not be synchronized.")
         ok = False
 

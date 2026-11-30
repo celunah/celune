@@ -51,6 +51,13 @@ def test_sync_arguments_allow_a_different_cuda_index() -> None:
     ]
 
 
+def test_sync_arguments_can_pin_the_compiled_python_version() -> None:
+    """Verify compiled runtime setup uses its matching Python release."""
+    command = sync_arguments("Windows", Path("uv.exe"), python_version="3.13")
+
+    assert command[:5] == ["uv.exe", "sync", "--dev", "--python", "3.13"]
+
+
 def test_sync_arguments_reject_unknown_cuda_index() -> None:
     """Verify setup does not construct an invalid CUDA extra."""
     try:

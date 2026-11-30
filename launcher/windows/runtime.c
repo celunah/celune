@@ -1019,6 +1019,64 @@ static int append_windows_arg(char *dest, size_t size, size_t *offset, const cha
     return append_text(dest, size, offset, "\"");
 }
 
+static int run_configure_windows(
+    const char *configure_py,
+    const char *repo_root
+) {
+    STARTUPINFOA si = {0};
+    PROCESS_INFORMATION pi = {0};
+    char cmd[2200];
+    size_t offset = 0;
+
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_SHOW;
+    cmd[0] = '\0';
+
+    if (!append_windows_arg(cmd, sizeof(cmd), &offset, "python.exe") ||
+        !append_text(cmd, sizeof(cmd), &offset, " ") ||
+        !append_windows_arg(cmd, sizeof(cmd), &offset, configure_py) ||
+        !append_text(cmd, sizeof(cmd), &offset, " ") ||
+        !append_windows_arg(cmd, sizeof(cmd), &offset, "--python-version") ||
+        !append_text(cmd, sizeof(cmd), &offset, " ") ||
+        !append_windows_arg(cmd, sizeof(cmd), &offset, "3.13")) {
+        printfe("Celune could not prepare the first-run setup command.\n");
+        return 0;
+    }
+
+    printfe("Celune: Python environment missing; running first-run setup.\n");
+    if (!CreateProcessA(
+            NULL,
+            cmd,
+            NULL,
+            NULL,
+            TRUE,
+            0,
+            NULL,
+            repo_root,
+            &si,
+            &pi
+        )) {
+        printfe(
+            "Celune needs a system Python to set up her runtime. Install Python "
+            "3.12 or newer, ensure python.exe is on PATH, and try again.\n"
+        );
+        return 0;
+    }
+
+    DWORD wait_result = WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD exit_code = 1;
+    BOOL got_exit_code = GetExitCodeProcess(pi.hProcess, &exit_code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    if (wait_result != WAIT_OBJECT_0 || !got_exit_code || exit_code != 0) {
+        printfe("Celune's first-run Python setup failed (exit code %lu).\n", (unsigned long)exit_code);
+        return 0;
+    }
+
+    return 1;
+}
+
 static int spawn_update_helper_windows(
     const char *python,
     const char *main_py,
@@ -1104,6 +1162,7 @@ int launcher_run(int argc, char **argv) {
     char venv_root[1200];
     char venv_python[1400];
     char main_py[1400];
+    char configure_py[1400];
     char site_packages[1400];
     char setuptools_vendor[1600];
     char nuitka_pythonpath[5200];
@@ -1187,19 +1246,32 @@ int launcher_run(int argc, char **argv) {
     int venv_root_len = snprintf(venv_root, sizeof(venv_root), "%s\\.venv", repo_root);
     int venv_python_len = snprintf(venv_python, sizeof(venv_python), "%s\\Scripts\\python.exe", venv_root);
     int main_py_len = snprintf(main_py, sizeof(main_py), "%s\\main.py", repo_root);
+    int configure_py_len = snprintf(configure_py, sizeof(configure_py), "%s\\configure.py", repo_root);
     int site_packages_len = snprintf(site_packages, sizeof(site_packages), "%s\\Lib\\site-packages", venv_root);
     int setuptools_vendor_len = snprintf(setuptools_vendor, sizeof(setuptools_vendor), "%s\\setuptools\\_vendor", site_packages);
     if (pyvenv_cfg_len < 0 || (size_t)pyvenv_cfg_len >= sizeof(pyvenv_cfg) ||
         venv_root_len < 0 || (size_t)venv_root_len >= sizeof(venv_root) ||
         venv_python_len < 0 || (size_t)venv_python_len >= sizeof(venv_python) ||
         main_py_len < 0 || (size_t)main_py_len >= sizeof(main_py) ||
+        configure_py_len < 0 || (size_t)configure_py_len >= sizeof(configure_py) ||
         site_packages_len < 0 || (size_t)site_packages_len >= sizeof(site_packages) ||
         setuptools_vendor_len < 0 || (size_t)setuptools_vendor_len >= sizeof(setuptools_vendor)) {
         report_lookup_failure();
         return 1;
     }
 
-    if (!file_exists(pyvenv_cfg) || !read_pyvenv_home(pyvenv_cfg, python_home, sizeof(python_home))) {
+    if (!file_exists(pyvenv_cfg)) {
+        if (!file_exists(configure_py)) {
+            printfe("Celune's Python environment is missing and configure.py is unavailable.\n");
+            return 1;
+        }
+        if (!run_configure_windows(configure_py, repo_root)) {
+            return 1;
+        }
+    }
+
+    if (!file_exists(pyvenv_cfg) ||
+        !read_pyvenv_home(pyvenv_cfg, python_home, sizeof(python_home))) {
         printfe("Celune could not determine the base Python installation from .venv\\pyvenv.cfg.\n");
         return 1;
     }

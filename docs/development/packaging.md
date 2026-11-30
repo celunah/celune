@@ -68,8 +68,10 @@ runtime can retain the correct status without shipping Git metadata. Earlier
 manifests without this field are treated as development builds.
 
 Compiled releases keep the matching Python 3.13 runtime environment separate
-from the native launcher. On first launch, the launcher can provision `.venv`
-from the bundled setup inputs. Python 3.14 remains available for source
+from the native launcher. On Windows, if `.venv` is absent, the launcher runs
+the bundled `configure.py` to provision it with Python 3.13. A system
+`python.exe` must be available on `PATH`, and first-run setup may download
+Python and package dependencies. Python 3.14 remains available for source
 development and source-based launches. A Python 3.14 `.venv` cannot run the
 compiled 3.13 executable.
 
@@ -106,8 +108,9 @@ Typical output files are:
 
 The Windows archive contains `celune.exe`, `celune-bin.exe`,
 `vcruntime140.dll`, update metadata, the packaged `celune` worker sources,
-`default_config.yaml`, the bundled voices, `resources/`, and the setup inputs
-`configure.py`, `pyproject.toml`, `uv.lock`, and `README.md`. It also includes
+`default_config.yaml`, the bundled voices, `resources/`, the update helper
+`main.py`, and setup inputs `configure.py`, `pyproject.toml`, `uv.lock`, and
+`README.md`. It also includes
 `.celune-root` and `celune.portable`. Signed builds include
 `celune-update.sig`. Every packaged sidecar is covered by the update manifest.
 The archive does not contain the legacy `celune-bin.cmd` compatibility wrapper.
