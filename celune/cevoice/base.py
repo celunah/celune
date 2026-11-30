@@ -14,19 +14,23 @@ import hashlib
 import tempfile
 import threading
 import contextlib
+from typing import Final, Union, BinaryIO, Optional, cast
 from pathlib import Path
 from dataclasses import field, dataclass
 from collections.abc import Mapping, Callable, Sequence
-from typing import Final, Union, BinaryIO, Optional, cast
 
 from ..i18n import string
-from ..paths import project_root, temp_data_dir, voices_data_dir
+from ..paths import runtime_root, temp_data_dir, voices_data_dir
 from .registry import KNOWN_DEFAULT_CEVOICE_PACKS, OFFICIAL_CEVOICE_PACK_SHA256S
 from ..exceptions import CEVoiceError
 from ..typing.cevoice import Manifest, ManifestValue, VoiceManifest
 from ..dataclasses.cevoice import (
     CEVoicePersona as _CEVoicePersona,
+)
+from ..dataclasses.cevoice import (
     PersonaIdentity as _PersonaIdentity,
+)
+from ..dataclasses.cevoice import (
     PersonaStyleValues as _PersonaStyleValues,
 )
 
@@ -1559,7 +1563,7 @@ def bundled_voices_dir() -> Path:
         Path: The absolute path to the user-local CEVOICE directory.
     """
     user_directory = voices_data_dir()
-    repository_directory = project_root() / "voices"
+    repository_directory = runtime_root() / "voices"
     if not repository_directory.is_dir():
         return user_directory
 

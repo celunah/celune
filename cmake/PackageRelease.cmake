@@ -12,6 +12,26 @@ function(run_checked)
     endif()
 endfunction()
 
+file(REMOVE_RECURSE
+    "${OUTPUT_DIR}/celune"
+    "${OUTPUT_DIR}/voices"
+    "${OUTPUT_DIR}/resources"
+)
+file(COPY "${REPO_ROOT}/celune" DESTINATION "${OUTPUT_DIR}"
+    PATTERN "__pycache__" EXCLUDE
+    PATTERN "*.pyc" EXCLUDE
+)
+file(COPY "${REPO_ROOT}/voices" DESTINATION "${OUTPUT_DIR}")
+file(COPY "${REPO_ROOT}/resources/fonts" DESTINATION "${OUTPUT_DIR}/resources")
+file(COPY_FILE "${REPO_ROOT}/resources/celune.ico" "${OUTPUT_DIR}/resources/celune.ico")
+file(COPY_FILE "${REPO_ROOT}/default_config.yaml" "${OUTPUT_DIR}/default_config.yaml")
+file(COPY_FILE "${REPO_ROOT}/.celune-root" "${OUTPUT_DIR}/.celune-root")
+file(COPY_FILE "${REPO_ROOT}/configure.py" "${OUTPUT_DIR}/configure.py")
+file(COPY_FILE "${REPO_ROOT}/pyproject.toml" "${OUTPUT_DIR}/pyproject.toml")
+file(COPY_FILE "${REPO_ROOT}/uv.lock" "${OUTPUT_DIR}/uv.lock")
+file(COPY_FILE "${REPO_ROOT}/README.md" "${OUTPUT_DIR}/README.md")
+file(WRITE "${OUTPUT_DIR}/celune.portable" "")
+
 if(PLATFORM_WINDOWS)
     set(_executable "celune.exe")
     set(_runtime "celune-bin.exe")
@@ -39,6 +59,13 @@ else()
     file(COPY_FILE "${REPO_ROOT}/Celune.AppDir/celune.desktop" "${_appdir}/celune.desktop")
     file(COPY_FILE "${REPO_ROOT}/Celune.AppDir/celune.png" "${_appdir}/celune.png")
     file(COPY_FILE "${OUTPUT_DIR}/celune" "${_appdir}/celune")
+    file(COPY_FILE "${OUTPUT_DIR}/default_config.yaml" "${_appdir}/default_config.yaml")
+    file(COPY_FILE "${OUTPUT_DIR}/.celune-root" "${_appdir}/.celune-root")
+    file(COPY_FILE "${OUTPUT_DIR}/configure.py" "${_appdir}/configure.py")
+    file(COPY_FILE "${OUTPUT_DIR}/pyproject.toml" "${_appdir}/pyproject.toml")
+    file(COPY_FILE "${OUTPUT_DIR}/uv.lock" "${_appdir}/uv.lock")
+    file(COPY_FILE "${OUTPUT_DIR}/README.md" "${_appdir}/README.md")
+    file(COPY "${OUTPUT_DIR}/celune" "${OUTPUT_DIR}/voices" "${OUTPUT_DIR}/resources" DESTINATION "${_appdir}")
     file(CHMOD "${_appdir}/celune" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
     file(COPY_FILE "${REPO_ROOT}/cmake/AppRun.in" "${_appdir}/AppRun")
     file(CHMOD "${_appdir}/AppRun" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
@@ -98,6 +125,12 @@ if(REQUIRE_RELEASE_SIGNATURE OR RELEASE_SIGNING_KEY_FILE)
         "${OUTPUT_DIR}/${_executable}" --root-key "${RELEASE_ROOT_KEY_FILE}")
 endif()
 
+file(GLOB_RECURSE _runtime_sidecar_files
+    RELATIVE "${OUTPUT_DIR}"
+    "${OUTPUT_DIR}/celune/*"
+    "${OUTPUT_DIR}/voices/*"
+    "${OUTPUT_DIR}/resources/*"
+)
 set(_manifest_args
     run python "${REPO_ROOT}/scripts/write_update_manifest.py"
     --output-dir "${OUTPUT_DIR}"
@@ -106,7 +139,17 @@ set(_manifest_args
     --artifact "${_artifact}"
     --file "${_executable}"
     --file "${_runtime}"
+    --file "default_config.yaml"
+    --file ".celune-root"
+    --file "configure.py"
+    --file "pyproject.toml"
+    --file "uv.lock"
+    --file "README.md"
+    --file "celune.portable"
 )
+foreach(_sidecar_file IN LISTS _runtime_sidecar_files)
+    list(APPEND _manifest_args --file "${_sidecar_file}")
+endforeach()
 if(PLATFORM_WINDOWS)
     list(APPEND _manifest_args --file vcruntime140.dll)
 else()
@@ -120,6 +163,18 @@ if(REQUIRE_RELEASE_SIGNATURE)
 endif()
 run_checked("${CMAKE_COMMAND}" -E env ${_python_env} "${UV_EXECUTABLE}" ${_manifest_args})
 
+list(APPEND _archive_files
+    default_config.yaml
+    .celune-root
+    configure.py
+    pyproject.toml
+    uv.lock
+    README.md
+    celune.portable
+    celune
+    voices
+    resources
+)
 if(EXISTS "${OUTPUT_DIR}/celune-update.sig")
     list(APPEND _archive_files celune-update.sig)
 endif()

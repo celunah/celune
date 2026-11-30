@@ -15,8 +15,6 @@ import asyncio
 import threading
 import contextlib
 import subprocess
-from pathlib import Path
-from collections import abc
 from hmac import compare_digest
 from typing import (
     Union,
@@ -25,49 +23,42 @@ from typing import (
     Annotated,
     cast,
 )
+from pathlib import Path
+from collections import abc
 
-import fastapi
-import uvicorn
 import numpy as np
 import gradio as gr
+import fastapi
+import uvicorn
 from pydantic import Field, BaseModel
 from starlette import types, concurrency, datastructures
 from starlette.middleware import base as middleware_base
 
-from .i18n import string
 from . import __version__
-from .celune import Celune
-from .paths import project_root
-
-from .webui import runtime as webui
-from .audio.dsp import resample_audio
-from .typing.api import TaskCommandName
-from .typing.common import JSONSerializable
-from .dataclasses.asr import WhisperSegment
-from .server import auth as server_auth
-from .server import jobs as server_jobs
-from .constants import BASE_SR, APP_NAME
-from .webui import actions as webactions
 from .ui import resources as ui_resources
-from .typing.registry import ModelMetadata
-from .cesn import validate_singing_notation
-from .typing.pipeline import SpeechStreamQueue
-from .utils import discard, format_error_message
-from .pipeline.submission import prepare_playback_audio
-from .server.session import ServerSession, server_session
-from .pipeline.playback import force_stop_streamed_speech
-from .server.jobs import SpeechJob, TaskEvent, TaskSubscription
 from .mcp import (
     mcp_app,
     mcp_lifespan,
     configure_mcp_host_allowlist,
 )
+from .cesn import validate_singing_notation
+from .i18n import string
+from .paths import runtime_root
+from .utils import discard, format_error_message
+from .webui import actions as webactions
+from .webui import runtime as webui
+from .celune import Celune
+from .server import auth as server_auth
+from .server import jobs as server_jobs
+from .audio.dsp import resample_audio
+from .constants import BASE_SR, APP_NAME
 from .exceptions import (
     ModelConsentDeclined,
     ModelConsentRequired,
     TaskSubscriptionClosed,
     ModelCommercialUseRestricted,
 )
+from .typing.api import TaskCommandName
 from .server.auth import (
     clean_token,
     same_origin,
@@ -85,6 +76,8 @@ from .server.auth import (
     remember_webui_auth_client,
     is_webui_generation_request,
 )
+from .server.jobs import SpeechJob, TaskEvent, TaskSubscription
+from .typing.common import JSONSerializable
 from .webui.actions import (
     build_webui,
     decode_uploaded_audio,
@@ -105,6 +98,10 @@ from .webui.runtime import (
     get_webui_input_placeholder,
     subscribe_webui_timed_updates,
 )
+from .server.session import ServerSession, server_session
+from .dataclasses.asr import WhisperSegment
+from .typing.pipeline import SpeechStreamQueue
+from .typing.registry import ModelMetadata
 from .registry.consent import (
     consent_status,
     consent_details,
@@ -121,6 +118,8 @@ from .server.constants import (
     WEBUI_AUTH_PATH,
     MAX_PENDING_SPEECH_JOBS,
 )
+from .pipeline.playback import force_stop_streamed_speech
+from .pipeline.submission import prepare_playback_audio
 
 Callable = abc.Callable
 Iterator = abc.Iterator
@@ -798,7 +797,7 @@ def favicon() -> FileResponse:
     """
 
     return FileResponse(
-        project_root() / "resources" / "celune.ico",
+        runtime_root() / "resources" / "celune.ico",
         media_type="image/x-icon",
     )
 
@@ -884,8 +883,8 @@ def _openai_model_documents(celune: Optional[Celune]) -> list[dict[str, object]]
             model_ids.extend(("celune-current", persona_model_id(celune.config)))
             if not webui_vc_mode_active(celune):
                 from .registry.asr import (
-                    DEFAULT_PERSONA_SPEECH_MODEL_ID,
                     WHISPER_TINY_MODEL_ID,
+                    DEFAULT_PERSONA_SPEECH_MODEL_ID,
                 )
 
                 speech_model_id = persona_config(celune.config).get("speech_model_id")
@@ -1074,7 +1073,7 @@ def _openai_persona_mode_enabled(celune: Celune) -> bool:
 def _openai_asr_model_id(celune: Celune, requested_model: str) -> Optional[str]:
     """Resolve supported OpenAI Whisper labels to Celune's reviewed ASR models."""
     from .persona.impl import persona_config
-    from .registry.asr import DEFAULT_PERSONA_SPEECH_MODEL_ID, WHISPER_TINY_MODEL_ID
+    from .registry.asr import WHISPER_TINY_MODEL_ID, DEFAULT_PERSONA_SPEECH_MODEL_ID
 
     configured = persona_config(celune.config).get("speech_model_id")
     configured_model = (
@@ -1431,7 +1430,7 @@ def openai_chat_completions(
             code="not_ready",
         )
 
-    from .persona.conversation import build_persona_request, extract_persona_text
+    from .persona.conversation import extract_persona_text, build_persona_request
 
     try:
         persona_payload = build_persona_request(celune, user_messages[-1])

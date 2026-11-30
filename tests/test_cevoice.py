@@ -724,7 +724,7 @@ class TestCEVoice:
             assert cevoice.resolve_bundle_path("fixture.cevoice") == expected
 
     def test_bundled_voices_are_copied_to_user_data_on_first_use(self) -> None:
-        """Verify repository voice packs are copied to user data once."""
+        """Verify bundled runtime voice packs are copied to user data once."""
         repository_root = self.temp_dir / "repository-root"
         repository_dir = repository_root / "voices"
         user_dir = self.temp_dir / "user-voices"
@@ -733,7 +733,7 @@ class TestCEVoice:
 
         with (
             mock.patch(
-                "celune.cevoice.base.project_root",
+                "celune.cevoice.base.runtime_root",
                 return_value=repository_root,
             ),
             mock.patch(
@@ -745,8 +745,8 @@ class TestCEVoice:
 
         assert (user_dir / "default.cevoice").read_bytes() == b"default"
 
-    def test_stale_user_default_pack_is_refreshed_from_repository(self) -> None:
-        """Verify the managed default pack follows the bundled repository pack."""
+    def test_stale_user_default_pack_is_refreshed_from_runtime(self) -> None:
+        """Verify the managed default pack follows the bundled runtime pack."""
         repository_root = self.temp_dir / "repository-root"
         repository_dir = repository_root / "voices"
         user_dir = self.temp_dir / "user-voices"
@@ -757,7 +757,7 @@ class TestCEVoice:
 
         with (
             mock.patch(
-                "celune.cevoice.base.project_root",
+                "celune.cevoice.base.runtime_root",
                 return_value=repository_root,
             ),
             mock.patch(
@@ -769,8 +769,8 @@ class TestCEVoice:
 
         assert (user_dir / "default.cevoice").read_bytes() == b"new-default"
 
-    def test_all_repository_cevoice_packs_are_synced_to_user_data(self) -> None:
-        """Verify repository-provided official packs are available to the loader."""
+    def test_all_bundled_cevoice_packs_are_synced_to_user_data(self) -> None:
+        """Verify all bundled official packs are available to the loader."""
         repository_root = self.temp_dir / "repository-root"
         repository_dir = repository_root / "voices"
         user_dir = self.temp_dir / "user-voices"
@@ -780,7 +780,7 @@ class TestCEVoice:
 
         with (
             mock.patch(
-                "celune.cevoice.base.project_root",
+                "celune.cevoice.base.runtime_root",
                 return_value=repository_root,
             ),
             mock.patch(

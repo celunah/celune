@@ -67,10 +67,11 @@ store this decision in the `development` field of `celune-update.json`, so the
 runtime can retain the correct status without shipping Git metadata. Earlier
 manifests without this field are treated as development builds.
 
-The compiled build remains a deployment build rather than a fully standalone
-bundle, so its `.venv` must use the matching Python 3.13 runtime. Python 3.14
-remains available for source development and source-based launches. A Python
-3.14 `.venv` cannot run the compiled 3.13 executable.
+Compiled releases keep the matching Python 3.13 runtime environment separate
+from the native launcher. On first launch, the launcher can provision `.venv`
+from the bundled setup inputs. Python 3.14 remains available for source
+development and source-based launches. A Python 3.14 `.venv` cannot run the
+compiled 3.13 executable.
 
 Windows builds use CMake, Visual Studio C++ tools, the launcher C sources, the
 project icon/resource, and `scripts/write_update_manifest.py`. Linux builds
@@ -104,10 +105,15 @@ Typical output files are:
 | Linux | `bin/celune`, `bin/celune-bin`, `bin/celune.AppImage`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-linux-x64.zip` or `bin/Celune-linux-x64-signed.zip` |
 
 The Windows archive contains `celune.exe`, `celune-bin.exe`,
-`vcruntime140.dll`, and `celune-update.json`. Signed builds also include
-`celune-update.sig`. It does not contain the legacy
-`celune-bin.cmd` compatibility wrapper. The native launcher owns the runtime
-environment setup. The launcher checks for AVX in native C before starting
+`vcruntime140.dll`, update metadata, the packaged `celune` worker sources,
+`default_config.yaml`, the bundled voices, `resources/`, and the setup inputs
+`configure.py`, `pyproject.toml`, `uv.lock`, and `README.md`. It also includes
+`.celune-root` and `celune.portable`. Signed builds include
+`celune-update.sig`. Every packaged sidecar is covered by the update manifest.
+The archive does not contain the legacy `celune-bin.cmd` compatibility wrapper.
+The Linux ZIP also carries these sidecars and runtime trees alongside the
+AppImage. The native launcher owns the runtime environment setup. The launcher
+checks for AVX in native C before starting
 Python on x86-64,
 consistently on Windows and Linux. The `doctor`, help, and version commands
 remain available so a missing AVX capability can be diagnosed. The launcher
@@ -154,14 +160,22 @@ fallback when the hook is not installed.
 
 ## Relocatable data
 
-Compiled launches resolve the project root beside the executable and use the
-Celune application-data directory for configuration, model caches, runtime
-downloads, voice packs, Persona memory, and backend environments. The
-`configure.py` setup helper seeds AppData with `config.yaml` and the default
-voice pack from the bundled `default_config.yaml` and `voices/` files. Package
-assets remain alongside the installed Python package. Source-tree launches use the repository root, but Hugging Face
-downloads still use the same Celune application-data cache as compiled
-launches. Explicit `HF_HOME` and `HF_HUB_CACHE` values remain authoritative.
+The runtime root is the directory containing the compiled launcher, not a Git
+checkout discovered above it. Release archives carry the default config,
+voice packs, fonts, icon, and CEDTS worker source there. CEDTS workers import
+that packaged source while running under the selected backend environment's
+Python, so backend dependencies remain isolated without reaching into the
+checkout.
+
+The ZIP archive includes `celune.portable`. When present, mutable state lives
+under `data/` beside the runtime: configuration, installed voices, extensions,
+outputs, caches, Persona memory, logs, and backend environments. The AppImage
+uses the normal Celune application-data directory because its mounted image is
+read-only. Source-tree launches retain their Git-checkout root for development
+and updates, while runtime data remains outside the checkout. Set
+`CELUNE_PORTABLE=1` to use the portable layout for source runs too. This
+requires a writable runtime directory. Explicit `HF_HOME` and `HF_HUB_CACHE`
+values remain authoritative.
 
 ## Updates
 

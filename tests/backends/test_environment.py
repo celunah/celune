@@ -10,18 +10,21 @@ import platform
 import tempfile
 import threading
 import subprocess
+from types import SimpleNamespace
+from typing import IO, Optional, cast
 from pathlib import Path
 from unittest import mock
 from collections import abc
-from types import SimpleNamespace
-from typing import IO, Optional, cast
 from dataclasses import asdict, replace
 
-
-import pytest
 import numpy as np
+import pytest
 
-
+from celune.i18n import string
+from celune.cedts import remote, worker
+from celune.paths import temp_data_dir
+from celune.utils import discard
+from celune.backends import environment
 from celune.exceptions import (
     CEDTSError,
     CEDTSEOFError,
@@ -31,8 +34,7 @@ from celune.exceptions import (
     CEDTSProtocolError,
     BackendEnvironmentError,
 )
-from celune.i18n import string
-from celune.utils import discard
+from celune.backends.tts import resolve_backend
 from celune.typing.worker import (
     WorkerValue,
     WorkerRequest,
@@ -57,10 +59,6 @@ from celune.typing.backends import (
     BackendGeneration,
     BackendArgumentValue,
 )
-from celune.paths import temp_data_dir
-from celune.backends import environment
-from celune.cedts import remote, worker
-from celune.backends.tts import resolve_backend
 from celune.backends.environment import (
     BACKEND_MANIFESTS,
     BackendManifest,
@@ -849,7 +847,7 @@ class TestBackendEnvironment:
                     return_value=root,
                 ),
                 mock.patch.object(remote, "configure_numba_cache", return_value=root),
-                mock.patch.object(remote, "project_root", return_value=root),
+                mock.patch.object(remote, "runtime_root", return_value=root),
                 mock.patch.dict(os.environ, {}, clear=True),
             ):
                 worker_environment = remote._worker_environment(backend_environment)
@@ -894,7 +892,7 @@ class TestBackendEnvironment:
             mock.patch.object(
                 remote, "configure_numba_cache", return_value=Path(temp_directory)
             ),
-            mock.patch.object(remote, "project_root", return_value=Path.cwd()),
+            mock.patch.object(remote, "runtime_root", return_value=Path.cwd()),
             mock.patch.dict(
                 os.environ,
                 {variable: "system-temp" for variable in ("TMPDIR", "TEMP", "TMP")},
@@ -924,7 +922,7 @@ class TestBackendEnvironment:
                     remote, "huggingface_hub_cache_dir", return_value=root
                 ),
                 mock.patch.object(remote, "configure_numba_cache", return_value=root),
-                mock.patch.object(remote, "project_root", return_value=root),
+                mock.patch.object(remote, "runtime_root", return_value=root),
                 mock.patch.dict(
                     os.environ,
                     {"zonos3_audio_codec_device": "cuda:1"},

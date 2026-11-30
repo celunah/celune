@@ -19,9 +19,11 @@ PYTORCH_INDEXES = ("cu128", "cu130", "cu132", "cu134")
 DEFAULT_PYTORCH_INDEX = "cu132"
 RUNTIME_DIRECTORIES = (
     "environments",
+    "extensions",
     "huggingface/hub",
     "memory",
     "persona",
+    "outputs",
     "runtime",
     "temp",
     "voices",
@@ -257,8 +259,21 @@ def try_install(manager: str, package_name: str) -> bool:
     return _run(command)
 
 
-def _app_data_dir(system_name: str) -> Path:
-    """Return Celune's platform-specific application-data directory."""
+def _app_data_dir(
+    system_name: str,
+    root: Path = PROJECT_ROOT,
+) -> Path:
+    """Return the portable or platform-specific application-data directory."""
+    portable_setting = os.getenv("CELUNE_PORTABLE", "").strip().lower()
+    if (root / "celune.portable").is_file() or portable_setting in {
+        "1",
+        "true",
+        "yes",
+        "on",
+        "enabled",
+    }:
+        return root / "data"
+
     if system_name == "Windows":
         root = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
     else:
@@ -281,8 +296,8 @@ def _copy_if_missing(source: Path, destination: Path) -> bool:
 
 
 def initialize_app_data(system_name: str, root: Path = PROJECT_ROOT) -> bool:
-    """Create Celune's AppData tree and seed essential runtime assets."""
-    data_root = _app_data_dir(system_name)
+    """Create Celune's data tree and seed essential runtime assets."""
+    data_root = _app_data_dir(system_name, root)
     try:
         data_root.mkdir(parents=True, exist_ok=True)
         for relative_path in RUNTIME_DIRECTORIES:
@@ -312,7 +327,7 @@ def configuration_complete(
     root: Path = PROJECT_ROOT,
 ) -> bool:
     """Return whether the environment and essential runtime data are ready."""
-    data_root = _app_data_dir(system_name)
+    data_root = _app_data_dir(system_name, root)
     required_directories = all(
         (data_root / path).is_dir() for path in RUNTIME_DIRECTORIES
     )

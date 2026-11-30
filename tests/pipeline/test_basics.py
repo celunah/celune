@@ -1366,7 +1366,7 @@ class TestPipelineAsync:
         assert str(temp_root / "temp" / "temporary_audio.%(ext)s") in command
 
     @staticmethod
-    def _assert_download_youtube_sfx_uses_repo_venv_python(
+    def _assert_download_youtube_sfx_uses_runtime_venv_python(
         expected_python: str,
     ) -> None:
         """Verify a compiled yt-dlp launch uses the expected venv Python."""
@@ -1398,7 +1398,7 @@ class TestPipelineAsync:
                     "celune.pipeline.output.running_compiled", return_value=True
                 ),
                 mock.patch(
-                    "celune.pipeline.output.project_root", return_value=Path("/repo")
+                    "celune.pipeline.output.runtime_root", return_value=Path("/repo")
                 ),
                 mock.patch(
                     "celune.pipeline.output.subprocess.run", side_effect=fake_run
@@ -1415,16 +1415,16 @@ class TestPipelineAsync:
         assert command[1:3] == ["-m", "yt_dlp"]
 
     @LINUX_ONLY
-    def test_download_youtube_sfx_uses_repo_venv_python_on_linux(self) -> None:
-        """Verify Linux compiled launches use the repository venv Python."""
-        self._assert_download_youtube_sfx_uses_repo_venv_python(
+    def test_download_youtube_sfx_uses_runtime_venv_python_on_linux(self) -> None:
+        """Verify Linux compiled launches use the runtime venv Python."""
+        self._assert_download_youtube_sfx_uses_runtime_venv_python(
             "/repo/.venv/bin/python"
         )
 
     @WINDOWS_ONLY
-    def test_download_youtube_sfx_uses_repo_venv_python_on_windows(self) -> None:
-        """Verify Windows compiled launches use the repository venv Python."""
-        self._assert_download_youtube_sfx_uses_repo_venv_python(
+    def test_download_youtube_sfx_uses_runtime_venv_python_on_windows(self) -> None:
+        """Verify Windows compiled launches use the runtime venv Python."""
+        self._assert_download_youtube_sfx_uses_runtime_venv_python(
             r"\repo\.venv\Scripts\python.exe"
         )
 

@@ -8,12 +8,12 @@ import time
 import select
 import argparse
 import threading
-import subprocess
 import contextlib
-from pathlib import Path
-from unittest import mock
+import subprocess
 from types import SimpleNamespace
 from typing import Optional, cast
+from pathlib import Path
+from unittest import mock
 from collections import OrderedDict, deque
 
 import numpy as np
@@ -1873,7 +1873,7 @@ raise SystemExit(worker.main())
         assert "HF_TOKEN" not in popen.call_args.kwargs["env"]
         assert "C:/attacker" not in popen.call_args.kwargs["env"]["PYTHONPATH"]
         assert popen.call_args.kwargs["env"]["PYTHONPATH"] == (
-            str(remote.project_root().resolve())
+            str(remote.runtime_root().resolve())
         )
         assert popen.call_args.kwargs["env"]["PATH"] == (
             os.pathsep.join(
@@ -1952,7 +1952,7 @@ raise SystemExit(worker.main())
             return process
 
         with (
-            mock.patch.object(remote, "project_root", return_value=ProjectRoot()),
+            mock.patch.object(remote, "runtime_root", return_value=ProjectRoot()),
             mock.patch.dict(sys.modules, {"msvcrt": fake_msvcrt}),
             mock.patch.object(
                 remote.os,

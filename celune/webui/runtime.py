@@ -11,7 +11,7 @@ import inspect
 import datetime
 import contextlib
 from html import escape
-from typing import TYPE_CHECKING, Union, Optional, Literal, cast
+from typing import TYPE_CHECKING, Union, Literal, Optional, cast
 from pathlib import Path
 from functools import partial
 from collections.abc import Mapping, Callable, Iterator, Sequence
@@ -24,7 +24,7 @@ from fastapi import HTTPException
 
 from ..ui import resources as ui_resources
 from ..i18n import string
-from ..paths import project_root, main_window_log_path
+from ..paths import runtime_root, main_window_log_path
 from ..theme import colors
 from ..utils import available, format_error_message
 from ..ui.app import CeluneUI
@@ -32,9 +32,13 @@ from ..cevoice import default_loader
 from ..cedts.ui import ui_timed_update_channel
 from ..constants import BASE_SR, APP_NAME
 from ..typing.api import (
-    WebUiUpdate,
-    WebUiUnset as _WebUiUnset,
     WEBUI_UNSET as _WEBUI_UNSET,
+)
+from ..typing.api import (
+    WebUiUnset as _WebUiUnset,
+)
+from ..typing.api import (
+    WebUiUpdate,
 )
 from ..server.jobs import (
     TaskEvent,
@@ -1506,7 +1510,7 @@ def webui_asset_response_data(name: str) -> Optional[tuple[bytes, str]]:
     font_name = _FONT_ASSET_NAMES.get(name)
     if font_name is None:
         return None
-    font_path: Path = project_root() / "resources" / "fonts" / font_name
+    font_path: Path = runtime_root() / "resources" / "fonts" / font_name
     try:
         return font_path.read_bytes(), "font/ttf"
     except OSError:

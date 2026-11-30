@@ -6,28 +6,16 @@ from __future__ import annotations
 import time
 import asyncio
 import threading
-from pathlib import Path
 from typing import Union, Optional
+from pathlib import Path
 
-from .. import __version__
-from ..paths import project_root
-from ..constants import APP_NAME
-from ..config import config_value
-from .lifecycle import config_str
 from . import reload as core_reload
-from ..i18n import string, tagged_string
-from ..utils import format_error_message
 from . import lifecycle as core_lifecycle
-from ..extensions.base import CeluneContext
-from ..pipeline.playback import play_signal
-from .concurrency import run_in_daemon_thread
-from ..registry.tts import QWEN3_06B_MODEL_ID
-from ..backends.tts import BACKENDS, CeluneBackend
-from ..dataclasses.events import VoiceChangedEvent
-from ..backends.vc import VC_BACKENDS, CeluneVCBackend
-from ..extensions.manager import CeluneExtensionManager
-from ..typing.celune import BundleWithPath, CoreBackendSpec
-from ..pipeline.playback import force_stop_speech as force_stop_pipeline
+from .. import __version__
+from ..i18n import string, tagged_string
+from ..paths import extensions_data_dir
+from ..utils import format_error_message
+from ..config import config_value
 from ..cevoice import (
     CEVoice,
     default_loader,
@@ -38,6 +26,18 @@ from ..cevoice import (
     persona_metadata_from_manifest,
     bundle_matches_default_pack_checksum,
 )
+from .lifecycle import config_str
+from ..constants import APP_NAME
+from .concurrency import run_in_daemon_thread
+from ..backends.vc import VC_BACKENDS, CeluneVCBackend
+from ..backends.tts import BACKENDS, CeluneBackend
+from ..registry.tts import QWEN3_06B_MODEL_ID
+from ..typing.celune import BundleWithPath, CoreBackendSpec
+from ..extensions.base import CeluneContext
+from ..pipeline.playback import play_signal
+from ..pipeline.playback import force_stop_speech as force_stop_pipeline
+from ..dataclasses.events import VoiceChangedEvent
+from ..extensions.manager import CeluneExtensionManager
 
 
 def set_voices(self, voices: tuple[str, ...]) -> None:
@@ -804,7 +804,7 @@ def setup_extensions(self) -> None:
         self._event_dispatcher,
         core=self,
     )
-    self.extension_manager.autoload(str(project_root() / "extensions"))
+    self.extension_manager.autoload(str(extensions_data_dir(create=True)))
 
     self.log(
         f"[Core] Loaded extensions: {', '.join(self.extension_manager.list_extensions())}",

@@ -9,34 +9,29 @@ import json
 import time
 import select
 import threading
-import subprocess
 import contextlib
+import subprocess
 from uuid import uuid4
-from dataclasses import replace, dataclass
-from collections import OrderedDict, abc, deque
 from typing import IO, TYPE_CHECKING, Optional, cast
+from collections import OrderedDict, abc, deque
+from dataclasses import replace, dataclass
 
 from ..i18n import string
-from ..typing.common import JSON
-from ..utils import format_error_message
-from ..cevoice import active_bundle_path
-from ..backends.tts.base import CeluneBackend
-from ..backends.vc.base import CeluneVCBackend
-from ..typing.aliases import LogLevel, LogCallback
-from ..dataclasses.pipeline import AudioOutput, VoiceConversionRequest
 from ..paths import (
-    project_root,
+    runtime_root,
     huggingface_home_dir,
     configure_numba_cache,
     huggingface_hub_cache_dir,
     temp_directory_environment,
 )
+from ..utils import format_error_message
+from ..cevoice import active_bundle_path
 from .protocol import (
     CEDTS_VERSION,
     CORE_CAPABILITIES,
     DEFAULT_CEDTS_LIMITS,
-    HEARTBEAT_INTERVAL_SECONDS,
     WORKER_TRACEBACK_MARKER,
+    HEARTBEAT_INTERVAL_SECONDS,
     CEDTSLimits,
     build_packet,
     send_message,
@@ -61,24 +56,28 @@ from ..exceptions import (
     CEDTSProtocolError,
     CESNValidationError,
 )
+from ..typing.common import JSON
 from ..typing.worker import (
     WorkerValue,
     WorkerMessage,
     WorkerResponse,
     WorkerPayloadDescriptor,
 )
+from ..typing.aliases import LogLevel, LogCallback
 from ..typing.backends import (
     BackendArguments,
     BackendGeneration,
     BackendDescription,
     BackendArgumentValue,
 )
+from ..backends.vc.base import CeluneVCBackend
+from ..backends.tts.base import CeluneBackend
 from ..backends.environment import (
     BackendManifest,
     BackendEnvironment,
     BackendEnvironmentManager,
 )
-
+from ..dataclasses.pipeline import AudioOutput, VoiceConversionRequest
 
 __all__ = ["RemoteBackendProxy", "RemoteModelHandle", "RemoteVCBackendProxy"]
 
@@ -251,7 +250,7 @@ def _worker_environment(environment: BackendEnvironment) -> dict[str, str]:
         item for item in (str(backend_bin), parent_path) if item
     )
     worker_environment["NUMBA_CACHE_DIR"] = str(configure_numba_cache())
-    worker_environment["PYTHONPATH"] = str(project_root().resolve())
+    worker_environment["PYTHONPATH"] = str(runtime_root().resolve())
     worker_environment["PYTHONNOUSERSITE"] = "1"
     return worker_environment
 
@@ -528,7 +527,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             core_binary_output, worker_binary_output = os.pipe()
             command = [
                 str(environment.python),
-                str(project_root() / "celune" / "cedts" / "bootstrap.py"),
+                str(runtime_root() / "celune" / "cedts" / "bootstrap.py"),
                 "--backend",
                 self._manifest.backend_id,
                 "--backend-kwargs",

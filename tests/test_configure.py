@@ -183,6 +183,45 @@ def test_initialize_app_data_seeds_only_missing_runtime_files(
     assert config_path.read_text(encoding="utf-8") == "backend: qwen3\n"
 
 
+def test_initialize_app_data_uses_portable_runtime_data(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    """Portable setup seeds runtime data beside the application."""
+    source_root = tmp_path / "portable"
+    (source_root / "voices").mkdir(parents=True)
+    (source_root / "default_config.yaml").write_text(
+        "backend: mini\n", encoding="utf-8"
+    )
+    (source_root / "voices" / "default.cevoice").write_bytes(b"default voice")
+    (source_root / "celune.portable").touch()
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local-app-data"))
+
+    assert initialize_app_data("Windows", source_root)
+    assert (source_root / "data" / "config.yaml").is_file()
+    assert (source_root / "data" / "voices" / "default.cevoice").is_file()
+    assert not (tmp_path / "AppData" / "Local" / "Celune").exists()
+
+
+def test_initialize_app_data_honors_portable_environment_override(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    """An explicit portable setting places setup data beside the runtime."""
+    source_root = tmp_path / "portable"
+    (source_root / "voices").mkdir(parents=True)
+    (source_root / "default_config.yaml").write_text(
+        "backend: mini\n", encoding="utf-8"
+    )
+    (source_root / "voices" / "default.cevoice").write_bytes(b"default voice")
+    monkeypatch.setenv("CELUNE_PORTABLE", "yes")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local-app-data"))
+
+    assert initialize_app_data("Windows", source_root)
+    assert (source_root / "data" / "config.yaml").is_file()
+    assert not (tmp_path / "local-app-data").exists()
+
+
 def test_configuration_complete_requires_environment_tools_and_runtime_data(
     tmp_path: Path,
     monkeypatch,

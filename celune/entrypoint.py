@@ -24,6 +24,7 @@ from celune.vcs import is_git_checkout, git_checkout_hint
 from celune.i18n import string
 from celune.paths import (
     project_root,
+    runtime_root,
     running_compiled,
     migrate_legacy_app_data,
     configure_huggingface_runtime,
@@ -137,7 +138,7 @@ LAUNCHED_VIA_LAUNCHER = _env_flag("CELUNE_LAUNCHER")
 SCRIPT_PATH = Path(__file__).resolve()
 PROJECT_ROOT = project_root()
 CONFIGURE_PATH = PROJECT_ROOT / "configure.py"
-DEFAULT_CONFIG_PATH = PROJECT_ROOT / "default_config.yaml"
+DEFAULT_CONFIG_PATH = runtime_root() / "default_config.yaml"
 SCRIPT_NAME = "main.py"
 EXIT_CODES = ExitCodes
 _RUNTIME: Optional[SimpleNamespace] = None
@@ -591,8 +592,8 @@ def _doctor_binary_path(binary_name: str) -> Optional[Path]:
 def _doctor_venv_python() -> Path:
     """Return the interpreter path that the native launcher expects to find."""
     if os.name == "nt":
-        return PROJECT_ROOT / ".venv" / "Scripts" / "python.exe"
-    return PROJECT_ROOT / ".venv" / "bin" / "python"
+        return runtime_root() / ".venv" / "Scripts" / "python.exe"
+    return runtime_root() / ".venv" / "bin" / "python"
 
 
 def _doctor_running_python() -> Path:
@@ -617,7 +618,7 @@ def _doctor_same_path(left: Path, right: Path) -> bool:
 
 def _doctor_venv_is_present() -> bool:
     """Return whether the project virtual environment has its launch files."""
-    venv_root = PROJECT_ROOT / ".venv"
+    venv_root = runtime_root() / ".venv"
     return _doctor_venv_python().is_file() and (venv_root / "pyvenv.cfg").is_file()
 
 
