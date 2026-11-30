@@ -111,8 +111,11 @@ The Windows archive contains `celune.exe`, `celune-bin.exe`,
 `default_config.yaml`, the bundled voices, `resources/`, the update helper
 `main.py`, and setup inputs `configure.py`, `pyproject.toml`, `uv.lock`, and
 `README.md`. It also includes
-`.celune-root` and `celune.portable`. Signed builds include
-`celune-update.sig`. Every packaged sidecar is covered by the update manifest.
+`.celune-root`. Signed builds include `celune-update.sig`. Every packaged
+sidecar is covered by the update manifest. The release ZIP defaults to a normal
+install that stores mutable state in the platform's user-data directory. To
+install it portably, create an empty `celune.portable` beside the launcher
+before first launch, or set `CELUNE_PORTABLE=1` for the launch process.
 The archive does not contain the legacy `celune-bin.cmd` compatibility wrapper.
 The Linux ZIP also carries these sidecars and runtime trees alongside the
 AppImage. The native launcher owns the runtime environment setup. The launcher
@@ -170,15 +173,15 @@ that packaged source while running under the selected backend environment's
 Python, so backend dependencies remain isolated without reaching into the
 checkout.
 
-The ZIP archive includes `celune.portable`. When present, mutable state lives
-under `data/` beside the runtime: configuration, installed voices, extensions,
-outputs, caches, Persona memory, logs, and backend environments. The AppImage
-uses the normal Celune application-data directory because its mounted image is
-read-only. Source-tree launches retain their Git-checkout root for development
-and updates, while runtime data remains outside the checkout. Set
-`CELUNE_PORTABLE=1` to use the portable layout for source runs too. This
-requires a writable runtime directory. Explicit `HF_HOME` and `HF_HUB_CACHE`
-values remain authoritative.
+When `celune.portable` is present, mutable state lives under `data/` beside
+the runtime: configuration, installed voices, extensions, outputs, caches,
+Persona memory, logs, and backend environments. Without the marker, Celune uses
+the platform's normal user-data directory. The AppImage defaults to user data
+because its mounted image is read-only. Source-tree launches retain their
+Git-checkout root for development and updates, while runtime data remains
+outside the checkout. Set `CELUNE_PORTABLE=1` to use the portable layout for
+source runs too. Portable mode requires a writable runtime directory. Explicit
+`HF_HOME` and `HF_HUB_CACHE` values remain authoritative.
 
 ## Updates
 

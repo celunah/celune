@@ -12,6 +12,9 @@ function(run_checked)
     endif()
 endfunction()
 
+file(REMOVE
+    "${OUTPUT_DIR}/celune.portable"
+)
 file(REMOVE_RECURSE
     "${OUTPUT_DIR}/celune"
     "${OUTPUT_DIR}/voices"
@@ -31,7 +34,6 @@ file(COPY_FILE "${REPO_ROOT}/main.py" "${OUTPUT_DIR}/main.py")
 file(COPY_FILE "${REPO_ROOT}/pyproject.toml" "${OUTPUT_DIR}/pyproject.toml")
 file(COPY_FILE "${REPO_ROOT}/uv.lock" "${OUTPUT_DIR}/uv.lock")
 file(COPY_FILE "${REPO_ROOT}/README.md" "${OUTPUT_DIR}/README.md")
-file(WRITE "${OUTPUT_DIR}/celune.portable" "")
 
 if(PLATFORM_WINDOWS)
     set(_executable "celune.exe")
@@ -148,7 +150,6 @@ set(_manifest_args
     --file "pyproject.toml"
     --file "uv.lock"
     --file "README.md"
-    --file "celune.portable"
 )
 foreach(_sidecar_file IN LISTS _runtime_sidecar_files)
     list(APPEND _manifest_args --file "${_sidecar_file}")
@@ -174,7 +175,6 @@ list(APPEND _archive_files
     pyproject.toml
     uv.lock
     README.md
-    celune.portable
     celune
     voices
     resources
