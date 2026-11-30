@@ -148,8 +148,9 @@ dev = [
     "loguru",
     # Coverage stats
     "coverage",
-    # This package is required to compile Celune into a properly packaged binary, bypassing the need to run Python.
-    "nuitka==4.3.5",
+    # Python compiler
+    # Makes her able to run without providing an additional Python.
+    "nuitka>=4.1.2",
     # If not installed, type checkers may complain.
     "types-pyyaml",
     "types-psutil",
