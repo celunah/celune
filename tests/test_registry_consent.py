@@ -32,11 +32,22 @@ from celune.registry.other import (
 from celune.registry.consent import (
     ModelConsentStore,
     consent_prompt_text,
+    is_pinned_model_revision,
     set_commercial_mode,
     record_model_consent,
     require_model_consent,
     resolve_model_metadata,
 )
+
+
+def test_remote_code_requires_an_exact_pinned_catalog_revision() -> None:
+    """Permit trusted remote code only for an exact built-in model revision."""
+    model = get_model_metadata("KRAFTON/Raon-1-nano")
+    assert model is not None
+
+    assert is_pinned_model_revision(model.model_id, model.revision)
+    assert not is_pinned_model_revision(model.model_id, "0" * 40)
+    assert not is_pinned_model_revision("custom/model", "c" * 40)
 
 
 def test_catalogs_have_unique_pinned_models_and_explicit_unknown_terms() -> None:

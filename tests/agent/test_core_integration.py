@@ -834,6 +834,7 @@ class TestAgentCoreIntegration:
         second_system = persona.requests[4]["system"]
         assert isinstance(second_system, str)
         assert "Last tool result" in second_system
+        assert "untrusted data" in second_system
         assert "succeeded" in second_system
         assert execute.call_count == 1
         assert delivery_mock.call_count == 1

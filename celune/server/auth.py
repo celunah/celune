@@ -28,6 +28,7 @@ from ..i18n import string
 from ..paths import api_key_path, app_data_dir
 from .session import server_session
 from .constants import (
+    MAX_RATE_LIMIT_CLIENTS,
     WEBUI_AUTH_COOKIE,
     WEBUI_AUTH_CLIENT_LIMIT,
     WEBUI_AUTH_SESSION_SECONDS,
@@ -156,6 +157,7 @@ def configure_api_security(
     server_session.rate_limit_per_minute = max(0, requests_per_minute)
     with server_session.rate_limit_lock:
         server_session.rate_limit_hits.clear()
+        server_session.rate_limit_last_cleanup = 0.0
 
 
 def _resolved_auth_token(token: Optional[str]) -> Optional[str]:
@@ -274,6 +276,20 @@ def _rate_limited_client(client_key: str) -> bool:
     window_start = now - 60.0
 
     with server_session.rate_limit_lock:
+        if now - server_session.rate_limit_last_cleanup >= 60.0:
+            for key, stored_hits in tuple(server_session.rate_limit_hits.items()):
+                while stored_hits and stored_hits[0] < window_start:
+                    stored_hits.popleft()
+                if not stored_hits:
+                    server_session.rate_limit_hits.pop(key, None)
+            server_session.rate_limit_last_cleanup = now
+
+        if (
+            client_key not in server_session.rate_limit_hits
+            and len(server_session.rate_limit_hits) >= MAX_RATE_LIMIT_CLIENTS
+        ):
+            client_key = "__rate_limit_overflow__"
+
         hits = server_session.rate_limit_hits[client_key]
         while hits and hits[0] < window_start:
             hits.popleft()

@@ -12,6 +12,9 @@ api:
   rate_limit_per_minute: 60
 ```
 
+Audio upload endpoints accept files up to 25 MiB and cap decoded audio at
+16,777,216 sample values across all channels. Oversized uploads return `413`.
+
 ## Access and authentication
 
 Celune generates a key automatically when `api.token` is `null` and
@@ -262,7 +265,7 @@ their `/v1` endpoints.
 speech model, which defaults to `openai/whisper-large-v3-turbo`. The
 `whisper-tiny` alias selects `openai/whisper-tiny`. The exact configured model
 ID is also accepted. Files must be readable by Celune's SoundFile decoder and
-must not exceed 25 MB.
+satisfy the shared audio upload limits above.
 
 `response_format` supports `json` (the default), `text`, `verbose_json`, `srt`,
 and `vtt`. When `language` is omitted, Celune uses the configured Persona speech
@@ -499,11 +502,17 @@ so clients may connect after speech has already started, then streams live event
 {"task_id":"...","event":"completed","status":"completed","location":"/v1/speak/jobs/..."}
 ```
 
+Authenticated clients should send the API key in the `X-Celune-Token`
+handshake header. The optional `token` query parameter can expose credentials in
+URLs and access logs. Use it only when a client cannot set headers, over TLS,
+with access logs configured not to retain query strings.
+
 Every event includes its task ID. Terminal events are `completed`, `failed`, or
 `cancelled`. A disconnected WebSocket only removes that client subscription. It
 does not stop or alter the Celune task. Cancellation is explicit through
 `POST /v1/speak/jobs/{job_id}/cancel` or by sending this API-layer command through
-the WebSocket:
+the WebSocket. Each job permits 16 concurrent subscribers. Slow subscribers have
+bounded event queues, which discard the oldest queued events when full.
 
 ```json
 {"command":"cancel"}

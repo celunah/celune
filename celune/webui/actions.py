@@ -138,10 +138,20 @@ def webui_run_command(
     return True
 
 
+_MAX_UPLOADED_AUDIO_SAMPLES = 16 * 1024 * 1024
+
+
+class AudioUploadLimitError(ValueError):
+    """Raised when decoded audio would exceed Celune's sample-count limit."""
+
+
 def decode_uploaded_audio(
     data: bytes,
 ) -> tuple[AudioChunk, int]:
-    """Decode uploaded audio bytes into float32 audio and a source sample rate."""
+    """Decode bounded audio bytes into float32 samples and a source sample rate."""
+    metadata = sf.info(io.BytesIO(data))
+    if metadata.frames * metadata.channels > _MAX_UPLOADED_AUDIO_SAMPLES:
+        raise AudioUploadLimitError("uploaded audio exceeds the decoded sample limit")
     audio, sample_rate = sf.read(io.BytesIO(data), dtype="float32")
     return np.asarray(audio, dtype=np.float32), sample_rate
 

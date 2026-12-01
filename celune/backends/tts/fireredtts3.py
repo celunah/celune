@@ -28,7 +28,11 @@ from ...typing.backends import BackendModel
 from ...modeling import create_quantized_kv_cache
 from ...cevoice import CEVoiceLoader, default_loader
 from ...registry.consent import require_model_consent
-from ...registry.tts import TTS_DEFAULT_VOICE, FIREREDTTS3_MODEL_ID
+from ...registry.tts import (
+    FIREREDTTS3_MODEL_ID,
+    FIREREDTTS3_SOURCE_REVISION,
+    TTS_DEFAULT_VOICE,
+)
 from .base import (
     CeluneBackend,
     to_numpy_audio,
@@ -635,7 +639,8 @@ class FireRedTTS3(CeluneBackend[FireRedModel]):
     )
 
     _source_archive_url: str = (
-        "https://github.com/FireRedTeam/FireRedTTS3/archive/refs/heads/main.zip"
+        "https://github.com/FireRedTeam/FireRedTTS3/archive/"
+        f"{FIREREDTTS3_SOURCE_REVISION}.zip"
     )
     _managed_source_dir_name: str = "fireredtts3"
     _source_download_lock = threading.Lock()

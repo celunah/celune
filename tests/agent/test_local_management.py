@@ -94,6 +94,14 @@ class TestLocalManagementTools:
             if schema.behavior.value == "mutating":
                 assert schema.approval_required
 
+        for tool_id in (
+            "local_list_directory",
+            "local_file_metadata",
+            "local_read_text",
+        ):
+            assert schemas[tool_id].behavior.value == "read_only"
+            assert schemas[tool_id].approval_required
+
     def test_termination_recovers_one_mismatched_pid_from_process_listing(self) -> None:
         """Use the sole listed process with the exact requested identity."""
         context = self._context("Close notepad.exe")

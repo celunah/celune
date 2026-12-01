@@ -141,6 +141,39 @@ class TestApiAudio:
 
         engine.say_stream.assert_not_called()
 
+    def test_uploaded_audio_is_rejected_before_decode_when_sample_count_is_too_large(
+        self,
+    ) -> None:
+        """Inspect audio metadata before allocating the decoded waveform."""
+        metadata = SimpleNamespace(frames=16 * 1024 * 1024 + 1, channels=1)
+        with (
+            mock.patch("celune.webui.actions.sf.info", return_value=metadata),
+            mock.patch("celune.webui.actions.sf.read") as read_audio,
+            pytest.raises(api.AudioUploadLimitError),
+        ):
+            api.decode_uploaded_audio(b"audio")
+
+        read_audio.assert_not_called()
+
+    def test_upload_body_limit_rejects_oversized_multipart_before_route(self) -> None:
+        """Reject oversized HTTP bodies before Starlette spools multipart files."""
+        previous_limit = api.server_session.max_sfx_upload_bytes
+        previous_token = api.server_session.auth_token
+        api.server_session.max_sfx_upload_bytes = 1024
+        api.server_session.auth_token = None
+        try:
+            with TestClient(api.api) as client:
+                response = client.post(
+                    "/v1/sfx",
+                    files={"file": ("large.wav", b"x" * (66 * 1024), "audio/wav")},
+                )
+        finally:
+            api.server_session.max_sfx_upload_bytes = previous_limit
+            api.server_session.auth_token = previous_token
+
+        assert response.status_code == 413
+        assert response.json()["error"] == "request_too_large"
+
     def test_rest_generation_requests_have_text_and_message_bounds(self) -> None:
         """Reject oversized text and chat item collections during model validation."""
         with pytest.raises(ValueError):

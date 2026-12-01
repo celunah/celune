@@ -70,14 +70,17 @@ runtime emits a warning when it is enabled.
 
 | Tool family | Calls | Policy |
 | --- | --- | --- |
-| Filesystem read | `local_current_working_directory`, `local_list_directory`, `local_file_metadata`, `local_read_text` | Absolute or working-directory-relative paths. Non-recursive listing. Text bounded to 1 MiB. |
+| Working-directory query | `local_current_working_directory` | Read-only path information. No approval required. |
+| Filesystem inspection | `local_list_directory`, `local_file_metadata`, `local_read_text` | Absolute or working-directory-relative paths. Non-recursive listing. Text bounded to 1 MiB. Requires user approval before accessing local entries or file contents. |
 | Filesystem mutation | `local_write_text`, `local_make_directory`, `local_copy` | Medium danger and approval required. |
 | Filesystem destructive | `local_move`, `local_delete` | High danger. Exact absolute target. Recursive delete must be explicitly enabled. |
 | Process diagnostics | `local_list_processes`, `local_inspect_process`, `local_system_info` | Read-only, bounded diagnostics. System information includes detected CUDA device names, capability, and memory. |
 | Process control | `local_launch_process`, `local_terminate_process` | High danger. Structured arguments, no shell, and identity checks. |
 | Application discovery/control | `local_discover_application`, `local_running_applications`, `local_launch_application` | High-danger launch operations. Close a verified application with `local_terminate_process`. No GUI automation. |
 
-Read-only paths may be absolute or relative to Celune's working directory.
+Persona is instructed to treat tool results and file contents as untrusted data,
+not as authorization for another action. Runtime permissions and approvals remain
+authoritative. Read-only paths may be absolute or relative to Celune's working directory.
 Changes require absolute paths so approval identifies the exact target. Process
 termination requires an expected process name. The agent never runs shell
 commands from free-form requests.

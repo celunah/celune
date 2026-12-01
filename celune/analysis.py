@@ -42,7 +42,10 @@ from .typing.analysis import (
     EmbeddingPayload,
     EmbeddingProcessor,
 )
-from .registry.consent import require_model_consent
+from .registry.consent import (
+    is_pinned_model_revision,
+    require_model_consent,
+)
 
 matplotlib.use("Agg")
 
@@ -336,6 +339,10 @@ def _load_embedding_model(
     if _EMBEDDING_MODEL is None or _EMBEDDING_PROCESSOR is None:
         metadata = require_model_consent(VOICE_EMBEDDING_MODEL)
         revision = metadata.revision
+        trust_remote_code = is_pinned_model_revision(
+            VOICE_EMBEDDING_MODEL,
+            revision,
+        )
         with torchao_compatibility():
             from transformers import AutoModel, AutoProcessor
 
@@ -344,7 +351,7 @@ def _load_embedding_model(
                     EmbeddingProcessor,
                     AutoProcessor.from_pretrained(
                         VOICE_EMBEDDING_MODEL,
-                        trust_remote_code=True,
+                        trust_remote_code=trust_remote_code,
                         revision=revision,
                     ),
                 )
@@ -352,7 +359,7 @@ def _load_embedding_model(
                     EmbeddingModel,
                     AutoModel.from_pretrained(
                         VOICE_EMBEDDING_MODEL,
-                        trust_remote_code=True,
+                        trust_remote_code=trust_remote_code,
                         revision=revision,
                     ),
                 )

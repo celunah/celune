@@ -1269,7 +1269,7 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
             torch.load(
                 snapshot / "model.pt",
                 map_location="cpu",
-                weights_only=False,
+                weights_only=True,
             ),
         )
         state_dict = cast(Mapping[str, torch.Tensor], checkpoint["state_dict"])

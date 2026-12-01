@@ -274,6 +274,33 @@ class TestPersonaApi:
         )
         processor_loader.assert_not_called()
 
+    def test_custom_persona_model_does_not_enable_remote_code(self) -> None:
+        """Load custom model IDs without executing repository Python code."""
+        metadata = SimpleNamespace(
+            model_id="custom/model",
+            revision="c" * 40,
+        )
+        backend = runtime.PersonaBackend()
+        model = _FakeModel()
+        processor = _FakeProcessor()
+        with (
+            mock.patch(
+                "celune.persona.runtime.require_model_consent",
+                return_value=metadata,
+            ),
+            self._mock_qwen_vl_load(
+                processor=processor,
+                model=model,
+            ) as loaders,
+        ):
+            backend.load("custom/model", "none")
+
+        assert loaders["config_loader"].call_args.kwargs["trust_remote_code"] is False
+        assert loaders["model_loader"].call_args.kwargs["trust_remote_code"] is False
+        assert (
+            loaders["processor_loader"].call_args.kwargs["trust_remote_code"] is False
+        )
+
     def test_raon_quantized_load_compresses_the_per_layer_table(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:

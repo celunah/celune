@@ -50,6 +50,7 @@ from .webui import runtime as webui
 from .celune import Celune
 from .server import auth as server_auth
 from .server import jobs as server_jobs
+from .server.request_limits import UploadRequestBodyLimitMiddleware
 from .audio.dsp import resample_audio
 from .constants import BASE_SR, APP_NAME
 from .exceptions import (
@@ -76,9 +77,15 @@ from .server.auth import (
     remember_webui_auth_client,
     is_webui_generation_request,
 )
-from .server.jobs import SpeechJob, TaskEvent, TaskSubscription
+from .server.jobs import (
+    SpeechJob,
+    TaskEvent,
+    TaskSubscription,
+    TaskSubscriptionLimitExceeded,
+)
 from .typing.common import JSONSerializable
 from .webui.actions import (
+    AudioUploadLimitError,
     build_webui,
     decode_uploaded_audio,
     voice_conversion_unavailable_response,
@@ -159,6 +166,15 @@ webui_convert_audio = webactions.webui_convert_audio
 webui_cycle_voice = webactions.webui_cycle_voice
 CeluneUI = webui.CeluneUI
 api = FastAPI(title=f"{APP_NAME}API", lifespan=mcp_lifespan)
+api.add_middleware(
+    UploadRequestBodyLimitMiddleware,
+    max_bytes=lambda: server_session.max_sfx_upload_bytes + 64 * 1024,
+    message_keys={
+        "/v1/audio/transcriptions": "api.transcription_too_large",
+        "/v1/sfx": "api.sound_too_large",
+        "/v1/convert": "api.source_audio_too_large",
+    },
+)
 
 
 def generate_api_key() -> str:
@@ -763,7 +779,11 @@ async def speech_task_websocket(websocket: WebSocket, job_id: str) -> None:
         await websocket.close(code=4401)
         return
 
-    subscription = server_jobs.subscribe_to_speech_job(job_id)
+    try:
+        subscription = server_jobs.subscribe_to_speech_job(job_id)
+    except TaskSubscriptionLimitExceeded:
+        await websocket.close(code=4429)
+        return
     if subscription is None:
         await websocket.close(code=4404)
         return
@@ -1286,6 +1306,13 @@ async def openai_transcriptions(
 
     try:
         audio, sample_rate = await run_in_threadpool(decode_uploaded_audio, data)
+    except AudioUploadLimitError:
+        return _openai_error_response(
+            413,
+            string("api.transcription_too_large"),
+            code="request_too_large",
+            param="file",
+        )
     except (RuntimeError, ValueError):
         return _openai_error_response(
             400,
@@ -2049,6 +2076,14 @@ async def sfx(
     try:
         audio, sr = decode_uploaded_audio(data)
         audio = resample_audio(audio, sr)
+    except AudioUploadLimitError:
+        return JSONResponse(
+            status_code=413,
+            content={
+                "error": "request_too_large",
+                "message": string("api.sound_too_large"),
+            },
+        )
     except Exception as error:
         celune.log(
             format_error_message(
@@ -2122,6 +2157,14 @@ async def convert_audio(
     # noinspection PyBroadException
     try:
         audio, sample_rate = decode_uploaded_audio(data)
+    except AudioUploadLimitError:
+        return JSONResponse(
+            status_code=413,
+            content={
+                "error": "request_too_large",
+                "message": string("api.source_audio_too_large"),
+            },
+        )
     except Exception as error:
         celune.log(
             format_error_message(

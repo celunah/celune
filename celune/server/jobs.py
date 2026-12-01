@@ -14,6 +14,10 @@ from dataclasses import field, dataclass
 from pydantic import BaseModel
 
 from .session import ServerSession, server_session
+from .constants import (
+    MAX_TASK_SUBSCRIPTIONS_PER_JOB,
+    MAX_TASK_SUBSCRIPTION_EVENTS,
+)
 
 from ..i18n import string
 from ..constants import APP_NAME
@@ -24,6 +28,7 @@ __all__ = (
     "SpeechJob",
     "TaskEvent",
     "TaskSubscription",
+    "TaskSubscriptionLimitExceeded",
     "delete_expired_speech_jobs",
     "forget_speech_job",
     "publish_active_task_log",
@@ -39,6 +44,10 @@ __all__ = (
     "unsubscribe_from_speech_job",
     "update_speech_job",
 )
+
+
+class TaskSubscriptionLimitExceeded(RuntimeError):
+    """Raised when a speech job already has its maximum subscriber count."""
 
 
 class TaskEvent(BaseModel):
@@ -61,29 +70,52 @@ class TaskSubscription:
 
     loop: asyncio.AbstractEventLoop
     events: asyncio.Queue[Optional[TaskEvent]] = field(
-        default_factory=asyncio.Queue,
+        default_factory=lambda: asyncio.Queue(maxsize=MAX_TASK_SUBSCRIPTION_EVENTS),
         repr=False,
     )
     closed: threading.Event = field(default_factory=threading.Event)
+    pending_events: deque[Optional[TaskEvent]] = field(
+        default_factory=deque,
+        repr=False,
+    )
+    pending_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    drain_scheduled: bool = False
 
     def _enqueue(self, event: Optional[TaskEvent]) -> None:
         """Enqueue an event or the close sentinel on the owning loop."""
         if event is None or not self.closed.is_set():
+            if self.events.full():
+                with contextlib.suppress(asyncio.QueueEmpty):
+                    self.events.get_nowait()
             self.events.put_nowait(event)
 
-    def _call_on_loop(self, event: Optional[TaskEvent]) -> None:
-        """Schedule one queue mutation on the subscription's event loop."""
-        try:
-            running_loop = asyncio.get_running_loop()
-        except RuntimeError:
-            running_loop = None
-
-        if running_loop is self.loop:
+    def _drain_pending(self) -> None:
+        """Move a bounded batch of thread-published events onto the loop queue."""
+        with self.pending_lock:
+            events = list(self.pending_events)
+            self.pending_events.clear()
+            self.drain_scheduled = False
+        for event in events:
             self._enqueue(event)
-            return
 
-        with contextlib.suppress(RuntimeError):
-            self.loop.call_soon_threadsafe(self._enqueue, event)
+    def _queue_for_loop(self, event: Optional[TaskEvent]) -> None:
+        """Bound cross-thread events before scheduling work on the owning loop."""
+        with self.pending_lock:
+            if event is None:
+                self.pending_events.clear()
+            elif len(self.pending_events) >= MAX_TASK_SUBSCRIPTION_EVENTS:
+                self.pending_events.popleft()
+            self.pending_events.append(event)
+            if self.drain_scheduled:
+                return
+            self.drain_scheduled = True
+
+        try:
+            self.loop.call_soon_threadsafe(self._drain_pending)
+        except RuntimeError:
+            with self.pending_lock:
+                self.pending_events.clear()
+                self.drain_scheduled = False
 
     def put(self, event: TaskEvent) -> None:
         """Queue one event for the subscribed WebSocket.
@@ -92,14 +124,14 @@ class TaskSubscription:
             event: The typed event to deliver to the subscriber.
         """
         if not self.closed.is_set():
-            self._call_on_loop(event)
+            self._queue_for_loop(event)
 
     def close(self) -> None:
         """Stop waiting for events without affecting the underlying task."""
         if self.closed.is_set():
             return
         self.closed.set()
-        self._call_on_loop(None)
+        self._queue_for_loop(None)
 
     async def next_event(self) -> TaskEvent:
         """Wait natively on the subscription's event-loop queue.
@@ -325,6 +357,8 @@ def subscribe_to_speech_job(
         job = session.speech_jobs.get(job_id)
         if job is None:
             return None
+        if len(job.subscriptions) >= MAX_TASK_SUBSCRIPTIONS_PER_JOB:
+            raise TaskSubscriptionLimitExceeded
         for event in job.events:
             subscription.put(event)
         job.subscriptions.append(subscription)

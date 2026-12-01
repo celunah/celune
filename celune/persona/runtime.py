@@ -35,7 +35,10 @@ from ..exceptions import ModelConsentRequired
 from ..utils import normalize_special_characters
 from ..modeling import create_quantized_kv_cache
 from ..registry.llm import PERSONA_DEFAULT_MODEL_ID
-from ..registry.consent import require_model_consent
+from ..registry.consent import (
+    is_pinned_model_revision,
+    require_model_consent,
+)
 from ..dataclasses.persona import ChatMessage, GenerateRequest, GenerateResponse
 from ..vram import resolve_vram_preset, is_cuda_out_of_memory, release_cuda_after_oom
 from ..constants import (
@@ -213,10 +216,11 @@ class PersonaBackend:
 
         metadata = require_model_consent(model_id)
         load_revision = metadata.revision
+        trust_remote_code = is_pinned_model_revision(model_id, load_revision)
         self.unload()
         config = AutoConfig.from_pretrained(
             model_id,
-            trust_remote_code=True,
+            trust_remote_code=trust_remote_code,
             revision=load_revision,
         )
         model_type = getattr(config, "model_type", N_A_STR)
@@ -241,7 +245,7 @@ class PersonaBackend:
             model = _load_persona_model_safely(
                 lambda: load_model(
                     model_id,
-                    trust_remote_code=True,
+                    trust_remote_code=trust_remote_code,
                     revision=load_revision,
                     device_map="auto",
                     quantization_config=quantization_config,
@@ -253,7 +257,7 @@ class PersonaBackend:
             model = _load_persona_model_safely(
                 lambda: load_model(
                     model_id,
-                    trust_remote_code=True,
+                    trust_remote_code=trust_remote_code,
                     revision=load_revision,
                     device_map="auto",
                     quantization_config=BitsAndBytesConfig(load_in_8bit=True),
@@ -263,7 +267,7 @@ class PersonaBackend:
             model = _load_persona_model_safely(
                 lambda: load_model(
                     model_id,
-                    trust_remote_code=True,
+                    trust_remote_code=trust_remote_code,
                     revision=load_revision,
                     device_map="auto",
                     dtype=torch.bfloat16,
@@ -299,7 +303,7 @@ class PersonaBackend:
                     PersonaProcessor,
                     AutoProcessor.from_pretrained(
                         model_id,
-                        trust_remote_code=True,
+                        trust_remote_code=trust_remote_code,
                         revision=load_revision,
                     ),
                 )
@@ -314,7 +318,7 @@ class PersonaBackend:
                 PersonaTokenizer,
                 AutoTokenizer.from_pretrained(
                     model_id,
-                    trust_remote_code=True,
+                    trust_remote_code=trust_remote_code,
                     revision=load_revision,
                 ),
             )
