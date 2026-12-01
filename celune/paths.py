@@ -425,7 +425,7 @@ def _compiled_project_root() -> Path:
     """Resolve the packaged distribution root for compiled launches."""
     executable_dir = Path(sys.argv[0]).resolve().parent
 
-    for candidate in (executable_dir, executable_dir.parent):
+    for candidate in (executable_dir, *executable_dir.parents[:3]):
         if _looks_like_repo_root(candidate):
             return candidate
 
@@ -812,13 +812,13 @@ def runtime_root() -> Path:
     """Return the directory containing the running Celune distribution.
 
     Source launches resolve to the checkout root. Compiled launches resolve to
-    the directory containing the launcher, independently of Git metadata.
+    the bundled distribution root, independently of Git metadata.
 
     Returns:
         Path: The installed runtime directory.
     """
     if running_compiled():
-        return Path(sys.argv[0]).resolve().parent
+        return _compiled_project_root()
 
     return Path(__file__).resolve().parent.parent
 

@@ -110,6 +110,26 @@ class TestRuntimePath:
 
         assert runtime_root() == executable.parent
 
+    def test_compiled_runtime_root_follows_bundle_markers_from_nested_bin(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Nested compiled runtimes resolve bundled resources from the AppDir root."""
+        bundle_root = tmp_path / "Celune.AppDir"
+        (bundle_root / "celune").mkdir(parents=True)
+        (bundle_root / "default_config.yaml").touch()
+        (bundle_root / "pyproject.toml").touch()
+        executable = bundle_root / "usr" / "bin" / "celune-bin"
+        executable.parent.mkdir(parents=True)
+        executable.touch()
+
+        fake_main = type("CompiledMain", (), {"__compiled__": True})()
+        monkeypatch.setattr("sys.argv", [str(executable)])
+        monkeypatch.setitem(sys.modules, "__main__", fake_main)
+
+        assert runtime_root() == bundle_root
+        assert project_root() == bundle_root
+        assert default_config_path() == bundle_root / "default_config.yaml"
+
     def test_extracted_runtime_imports_its_packaged_worker_outside_checkout(
         self, tmp_path: Path
     ) -> None:
