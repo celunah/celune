@@ -112,8 +112,9 @@ Leading message tags such as `[CEDTS]` are removed. Celune callback logs and
 third-party Python logger records share the same handler, for example
 `INFO     celune.core Initializing...` and `INFO     httpx HTTP Request: ... 200 OK`.
 `log_level: info` shows info and higher-severity records, `verbose` also enables
-Celune's verbose records, and `debug` includes debug records. Headless mode
-restores the previous root logging configuration when it exits.
+Celune's verbose records, and `debug` includes debug records such as CEDTS
+protocol diagnostics. Headless mode restores the previous root logging
+configuration when it exits.
 
 ## Doctor checks
 

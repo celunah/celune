@@ -52,8 +52,8 @@ def test_headless_logging_unifies_celune_and_third_party_records() -> None:
             )
             httpx_logger.info("HTTP Request: GET https://example.test/ 200 OK")
             headless_logging.log_callback(
-                "[CEDTS] HANDSHAKE, version=[1,5], client=core, server=worker, id=98d0f0c659b14c32b54349603a65c887",
-                loglevel="debug",
+                "[CEDTS] HANDSHAKE, version=[1,5], "
+                "client=core, server=worker, id=98d0f0c659b14c32b54349603a65c887"
             )
             headless_logging.error_callback("Core failed to initialize.")
             headless_logging.startup_callback("Core initialized.")
@@ -87,7 +87,12 @@ def test_headless_logging_colors_and_aligns_severity_columns() -> None:
     try:
         with mock.patch(
             "celune.logging._celune_logger_name",
-            side_effect=("celune.core", "celune.audio", "celune.core"),
+            side_effect=(
+                "celune.core",
+                "celune.audio",
+                "celune.core",
+                "celune.cedts",
+            ),
         ):
             headless_logging.log_callback("[CEDTS] Initializing...")
             headless_logging.log_callback(
@@ -95,6 +100,7 @@ def test_headless_logging_colors_and_aligns_severity_columns() -> None:
                 "warning",
             )
             headless_logging.error_callback("Core failed to initialize.")
+            headless_logging.log_callback("[CEDTS] worker packet received")
     finally:
         headless_logging.close()
 
@@ -103,8 +109,16 @@ def test_headless_logging_colors_and_aligns_severity_columns() -> None:
         "\x1b[34mINFO\x1b[0m     celune.core Initializing...",
         "\x1b[33mWARNING\x1b[0m  celune.audio No suitable audio device.",
         "\x1b[31mERROR\x1b[0m    celune.core Core failed to initialize.",
+        "DEBUG    celune.cedts worker packet received",
     ]
-    assert len({line.index("celune.") for line in lines}) == 1
+    plain_lines = [
+        line.replace("\x1b[34m", "")
+        .replace("\x1b[33m", "")
+        .replace("\x1b[31m", "")
+        .replace("\x1b[0m", "")
+        for line in lines
+    ]
+    assert len({line.index("celune.") for line in plain_lines}) == 1
 
 
 def test_headless_info_level_filters_debug_from_both_sources() -> None:
@@ -122,6 +136,11 @@ def test_headless_info_level_filters_debug_from_both_sources() -> None:
     try:
         headless_logging.log_callback("hidden verbose", loglevel="verbose")
         headless_logging.log_callback("hidden debug", loglevel="debug")
+        with mock.patch(
+            "celune.logging._celune_logger_name",
+            return_value="celune.cedts",
+        ):
+            headless_logging.log_callback("hidden CEDTS debug record")
         httpx_logger.debug("hidden third-party record")
         httpx_logger.info("visible record")
     finally:
