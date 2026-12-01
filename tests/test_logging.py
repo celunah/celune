@@ -41,7 +41,7 @@ def test_headless_logging_unifies_celune_and_third_party_records() -> None:
             side_effect=(
                 "celune.core",
                 "celune.audio",
-                "celune.cedts",
+                "celune.core",
                 "celune.core",
             ),
         ):
@@ -68,7 +68,7 @@ def test_headless_logging_unifies_celune_and_third_party_records() -> None:
         "WARNING  celune.audio No suitable audio device.",
         "INFO     httpx HTTP Request: GET https://example.test/ 200 OK",
         (
-            "DEBUG    celune.cedts HANDSHAKE, version=[1,5], "
+            "DEBUG    celune.core HANDSHAKE, version=[1,5], "
             "client=core, server=worker, id=98d0f0c659b14c32b54349603a65c887"
         ),
         "ERROR    celune.core Core failed to initialize.",
@@ -91,10 +91,10 @@ def test_headless_logging_colors_and_aligns_severity_columns() -> None:
                 "celune.core",
                 "celune.audio",
                 "celune.core",
-                "celune.cedts",
+                "celune.core",
             ),
         ):
-            headless_logging.log_callback("[CEDTS] Initializing...")
+            headless_logging.log_callback("[AGENT] Initializing...")
             headless_logging.log_callback(
                 "No suitable audio device.",
                 "warning",
@@ -109,7 +109,7 @@ def test_headless_logging_colors_and_aligns_severity_columns() -> None:
         "\x1b[34mINFO\x1b[0m     celune.core Initializing...",
         "\x1b[33mWARNING\x1b[0m  celune.audio No suitable audio device.",
         "\x1b[31mERROR\x1b[0m    celune.core Core failed to initialize.",
-        "DEBUG    celune.cedts worker packet received",
+        "DEBUG    celune.core worker packet received",
     ]
     plain_lines = [
         line.replace("\x1b[34m", "")
@@ -138,9 +138,9 @@ def test_headless_info_level_filters_debug_from_both_sources() -> None:
         headless_logging.log_callback("hidden debug", loglevel="debug")
         with mock.patch(
             "celune.logging._celune_logger_name",
-            return_value="celune.cedts",
+            return_value="celune.core",
         ):
-            headless_logging.log_callback("hidden CEDTS debug record")
+            headless_logging.log_callback("[CEDTS] hidden CEDTS debug record")
         httpx_logger.debug("hidden third-party record")
         httpx_logger.info("visible record")
     finally:

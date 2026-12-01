@@ -57,13 +57,18 @@ def _record_level(
     severity: str,
     loglevel: LogLevel,
     logger_name: str,
+    message: str,
 ) -> int:
     """Map callback severity and source verbosity to Python's log levels."""
     if severity == "error":
         return logging.ERROR
     if severity == "warning":
         return logging.WARNING
-    if loglevel == "debug" or logger_name == "celune.cedts":
+    if (
+        loglevel == "debug"
+        or logger_name == "celune.cedts"
+        or message.startswith("[CEDTS] ")
+    ):
         return logging.DEBUG
     return logging.INFO
 
@@ -126,7 +131,7 @@ class HeadlessLogging:
 
         logger_name = _celune_logger_name()
         logger = logging.getLogger(logger_name)
-        logger.log(_record_level(severity, loglevel, logger_name), msg)
+        logger.log(_record_level(severity, loglevel, logger_name, msg), msg)
 
     def error_callback(self, msg: str) -> None:
         """Forward one Celune error callback as a standard error record."""
