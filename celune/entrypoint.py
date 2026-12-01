@@ -12,25 +12,20 @@ import platform
 import warnings
 import contextlib
 import subprocess
+from dataclasses import dataclass
+from collections.abc import Callable
+from importlib import util, import_module
 from types import ModuleType, SimpleNamespace
 from typing import TYPE_CHECKING, NoReturn, Optional
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from importlib import util, import_module
-from dataclasses import dataclass
-from collections.abc import Callable
 
+from celune.i18n import string
+from celune.typing.common import Config
+from celune.terminal import set_terminal_status
 from celune import REVISION, __tagline__, __version__
 from celune.vcs import is_git_checkout, git_checkout_hint
-from celune.i18n import string
-from celune.paths import (
-    project_root,
-    runtime_root,
-    running_compiled,
-    migrate_legacy_app_data,
-    configure_huggingface_runtime,
-)
 from celune.config import config_log_level, normalize_log_level
-from celune.terminal import set_terminal_status
+from celune.exceptions import CEVoiceDependencyUnavailableError
 from celune.constants import (
     APP_NAME,
     APP_SLUG,
@@ -38,8 +33,13 @@ from celune.constants import (
     SUPPORTED_CUDA_VERSIONS,
     ExitCodes,
 )
-from celune.exceptions import CEVoiceDependencyUnavailableError
-from celune.typing.common import Config
+from celune.paths import (
+    project_root,
+    runtime_root,
+    running_compiled,
+    migrate_legacy_app_data,
+    configure_huggingface_runtime,
+)
 
 if TYPE_CHECKING:
     from celune.celune import Celune
@@ -207,10 +207,15 @@ def _print_startup_diagnostic(message: str, force: bool = False) -> None:
         _STARTUP_DIAGNOSTIC_SINK(message)
 
 
-def _flush_startup_diagnostics() -> None:
-    """Print queued startup diagnostics for non-interactive startup paths."""
+def _flush_startup_diagnostics(
+    log_callback: Optional[Callable[[str], None]] = None,
+) -> None:
+    """Flush queued startup diagnostics to logging or plain console output."""
     for message in _STARTUP_DIAGNOSTICS:
-        print(f"[startup] {message}", flush=True)
+        if log_callback is not None:
+            log_callback(message)
+        else:
+            print(f"[startup] {message}", flush=True)
     _STARTUP_DIAGNOSTICS.clear()
 
 
@@ -1819,34 +1824,40 @@ def start(
             finally:
                 _STARTUP_DIAGNOSTIC_SINK = None
         elif headless:
-            runtime = _load_core_runtime()
-            from celune.ui import CeluneHeadlessUI
+            from celune.logging import HeadlessLogging
 
-            ui_headless = CeluneHeadlessUI(config)
-            _print_startup_diagnostic(string("ui.startup_loading_core"))
-            celune = runtime.Celune(
-                tts_backend=backend,
-                log_callback=ui_headless.headless_log,
-                error_callback=ui_headless.headless_error,
-                log_level=active_log_level,
-                config=config,
-                startup_callback=_report_startup_progress,
-            )
-            ui_headless.celune = celune
-            _flush_startup_diagnostics()
+            headless_logging = HeadlessLogging(active_log_level)
+            try:
+                runtime = _load_core_runtime()
+                from celune.ui import CeluneHeadlessUI
 
-            if not celune.load():
-                _flush_startup_diagnostics()
-                print(string("cli.could_not_initialize", app_name=APP_NAME))
-                celune.close()
-                time.sleep(5)
-                sys.exit(runtime.ExitCodes.EXIT_FAILURE.value)
+                ui_headless = CeluneHeadlessUI()
+                _print_startup_diagnostic(string("ui.startup_loading_core"))
+                celune = runtime.Celune(
+                    tts_backend=backend,
+                    log_callback=headless_logging.log_callback,
+                    error_callback=headless_logging.error_callback,
+                    log_level=active_log_level,
+                    config=config,
+                    startup_callback=headless_logging.startup_callback,
+                )
+                ui_headless.celune = celune
+                _flush_startup_diagnostics(headless_logging.startup_callback)
 
-            _flush_startup_diagnostics()
+                if not celune.load():
+                    _flush_startup_diagnostics(headless_logging.startup_callback)
+                    print(string("cli.could_not_initialize", app_name=APP_NAME))
+                    celune.close()
+                    time.sleep(5)
+                    sys.exit(runtime.ExitCodes.EXIT_FAILURE.value)
 
-            print(string("cli.running_headless", app_name=APP_NAME))
-            print(string("cli.headless_extensions_only", app_name=APP_NAME))
-            ui_headless.run()
+                _flush_startup_diagnostics(headless_logging.startup_callback)
+
+                print(string("cli.running_headless", app_name=APP_NAME))
+                print(string("cli.headless_extensions_only", app_name=APP_NAME))
+                ui_headless.run()
+            finally:
+                headless_logging.close()
         else:
             _flush_startup_diagnostics()
             print(string("cli.no_ansi"))

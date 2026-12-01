@@ -6,8 +6,8 @@ import time
 import queue
 import signal
 import asyncio
+import logging
 import tempfile
-import warnings
 import threading
 from pathlib import Path
 from unittest import mock
@@ -24,17 +24,17 @@ from textual.containers import Vertical
 from textual.widgets import Label, Static, RichLog, TextArea, ProgressBar
 
 from celune.theme import colors
-from celune.celune import Celune
 from celune.utils import discard
+from celune.celune import Celune
 from celune.ui import app as ui_app
 from celune.ui import compat as ui_compat
 from celune.i18n import string, tagged_string
 from celune.ui import terminal as ui_terminal
-from celune.typing.modes import OperationState
-from celune.ui.headless import CeluneHeadlessUI
 from celune.ui import resources as ui_resources
 from celune.constants import APP_NAME, ExitCodes
 from celune.core import lifecycle as core_lifecycle
+from celune.typing.modes import OperationState
+from celune.ui.headless import CeluneHeadlessUI
 from celune.extensions.events import EventDispatcher
 from celune.dataclasses.events import CharacterChangedEvent
 from celune.ui.app import (
@@ -859,18 +859,6 @@ class TestUIStartup:
         assert ui.safe_log.call_args_list == [
             mock.call("visible", "info", loglevel="info")
         ]
-
-    def test_headless_log_preserves_backend_log_level_filtering(self) -> None:
-        """Verify headless isolated backend logs honor the configured level."""
-        ui = CeluneHeadlessUI({"headless_nocolor": True})
-        ui.celune = cast(Celune, SimpleNamespace(log_level="info"))
-
-        with mock.patch("builtins.print") as print_output:
-            ui.headless_log("hidden", loglevel="debug")
-            print_output.assert_not_called()
-
-            ui.headless_log("visible", loglevel="info")
-            print_output.assert_called_once()
 
     def test_crossfade_vc_overlap_keeps_mono_audio_one_dimensional(self) -> None:
         """Verify mono live VC overlap crossfades stay valid 1D audio."""
@@ -1739,7 +1727,7 @@ class TestUIStartup:
         self,
     ) -> None:
         """Verify headless shutdown clears OSC state left by startup."""
-        ui = CeluneHeadlessUI({"headless_nocolor": True})
+        ui = CeluneHeadlessUI()
 
         with (
             mock.patch("celune.ui.headless.supports_ansi", return_value=True),
@@ -1751,7 +1739,7 @@ class TestUIStartup:
 
     def test_headless_sigint_closes_celune_after_the_run_loop(self) -> None:
         """Handle Ctrl+C as a graceful exit and close Celune outside the signal handler."""
-        ui = CeluneHeadlessUI({"headless_nocolor": True})
+        ui = CeluneHeadlessUI()
         celune = mock.Mock()
         ui.celune = cast(Celune, celune)
 
@@ -1771,22 +1759,25 @@ class TestUIStartup:
         assert ui._exit
         celune.close.assert_called_once_with()
 
-    def test_headless_ui_warns_without_attached_celune(self) -> None:
-        """Verify headless mode warns before doing nothing without Celune."""
-        ui = CeluneHeadlessUI({"headless_nocolor": True})
+    def test_headless_ui_logs_without_attached_celune(
+        self,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """Verify headless startup warnings use Python's logging pipeline."""
+        ui = CeluneHeadlessUI()
+        caplog.set_level(logging.WARNING, logger="celune.ui.headless")
+
         with (
-            warnings.catch_warnings(record=True) as caught,
             mock.patch("celune.ui.headless.signal.signal"),
             mock.patch("celune.ui.headless.time.sleep", side_effect=KeyboardInterrupt),
             pytest.raises(KeyboardInterrupt),
         ):
-            warnings.simplefilter("always")
             ui.run()
 
-        assert len(caught) == 1
-        assert issubclass(caught[0].category, RuntimeWarning)
-        assert f"CeluneHeadlessUI has no attached {APP_NAME} instance" in str(
-            caught[0].message
+        assert len(caplog.records) == 1
+        assert caplog.records[0].name == "celune.ui.headless"
+        assert f"CeluneHeadlessUI has no attached {APP_NAME} instance" in (
+            caplog.records[0].message
         )
 
     def test_load_tts_marks_ui_error_when_startup_returns_false(self) -> None:

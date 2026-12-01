@@ -106,9 +106,6 @@ output_device: null
 # `false` - force full mode
 # `true` - force headless mode
 headless: false
-# use only VGA white while in headless mode
-headless_nocolor: false
-
 # Theme preference
 #
 # character packs can override the theme colors

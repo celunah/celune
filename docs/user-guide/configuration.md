@@ -27,7 +27,6 @@ before the interface opens. `celune config view` prints the active file and
 | `mode` | `performance` | `performance`, `converse`, or `agent`. The former `speak` name remains compatible. |
 | `vram` | `medium` | Model-size and memory preset: `low`, `medium`, `high`, or `xhigh`. Persona and standard agent models need `high`. Smart 8B-tier Persona models need `xhigh`. |
 | `headless` | `false` | Suppress the Textual interface. |
-| `headless_nocolor` | `false` | Suppress color in headless output. |
 | `theme` | `dark` | `dark` or `light`. A pack can supply its own accent colors. |
 | `use_normalizer` | `false` | Enable the optional text normalizer. |
 | `captions` | `false` | Enable IPA forced alignment for speech caption timing. |

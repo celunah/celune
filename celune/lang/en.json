@@ -1047,7 +1047,6 @@
     "ui.settings_explanation.celune.inference_mode": "Choose native libraries or GGUF inference where supported. Changes apply after restart.",
     "ui.settings_explanation.backend": "Choose the speech backend {app_name} should use.",
     "ui.settings_explanation.headless": "Choose whether {app_name} runs without the Textual interface. Null enables automatic detection.",
-    "ui.settings_explanation.headless_nocolor": "Disable ANSI colors in headless output.",
     "ui.settings_explanation.input_device": "Choose the microphone device, or use the system default.",
     "ui.settings_explanation.ipa": "Convert IPA input into an English-like pronunciation before speaking.",
     "ui.settings_explanation.locale": "Choose the interface language, or follow the system locale automatically.",

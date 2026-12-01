@@ -5,10 +5,10 @@ import io
 import sys
 import contextlib
 import subprocess
-from types import SimpleNamespace
-from typing import Optional
-from pathlib import Path, PureWindowsPath
 from unittest import mock
+from typing import Optional
+from types import SimpleNamespace
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
@@ -27,6 +27,18 @@ class TestDoctorCommand:
             entrypoint._report_startup_progress("Installing backend dependencies...")
 
         assert capsys.readouterr().out == "Installing backend dependencies...\n"
+
+    def test_queued_startup_diagnostics_use_the_logging_callback(self, capsys) -> None:
+        """Flush queued headless diagnostics through the configured log path."""
+        diagnostics = ["Checking core imports"]
+        callback = mock.Mock()
+
+        with mock.patch.object(entrypoint, "_STARTUP_DIAGNOSTICS", diagnostics):
+            entrypoint._flush_startup_diagnostics(callback)
+
+        callback.assert_called_once_with("Checking core imports")
+        assert not diagnostics
+        assert capsys.readouterr().out == ""
 
     def test_startup_progress_uses_the_active_ui_sink(self, capsys) -> None:
         """Deliver live setup progress to the UI when its sink is available."""

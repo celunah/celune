@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Tests for the shared standard-library logging bridge."""
+
+import io
+import logging
+from unittest import mock
+
+from celune.logging import (
+    HeadlessLogging,
+    _logger_name_from_module,
+)
+
+
+def test_logger_names_follow_celune_package_boundaries() -> None:
+    """Compress Celune module paths into the expected logger namespaces."""
+    assert _logger_name_from_module("celune.core.lifecycle") == "celune.core"
+    assert _logger_name_from_module("celune.audio") == "celune.audio"
+    assert _logger_name_from_module("celune.cedts.remote") == "celune.cedts"
+    assert _logger_name_from_module("celune.core.callbacks") is None
+    assert _logger_name_from_module("httpx") is None
+
+
+def test_headless_logging_unifies_celune_and_third_party_records() -> None:
+    """Format Celune callbacks and third-party records through one handler."""
+    root_logger = logging.getLogger()
+    original_handlers = root_logger.handlers[:]
+    original_level = root_logger.level
+    httpx_logger = logging.getLogger("httpx")
+    httpx_level = httpx_logger.level
+    httpx_handlers = httpx_logger.handlers[:]
+    httpx_propagate = httpx_logger.propagate
+    httpx_logger.handlers.clear()
+    httpx_logger.setLevel(logging.NOTSET)
+    httpx_logger.propagate = True
+    output = io.StringIO()
+    headless_logging = HeadlessLogging("debug", output)
+
+    try:
+        with mock.patch(
+            "celune.logging._celune_logger_name",
+            side_effect=(
+                "celune.core",
+                "celune.audio",
+                "celune.cedts",
+                "celune.core",
+            ),
+        ):
+            headless_logging.log_callback("Initializing...")
+            headless_logging.log_callback(
+                "No suitable audio device.",
+                "warning",
+            )
+            httpx_logger.info("HTTP Request: GET https://example.test/ 200 OK")
+            headless_logging.log_callback(
+                "HANDSHAKE, version=[1,5], client=core, server=worker, id=98d0f0c659b14c32b54349603a65c887",
+                loglevel="debug",
+            )
+            headless_logging.error_callback("Core failed to initialize.")
+            headless_logging.startup_callback("Core initialized.")
+    finally:
+        headless_logging.close()
+        httpx_logger.handlers[:] = httpx_handlers
+        httpx_logger.setLevel(httpx_level)
+        httpx_logger.propagate = httpx_propagate
+
+    assert output.getvalue().splitlines() == [
+        "INFO celune.core Initializing...",
+        "WARNING celune.audio No suitable audio device.",
+        "INFO httpx HTTP Request: GET https://example.test/ 200 OK",
+        "DEBUG celune.cedts HANDSHAKE, version=[1,5], client=core, server=worker, id=98d0f0c659b14c32b54349603a65c887",
+        "ERROR celune.core Core failed to initialize.",
+        "INFO celune.core Core initialized.",
+    ]
+    assert root_logger.handlers == original_handlers
+    assert root_logger.level == original_level
+
+
+def test_headless_info_level_filters_debug_from_both_sources() -> None:
+    """Apply the same minimum level to Celune and third-party records."""
+    httpx_logger = logging.getLogger("httpx")
+    httpx_level = httpx_logger.level
+    httpx_handlers = httpx_logger.handlers[:]
+    httpx_propagate = httpx_logger.propagate
+    httpx_logger.handlers.clear()
+    httpx_logger.setLevel(logging.NOTSET)
+    httpx_logger.propagate = True
+    output = io.StringIO()
+    headless_logging = HeadlessLogging("info", output)
+
+    try:
+        headless_logging.log_callback("hidden verbose", loglevel="verbose")
+        headless_logging.log_callback("hidden debug", loglevel="debug")
+        httpx_logger.debug("hidden third-party record")
+        httpx_logger.info("visible record")
+    finally:
+        headless_logging.close()
+        httpx_logger.handlers[:] = httpx_handlers
+        httpx_logger.setLevel(httpx_level)
+        httpx_logger.propagate = httpx_propagate
+
+    assert output.getvalue().splitlines() == ["INFO httpx visible record"]
+
+
+def test_headless_verbose_level_shows_verbose_but_not_debug_records() -> None:
+    """Show verbose Celune callbacks without enabling standard debug logs."""
+    output = io.StringIO()
+    headless_logging = HeadlessLogging("verbose", output)
+
+    try:
+        with mock.patch(
+            "celune.logging._celune_logger_name",
+            return_value="celune.core",
+        ):
+            headless_logging.log_callback("visible verbose", loglevel="verbose")
+            headless_logging.log_callback("visible info")
+            headless_logging.log_callback("hidden debug", loglevel="debug")
+    finally:
+        headless_logging.close()
+
+    assert output.getvalue().splitlines() == [
+        "INFO celune.core visible verbose",
+        "INFO celune.core visible info",
+    ]
