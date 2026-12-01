@@ -13,10 +13,11 @@ from typing import Never, ClassVar, Optional, cast, final
 from ..i18n import string
 from ..utils import discard
 from ..celune import Celune
-from ..typing.aliases import LogLevel
 from ..config import Config, config_bool
+from ..typing.aliases import LogLevel
 from ..constants import SIGTSTP, APP_NAME
 from ..watchdog import launcher_loss_requested
+from ..terminal import clear_terminal_status, supports_ansi
 
 
 @final
@@ -145,10 +146,15 @@ class CeluneHeadlessUI:
     def close(self) -> None:
         """Exit from Celune's headless interface."""
         self._exit = True
-        if self.celune is not None:
-            self.celune.close()
-
-        CeluneHeadlessUI._instance = None
+        try:
+            if self.celune is not None:
+                self.celune.close()
+        finally:
+            try:
+                if supports_ansi():
+                    clear_terminal_status()
+            finally:
+                CeluneHeadlessUI._instance = None
 
     def _install_windows_signal_handler(self) -> None:
         """Install Windows console shutdown handler."""

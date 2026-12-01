@@ -1735,6 +1735,20 @@ class TestUIStartup:
         assert not cancel_thread.is_alive()
         assert (ui.call_from_thread.call_count) == (2)
 
+    def test_headless_close_clears_terminal_status_when_ansi_is_supported(
+        self,
+    ) -> None:
+        """Verify headless shutdown clears OSC state left by startup."""
+        ui = CeluneHeadlessUI({"headless_nocolor": True})
+
+        with (
+            mock.patch("celune.ui.headless.supports_ansi", return_value=True),
+            mock.patch("celune.ui.headless.clear_terminal_status") as clear_status,
+        ):
+            ui.close()
+
+        clear_status.assert_called_once_with()
+
     def test_headless_sigint_closes_celune_after_the_run_loop(self) -> None:
         """Handle Ctrl+C as a graceful exit and close Celune outside the signal handler."""
         ui = CeluneHeadlessUI({"headless_nocolor": True})

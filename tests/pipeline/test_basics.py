@@ -2003,15 +2003,33 @@ class TestPipelineAsync:
         ):
             await run_playback_worker(cast(Celune, engine))
 
-        assert engine.errors[-1] == "No suitable audio devices"
+        assert not engine.errors
         warning_messages = [
             msg for msg, severity in engine.messages if severity == "warning"
         ]
-        assert warning_messages
-        assert (
-            "the specified output device name has multiple matches"
-            in warning_messages[-1]
+        assert any("cannot play sound locally" in msg for msg in warning_messages)
+        assert any(
+            "the specified output device name has multiple matches" in msg
+            for msg in warning_messages
         )
+
+    def test_portaudio_failure_reports_client_audio_fallback_as_warning(self) -> None:
+        """Verify unavailable local playback is nonfatal to clients."""
+        engine = make_pipeline_engine()
+        failure = playback.sd.PortAudioError("no output device")
+
+        with mock.patch(
+            "celune.pipeline.playback.sd.OutputStream",
+            side_effect=failure,
+        ):
+            assert not playback._ensure_playback_stream(cast(Celune, engine), 48000)
+
+        assert not engine.errors
+        assert any(
+            "cannot play sound locally" in msg and severity == "warning"
+            for msg, severity in engine.messages
+        )
+        assert not any(severity == "error" for _, severity in engine.messages)
 
     async def test_playback_worker_does_not_emit_idle_for_non_idle_completion_marker(
         self,

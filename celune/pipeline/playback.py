@@ -861,7 +861,10 @@ def _ensure_playback_stream_unlocked(engine: Celune, sample_rate: int) -> bool:
     except ValueError as error:
         if not getattr(engine, "audio_unavailable", False):
             engine.log(str(error), "warning")
-            engine.error_callback(string("pipeline.no_audio_devices_short"))
+            engine.log(
+                string("pipeline.no_audio_device", app_name=APP_NAME),
+                "warning",
+            )
         engine._audio_unavailable = True
         return False
     except sd.PortAudioError as error:
@@ -872,10 +875,12 @@ def _ensure_playback_stream_unlocked(engine: Celune, sample_rate: int) -> bool:
                     error,
                     getattr(engine, "log_level", "info"),
                 ),
-                "error",
+                "warning",
             )
-            engine.log(string("pipeline.no_audio_device"), "error")
-            engine.error_callback(string("pipeline.no_audio_devices_short"))
+            engine.log(
+                string("pipeline.no_audio_device", app_name=APP_NAME),
+                "warning",
+            )
         engine._audio_unavailable = True
         return False
 
