@@ -45,14 +45,14 @@ def test_headless_logging_unifies_celune_and_third_party_records() -> None:
                 "celune.core",
             ),
         ):
-            headless_logging.log_callback("Initializing...")
+            headless_logging.log_callback("[AGENT] Initializing...")
             headless_logging.log_callback(
                 "No suitable audio device.",
                 "warning",
             )
             httpx_logger.info("HTTP Request: GET https://example.test/ 200 OK")
             headless_logging.log_callback(
-                "HANDSHAKE, version=[1,5], client=core, server=worker, id=98d0f0c659b14c32b54349603a65c887",
+                "[CEDTS] HANDSHAKE, version=[1,5], client=core, server=worker, id=98d0f0c659b14c32b54349603a65c887",
                 loglevel="debug",
             )
             headless_logging.error_callback("Core failed to initialize.")
@@ -64,15 +64,47 @@ def test_headless_logging_unifies_celune_and_third_party_records() -> None:
         httpx_logger.propagate = httpx_propagate
 
     assert output.getvalue().splitlines() == [
-        "INFO celune.core Initializing...",
-        "WARNING celune.audio No suitable audio device.",
-        "INFO httpx HTTP Request: GET https://example.test/ 200 OK",
-        "DEBUG celune.cedts HANDSHAKE, version=[1,5], client=core, server=worker, id=98d0f0c659b14c32b54349603a65c887",
-        "ERROR celune.core Core failed to initialize.",
-        "INFO celune.core Core initialized.",
+        "INFO     celune.core Initializing...",
+        "WARNING  celune.audio No suitable audio device.",
+        "INFO     httpx HTTP Request: GET https://example.test/ 200 OK",
+        (
+            "DEBUG    celune.cedts HANDSHAKE, version=[1,5], "
+            "client=core, server=worker, id=98d0f0c659b14c32b54349603a65c887"
+        ),
+        "ERROR    celune.core Core failed to initialize.",
+        "INFO     celune.core Core initialized.",
     ]
     assert root_logger.handlers == original_handlers
     assert root_logger.level == original_level
+
+
+def test_headless_logging_colors_and_aligns_severity_columns() -> None:
+    """Color severity labels, strip leading tags, and align logger names."""
+    output = io.StringIO()
+    with mock.patch("celune.logging.supports_ansi", return_value=True):
+        headless_logging = HeadlessLogging("debug", output)
+
+    try:
+        with mock.patch(
+            "celune.logging._celune_logger_name",
+            side_effect=("celune.core", "celune.audio", "celune.core"),
+        ):
+            headless_logging.log_callback("[CEDTS] Initializing...")
+            headless_logging.log_callback(
+                "No suitable audio device.",
+                "warning",
+            )
+            headless_logging.error_callback("Core failed to initialize.")
+    finally:
+        headless_logging.close()
+
+    lines = output.getvalue().splitlines()
+    assert lines == [
+        "\x1b[34mINFO\x1b[0m     celune.core Initializing...",
+        "\x1b[33mWARNING\x1b[0m  celune.audio No suitable audio device.",
+        "\x1b[31mERROR\x1b[0m    celune.core Core failed to initialize.",
+    ]
+    assert len({line.index("celune.") for line in lines}) == 1
 
 
 def test_headless_info_level_filters_debug_from_both_sources() -> None:
@@ -98,7 +130,7 @@ def test_headless_info_level_filters_debug_from_both_sources() -> None:
         httpx_logger.setLevel(httpx_level)
         httpx_logger.propagate = httpx_propagate
 
-    assert output.getvalue().splitlines() == ["INFO httpx visible record"]
+    assert output.getvalue().splitlines() == ["INFO     httpx visible record"]
 
 
 def test_headless_verbose_level_shows_verbose_but_not_debug_records() -> None:
@@ -118,6 +150,6 @@ def test_headless_verbose_level_shows_verbose_but_not_debug_records() -> None:
         headless_logging.close()
 
     assert output.getvalue().splitlines() == [
-        "INFO celune.core visible verbose",
-        "INFO celune.core visible info",
+        "INFO     celune.core visible verbose",
+        "INFO     celune.core visible info",
     ]

@@ -106,12 +106,14 @@ overrides are useful for one process, a service wrapper, or a packaged launcher.
 ## Headless logs
 
 Headless logs use Python's `logging` pipeline and are written to standard error
-as `LEVEL LOGGER MESSAGE`. Celune callback logs and third-party Python logger
-records share the same handler, for example `INFO celune.core Initializing...`
-and `INFO httpx HTTP Request: ... 200 OK`. `log_level: info` shows info and
-higher-severity records, `verbose` also enables Celune's verbose records, and
-`debug` includes debug records. Headless mode restores the previous root
-logging configuration when it exits.
+as `LEVEL LOGGER MESSAGE`. Severity labels are padded for alignment and colored
+on ANSI terminals: info is blue, warnings are yellow, and errors are red.
+Leading message tags such as `[CEDTS]` are removed. Celune callback logs and
+third-party Python logger records share the same handler, for example
+`INFO     celune.core Initializing...` and `INFO     httpx HTTP Request: ... 200 OK`.
+`log_level: info` shows info and higher-severity records, `verbose` also enables
+Celune's verbose records, and `debug` includes debug records. Headless mode
+restores the previous root logging configuration when it exits.
 
 ## Doctor checks
 

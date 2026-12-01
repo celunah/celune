@@ -1,11 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 """Standard Python logging integration for headless mode."""
 
+import re
 import sys
+import copy
 import logging
 from typing import Optional, TextIO
 
+from .terminal import supports_ansi
 from .typing.aliases import LogLevel
+
+_LOG_TAG_PREFIX = re.compile(r"^(?:\[[A-Za-z][A-Za-z0-9_-]*\]\s*)+")
+_LOG_LEVEL_WIDTH = 8
+_LOG_LEVEL_COLORS = {
+    "INFO": "34",
+    "WARNING": "33",
+    "ERROR": "31",
+    "CRITICAL": "31",
+}
 
 _CENTRAL_CELUNE_LOGGERS = frozenset(
     {
@@ -52,6 +64,29 @@ def _record_level(severity: str, loglevel: LogLevel) -> int:
     return logging.INFO
 
 
+class _HeadlessLogFormatter(logging.Formatter):
+    """Remove message tags and align, then color, severity labels."""
+
+    def __init__(self, use_color: bool) -> None:
+        super().__init__("%(levelname)s %(name)s %(message)s")
+        self._use_color = use_color
+
+    def format(self, record: logging.LogRecord) -> str:
+        """Format one record with stripped tags and an aligned level column."""
+        formatted_record = copy.copy(record)
+        formatted_record.msg = _LOG_TAG_PREFIX.sub("", record.getMessage())
+        formatted_record.args = ()
+        level_name = formatted_record.levelname
+        padded_level = level_name.ljust(_LOG_LEVEL_WIDTH)
+        color = _LOG_LEVEL_COLORS.get(level_name)
+        if self._use_color and color is not None:
+            padded_level = (
+                f"\x1b[{color}m{level_name}\x1b[0m{padded_level[len(level_name) :]}"
+            )
+        formatted_record.levelname = padded_level
+        return super().format(formatted_record)
+
+
 class HeadlessLogging:
     """Temporarily route Celune and Python log records to one stream handler."""
 
@@ -64,7 +99,7 @@ class HeadlessLogging:
         self._handler = logging.StreamHandler(output)
         self._handler.setLevel(minimum_level)
         self._handler.setFormatter(
-            logging.Formatter("%(levelname)s %(name)s %(message)s")
+            _HeadlessLogFormatter(supports_ansi(self._handler.stream))
         )
         for handler in self._previous_handlers:
             self._root_logger.removeHandler(handler)
