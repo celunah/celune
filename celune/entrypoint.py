@@ -1853,8 +1853,10 @@ def start(
 
                 _flush_startup_diagnostics(headless_logging.startup_callback)
 
-                print(string("cli.running_headless", app_name=APP_NAME))
-                print(string("cli.headless_extensions_only", app_name=APP_NAME))
+                headless_logging.startup_callback(
+                    string("cli.running_headless", app_name=APP_NAME)
+                )
+                headless_logging.startup_callback(string("cli.headless_entrypoints"))
                 ui_headless.run()
             finally:
                 headless_logging.close()

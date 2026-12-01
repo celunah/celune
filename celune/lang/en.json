@@ -276,7 +276,7 @@
     "cli.fix_failed": "warning: could not fix all detected problems",
     "cli.full_traceback": "for full traceback:",
     "cli.full_traceback_title": "For full traceback:",
-    "cli.headless_extensions_only": "While in this mode, input is only possible via {app_name} extensions.",
+    "cli.headless_entrypoints": "Use the REST API, WebUI, MCP server, Python API, or extensions to submit work.",
     "cli.help_available_commands": "Available commands:",
     "cli.help_config_command": "config [view/edit]",
     "cli.help_default_start": "Providing no arguments implicitly defaults to starting {app_name}.",

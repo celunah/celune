@@ -100,8 +100,9 @@ output_device: null
 
 # Headless mode
 #
-# this will disable the UI and only API, WebUI, MCP servers, or extensions can make
-# Celune perform any actions
+# this will disable the UI
+# use the REST API, WebUI, MCP server, Python API, or extensions to make Celune
+# perform actions
 # `null` - auto-detect the session and start in a compatible mode
 # `false` - force full mode
 # `true` - force headless mode
