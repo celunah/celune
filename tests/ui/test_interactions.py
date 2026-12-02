@@ -17,7 +17,7 @@ import pytest
 import numpy as np
 from textual import events
 from textual.widget import Widget
-from textual.widgets import Label, RichLog, TextArea, ProgressBar
+from textual.widgets import Label, TextArea, ProgressBar
 
 from celune.ui.app import (
     Button,
@@ -26,6 +26,7 @@ from celune.ui.app import (
     ButtonActions,
     ProgressLabel,
 )
+from celune.ui.log import SelectableRichLog as RichLog
 from celune.i18n import string
 from celune.theme import colors
 from celune.celune import Celune

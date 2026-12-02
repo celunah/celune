@@ -21,12 +21,13 @@ import numpy as np
 from textual import events
 from textual.app import App
 from textual.containers import Vertical
-from textual.widgets import Label, Static, RichLog, TextArea, ProgressBar
+from textual.widgets import Label, Static, TextArea, ProgressBar
 
 from celune.theme import colors
 from celune.utils import discard
 from celune.celune import Celune
 from celune.ui import app as ui_app
+from celune.ui.log import SelectableRichLog as RichLog
 from celune.ui import compat as ui_compat
 from celune.i18n import string, tagged_string
 from celune.ui import terminal as ui_terminal

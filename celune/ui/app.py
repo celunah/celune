@@ -48,6 +48,7 @@ from textual import (
 
 from .buttons import CeluneButton
 from .loading import CeluneLoadingScreen
+from .log import SelectableRichLog
 from ..i18n import string, tagged_string
 from ..typing.agent import AgentTaskState
 from ..typing.modes import OperationState
@@ -92,7 +93,7 @@ Message = textual_message.Message
 Input = widgets.Input
 Label = widgets.Label
 Static = widgets.Static
-RichLog = widgets.RichLog
+RichLog = SelectableRichLog
 TextArea = widgets.TextArea
 ProgressBar = widgets.ProgressBar
 TextualButton = widgets.Button

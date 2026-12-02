@@ -67,7 +67,10 @@ worker cannot directly corrupt the panel. Each background notification
 reconciles retained history with the rendered entries, so messages are not lost
 if a repaint or loading transition overlaps delivery. Switching themes repaints
 existing entries with the selected severity colors. The same entries are also
-appended to Celune's persisted `celune.log` file for troubleshooting.
+appended to Celune's persisted `celune.log` file for troubleshooting. Drag the
+left mouse button across log text to highlight it, then press `Ctrl+C` to copy
+the selection through the terminal's clipboard integration. Clipboard support
+depends on the terminal emulator.
 Captured stdout and stderr lines are classified from explicit severity tags,
 warning or exception markers, and deprecation notices before falling back to
 the stream's default severity.
