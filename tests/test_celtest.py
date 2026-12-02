@@ -11,9 +11,61 @@ from typing import cast
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 import tests.celtest as celtest_plugin
 from celune.utils import discard
 from tests.celtest import CeltestMetadata, celtest
+
+
+def _run_timeout_test(
+    tmp_path: Path,
+    method: str,
+    *,
+    parallel: bool = False,
+) -> subprocess.CompletedProcess[str]:
+    """Run one deliberately stalled test using pytest-timeout."""
+    test_file = tmp_path / "test_timeout.py"
+    test_file.write_text(
+        """
+import time
+from tests.celtest import celtest
+
+@celtest("stalled test")
+def test_stalled():
+    time.sleep(10)
+""",
+        encoding="utf-8",
+    )
+    project_root = str(Path(__file__).resolve().parents[1])
+    environment = os.environ.copy()
+    environment.pop("PYTEST_ADDOPTS", None)
+    environment["PYTHONPATH"] = project_root
+    environment["PYTHONIOENCODING"] = "utf-8"
+    arguments = [
+        sys.executable,
+        "-m",
+        "pytest",
+        "-p",
+        "tests.celtest",
+        "-v",
+        "--timeout=0.05",
+        f"--timeout-method={method}",
+        "--randomly-dont-reorganize",
+    ]
+    if parallel:
+        arguments.extend(("-n", "2"))
+    arguments.append(str(test_file))
+    return subprocess.run(
+        arguments,
+        cwd=project_root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+        env=environment,
+        timeout=15,
+    )
 
 
 class TestCeltest:
@@ -172,6 +224,14 @@ version = "4.5.6"
 
         assert messages == ["."]
 
+    def test_celtest_timeout_status_uses_the_red_t_marker(self) -> None:
+        """Verify timed-out tests use Celtest's red T result marker."""
+        record = celtest_plugin._TestRecord("test_timeout", "timeout", None)
+        record.status = "timeout"
+
+        assert celtest_plugin._compact_symbol(record) == "T"
+        assert celtest_plugin._compact_color(record) == "red"
+
     def test_celtest_non_ansi_compact_fallback_emits_plain_final_result(self) -> None:
         """Verify non-ANSI compact output emits no color or processing marker."""
         writes: list[tuple[str, dict[str, bool]]] = []
@@ -212,6 +272,47 @@ version = "4.5.6"
             celtest_plugin._state = previous_state
 
         assert writes == [("E", {})]
+
+    def test_celtest_reports_signal_timeout_as_a_red_t(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Verify pytest-timeout signal reports become Celtest timeout results."""
+        if os.name == "nt":
+            pytest.skip("pytest-timeout signal mode requires SIGALRM")
+
+        result = _run_timeout_test(tmp_path, "signal")
+        output = result.stdout + result.stderr
+
+        assert result.returncode == 1
+        assert "T stalled test" in output
+        assert "T timeouts" in output
+        assert "Timeout (>0.05s) from pytest-timeout." in output
+
+    def test_celtest_marks_thread_timeout_before_pytest_exits(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Verify Celtest emits T before a hard thread timeout exits pytest."""
+        result = _run_timeout_test(tmp_path, "thread")
+        output = result.stdout + result.stderr
+
+        assert result.returncode == 1
+        assert "T stalled test" in output
+        assert "Timeout" in output
+
+    def test_celtest_marks_thread_timeout_from_an_xdist_worker(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Verify worker thread timeouts retain Celtest's T marker."""
+        result = _run_timeout_test(tmp_path, "thread", parallel=True)
+        output = result.stdout + result.stderr
+
+        assert result.returncode != 0
+        assert "T stalled test" in output
+        assert "passed 0/1" in output, output
+        assert "stalled test: Exceeded the 0.05-second test timeout." in output
 
     def test_celtest_non_ansi_verbose_fallback_emits_one_plain_line(self) -> None:
         """Verify non-ANSI verbose output uses a final newline without redraws."""

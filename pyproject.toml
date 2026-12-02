@@ -136,6 +136,8 @@ dev = [
     "pytest",
     # Randomize test order and report a seed for reproducing failures.
     "pytest-randomly>=5.1.0",
+    # Fail tests that exceed Celtest's per-test runtime limit.
+    "pytest-timeout>=2.4.0",
     # Installing these permits parallel test execution.
     # Parallel tests consume lots of memory. If your system is weaker, run the basic test suite instead.
     "pytest-testmon",
@@ -273,6 +275,8 @@ display_name = "Celune"
 [tool.pytest.ini_options]
 # Give each session a fresh order. pytest-randomly reports the seed for replay.
 addopts = ["--randomly-seed=default"]
+# A stalled test fails instead of blocking the suite indefinitely.
+timeout = 120.0
 markers = [
     "e2e: exercises a user-facing workflow across application layers",
 ]
