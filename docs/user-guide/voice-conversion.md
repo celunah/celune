@@ -57,9 +57,11 @@ Use `/vcmode talk` for ordinary speech and `/vcmode sing` for F0-conditioned
 singing. The UI exposes a button for changing F0 mode.
 
 To inspect the live signal, run `/vcdebug on`, speak through live VC, stop the
-microphone stream, then run `/vcdebug off`. The application saves the raw microphone
+microphone stream, then run `/vcdebug off`. The application saves the raw
+microphone
 capture and converted output as `microphone.flac` and `converted.flac` in a
-temporary folder under the application's AppData directory. Both files use 48 kHz, 24-bit
+temporary folder under the application's AppData directory. Both files use 48
+kHz, 24-bit
 FLAC. Debug capture writes asynchronously and does not change the audio sent to
 the converter or playback. Turn it off to finish exporting the files. The files
 remain there for inspection. Delete the temporary folder when they are no

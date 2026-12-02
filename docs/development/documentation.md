@@ -85,6 +85,7 @@ Before committing documentation, confirm that:
 - commands, paths, calls, fields, and examples match the current source
 - failure, compatibility, or verification behavior is documented where needed
 - links and navigation resolve
-- `uv run --no-project --with-requirements docs/requirements.txt mkdocs build --strict`
+- `uv run --no-project --with-requirements docs/requirements.txt mkdocs build
+  --strict`
   succeeds
 - `git diff --check` reports no whitespace errors.

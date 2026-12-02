@@ -21,7 +21,8 @@ to use their native adapter. Ming3 requires audio.cpp in both modes.
 When a GGUF runtime or package cannot initialize, the application closes the
 candidate and attempts native inference once. It logs the reason and keeps
 the effective runtime for that loaded component. Generation errors are returned
-through the current backend error path and do not replay a request through another
+through the current backend error path and do not replay a request through
+another
 runtime. Consent, policy, cancellation, and invalid-request errors remain
 direct. TTS model identity and runtime metadata arrive from the worker in a
 CEDTS `metadata` event. Persona logs the same model, effective runtime, and
@@ -138,9 +139,12 @@ Linux x86_64 with CUDA 12.8.
 FireRedTTS3 remains native because the pinned audio.cpp guide marks its TTS
 implementation offline-only, which cannot satisfy Celune's streaming contract.
 Seed-VC is a voice-conversion backend and does not participate in TTS runtime
-selection. The feature audit uses the pinned [audio.cpp v0.9.4 TTS guide](https://github.com/0xShug0/audio.cpp/blob/v0.9.4/docs/tts.md),
-the [Qwen3 TTS guide](https://github.com/0xShug0/audio.cpp/blob/v0.9.4/docs/models/qwen3_tts.md),
-and the [DotTTS guide](https://github.com/0xShug0/audio.cpp/blob/v0.9.4/docs/models/dots_tts.md).
+selection. The feature audit uses the pinned [audio.cpp v0.9.4 TTS
+guide](https://github.com/0xShug0/audio.cpp/blob/v0.9.4/docs/tts.md),
+the [Qwen3 TTS
+guide](https://github.com/0xShug0/audio.cpp/blob/v0.9.4/docs/models/qwen3_tts.md),
+and the [DotTTS
+guide](https://github.com/0xShug0/audio.cpp/blob/v0.9.4/docs/models/dots_tts.md).
 
 Ming3 uses audio.cpp release `v0.9.4`. Its GGUF files are pinned to repository
 revision `2eb8d37c7f10672e69c8aa33091baa04c461b66c`:
@@ -151,7 +155,8 @@ revision `2eb8d37c7f10672e69c8aa33091baa04c461b66c`:
 | `ming-3.0-tts-0.5b-q8_0.gguf` | 1,742,280,896 | `fcf2aa25e8e9cf2065a936e506581735c64d6255fb7869f09fbb61a2dde09aa1` | `Q8_0` |
 
 The audio.cpp runtime supports Windows x64 with CUDA 13.3 and Ubuntu Linux x64
-with CUDA 12.8. Windows downloads both `audio-v0.9.4-bin-windows-x64-cuda13.3.zip`
+with CUDA 12.8. Windows downloads both
+`audio-v0.9.4-bin-windows-x64-cuda13.3.zip`
 (`b05eceb8aa0a29e618b3af87e0c2fd0fb665034d181096eb868ed856bf656b8b`) and
 `audio-v0.9.4-cudart-windows-x64-cuda13.3.zip`
 (`b93fa9b9cb875ccea1aa81cb09fd6b02c9afda133de73bd119a73ff5d8db6d96`). Linux
@@ -164,7 +169,8 @@ loopback streaming server.
 
 If a required TTS runtime cannot initialize at startup, the application enters
 a recoverable startup error state, names the backend and failure, skips the
-ready event and readiness cue, and allows configuration recovery. Backend reloads
+ready event and readiness cue, and allows configuration recovery. Backend
+reloads
 use the existing rollback path to restore the last working backend. If
 Persona cannot initialize either runtime while TTS is healthy, Celune marks
 Persona unavailable and continues in speech-only mode.
@@ -172,7 +178,8 @@ Persona unavailable and continues in speech-only mode.
 Check the logs for `inference requested=... effective=...` and the subsequent
 `Loaded ... with ... inference at ... precision` line. For TTS, inspect the
 worker-to-core CEDTS `metadata` event or the remote backend's `model_metadata`
-value. The metadata packet uses exactly `model`, `type`, and `quant`. The `type` is
+value. The metadata packet uses exactly `model`, `type`, and `quant`. The `type`
+is
 `native` or `gguf`. A native fallback warning now includes the precise reason
 that the selected package, load options, or shared server could not be used.
 

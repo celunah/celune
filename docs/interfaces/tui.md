@@ -3,7 +3,8 @@
 The Textual UI is the primary interactive surface. It has a loading phase,
 status header, log panel, caption/progress area, input editor, voice/style
 button, optional VC controls, and rotating resource information. The
-application registers its default dark/light palette and mounts the loading screen before
+application registers its default dark/light palette and mounts the loading
+screen before
 importing or initializing the engine, Persona, agent, audio, backend, or model
 runtime, so the first frame is both themed and responsive. Pack-derived colors
 are applied later when the runtime is available. Those dependencies load in the
@@ -25,7 +26,8 @@ Pressing `^C` displays a temporary toast at the bottom of the interface:
 `You pressed ^C. Press ^Q to exit.`
 
 Core code can request a transient message with
-`Celune.toast(msg: str, severity: str = "info", *, duration: Optional[float] = None) -> None`.
+`Celune.toast(msg: str, severity: str = "info", *, duration: Optional[float] =
+None) -> None`.
 The TUI maps `info` to lavender, `warning` to yellow, and `error` to red. The
 message appears on one line, centered near the bottom, then fades after the
 duration. Omitting it uses three seconds. Each call replaces the visible toast.
@@ -186,7 +188,8 @@ Set `headless: true` or `CELUNE_HEADLESS=1` for service/API/extension use. Set
 `headless: null` to auto-detect the mode: Windows uses the full Textual UI.
 Linux uses Textual when a desktop session is detected, and uses headless mode
 for TTY-only or non-interactive sessions. If detection fails, the application
-attempts the full Textual UI and retains its existing unsupported-terminal handling.
+attempts the full Textual UI and retains its existing unsupported-terminal
+handling.
 The headless UI forwards logs and lifecycle callbacks but has no editable input
 box. Use the REST API, WebUI, MCP server, Python API, or extensions to submit
 work. Press Ctrl+C to request an orderly shutdown. Celune stops isolated backend

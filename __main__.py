@@ -14,6 +14,10 @@ else:
     sys.exit(1)
 
 print("I think you may have mistyped that.")
-commands: list[str] = ["`uv run python main.py`", *possible_entrypoints]
+commands: list[str] = [
+    "`uv run python main.py`",
+    "`uv run python -m celune`",
+    *possible_entrypoints,
+]
 print(f"Try running {', '.join(commands[:-1])} or {commands[-1]}.")
 sys.exit(1)

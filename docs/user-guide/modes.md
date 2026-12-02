@@ -27,7 +27,8 @@ as new public configuration.
 
 ## Text-to-speech flow
 
-In `performance` mode, `say()` and `/say` queue the supplied text literally. A new
+In `performance` mode, `say()` and `/say` queue the supplied text literally. A
+new
 request does not implicitly stop an utterance that is already playing. New
 requests are queued in FIFO order and generated after current playback finishes.
 Use `/stop` or `force_stop_speech()` when interruption is intentional. Celune

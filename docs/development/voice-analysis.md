@@ -64,7 +64,8 @@ speech generation. A process-start failure is reported as a warning.
 ## Cel Voice Score
 
 The generated report replaces the standalone cosine similarity summary with a
-Cel Voice Score (CVS) report. It shows the current utterance as `CVS[<language>]`,
+Cel Voice Score (CVS) report. It shows the current utterance as
+`CVS[<language>]`,
 the backend mean as `CVS[all]`, and the four component scores with their raw
 measurements. The backend aggregate is the arithmetic mean of complete CVS
 scores recorded for that backend.

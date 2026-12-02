@@ -63,7 +63,8 @@ current state. Caption text is sent to Discord only when
 `rpc.show_utterances` is enabled.
 Discord limits clients to five activity updates per 20 seconds, so Celune also
 rate-limits state changes and shutdown clears across the same rolling window
-([Discord Gateway documentation](https://github.com/discord/discord-api-docs/blob/main/developers/events/gateway-events.mdx)).
+([Discord Gateway
+documentation](https://github.com/discord/discord-api-docs/blob/main/developers/events/gateway-events.mdx)).
 Celune does not use a bot, OAuth authorization, or message, friend, guild, or
 voice APIs. Discord must be running and configured to display current activity.
 If the IPC connection is unavailable, Celune keeps running and retries. She
@@ -76,7 +77,8 @@ to keep caption text private while leaving state details enabled.
 Put backend-only constructor options under `backend_options` and the backend's
 registered name. The application passes only the selected backend's options to
 that backend's isolated worker. SoulX-Singer defaults to F0 melody-conditioning
-mode and full-section inference. Set `high_precision` to `false` for score conditioning
+mode and full-section inference. Set `high_precision` to `false` for score
+conditioning
 or `streaming` to `true` for shorter inference chunks:
 
 ```yaml
@@ -96,7 +98,8 @@ With `streaming: true`, Celune divides long singing sections into chunks of
 about 1.92 seconds, equal to three default TTS chunk lengths, at event
 boundaries. The backend keeps tied and slurred note chains together. Each chunk
 is a separate inference call, so playback can begin before the complete section
-is generated. The default `false` preserves full-section generation and phrasing.
+is generated. The default `false` preserves full-section generation and
+phrasing.
 
 This mode downloads SoulX-Singer's pinned RMVPE F0 extractor checkpoint if it is
 not already cached. Celune measures the singer reference's F0, generates a
@@ -124,7 +127,8 @@ including the registered 8B-tier variants, require `xhigh`.
 Celune checks exact hardware and model profiles when one is available. A
 confirmed configuration that exceeds its preset budget or current headroom is
 rejected. An unprofiled configuration is allowed to continue and logs:
-`This configuration is unprofiled and may not work on your hardware configuration.`
+`This configuration is unprofiled and may not work on your hardware
+configuration.`
 It can still fail at load or inference time if the GPU runs out of memory.
 The `quantize_kv_cache` setting is part of this profile identity. Existing
 Qwen3 measurements cover native TTS caches, so quantized-cache configurations

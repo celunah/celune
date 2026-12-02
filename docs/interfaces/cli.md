@@ -110,7 +110,8 @@ as `LEVEL LOGGER MESSAGE`. Severity labels are padded for alignment and colored
 on ANSI terminals: info is blue, warnings are yellow, and errors are red.
 Leading message tags such as `[CEDTS]` are removed. Celune callback logs and
 third-party Python logger records share the same handler, for example
-`INFO     celune.core Initializing...` and `INFO     httpx HTTP Request: ... 200 OK`.
+`INFO     celune.core Initializing...` and `INFO     httpx HTTP Request: ... 200
+OK`.
 `log_level: info` shows info and higher-severity records, `verbose` also enables
 Celune's verbose records, and `debug` includes debug records such as CEDTS
 protocol diagnostics. Headless mode restores the previous root logging
@@ -124,7 +125,8 @@ configuration, PyTorch build and CUDA backend, GPU architecture, and a compute
 smoke test where possible. TTS backend dependencies belong to isolated CEDTS
 worker environments, so doctor does not look for them in Celune's core Python
 environment. Source-tree runs also check for a committed Git
-checkout with a commit and show the upstream clone command when Git metadata is missing.
+checkout with a commit and show the upstream clone command when Git metadata is
+missing.
 Compiled releases use their bundled update manifest and do not need a local Git
 checkout. The report distinguishes a missing prerequisite from an accelerator
 that is present but unusable. `--fix` does not promise to repair third-party

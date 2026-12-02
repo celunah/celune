@@ -33,7 +33,8 @@ the runtime root. The compiled core is not a substitute for these isolated
 Python dependencies.
 
 CEDTS worker startup distinguishes a missing initial handshake from invalid
-client input and reports the typed stream error. See [CEDTS transport](../formats/cedts.md#handshake)
+client input and reports the typed stream error. See [CEDTS
+transport](../formats/cedts.md#handshake)
 for the timeout and invalid-client conditions.
 
 ## Registered manifests
@@ -73,10 +74,11 @@ each select an explicit PyTorch index and compatible `torch`, `torchaudio`, and
 `torchvision` ranges. `cu132` is the recommended default. The PyTorch runtime
 packages and their direct dependents are kept in those extras so a plain
 `uv run` cannot resolve a second PyTorch build from PyPI. Use exactly one CUDA
-extra with `uv sync`; the CUDA extras are mutually exclusive. The core and
+extra with `uv sync`, the CUDA extras are mutually exclusive. The core and
 backend environments are intentionally not the same lockfile. PyTorch does not
 publish every release for every CUDA index, so check the
-[release compatibility matrix](https://github.com/pytorch/pytorch/blob/main/RELEASE.md)
+[release compatibility
+matrix](https://github.com/pytorch/pytorch/blob/main/RELEASE.md)
 and resolve the complete stack before changing the lockfile. For PyTorch 2.15,
 CUDA 13.2 is stable and CUDA 13.4 is experimental. DotsTTS, VoxCPM2,
 ZONOS3-Mini, and SoulX-Singer have each passed a real CEDTS load-and-generation
@@ -90,17 +92,45 @@ warning, but the tested score-generation path succeeds.
 
 ### ZONOS3-Mini
 
-`zonos3` adapts the Apache-2.0 [ZONOS3-Mini model](https://huggingface.co/Zyphra/ZONOS3-Mini) through Zyphra's pinned [PyTorch reference implementation](https://github.com/Zyphra/ZONOS3-Mini/tree/a50e14117d99181ba7f28047b451ba03ba1a09a9/model). The model snapshot is pinned to Hugging Face revision `2921b8821772b0bd10a04456863d21abf9d2f283`. The upstream Python package is MIT licensed, separately from the Apache-2.0 model weights.
+`zonos3` adapts the Apache-2.0 [ZONOS3-Mini
+model](https://huggingface.co/Zyphra/ZONOS3-Mini) through Zyphra's pinned
+[PyTorch reference
+implementation](https://github.com/Zyphra/ZONOS3-Mini/tree/a50e14117d99181ba7f28047b451ba03ba1a09a9/model).
+The model snapshot is pinned to Hugging Face revision
+`2921b8821772b0bd10a04456863d21abf9d2f283`. The upstream Python package is MIT
+licensed, separately from the Apache-2.0 model weights.
 
-The backend uses Python 3.13 and a separate PyTorch 2.9.1 CUDA 12.8 environment to match the reference package's torchaudio and Transformers constraints. Its worker manifest also installs Celune's shared CEDTS runtime dependencies, including Lingua language detection. It clones from the active CEVOICE/CECHAR reference WAV in speaker-embedding mode. ZONOS3 does not need the voice pack's reference transcript. Celune's language detector maps to the model's 43 languages, and missing or unsupported codes fall back to US English.
+The backend uses Python 3.13 and a separate PyTorch 2.9.1 CUDA 12.8 environment
+to match the reference package's torchaudio and Transformers constraints. Its
+worker manifest also installs Celune's shared CEDTS runtime dependencies,
+including Lingua language detection. It clones from the active CEVOICE/CECHAR
+reference WAV in speaker-embedding mode. ZONOS3 does not need the voice pack's
+reference transcript. Celune's language detector maps to the model's 43
+languages, and missing or unsupported codes fall back to US English.
 
-The pinned upstream package caps `pyicu-wheels` below 2.15. On Windows, Celune uses the available [2.15.2 wheel](https://pypi.org/project/pyicu-wheels/2.15.2/) through a uv resolver override. Other platforms keep the upstream range.
+The pinned upstream package caps `pyicu-wheels` below 2.15. On Windows, Celune
+uses the available [2.15.2 wheel](https://pypi.org/project/pyicu-wheels/2.15.2/)
+through a uv resolver override. Other platforms keep the upstream range.
 
-The first model download is about 11 GB. It includes the 1.77 GB language model and the matched codec's 7.96 GB generator checkpoint, teacher, decoder, tokenizer, pause rows, and speaker encoder. The language model loads in BF16 on CUDA. Celune preloads the matched decoder during model loading and defaults it to the language model's CUDA device for faster progressive decoding. If it does not fit, Celune clears the failed allocation and retries on CPU. Set `ZONOS3_AUDIO_CODEC_DEVICE` to `cpu`, `cuda`, or a device such as `cuda:1` to override automatic placement. The reference implementation emits progressive PCM chunks through its `on_audio` callback. Celune forwards these callbacks through a bounded producer thread as normalized float32 audio at 44.1 kHz.
+The first model download is about 11 GB. It includes the 1.77 GB language model
+and the matched codec's 7.96 GB generator checkpoint, teacher, decoder,
+tokenizer, pause rows, and speaker encoder. The language model loads in BF16 on
+CUDA. Celune preloads the matched decoder during model loading and defaults it
+to the language model's CUDA device for faster progressive decoding. If it does
+not fit, Celune clears the failed allocation and retries on CPU. Set
+`ZONOS3_AUDIO_CODEC_DEVICE` to `cpu`, `cuda`, or a device such as `cuda:1` to
+override automatic placement. The reference implementation emits progressive PCM
+chunks through its `on_audio` callback. Celune forwards these callbacks through
+a bounded producer thread as normalized float32 audio at 44.1 kHz.
 
-Pinned `hf://` asset URIs reject lexical path traversal. Celune keeps paths inside the snapshot unresolved so Hugging Face cache symlinks can reach their adjacent blob store.
+Pinned `hf://` asset URIs reject lexical path traversal. Celune keeps paths
+inside the snapshot unresolved so Hugging Face cache symlinks can reach their
+adjacent blob store.
 
-ZONOS3 remains Celune-native for now. The released [audio.cpp v0.9.4 model catalog](https://github.com/0xShug0/audio.cpp/blob/v0.9.4/webui/configs/models_catalog.json) does not advertise ZONOS3, so Celune does not select GGUF inference for this model.
+ZONOS3 remains Celune-native for now. The released [audio.cpp v0.9.4 model
+catalog](https://github.com/0xShug0/audio.cpp/blob/v0.9.4/webui/configs/models_catalog.json)
+does not advertise ZONOS3, so Celune does not select GGUF inference for this
+model.
 
 ### Qwen3
 
@@ -116,7 +146,8 @@ full reference expressiveness.
 `mini` adapts Pocket TTS 3.2.0 or newer, streams at 12.5 chunks per second, and
 supports English, French, German, Italian, Portuguese, and Spanish. Version
 3.2.0 adds the 24-layer French model used by Celune's pinned snapshot
-([upstream release](https://github.com/kyutai-labs/pocket-tts/releases/tag/v3.2.0)).
+([upstream
+release](https://github.com/kyutai-labs/pocket-tts/releases/tag/v3.2.0)).
 The application matches each snapshot language variant to its corresponding
 package config, which keeps the model architecture aligned with its weights.
 The Mini adapter uses `lsd_decode_steps=2` with the pre-3.0.0 API and
@@ -132,14 +163,17 @@ continuing with a stale model.
 
 `fireredtts3` adapts the FireRedTTS3 base model for zero-shot voice cloning
 across 24 languages and 21 Chinese dialect tags. It consumes the active voice's
-complete reference WAV and exact `reference_text`, then streams progressive 24 kHz
+complete reference WAV and exact `reference_text`, then streams progressive 24
+kHz
 audio chunks to the CEDTS worker. FireRed's autoregressive core emits four
 RedAE frames per generation step. The backend runtime keeps the RedAE decoder's
 Qwen3 KV cache and incrementally overlap-adds the decoder's ISTFT frames,
 forwarding each newly stable audio segment without waiting for the final
 waveform. The runtime loads the RedAE and transformer checkpoints directly in
-BF16 before moving them to CUDA, then runs FireRed generation under BF16 autocast
-to keep the FP32 prompt tensors compatible with the loaded model. During construction,
+BF16 before moving them to CUDA, then runs FireRed generation under BF16
+autocast
+to keep the FP32 prompt tensors compatible with the loaded model. During
+construction,
 every FireRed Qwen configuration that requests `flash_attention_2` is replaced
 with PyTorch SDPA. The backend reports model-construction stages through the
 CEDTS progress and log callbacks, so a blocking load remains observable. The
@@ -174,17 +208,26 @@ package can carry incompatible build requirements.
 
 ### Ming3
 
-`ming3` adapts the official [Ming 3.0 TTS 0.5B model](https://huggingface.co/inclusionAI/Ming-3.0-tts-0.5B) and the pinned [audio.cpp v0.9.4 runtime](https://github.com/0xShug0/audio.cpp/tree/v0.9.4). The official Python wrapper collects the complete waveform before returning. Celune instead uses audio.cpp's `streaming` session and server-sent PCM deltas, which arrive while acoustic generation is active. This meets the backend's model-time streaming contract without patching the Python package.
+`ming3` adapts the official [Ming 3.0 TTS 0.5B
+model](https://huggingface.co/inclusionAI/Ming-3.0-tts-0.5B) and the pinned
+[audio.cpp v0.9.4 runtime](https://github.com/0xShug0/audio.cpp/tree/v0.9.4).
+The official Python wrapper collects the complete waveform before returning.
+Celune instead uses audio.cpp's `streaming` session and server-sent PCM deltas,
+which arrive while acoustic generation is active. This meets the backend's
+model-time streaming contract without patching the Python package.
 
 The backend supports Chinese, English, Japanese, Korean, German, French, and
-Spanish. It clones from the active CEVOICE/CECHAR voice's reference WAV and exact
+Spanish. It clones from the active CEVOICE/CECHAR voice's reference WAV and
+exact
 `reference_text`. The server runs one request at a time on the active CUDA
 device, binds only to loopback, eagerly loads one selected GGUF, and is owned by
 the CEDTS backend runtime. The application downloads and verifies the pinned
-Windows CUDA 13.3 binary and CUDA runtime packages or the Linux CUDA 12.8 package,
+Windows CUDA 13.3 binary and CUDA runtime packages or the Linux CUDA 12.8
+package,
 then stores them under application data. The backend selects Q8_0 weights when
 `quantize: true` and BF16 weights when quantization is disabled. A load failure
-does not silently switch the selected precision. The model card is MIT-licensed. Its usage
+does not silently switch the selected precision. The model card is MIT-licensed.
+Its usage
 disclaimer does not mark it research-only or non-commercial.
 
 When Celune's language is `Auto`, the submission pipeline uses Lingua to detect
@@ -208,14 +251,16 @@ data directory when server startup or inference fails.
 
 `soulxsinger` implements the score-controlled path from the
 [SoulX-Singer model](https://huggingface.co/Soul-AILab/SoulX-Singer) and its
-[pinned upstream source](https://github.com/Soul-AILab/SoulX-Singer/tree/81aeb3ae772c70093c3de74dc23c92d983801ae4).
+[pinned upstream
+source](https://github.com/Soul-AILab/SoulX-Singer/tree/81aeb3ae772c70093c3de74dc23c92d983801ae4).
 The model repository is licensed under Apache-2.0. Its terms are separate from
 Celune's source license. The registry pins both model weights and source code.
 The worker downloads only `config.yaml` and `model.pt` from the reviewed model
 revision, then strictly loads the checkpoint state dictionary. Preloading also
 prepares the pinned source checkout. High-precision mode additionally downloads
 the pinned `rmvpe/rmvpe.pt` checkpoint from the
-[SoulX-Singer preprocessing model](https://huggingface.co/Soul-AILab/SoulX-Singer-Preprocess),
+[SoulX-Singer preprocessing
+model](https://huggingface.co/Soul-AILab/SoulX-Singer-Preprocess),
 which is also listed under its Apache-2.0 license. That checkpoint is not
 downloaded when score mode is selected. The score author supplies IPA directly,
 so the worker does not install or download G2P dictionaries. On Windows, the
@@ -253,7 +298,8 @@ for playback. Every chunk remains a complete SoulX inference call. Celune does
 not stream from inside the model's reverse-diffusion pass. This mode can reset
 expression at chunk boundaries and adds a model call plus onset context for
 each chunk, so it is opt-in. See
-[backend-specific options](../user-guide/configuration.md#backend-specific-options)
+[backend-specific
+options](../user-guide/configuration.md#backend-specific-options)
 for the configuration contract. By default, each section uses one
 score-conditioned inference pass. With
 `backend_options.soulxsinger.high_precision: true`, Celune first makes a

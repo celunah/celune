@@ -36,7 +36,7 @@ Both presets build the `celune_release` target with at most two build jobs.
 Nuitka's C compiler is also capped at two jobs.
 The dependency chain enforces libsodium → C launcher and native signature
 verification → Python core (Nuitka) → release packaging. Set up the source
-environment with `python configure.py` first. It defaults to CUDA 13.2; use
+environment with `python configure.py` first. It defaults to CUDA 13.2, use
 `--cuda-index` to choose another supported index. Run build tasks with
 `uv run --no-sync poe build` for the unsigned preset or
 `uv run --no-sync poe build_signed` for the signed preset, preserving the
@@ -53,7 +53,8 @@ artifacts use Python 3.13 deliberately so v4 and v5 releases share one
 CPython ABI. The CMake build pins the Nuitka invocation to Python 3.13.
 
 Build from a Git checkout with at least one commit. CMake checks for a valid
-`HEAD` before stopping a running Celune process or changing build artifacts. A GitHub
+`HEAD` before stopping a running Celune process or changing build artifacts. A
+GitHub
 **Download ZIP** has no commit history and cannot supply the revision recorded
 in `.celune-root` and the update manifest. Use a Git clone to build release
 artifacts.
@@ -153,7 +154,8 @@ launcher failure screen handles errors from the default, `start`, and `run`
 operations. Other CLI commands return their own exit status directly.
 On Windows, a `CreateProcessA` failure with `ERROR_FILE_CORRUPT` (1392) while
 starting the compiled runtime displays the recovery guidance in
-[First run](../getting-started/first-run.md#recover-a-corrupted-windows-runtime).
+[First
+run](../getting-started/first-run.md#recover-a-corrupted-windows-runtime).
 When the automatic lookup should be bypassed, the compiled launchers accept
 `CELUNE_ROOT=/path/to/celune`, `--root /path/to/celune`, or
 `--root=/path/to/celune`. The selected path must identify a valid Celune root.
@@ -164,7 +166,8 @@ The repository root is identified by a `.celune-root` marker containing a
 version, abbreviated commit, and date in the form `v5.0.0 (d870260),
 23/08/2026`. The native search ignores unreadable entries and all symbolic-link
 or reparse-point entries. A marker stops traversal only when its expected
-`celune-bin` runtime is also present. Configure the tracked post-commit hook once with
+`celune-bin` runtime is also present. Configure the tracked post-commit hook
+once with
 `git config core.hooksPath .githooks`. On Linux, make the hook executable with
 `chmod +x .githooks/post-commit`. Builds also run `python scripts/root.py` as a
 fallback when the hook is not installed.
@@ -175,7 +178,8 @@ The runtime root is the directory containing the compiled launcher, not a Git
 checkout discovered above it. Release archives carry the default config,
 voice packs, fonts, icon, and CEDTS worker source there. Workers import the
 packaged source under their selected backend environment's Python, keeping
-backend dependencies isolated from the core. See [Backend environments](backends.md#application-environment)
+backend dependencies isolated from the core. See [Backend
+environments](backends.md#application-environment)
 for the shared dispatch contract.
 
 When `celune.portable` is present, mutable state lives under `data/` beside
@@ -208,13 +212,15 @@ runtime files. Signed launchers carry a root-signed public-key catalog in a
 trailer after the executable image. The C launcher reads that keyring from its
 own file, verifies the manifest signature and selected runtime digest, then
 starts the runtime. The Python entrypoint independently reads the same launcher
-trailer and verifies the signature and every listed file during startup. A present but
+trailer and verifies the signature and every listed file during startup. A
+present but
 invalid signature or a mismatched runtime digest rejects startup. When no
 signature is present, the C launcher allows startup and Python warns that the
 copy is unsigned. This keeps legacy JSON-manifest bundles usable. The updater
 still rejects unsigned remote release ZIPs.
 
-The public keys that sign manifests live in `celune/assets/release_keyring.json`.
+The public keys that sign manifests live in
+`celune/assets/release_keyring.json`.
 Only the Ed25519 keyring root remains pinned in the C and Python verifier
 sources. The root signs the catalog before the builder appends it to the
 launcher. A missing or invalid trailer rejects a signed bundle. This lets a
@@ -243,7 +249,8 @@ key at
 `~/.celune/release-keyring-root.pem` on Linux. If the root key is missing, the
 script generates it and updates the public root pin in `celune/constants.py`
 and `launcher/release_keys.h`, along with the root entry in
-`celune/assets/release_keyring.json`. Existing root keys that match both verifier pins
+`celune/assets/release_keyring.json`. Existing root keys that match both
+verifier pins
 are reused. If an existing key does not match, the script stops unless
 `--trust-existing-root` is supplied. That option updates the checkout's trust
 pins to the existing key. A root-key change means launchers compiled with the
@@ -253,7 +260,8 @@ the updated public files with the release.
 The script restricts generated key-file access to the current account, rejects
 destinations inside the checkout, never overwrites an existing file, and does
 not print private-key contents. It adds both public keys to
-`celune/assets/release_keyring.json`, preserving other catalogued release keys. It then
+`celune/assets/release_keyring.json`, preserving other catalogued release keys.
+It then
 configures the signed CMake preset with both private-key paths. `--no-configure`
 prepares the keys and trust data without running CMake. A cached root path left
 over from older configurations is reset to the separate default path when it
@@ -353,6 +361,7 @@ project's GitHub integration is enabled. The published URL is
 `https://celune.readthedocs.io/en/latest/`. The repository's
 `.github/workflows/docs.yml` workflow builds the same MkDocs site in GitHub
 Actions for documentation changes, but it does not replace the ReadTheDocs
-incoming webhook. The site loads the canonical palette from `celune/theme/colors.py`
+incoming webhook. The site loads the canonical palette from
+`celune/theme/colors.py`
 into `docs/assets/stylesheets/celune.css` and uses Michroma for display text
 and Outfit for body text.

@@ -76,7 +76,8 @@ Assertion-style failures are marked `F`. Execution, setup, teardown, collection,
 and other errors are marked `E`, including when a failed test also produces
 warnings. Skipped tests are omitted from the final list, count, and summary.
 Fallback descriptions preserve common Celune acronyms such as `UI`, `TTS`, and
-`VRAM`. Parallel runs label worker startup as `setting up parallel test harness`.
+`VRAM`. Parallel runs label worker startup as `setting up parallel test
+harness`.
 Collection and other fatal errors use a separate failure block with module names
 and a concise hint. Configured skips appear as blue `S` markers in the
 non-verbose status row, while tests prevented from starting use `N` and are

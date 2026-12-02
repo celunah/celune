@@ -1,6 +1,7 @@
 # REST API
 
-Celune can expose a local REST API for speech, singing, sound effects, and voice control.
+Celune can expose a local REST API for speech, singing, sound effects, and voice
+control.
 The API is enabled by default in `default_config.yaml`:
 
 ```yaml
@@ -73,7 +74,8 @@ from celune.api import generate_api_key
 new_key = generate_api_key()
 ```
 
-`celune.api.get_or_create_api_key(configured_key: Optional[str] = None, path: Optional[Path] = None) -> str`
+`celune.api.get_or_create_api_key(configured_key: Optional[str] = None, path:
+Optional[Path] = None) -> str`
 uses a configured key first, then `CELUNE_API_TOKEN`, and otherwise loads or
 creates the persisted generated key. Its optional `path` argument selects a
 different key file:
@@ -218,7 +220,7 @@ Celune returns MP3 by default, using the standard `audio/mpeg` media type. Set
 `speed` accepts values from `0.25` to `4.0` and uses Rubber Band when it is
 available. If Rubber Band is unavailable, Celune uses normal speed.
 `instructions` are added to the active voice prompt when the backend supports
-voice prompts. `stream_format` supports `audio`; SSE is not supported.
+voice prompts. `stream_format` supports `audio`, SSE is not supported.
 `response_format` supports `mp3`, `flac`, and `wav`. Requests use the usual
 bearer API key when authentication is enabled. Speech responses are returned to
 the requesting client without being sent to the host playback mixer. Speech
@@ -254,7 +256,8 @@ response.write_to_file("celune.wav")
 ```
 
 The route supports Celune TTS with `mp3`, `flac`, and `wav` responses. Other
-OpenAI audio encodings are not supported. Celune-specific operations such as CESN
+OpenAI audio encodings are not supported. Celune-specific operations such as
+CESN
 singing, voice conversion, Persona, and sound effects remain available through
 their `/v1` endpoints.
 
@@ -272,7 +275,7 @@ and `vtt`. When `language` is omitted, Celune uses the configured Persona speech
 language or automatic detection. Transcription is available when Persona is
 enabled and ready, except while voice-conversion input mode is active. The
 Whisper model is loaded for the request and unloaded afterward. A busy ASR
-component returns `409 Conflict`; pending model consent returns `428`.
+component returns `409 Conflict`, pending model consent returns `428`.
 
 ```python
 with open("input.wav", "rb") as audio_file:
@@ -317,8 +320,10 @@ requirements are met.
 
 ## Think
 
-Use `/v1/think` when the client wants Celune to respond through Persona instead of speaking the provided text literally.
-The endpoint returns as soon as Celune accepts the request. The spoken reply is produced later through Celune's normal playback pipeline.
+Use `/v1/think` when the client wants Celune to respond through Persona instead
+of speaking the provided text literally.
+The endpoint returns as soon as Celune accepts the request. The spoken reply is
+produced later through Celune's normal playback pipeline.
 
 Linux, macOS, or Git Bash:
 
@@ -344,7 +349,8 @@ curl.exe -i -X POST http://127.0.0.1:2060/v1/think ^
 
 Response:
 
-- `202 application/json` with `{"status":"accepted"}` when Celune accepts the Persona request.
+- `202 application/json` with `{"status":"accepted"}` when Celune accepts the
+  Persona request.
 - `409 application/json` when Celune is busy or the Persona input queue is full.
 - `503 application/json` when Celune is unavailable.
 
@@ -397,7 +403,8 @@ client can consume multipart responses and wants
 audio before the full utterance has finished. Each part is an independent,
 complete PCM24 FLAC or WAV file at 48 kHz stereo. Set `response_format` to
 `wav` to receive WAV parts. The response uses
-`multipart/mixed; boundary=celune-audio`. Clients decode each part and append its
+`multipart/mixed; boundary=celune-audio`. Clients decode each part and append
+its
 frames in order. A disconnected client stops the active request. A slow client
 applies backpressure to audio delivery.
 
@@ -469,7 +476,8 @@ curl http://127.0.0.1:2060/v1/speak/jobs/6f98c8f3a4a94a049d84dd9fce8a63c5 \
 
 Job responses:
 
-- `202 application/json` with `{"status":"queued"}` or `{"status":"running"}` while Celune is still working.
+- `202 application/json` with `{"status":"queued"}` or `{"status":"running"}`
+  while Celune is still working.
 - `200 audio/flac` by default, or `audio/wav` when WAV was selected.
 - `404 application/json` if the job ID is unknown.
 - `500 application/json` if the job failed.
@@ -492,8 +500,10 @@ ahead of speech that is ready to use the accelerator.
 ### Task WebSocket Events
 
 After receiving a job ID from `/v1/speak/async`, connect to
-`ws://127.0.0.1:2060/v1/ws/tasks/{job_id}`. The connection replays retained events
-so clients may connect after speech has already started, then streams live events:
+`ws://127.0.0.1:2060/v1/ws/tasks/{job_id}`. The connection replays retained
+events
+so clients may connect after speech has already started, then streams live
+events:
 
 ```json
 {"task_id":"...","event":"started","status":"running"}
@@ -510,7 +520,8 @@ with access logs configured not to retain query strings.
 Every event includes its task ID. Terminal events are `completed`, `failed`, or
 `cancelled`. A disconnected WebSocket only removes that client subscription. It
 does not stop or alter the Celune task. Cancellation is explicit through
-`POST /v1/speak/jobs/{job_id}/cancel` or by sending this API-layer command through
+`POST /v1/speak/jobs/{job_id}/cancel` or by sending this API-layer command
+through
 the WebSocket. Each job permits 16 concurrent subscribers. Slow subscribers have
 bounded event queues, which discard the oldest queued events when full.
 
@@ -579,7 +590,8 @@ curl -X POST http://127.0.0.1:2060/v1/convert \
   --output converted.flac
 ```
 
-`file` is required. `f0_condition` is an optional boolean override. The endpoint returns `audio/flac`
+`file` is required. `f0_condition` is an optional boolean override. The endpoint
+returns `audio/flac`
 when conversion succeeds, `409` when VC mode is not active or the engine is
 busy, `400` for malformed audio/fields, `413` when the upload limit is
 exceeded, and `500` when the conversion backend raises an internal request
@@ -608,9 +620,9 @@ and conversion submissions consume the WebUI generation limit. Polling,
 page-load refreshes, voice and recording controls, and other Gradio transport
 requests do not consume it. Failed validation, busy-state, missing-job, and
 backend errors are returned as JSON with an HTTP status instead of exposing raw
-internal tracebacks. Queued and running jobs remain available until terminal;
-terminal jobs are retained for 15 minutes after their last status update. Jobs
-are not persisted across a restart.
+internal tracebacks. Queued and running jobs remain available until they reach
+a terminal state. Terminal jobs are retained for 15 minutes after their last
+status update. Jobs are not persisted across a restart.
 
 ## WebUI behavior
 
@@ -664,4 +676,5 @@ replace a handler only when they intentionally change the callback.
 ## See also
 
 - [Configuration](user-guide/configuration.md) for the API access setting.
-- [Validation](development/validation.md) for the repository verification commands.
+- [Validation](development/validation.md) for the repository verification
+  commands.

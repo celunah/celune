@@ -104,7 +104,8 @@ message while initialization is in progress.
 The terminal title follows the same startup and runtime transitions using the
 format `Celune ・ state ・ action`. The state and action portion is limited to
 20 characters, so titles remain visible in narrow terminal tabs. ANSI-capable
-terminals also receive [OSC 9;4 progress updates](https://docs.otty.sh/vt/osc/osc-9-4)
+terminals also receive [OSC 9;4 progress
+updates](https://docs.otty.sh/vt/osc/osc-9-4)
 and [OSC 7501 program status](https://docs.otty.sh/vt/osc/osc-7501):
 Celune shows an indeterminate progress spinner while working, clears it while
 idle or blocked, and marks errors. OSC 7501 carries `app=Celune`, the protocol
@@ -212,7 +213,8 @@ hardware capacity includes the adapter's dedicated memory plus the WDDM
 shared-memory limit. Microsoft's formula is
 `min(80% of RAM, max(RAM - 16 GiB, 50% of RAM))`. See the [graphics memory
 calculation](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/calculating-graphics-memory).
-Admission uses current dedicated GPU free memory and shared-memory headroom above
+Admission uses current dedicated GPU free memory and shared-memory headroom
+above
 the system reserve.
 `celune/vram.py` resolves the active GPU, backend and artifact revisions,
 quantization, model tiers, context limits, and enabled GPU components into an
@@ -284,7 +286,8 @@ threads. These paths let UI shutdown finish without waiting for abandoned
 startup work or timer threads. CEDTS backends receive an abort/shutdown request
 before their daemon caller is abandoned. Active TTS work is cancelled before
 shutdown waits for the model lock. If a CEDTS stream still holds that lock after
-one second, the engine terminates its worker so generation blocked before the first
+one second, the engine terminates its worker so generation blocked before the
+first
 output cannot prevent shutdown. A fatal state can stop generation
 without pretending that the engine is healthy. The fatal WebUI hook requests a
 normal Uvicorn shutdown so the ASGI lifespan can complete its cleanup.

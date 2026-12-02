@@ -42,6 +42,7 @@ packages into the main application.
 
 ## Licensing
 
-Celune has been Apache 2.0-licensed since version 5.0.0; earlier releases
-used MIT. Models, backend packages, recordings, and other assets have separate
+Celune is Apache 2.0-licensed since version 5.0.0, earlier releases remain
+MIT-licensed.
+Models, backend packages, recordings, and other assets have separate
 terms. See the [licensing guide](licensing.md) before redistributing them.

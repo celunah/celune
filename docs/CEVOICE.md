@@ -67,7 +67,8 @@ v4/v5 JSON metadata.
 Celune loads a compression codec only when an indexed pack declares that
 codec. Packs using no compression, gzip, or XZ do not require Zstandard or
 OpenZL. If a pack uses a codec that is not installed, `celune ls` and
-`celune tar` report the missing dependency instead of classifying the pack as invalid.
+`celune tar` report the missing dependency instead of classifying the pack as
+invalid.
 OpenZL writing also requires NumPy. Other CEVOICE reads and edits do not import
 NumPy for OpenZL support.
 CLI pack operations skip PyTorch tensor validation for existing `.pt` entries.
@@ -258,30 +259,40 @@ binary jump table.
 
 Validation rules enforced by Celune:
 
-- legacy `format`/`version` must be either `"CECHAR"` / `2` or `3`, or `"CEVOICE"` / `1`
+- legacy `format`/`version` must be either `"CECHAR"` / `2` or `3`, or
+  `"CEVOICE"` / `1`
 - v4 `format`/`version` must be `"CECHAR"` / `4`
 - v5 `format`/`version` must be `"CECHAR"` / `5`
 - v4/v5 compression must be one of `0`, `1`, `2`, `3`, or `4`
-- v4 metadata must contain a `files` list whose length equals the binary file count
+- v4 metadata must contain a `files` list whose length equals the binary file
+  count
 - v4 metadata JSON must not begin with a UTF-8 byte-order mark
 - v4 `files` entries must not contain `offset` or `length` fields
-- v4 file names must be unique, safe logical names with `.wav`, `.pt`, or supported `.md` extensions
-- v4 jump-table ranges must be inside the decompressed payload and must not overlap
+- v4 file names must be unique, safe logical names with `.wav`, `.pt`, or
+  supported `.md` extensions
+- v4 jump-table ranges must be inside the decompressed payload and must not
+  overlap
 - v4 WAV files must be mono, signed 16-bit PCM at 24 kHz
 - v4 PT files must be restricted tensor-only 2048-element float32 embeddings
-- v4 Persona Markdown must be UTF-8 inert character text without unsupported capability declarations or executable code
+- v4 Persona Markdown must be UTF-8 inert character text without unsupported
+  capability declarations or executable code
 - `voices` must be an object
 - `default_voice`, when present, must name a defined voice
-- `voice_order`, when present, must be a duplicate-free list of defined voice names
-- if `voice_order` omits valid voices, Celune appends the missing ones when loading
+- `voice_order`, when present, must be a duplicate-free list of defined voice
+  names
+- if `voice_order` omits valid voices, Celune appends the missing ones when
+  loading
 - `theme` must be an object when present
 - `theme.background` and `theme.accent` must be `#RRGGBB` hex colors
-- `theme.glow_color` and `theme.faded_accent` must be `#RRGGBB` hex colors when present
-- legacy `theme.sleeping_color` is still accepted and is normalized into `theme.faded_accent`
+- `theme.glow_color` and `theme.faded_accent` must be `#RRGGBB` hex colors when
+  present
+- legacy `theme.sleeping_color` is still accepted and is normalized into
+  `theme.faded_accent`
 - `persona` must be an object when present
 - `assets` must be an object when present
 - `persona.identity` and `persona.style` must be objects when present
-- Persona text fields must be strings, and list-capable Persona fields must be either a string or a list of strings
+- Persona text fields must be strings, and list-capable Persona fields must be
+  either a string or a list of strings
 - `voices.<name>.cfg_scale`, when present, must be a positive number
 - `voices.<name>.reference_text`, when present, must be a non-empty string
 - in v5, `voices.sing` must include a WAV and non-empty `reference_text`
@@ -289,10 +300,12 @@ Validation rules enforced by Celune:
 - in v5, `voices.sing.cesn` must be a non-empty CESN string
 - in v5, every other voice must include `cesn: null`
 - in v5, `default_voice` and `voice_order` must not select `sing`
-- voice names and asset kinds may not contain path separators and may not be `""`, `"."`, or `".."`
+- voice names and asset kinds may not contain path separators and may not be
+  `""`, `"."`, or `".."`
 - only `wav` and `pt` asset kinds are supported
 - only supported persona `.md` filenames may appear in top-level `assets`
-- legacy asset entries need a non-negative integer `offset`, a non-negative integer `length`, and a 64-character SHA-256 digest
+- legacy asset entries need a non-negative integer `offset`, a non-negative
+  integer `length`, and a 64-character SHA-256 digest
 - legacy assets must fit inside the payload region
 
 ## How Celune uses a bundle
@@ -303,15 +316,18 @@ backend identifiers. The `default_voice` and `voice_order` fields control the
 initial selection and display order.
 
 CECHAR v5 reserves `sing` for a singing reference and keeps it out of TTS
-selection. A singing backend requires a valid `sing` entry; speech-only packs
+selection. A singing backend requires a valid `sing` entry, speech-only packs
 remain valid for ordinary TTS. Optional `pt` assets are used by analysis tools.
-For pack creation, see [Create a character pack](user-guide/creating-characters.md).
+For pack creation, see [Create a character
+pack](user-guide/creating-characters.md).
 
 ## Persona debug overrides
 
 Local Markdown overrides replace matching embedded character files when
-`persona.debug_overrides` is enabled. See the [Persona guide](user-guide/persona.md)
-for the setting and storage behavior, and [Persona Markdown](formats/persona-markdown.md)
+`persona.debug_overrides` is enabled. See the [Persona
+guide](user-guide/persona.md)
+for the setting and storage behavior, and [Persona
+Markdown](formats/persona-markdown.md)
 for supported files.
 
 ## Create a minimal CECHAR v3 pack
@@ -322,7 +338,8 @@ For the smallest practical bundle:
 2. Give the voice a safe name such as `balanced`, `calm`, or `my_voice`.
 3. Call `write_cevoice()` with one `wav` asset.
 4. Optionally set `name`, `default_voice`, `voice_order`, and `theme`.
-5. Point `voice_bundle` in config to the file path or place the file under `voices/`.
+5. Point `voice_bundle` in config to the file path or place the file under
+   `voices/`.
 
 Example:
 
@@ -351,7 +368,8 @@ The writer algorithm is simple:
    - record `length = asset byte length`
    - record `sha256 = SHA-256(asset bytes)`
    - append the bytes to the payload
-3. Build the metadata object with `format`, `version`, `voices`, and any optional fields.
+3. Build the metadata object with `format`, `version`, `voices`, and any
+   optional fields.
 4. Serialize metadata as compact JSON using UTF-8.
 5. Write:
    - `b"CECHAR\0\0"`
@@ -360,7 +378,8 @@ The writer algorithm is simple:
    - `metadata_bytes`
    - `payload_bytes`
 
-If you want byte-for-byte output compatible with Celune's current writer, serialize JSON with:
+If you want byte-for-byte output compatible with Celune's current writer,
+serialize JSON with:
 
 - ASCII escapes enabled
 - sorted keys

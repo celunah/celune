@@ -105,12 +105,14 @@ assert engine.operation_state is OperationState.SEMI_FATAL
 The engine exposes typed collaborators and event helpers for Celune's split
 runtime modules. Integrations should normally use the higher-level speech,
 agent, and lifecycle methods above. When a runtime extension needs to publish a
-state transition directly, `update_cur_state(value: str) -> Optional[StateChangedEvent]`
+state transition directly, `update_cur_state(value: str) ->
+Optional[StateChangedEvent]`
 stores the state and returns an event only when the value changed.
 `emit_event(event_name: EventName, event: EventPayload) -> None` dispatches a
 typed event to subscribers. `run_pipeline_jobs() -> None` is the worker-thread
 entry point for generation and playback. The
-`run_agent_route(route: AgentClassificationResult) -> bool` method executes one classified route, and
+`run_agent_route(route: AgentClassificationResult) -> bool` method executes one
+classified route, and
 `reset_persona_conversation() -> None` clears Persona history, summary, and
 pending attachments.
 
@@ -133,7 +135,8 @@ playback methods and callbacks instead of mutating the maps directly.
 
 ## Notifications
 
-`toast(msg: str, severity: str = "info", *, duration: Optional[float] = None) -> None`
+`toast(msg: str, severity: str = "info", *, duration: Optional[float] = None) ->
+None`
 asks the active UI to display a transient message. It returns immediately and
 does nothing when the engine has no interactive toast callback. `severity` may
 be `info`, `warning`, or `error`. Unsupported values use the info
@@ -244,7 +247,8 @@ them to normalized float32. The returned `AudioOutput` includes the actual
 sample rate and channel data.
 
 The DSP module also exposes
-`generate_test_tone(frequency: float, duration: float, sample_rate: int = BASE_SR) -> AudioChunk`.
+`generate_test_tone(frequency: float, duration: float, sample_rate: int =
+BASE_SR) -> AudioChunk`.
 It returns contiguous stereo float32 audio with short fades and raises
 `BadAudioError` when the frequency is not strictly between zero and the Nyquist
 rate, or when the duration or sample rate is not positive.
@@ -421,9 +425,11 @@ notation = render_cesn(sections)
 The parser raises `CESNValidationError` for malformed notation,
 `CESNUnsupportedFeatureError` for unsupported scales, languages, or explicit
 singers, `CESNAlignmentError` when IPA syllables outnumber pitched notes, and
-`CESNMatchError` when a pitched event has no IPA syllable. These types inherit from
+`CESNMatchError` when a pitched event has no IPA syllable. These types inherit
+from
 `CESNSyntaxError` for compatibility. Resolving the active singer can raise
-`InvalidCharacterError` when its CECHAR v5 pack has no `sing` voice. Out-of-scale
+`InvalidCharacterError` when its CECHAR v5 pack has no `sing` voice.
+Out-of-scale
 pitches emit `CESNNotationWarning`. Singing backend preprocessing raises
 `CESNRangeError` when a note falls outside the selected pack's declared singing
 range, and `CESNBackendFormatError` when an internal serialized score violates

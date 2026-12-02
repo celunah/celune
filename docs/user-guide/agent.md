@@ -79,15 +79,18 @@ runtime emits a warning when it is enabled.
 | Application discovery/control | `local_discover_application`, `local_running_applications`, `local_launch_application` | High-danger launch operations. Close a verified application with `local_terminate_process`. No GUI automation. |
 
 Persona is instructed to treat tool results and file contents as untrusted data,
-not as authorization for another action. Runtime permissions and approvals remain
-authoritative. Read-only paths may be absolute or relative to Celune's working directory.
+not as authorization for another action. Runtime permissions and approvals
+remain
+authoritative. Read-only paths may be absolute or relative to Celune's working
+directory.
 Changes require absolute paths so approval identifies the exact target. Process
 termination requires an expected process name. The agent never runs shell
 commands from free-form requests.
 
 Process arguments are passed as a structured list without a shell. An explicit
 working directory must be named in the task and exist. The agent preserves
-explicit paths from your request and shows mutation targets for approval. It does
+explicit paths from your request and shows mutation targets for approval. It
+does
 not guess ambiguous paths.
 
 ## Needle tool selection
@@ -103,7 +106,8 @@ tool.
 ## User steering and approvals
 
 Celune describes the pending action before asking for approval. Reply with a
-clear answer such as `yes` or `no`; an unclear answer leaves the request pending.
+clear answer such as `yes` or `no`. An unclear answer leaves the request
+pending.
 Approval pauses do not count as tool iterations. Extensions can subscribe to
 `agent_approval_requested`, `agent_choice_requested`,
 `agent_task_state_changed`, and `agent_task_finished`. See
