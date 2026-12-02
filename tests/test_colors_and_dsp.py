@@ -149,8 +149,12 @@ class TestDsp:
         assert dsp._transpose_frequencies((440.0,), 12)[0] == pytest.approx(880.0)
         assert dsp._transpose_frequencies((440.0,), -12)[0] == pytest.approx(220.0)
 
-    def test_ui_signal_helpers_reuse_cached_audio(self) -> None:
+    def test_ui_signal_helpers_reuse_cached_audio(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
         """Verify UI signal helpers reuse immutable cached buffers."""
+        monkeypatch.setattr(dsp, "_SIGNAL_CACHE", {})
         base = np.ones((4, 2), dtype=np.float32)
 
         with (
