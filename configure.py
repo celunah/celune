@@ -108,23 +108,44 @@ def ensure_uv() -> Optional[Path]:
 
 def ensure_scoop() -> bool:
     """Ensure Scoop and its extras bucket are available on Windows."""
-    if shutil.which("scoop"):
-        return True
+    scoop = shutil.which("scoop")
+    if scoop is None:
+        print("Installing Scoop...")
+        if not _run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                "iwr -useb https://get.scoop.sh | iex",
+            ]
+        ):
+            return False
+        scoop = "scoop"
 
-    print("Installing Scoop...")
-    if not _run(
-        [
-            "powershell",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            "iwr -useb https://get.scoop.sh | iex",
-        ]
-    ):
-        return False
+    try:
+        result = subprocess.run(
+            [scoop, "bucket", "list"],
+            cwd=PROJECT_ROOT,
+            capture_output=True,
+            check=False,
+            text=True,
+        )
+    except (FileNotFoundError, PermissionError) as error:
+        print(f"Could not run {scoop}: {error}")
+        result = None
 
-    return _run(["scoop", "bucket", "add", "extras"])
+    if result is not None and result.returncode == 0:
+        buckets = {
+            line.split(maxsplit=1)[0].casefold()
+            for line in result.stdout.splitlines()
+            if line.split()
+        }
+        if "extras" in buckets:
+            return True
+
+    return _run([scoop, "bucket", "add", "extras"])
 
 
 def resolve_openrgb() -> Optional[str]:

@@ -139,6 +139,70 @@ def test_distro_package_keys_cover_supported_linux_distributions() -> None:
         assert configure._distro_package_key(distro_name) == package_key
 
 
+def test_ensure_scoop_keeps_existing_extras_bucket(monkeypatch) -> None:
+    """Avoid re-adding the extras bucket when Scoop already has it."""
+    commands = []
+    monkeypatch.setattr(configure.shutil, "which", lambda _name: "scoop")
+    monkeypatch.setattr(
+        configure.subprocess,
+        "run",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            returncode=0,
+            stdout="Name Source\n---- ------\nmain https://example/main\nextras https://example/extras\n",
+        ),
+    )
+    monkeypatch.setattr(
+        configure,
+        "_run",
+        lambda command: commands.append(command) or True,
+    )
+
+    assert configure.ensure_scoop()
+    assert not commands
+
+
+def test_ensure_scoop_adds_extras_to_existing_installation(monkeypatch) -> None:
+    """Add the extras bucket when Scoop is installed but lacks it."""
+    commands = []
+    monkeypatch.setattr(configure.shutil, "which", lambda _name: "scoop")
+    monkeypatch.setattr(
+        configure.subprocess,
+        "run",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            returncode=0,
+            stdout="Name Source\n---- ------\nmain https://example/main\n",
+        ),
+    )
+    monkeypatch.setattr(
+        configure,
+        "_run",
+        lambda command: commands.append(command) or True,
+    )
+
+    assert configure.ensure_scoop()
+    assert commands == [["scoop", "bucket", "add", "extras"]]
+
+
+def test_ensure_scoop_adds_extras_after_installing_scoop(monkeypatch) -> None:
+    """Install Scoop and then add its required extras bucket."""
+    commands = []
+    monkeypatch.setattr(configure.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(
+        configure.subprocess,
+        "run",
+        lambda *_args, **_kwargs: SimpleNamespace(returncode=0, stdout=""),
+    )
+    monkeypatch.setattr(
+        configure,
+        "_run",
+        lambda command: commands.append(command) or True,
+    )
+
+    assert configure.ensure_scoop()
+    assert commands[0][0] == "powershell"
+    assert commands[1] == ["scoop", "bucket", "add", "extras"]
+
+
 def test_try_install_uses_supported_package_manager_commands(monkeypatch) -> None:
     """Verify each supported Linux manager receives its non-interactive command."""
     commands = []
