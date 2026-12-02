@@ -1,8 +1,9 @@
 ---
 name: create-cesn-score
-description: Turn exact lyrics into a Celune Singing Notation score or write
-original lyrics from an idea and score them. Use when a user asks for a singing
-score or CESN notation.
+description: >-
+  Turn exact lyrics into a Celune Singing Notation score or write original
+  lyrics from an idea and score them. Use when a user asks for a singing score
+  or CESN notation.
 ---
 
 # Create a CESN singing score

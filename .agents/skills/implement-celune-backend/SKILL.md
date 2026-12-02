@@ -1,8 +1,9 @@
 ---
 name: implement-celune-backend
-description: Implement or repair a Celune TTS or voice-conversion backend from
-upstream inspection through live CEDTS verification. Use when changing a backend
-adapter, manifest, or worker integration.
+description: >-
+  Implement or repair a Celune TTS or voice-conversion backend from upstream
+  inspection through live CEDTS verification. Use when changing a backend
+  adapter, manifest, or worker integration.
 ---
 
 # Implement a Celune backend

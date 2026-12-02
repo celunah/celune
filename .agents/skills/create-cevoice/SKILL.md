@@ -1,8 +1,9 @@
 ---
 name: create-cevoice
-description: Design, generate, validate, and install Celune CEVOICE packs from a
-voice brief. Use when the user asks to create a new synthetic voice, a
-voice-only pack, or a full CEVOICE/CECHAR personality pack in this repository.
+description: >-
+  Design, generate, validate, and install Celune CEVOICE packs from a voice
+  brief. Use when the user asks to create a new synthetic voice, a voice-only
+  pack, or a full CEVOICE/CECHAR personality pack in this repository.
 ---
 
 # Create CEVOICE Pack
