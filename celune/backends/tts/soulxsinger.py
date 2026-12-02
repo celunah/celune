@@ -1266,7 +1266,8 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
         report_stage(3)
         checkpoint = cast(
             Mapping[str, object],
-            torch.load(
+            # The weights-only unpickler restricts globals to PyTorch's safe allowlist.
+            torch.load(  # nosemgrep: trailofbits.python.pickles-in-pytorch.pickles-in-pytorch
                 snapshot / "model.pt",
                 map_location="cpu",
                 weights_only=True,

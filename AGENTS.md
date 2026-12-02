@@ -97,7 +97,8 @@ browser UI, API, and extension surfaces.
   docstrings (remove typing/dataclass placeholders), then run
   `uv run ruff format .`. Run CI when the diff changes Celune Python. Skip it
   for docs-only or non-Celune-Python changes. Use the canonical
-  `python scripts/run_ci.py`. It includes Ruff, Pylint, Pyrefly, and tests. Use
+  `python scripts/run_ci.py`. It includes Ruff, Pylint, Pyrefly, Semgrep CE,
+  and tests. Use
   `poe test_basic` only when host resources cannot support `poe test`. Do not
   rerun completed CI stages after a stall. Find the cause and run only
   incomplete checks after fixing it. Do not narrow validation after a failure.

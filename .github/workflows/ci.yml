@@ -124,21 +124,55 @@ jobs:
         if: matrix.kind == 'core'
         run: python3 scripts/ci_warnings.py -- uv run --no-sync python -c "import celune; print(dir(celune))"
 
+  semgrep-ce:
+    name: Semgrep CE
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@eb1897b8dc4b5d5bfe39a428a8f2304605e0983c # v7.0.0
+        with:
+          enable-cache: true
+
+      - name: Set comparison baseline
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            baseline="$(git merge-base "origin/$BASE_REF" HEAD)"
+          elif [[ "$PUSH_BEFORE" =~ ^0+$ ]]; then
+            baseline="$(git rev-parse HEAD^)"
+          else
+            baseline="$PUSH_BEFORE"
+          fi
+          echo "CELUNE_SEMGREP_BASELINE=$baseline" >> "$GITHUB_ENV"
+
+      - name: Run Semgrep CE
+        run: python3 scripts/ci_warnings.py -- python3 scripts/run_semgrep.py
+
   required-python-check:
     name: Anti AI Slop & Vibe Coding Checks
     if: always()
     needs:
       - python-check-matrix
       - python-checks
+      - semgrep-ce
     runs-on: ubuntu-24.04
 
     steps:
-      - name: Confirm Python checks passed
-        if: needs.python-check-matrix.result == 'success' && needs.python-checks.result == 'success'
-        run: echo "All Python checks passed."
+      - name: Confirm Python and Semgrep checks passed
+        if: needs.python-check-matrix.result == 'success' && needs.python-checks.result == 'success' && needs.semgrep-ce.result == 'success'
+        run: echo "All Python and Semgrep checks passed."
 
-      - name: Fail when Python checks did not pass
-        if: needs.python-check-matrix.result != 'success' || needs.python-checks.result != 'success'
+      - name: Fail when required checks did not pass
+        if: needs.python-check-matrix.result != 'success' || needs.python-checks.result != 'success' || needs.semgrep-ce.result != 'success'
         run: exit 1
 
   launcher-build-linux:
@@ -215,6 +249,7 @@ jobs:
     needs:
       - python-check-matrix
       - python-checks
+      - required-python-check
       - launcher-build-linux
       - launcher-build-windows
     if: >-
@@ -223,6 +258,7 @@ jobs:
         (
           needs.python-checks.result != 'success' ||
           needs.python-check-matrix.result != 'success' ||
+          needs.required-python-check.result != 'success' ||
           needs.launcher-build-linux.result != 'success' ||
           needs.launcher-build-windows.result != 'success'
         )
@@ -237,6 +273,6 @@ jobs:
       event_name: ${{ github.event_name }}
       pr_number: ${{ github.event.pull_request.number }}
       run_url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      python_checks_result: ${{ needs.python-check-matrix.result != 'success' && 'failure' || needs.python-checks.result }}
+      python_checks_result: ${{ needs.required-python-check.result }}
       linux_build_result: ${{ needs.launcher-build-linux.result }}
       windows_build_result: ${{ needs.launcher-build-windows.result }}
