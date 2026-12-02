@@ -1081,6 +1081,13 @@ class TestUIStartup:
 
         with (
             mock.patch("celune.ui.app.default_loader", return_value=None),
+            mock.patch.object(ui, "prepare_theme") as prepare_theme,
+            mock.patch.object(
+                ui_app,
+                "main_window_log_path",
+                return_value=Path("celune.log"),
+                create=True,
+            ),
             mock.patch("celune.ui.app.ui_resources") as resources,
             mock.patch.object(ui, "_enable_runtime_log_capture"),
             mock.patch.object(ui, "refresh_vc_controls"),
@@ -1093,6 +1100,7 @@ class TestUIStartup:
 
         assert (ui.celune) is (fake_celune)
         assert fake_celune.log_callback == ui.tts_log  # pylint: disable=W0143
+        prepare_theme.assert_called_once_with()
         resources.prime_usage.assert_called_once_with()
         call_after_refresh.assert_called_once_with(start_init)
 
