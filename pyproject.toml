@@ -134,6 +134,8 @@ dev = [
     "pyrefly",
     # Test suite
     "pytest",
+    # Randomize test order and report a seed for reproducing failures.
+    "pytest-randomly>=5.1.0",
     # Installing these permits parallel test execution.
     # Parallel tests consume lots of memory. If your system is weaker, run the basic test suite instead.
     "pytest-testmon",
@@ -269,6 +271,8 @@ cu134 = [
 display_name = "Celune"
 
 [tool.pytest.ini_options]
+# Give each session a fresh order. pytest-randomly reports the seed for replay.
+addopts = ["--randomly-seed=default"]
 markers = [
     "e2e: exercises a user-facing workflow across application layers",
 ]

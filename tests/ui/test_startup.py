@@ -979,7 +979,6 @@ class TestUIStartup:
             "#loading-overlay": CeluneLoadingScreen(),
         }
         with (
-            mock.patch("celune.ui.app.colors.configure_theme"),
             mock.patch.object(
                 ui,
                 "query_one",
@@ -1334,9 +1333,11 @@ class TestUIStartup:
 
         try:
             with (
-                mock.patch("celune.ui.app.colors.configure_theme"),
+                mock.patch.object(ui_app, "colors", colors, create=True),
+                mock.patch.object(ui_app, "ui_resources", ui_resources),
+                mock.patch.object(colors, "configure_theme"),
                 mock.patch("celune.ui.app.default_loader", return_value=None),
-                mock.patch("celune.ui.app.ui_resources.prime_usage"),
+                mock.patch.object(ui_resources, "prime_usage"),
                 mock.patch.object(
                     ui,
                     "query_one",
@@ -1405,9 +1406,11 @@ class TestUIStartup:
 
         try:
             with (
-                mock.patch("celune.ui.app.colors.configure_theme"),
+                mock.patch.object(ui_app, "colors", colors, create=True),
+                mock.patch.object(ui_app, "ui_resources", ui_resources),
+                mock.patch.object(colors, "configure_theme"),
                 mock.patch("celune.ui.app.default_loader", return_value=None),
-                mock.patch("celune.ui.app.ui_resources.prime_usage"),
+                mock.patch.object(ui_resources, "prime_usage"),
                 mock.patch.object(
                     ui,
                     "query_one",
@@ -1594,6 +1597,7 @@ class TestUIStartup:
 
     def test_runtime_log_filters_text2semantic_loading(self) -> None:
         """Verify checkpoint loading chatter stays out of the UI log."""
+        ui_app.ensure_ui_runtime_dependencies()
         stream = mock.Mock()
         stream.isatty.return_value = True
         captured: list[tuple[str, str]] = []
@@ -1611,6 +1615,7 @@ class TestUIStartup:
 
     def test_runtime_log_filters_transformers_ignored_generation_flags(self) -> None:
         """Verify harmless Transformers generation-flag warnings stay out of the UI log."""
+        ui_app.ensure_ui_runtime_dependencies()
         stream = mock.Mock()
         stream.isatty.return_value = True
         captured: list[tuple[str, str]] = []
@@ -1631,6 +1636,7 @@ class TestUIStartup:
 
     def test_runtime_log_filters_firered_frontend_notice(self) -> None:
         """Verify FireRedTTS3's redundant frontend notice stays out of the UI log."""
+        ui_app.ensure_ui_runtime_dependencies()
         stream = mock.Mock()
         stream.isatty.return_value = True
         captured: list[tuple[str, str]] = []

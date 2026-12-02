@@ -51,6 +51,7 @@ class TestUIInteractions:
 
     @pytest.fixture(autouse=True)
     def _pytest_setup_and_teardown(self) -> Iterator[None]:
+        ui_app.ensure_ui_runtime_dependencies()
         yield
         reset_ui_singletons()
 

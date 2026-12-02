@@ -316,6 +316,7 @@ def test_error():
                 "-p",
                 "tests.celtest",
                 "-v",
+                "--randomly-seed=1234",
                 str(test_file),
             ],
             cwd=project_root,
@@ -330,6 +331,7 @@ def test_error():
         assert result.returncode == 1
         metadata = celtest_plugin._project_metadata(Path(project_root))
         assert f"testing {metadata.display_name} {metadata.version}" in output
+        assert "pytest-randomly seed 1234" in output
         assert "? friendly pass" not in output
         assert ". friendly pass" in output
         assert "? friendly warning" not in output
@@ -394,6 +396,7 @@ def test_error():
                 "-p",
                 "tests.celtest",
                 "-q",
+                "--randomly-dont-reorganize",
                 str(test_file),
             ],
             cwd=project_root,
@@ -513,6 +516,7 @@ def test_unstarted():
                 "-p",
                 "tests.celtest",
                 "-q",
+                "--randomly-dont-reorganize",
                 "-x",
                 str(test_file),
             ],
@@ -618,6 +622,7 @@ def test_unstarted():
                 "-p",
                 "tests.celtest",
                 "-q",
+                "--randomly-dont-reorganize",
                 str(test_file),
             ],
             cwd=project_root,
