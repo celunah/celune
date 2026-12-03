@@ -1496,11 +1496,6 @@ def start(
         if configured_color_system == "auto"
         else configured_color_system
     )
-    if csystem != "truecolor":
-        print(
-            string("celune.no_truecolor", color_system=csystem),
-            file=sys.stderr,
-        )
 
     start_watchdog()
     _FORCE_STARTUP_DIAGNOSTICS = log_level not in {None, "info"}
@@ -1779,6 +1774,13 @@ def start(
 
         if not headless and runtime.supports_ansi():
             from celune.ui import CeluneUI
+
+            if csystem != "truecolor":
+                print(
+                    string("celune.no_truecolor", color_system=csystem),
+                    file=sys.stderr,
+                )
+                print(string("celune.no_truecolor_consequence"), file=sys.stderr)
 
             def prepare_interactive_runtime():
                 """Construct the engine inside the already-mounted UI worker."""
