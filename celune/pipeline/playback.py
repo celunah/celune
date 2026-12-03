@@ -28,6 +28,7 @@ from ..constants import BASE_SR, APP_NAME
 from ..exceptions import NotAvailableError
 from ..analysis import schedule_voice_analysis
 from ..core.concurrency import run_in_daemon_thread
+from ..paths import outputs_dir
 from ..utils import discard, clear_queue, format_number, format_error_message
 from ..dataclasses.pipeline import SpeechTiming, PlaybackChunk, PlaybackSourceDone
 from ..audio.dsp import error_signal, working_signal, sleeping_signal, readiness_signal
@@ -955,7 +956,7 @@ def _finalize_playback_idle(
                 analysis_audio,
                 BASE_SR,
                 saved.name,
-                saved.parent,
+                outputs_dir(),
                 saved.stem,
                 engine.current_voice,
                 on_error=lambda error: engine.log(
