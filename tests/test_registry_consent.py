@@ -336,6 +336,7 @@ def test_declining_terms_does_not_create_an_acknowledgement(tmp_path: Path) -> N
     with (
         mock.patch("celune.registry.consent._STORE", store),
         mock.patch("celune.registry.consent._PENDING_CONSENTS", {}),
+        mock.patch("celune.registry.consent._CONSENT_HANDLER", None),
     ):
         with pytest.raises(ModelConsentDeclined):
             record_model_consent(metadata.model_id, metadata.revision, False)

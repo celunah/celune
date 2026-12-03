@@ -295,6 +295,7 @@ class TestUIStartup:
         self, request: pytest.FixtureRequest
     ) -> None:
         """Verify a pack transition updates palette, glow, and voice selection."""
+        ui_app.ensure_ui_runtime_dependencies()
         colors.configure_theme()
         ui = CeluneUI()
         dispatcher = EventDispatcher(log_warning=mock.Mock())
@@ -2274,6 +2275,7 @@ class TestUIStartup:
         self, request: pytest.FixtureRequest
     ) -> None:
         """Verify ^R streams VC audio live and flushes the final tail on stop."""
+        ui_app.ensure_ui_runtime_dependencies()
         ui = CeluneUI()
         request.addfinalizer(partial(setattr, CeluneUI, "_instance", None))
         ui.celune = cast(
