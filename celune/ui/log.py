@@ -4,9 +4,11 @@
 from typing import ClassVar, Optional, Self
 
 from rich.style import Style
-from textual import binding, events
-from textual.reactive import var
+from rich.cells import cell_len
+
 from textual.strip import Strip
+from textual.reactive import var
+from textual import binding, events
 from textual.widgets import RichLog as TextualRichLog
 
 
@@ -43,13 +45,12 @@ class SelectableRichLog(TextualRichLog):
 
     def clear(self) -> Self:
         """Clear the log and discard any active text selection."""
-        selecting = self._selecting
-        self._selection_start = None
-        self._selection_end = None
-        self._selecting = False
-        if selecting:
-            self.release_mouse()
+        self._clear_selection()
         return super().clear()
+
+    def on_blur(self, _event: events.Blur) -> None:
+        """Discard selection highlighting when the log loses focus."""
+        self._clear_selection()
 
     def render_line(self, y: int) -> Strip:
         """Render a log line with the active selection highlighted."""
@@ -63,10 +64,13 @@ class SelectableRichLog(TextualRichLog):
             return line
 
         start, end = bounds
+        content_end = self._line_content_length(line_index)
         start_column = start[1] if line_index == start[0] else scroll_x
-        end_column = end[1] + 1 if line_index == end[0] else scroll_x + line.cell_length
-        start_column = max(scroll_x, start_column) - scroll_x
-        end_column = min(scroll_x + line.cell_length, end_column) - scroll_x
+        end_column = end[1] + 1 if line_index == end[0] else content_end
+        start_column = max(scroll_x, start_column)
+        end_column = min(scroll_x + line.cell_length, content_end, end_column)
+        start_column -= scroll_x
+        end_column -= scroll_x
         if end_column <= start_column:
             return line
 
@@ -84,6 +88,11 @@ class SelectableRichLog(TextualRichLog):
             return
 
         position = self._position_from_event(event)
+        if position is None:
+            self._clear_selection()
+            event.stop()
+            return
+
         self._selection_start = position
         self._selection_end = position
         self._selecting = True
@@ -97,8 +106,10 @@ class SelectableRichLog(TextualRichLog):
         if not self._selecting:
             return
 
-        self._selection_end = self._position_from_event(event, captured=True)
-        self.refresh()
+        position = self._position_from_event(event, captured=True)
+        if position is not None:
+            self._selection_end = position
+            self.refresh()
         event.stop()
 
     def on_mouse_up(self, event: events.MouseUp) -> None:
@@ -106,7 +117,9 @@ class SelectableRichLog(TextualRichLog):
         if not self._selecting:
             return
 
-        self._selection_end = self._position_from_event(event, captured=True)
+        position = self._position_from_event(event, captured=True)
+        if position is not None:
+            self._selection_end = position
         self._selecting = False
         self.release_mouse()
         self.refresh()
@@ -122,7 +135,7 @@ class SelectableRichLog(TextualRichLog):
         event: events.MouseEvent,
         *,
         captured: bool = False,
-    ) -> Position:
+    ) -> Optional[Position]:
         offset = (
             event.get_content_offset_capture(self)
             if captured
@@ -133,8 +146,31 @@ class SelectableRichLog(TextualRichLog):
 
         scroll_x, scroll_y = self.scroll_offset
         line_index = min(max(0, scroll_y + offset.y), len(self.lines) - 1)
-        column = min(max(0, scroll_x + offset.x), self.lines[line_index].cell_length)
-        return line_index, column
+        line_length = self._line_content_length(line_index)
+        column = max(0, scroll_x + offset.x)
+        if not captured and column >= line_length:
+            return None
+        return line_index, min(column, line_length)
+
+    def _line_content_length(self, line_index: int) -> int:
+        """Return the cell width before RichLog's trailing padding."""
+        return cell_len(self.lines[line_index].text.rstrip())
+
+    def _clear_selection(self) -> None:
+        """Clear selection coordinates and release an active mouse capture."""
+        has_selection = (
+            self._selection_start is not None
+            or self._selection_end is not None
+            or self._selecting
+        )
+        selecting = self._selecting
+        self._selection_start = None
+        self._selection_end = None
+        self._selecting = False
+        if selecting:
+            self.release_mouse()
+        if has_selection:
+            self.refresh()
 
     def _selection_bounds(self) -> Optional[tuple[Position, Position]]:
         start = self._selection_start
