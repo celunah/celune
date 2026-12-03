@@ -121,6 +121,18 @@ def _audio_bytes(chunks: SpeechStreamQueue) -> bytes:
     return b"".join(audio_bytes(chunks))
 
 
+def _drain_audio(chunks: SpeechStreamQueue) -> bool:
+    """Consume generated chunks when MCP requested host playback only."""
+    has_audio = False
+    while True:
+        chunk = chunks.get()
+        if chunk is None:
+            return has_audio
+        if isinstance(chunk, Exception):
+            raise chunk
+        has_audio = True
+
+
 def _require_celune() -> Celune:
     """Return the API-bound Celune instance without importing the API at startup."""
     from .webui.runtime import require_celune
@@ -128,8 +140,14 @@ def _require_celune() -> Celune:
     return require_celune()
 
 
-async def _generate_audio(content: str, save: bool, *, singing: bool) -> Audio:
-    """Generate one audio response through Celune's normal speech queue."""
+async def _generate_audio(
+    content: str,
+    save: bool,
+    return_utterance: bool,
+    *,
+    singing: bool,
+) -> Union[Audio, str]:
+    """Generate audio for MCP, optionally playing it on the Celune host."""
     engine = _require_celune()
     backend_is_singing = bool(getattr(engine.backend, "singing", False))
     if singing:
@@ -141,14 +159,25 @@ async def _generate_audio(content: str, save: bool, *, singing: bool) -> Audio:
     elif backend_is_singing:
         raise ToolError("a singing backend is active, use `sing` with CESN notation")
 
-    chunks = await engine.say_stream_async(content, save=save)
+    chunks = await engine.say_stream_async(
+        content,
+        save=save,
+        host_playback=not return_utterance,
+    )
     if chunks is None:
         raise ToolError("no chunks were returned")
-    audio_data = await run_in_daemon_thread(_audio_bytes, chunks)
-    if not audio_data:
+    if return_utterance:
+        audio_data = await run_in_daemon_thread(_audio_bytes, chunks)
+        if not audio_data:
+            raise ToolError("there was no audio data")
+        await run_in_daemon_thread(engine.playback_done.wait)
+        return Audio(data=audio_data, format="flac")
+
+    has_audio = await run_in_daemon_thread(_drain_audio, chunks)
+    if not has_audio:
         raise ToolError("there was no audio data")
     await run_in_daemon_thread(engine.playback_done.wait)
-    return Audio(data=audio_data, format="flac")
+    return string("mcp.playing_on_host")
 
 
 def _runtime_status(engine: Celune) -> dict[str, Union[str, bool]]:
@@ -190,14 +219,22 @@ def _find_installed_pack(pack_name: str) -> Optional[Path]:
     return None
 
 
-async def speak(content: str, save: bool = True) -> Audio:
-    """Generate speech and return its FLAC audio after playback finishes."""
-    return await _generate_audio(content, save, singing=False)
+async def speak(
+    content: str,
+    save: bool = True,
+    return_utterance: bool = True,
+) -> Union[Audio, str]:
+    """Generate speech, returning FLAC or playing it on the Celune host."""
+    return await _generate_audio(content, save, return_utterance, singing=False)
 
 
-async def sing(content: str, save: bool = True) -> Audio:
-    """Generate CESN singing and return its FLAC audio after playback finishes."""
-    return await _generate_audio(content, save, singing=True)
+async def sing(
+    content: str,
+    save: bool = True,
+    return_utterance: bool = True,
+) -> Union[Audio, str]:
+    """Generate CESN singing, returning FLAC or playing it on the Celune host."""
+    return await _generate_audio(content, save, return_utterance, singing=True)
 
 
 async def run_persona(content: str) -> str:

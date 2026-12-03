@@ -138,7 +138,34 @@ class TestMcpServer:
         assert isinstance(result.content[0], AudioContent)
         assert result.content[0].mime_type == "audio/flac"
         assert base64.b64decode(result.content[0].data)[:4] == b"fLaC"
-        engine.say_stream_async.assert_awaited_once_with("hello", save=False)
+        engine.say_stream_async.assert_awaited_once_with(
+            "hello",
+            save=False,
+            host_playback=False,
+        )
+
+    def test_speak_can_play_audio_on_the_host_without_returning_it(self) -> None:
+        """Play generated speech locally and return only a textual acknowledgment."""
+        chunks: SpeechStreamQueue = queue.Queue()
+        chunks.put(np.zeros((2, 8), dtype=np.float32))
+        chunks.put(None)
+        engine = SimpleNamespace(
+            backend=SimpleNamespace(singing=False),
+            say_stream_async=mock.AsyncMock(return_value=chunks),
+            playback_done=mock.Mock(wait=mock.Mock(return_value=True)),
+        )
+
+        with mock.patch.object(mcp, "_require_celune", return_value=engine):
+            result = asyncio.run(mcp.speak("hello", save=False, return_utterance=False))
+
+        assert isinstance(result, str)
+        assert "Playing" in result
+        engine.say_stream_async.assert_awaited_once_with(
+            "hello",
+            save=False,
+            host_playback=True,
+        )
+        engine.playback_done.wait.assert_called_once_with()
 
     def test_sing_returns_flac_audio_content_after_validation(self) -> None:
         """Parse CESN before queueing and return the normal FLAC payload."""
@@ -167,7 +194,11 @@ class TestMcpServer:
         assert isinstance(result.content[0], AudioContent)
         assert result.content[0].mime_type == "audio/flac"
         assert base64.b64decode(result.content[0].data)[:4] == b"fLaC"
-        engine.say_stream_async.assert_awaited_once_with("[c4:4][a] Ah", save=False)
+        engine.say_stream_async.assert_awaited_once_with(
+            "[c4:4][a] Ah",
+            save=False,
+            host_playback=False,
+        )
 
     def test_empty_audio_is_returned_as_a_tool_error(self) -> None:
         """Report a missing generated payload as a readable tool failure."""
