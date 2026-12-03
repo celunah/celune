@@ -26,8 +26,8 @@ ToolError = mcp_exceptions.ToolError
 class TestMcpServer:
     """Verify the registered MCP tools share the Celune runtime."""
 
-    def test_server_registers_the_seven_core_tools(self) -> None:
-        """Expose lifecycle, speech, singing, Persona, voice, and backend tools."""
+    def test_server_registers_the_eight_core_tools(self) -> None:
+        """Expose lifecycle, speech, task polling, Persona, voice, and backend tools."""
         tools = asyncio.run(mcp.mcp_server.list_tools())
 
         assert [tool.name for tool in tools] == [
@@ -35,6 +35,7 @@ class TestMcpServer:
             "wake",
             "speak",
             "sing",
+            "get_speech_task",
             "run_persona",
             "change_voice",
             "change_backend",
@@ -130,7 +131,11 @@ class TestMcpServer:
                 asyncio.run(
                     mcp.mcp_server.call_tool(
                         "speak",
-                        {"content": "hello", "save": False},
+                        {
+                            "content": "hello",
+                            "save": False,
+                            "wait_for_completion": True,
+                        },
                     )
                 ),
             )
@@ -144,6 +149,39 @@ class TestMcpServer:
             host_playback=False,
         )
 
+    def test_speak_returns_a_task_id_before_audio_is_ready(self) -> None:
+        """Return promptly and let callers poll for the completed audio result."""
+        gate = asyncio.Event()
+        audio = mcp.Audio(data=b"fLaC", format="flac")
+
+        async def generate_audio(
+            _content: str,
+            _save: bool,
+            _return_utterance: bool,
+            *,
+            singing: bool,
+        ) -> mcp.Audio:
+            del singing
+            await gate.wait()
+            return audio
+
+        async def start_and_collect() -> mcp.Audio:
+            started = await mcp.speak("hello")
+            assert isinstance(started, str)
+            task_id = started.split()[-2]
+            status = await mcp.get_speech_task(task_id)
+            assert status == mcp.string("mcp.speech_task_working", task_id=task_id)
+            gate.set()
+            await asyncio.sleep(0)
+            result = await mcp.get_speech_task(task_id)
+            assert isinstance(result, mcp.Audio)
+            return result
+
+        with mock.patch.object(mcp, "_generate_audio", side_effect=generate_audio):
+            result = asyncio.run(start_and_collect())
+
+        assert result is audio
+
     def test_speak_can_play_audio_on_the_host_without_returning_it(self) -> None:
         """Play generated speech locally and return only a textual acknowledgment."""
         chunks: SpeechStreamQueue = queue.Queue()
@@ -156,7 +194,14 @@ class TestMcpServer:
         )
 
         with mock.patch.object(mcp, "_require_celune", return_value=engine):
-            result = asyncio.run(mcp.speak("hello", save=False, return_utterance=False))
+            result = asyncio.run(
+                mcp.speak(
+                    "hello",
+                    save=False,
+                    return_utterance=False,
+                    wait_for_completion=True,
+                )
+            )
 
         assert isinstance(result, str)
         assert "Playing" in result
@@ -186,7 +231,11 @@ class TestMcpServer:
                 asyncio.run(
                     mcp.mcp_server.call_tool(
                         "sing",
-                        {"content": "[c4:4][a] Ah", "save": False},
+                        {
+                            "content": "[c4:4][a] Ah",
+                            "save": False,
+                            "wait_for_completion": True,
+                        },
                     )
                 ),
             )
@@ -216,7 +265,11 @@ class TestMcpServer:
             asyncio.run(
                 mcp.mcp_server.call_tool(
                     "speak",
-                    {"content": "hello", "save": False},
+                    {
+                        "content": "hello",
+                        "save": False,
+                        "wait_for_completion": True,
+                    },
                 )
             )
 

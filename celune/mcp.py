@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
+import time
+import uuid
 from pathlib import Path
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -37,6 +40,9 @@ TransportSecuritySettings = mcp_transport_security.TransportSecuritySettings
 _transport_security = TransportSecuritySettings(
     allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*"],
 )
+_SPEECH_TASKS: dict[str, tuple[float, asyncio.Task[Union[Audio, str]]]] = {}
+_SPEECH_TASK_TTL_SECONDS = 900.0
+_SPEECH_TASK_LIMIT = 64
 
 
 class _MCPApplication:
@@ -140,6 +146,60 @@ def _require_celune() -> Celune:
     return require_celune()
 
 
+def _expire_speech_tasks() -> None:
+    """Discard speech task results that have exceeded their retention period."""
+    now = time.monotonic()
+    expired = [
+        task_id
+        for task_id, (created_at, task) in _SPEECH_TASKS.items()
+        if task.done() and now - created_at >= _SPEECH_TASK_TTL_SECONDS
+    ]
+    for task_id in expired:
+        del _SPEECH_TASKS[task_id]
+
+
+def _observe_speech_task(task: asyncio.Task[Union[Audio, str]]) -> None:
+    """Observe background failures so unpolled tasks do not emit warnings."""
+    if not task.cancelled():
+        task.exception()
+
+
+async def _start_speech_task(
+    content: str,
+    save: bool,
+    return_utterance: bool,
+    *,
+    singing: bool,
+) -> str:
+    """Queue speech generation and return an opaque task ID immediately."""
+    _expire_speech_tasks()
+    if len(_SPEECH_TASKS) >= _SPEECH_TASK_LIMIT:
+        raise ToolError("too many pending speech tasks")
+    task_id = uuid.uuid4().hex
+    task = asyncio.create_task(
+        _generate_audio(content, save, return_utterance, singing=singing)
+    )
+    task.add_done_callback(_observe_speech_task)
+    _SPEECH_TASKS[task_id] = (time.monotonic(), task)
+    return string("mcp.speech_task_started", task_id=task_id)
+
+
+async def get_speech_task(task_id: str) -> Union[Audio, str]:
+    """Return a speech task's status, or its completed audio result."""
+    _expire_speech_tasks()
+    entry = _SPEECH_TASKS.get(task_id)
+    if entry is None:
+        raise ToolError("speech task not found or expired")
+    task = entry[1]
+    if not task.done():
+        return string("mcp.speech_task_working", task_id=task_id)
+    del _SPEECH_TASKS[task_id]
+    try:
+        return task.result()
+    except Exception as error:
+        raise ToolError(f"speech task failed: {error}") from error
+
+
 async def _generate_audio(
     content: str,
     save: bool,
@@ -223,18 +283,24 @@ async def speak(
     content: str,
     save: bool = True,
     return_utterance: bool = True,
+    wait_for_completion: bool = False,
 ) -> Union[Audio, str]:
-    """Generate speech, returning FLAC or playing it on the Celune host."""
-    return await _generate_audio(content, save, return_utterance, singing=False)
+    """Start speech generation or wait for its FLAC result."""
+    if wait_for_completion:
+        return await _generate_audio(content, save, return_utterance, singing=False)
+    return await _start_speech_task(content, save, return_utterance, singing=False)
 
 
 async def sing(
     content: str,
     save: bool = True,
     return_utterance: bool = True,
+    wait_for_completion: bool = False,
 ) -> Union[Audio, str]:
-    """Generate CESN singing, returning FLAC or playing it on the Celune host."""
-    return await _generate_audio(content, save, return_utterance, singing=True)
+    """Start CESN singing or wait for its FLAC result."""
+    if wait_for_completion:
+        return await _generate_audio(content, save, return_utterance, singing=True)
+    return await _start_speech_task(content, save, return_utterance, singing=True)
 
 
 async def run_persona(content: str) -> str:
@@ -300,12 +366,16 @@ async def change_backend(backend_name: str) -> str:
 
 
 def _create_mcp_server() -> MCPServer:
-    """Create an MCP server with Celune's seven public control tools."""
+    """Create an MCP server with Celune's eight public control tools."""
     server = MCPServer("Celune")
     server.add_tool(status, description=string("mcp.status_description"))
     server.add_tool(wake, description=string("mcp.wake_description"))
     server.add_tool(speak, description=string("mcp.speak_description"))
     server.add_tool(sing, description=string("mcp.sing_description"))
+    server.add_tool(
+        get_speech_task,
+        description=string("mcp.get_speech_task_description"),
+    )
     server.add_tool(run_persona, description=string("mcp.run_persona_description"))
     server.add_tool(change_voice, description=string("mcp.change_voice_description"))
     server.add_tool(
