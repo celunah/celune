@@ -20,6 +20,7 @@ from . import lifecycle
 from ..constants import APP_NAME
 from ..typing.aliases import LogLevel
 from ..i18n import string, tagged_string
+from ..terminal import set_terminal_status, supports_ansi
 from ..backends.tts import CeluneBackend
 from ..persona.impl import persona_enabled
 from ..dataclasses.events import ReadyEvent
@@ -358,6 +359,16 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
         _play_readiness_signal_after_persona_load(self)
     self.emit_event("ready", ReadyEvent(celune=self))
     lifecycle.start_discord_presence(self)
+    if supports_ansi():
+        set_terminal_status(
+            (
+                APP_NAME,
+                string("osc.state_ready"),
+                string("osc.action_idle"),
+            ),
+            program_state="ready",
+            message=string("status.idle"),
+        )
 
     return True
 

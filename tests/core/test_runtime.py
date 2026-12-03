@@ -15,6 +15,7 @@ import pytest
 
 from celune import i18n, cevoice
 from celune.api import CloudflaredQuickTunnel
+from celune.constants import APP_NAME
 from celune.core import voice as core_voice
 from celune.core import reload as core_reload
 from celune.core import loading as core_loading
@@ -471,6 +472,29 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
             assert celune.load(skip_runtime_check=True)
 
         assert celune.historical_generated_speech_seconds == 42.5
+
+    def test_load_publishes_ready_terminal_status_from_core(
+        self, request: pytest.FixtureRequest
+    ) -> None:
+        """Verify successful core initialization publishes terminal readiness."""
+        celune = self._make_celune(request, {})
+
+        with (
+            mock.patch("celune.core.loading.supports_ansi", return_value=True),
+            mock.patch("celune.core.loading.set_terminal_status") as set_status,
+            mock.patch("celune.core.voice.play_signal", return_value=False),
+        ):
+            assert celune.load(skip_runtime_check=True)
+
+        set_status.assert_called_once_with(
+            (
+                APP_NAME,
+                i18n.string("osc.state_ready"),
+                i18n.string("osc.action_idle"),
+            ),
+            program_state="ready",
+            message=i18n.string("status.idle"),
+        )
 
     def test_load_reports_core_initialization_startup_checkpoint(
         self, request: pytest.FixtureRequest
