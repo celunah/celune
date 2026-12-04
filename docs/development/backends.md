@@ -3,14 +3,22 @@
 This page describes how the application resolves, launches, and extends its
 text-to-speech and voice-conversion backends.
 
-## Application environment
+## Backend environments
 
-Registered backends run through CEDTS worker environments. Core modules must
-not import backend-specific packages at startup. Before resolving the selected
-backend and configuring its worker environment, Celune validates the active
-runtime's hardware requirements. GPU backends fail before dependency setup on
-unsupported systems. Mini remains usable on CPU-only systems and bypasses the
-GPU requirement.
+Normal startup resolves a registered backend ID through `resolve_backend()`,
+which creates a `RemoteBackendProxy` and runs it in the manifest-specific CEDTS
+worker environment. This applies to `mini` as well as GPU backends. Core modules
+must not import backend-specific packages at startup. Before configuring the
+worker environment, Celune validates the active runtime's hardware
+requirements. GPU backends fail before dependency setup on unsupported
+systems. Mini remains usable on CPU-only systems and bypasses the GPU
+requirement.
+
+Passing a backend class or instance to `resolve_backend()` is the explicit
+in-process path. It constructs or binds that implementation in the current
+application environment and does not create a managed worker environment.
+Inference modes such as `native` and `audio_cpp` are worker runtime choices,
+not application-versus-worker selection.
 
 `BackendEnvironmentManager` in `celune/backends/environment.py` stores each
 worker environment under its backend and manifest fingerprint. After the

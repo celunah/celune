@@ -82,6 +82,7 @@ from .server.jobs import (
     SpeechJob,
     TaskEvent,
     TaskSubscription,
+    collect_speech_job,
     TaskSubscriptionLimitExceeded,
 )
 from .typing.common import JSONSerializable
@@ -93,13 +94,9 @@ from .webui.actions import (
 )
 from .webui.runtime import (
     api_log,
-    flac_bytes,
-    require_celune,
     seed_webui_logs,
     append_webui_log,
     set_webui_status,
-    collect_speech_job,
-    webui_vc_mode_active,
     configure_webui_theme,
     wrap_celune_callbacks,
     subscribe_webui_events,
@@ -108,7 +105,6 @@ from .webui.runtime import (
 )
 from .server.session import ServerSession, server_session
 from .dataclasses.asr import WhisperSegment
-from .typing.pipeline import SpeechStreamQueue
 from .typing.registry import ModelMetadata
 from .registry.consent import (
     consent_status,
@@ -128,6 +124,15 @@ from .server.constants import (
 )
 from .pipeline.playback import force_stop_streamed_speech
 from .pipeline.submission import prepare_playback_audio
+from .audio.encoding import (
+    audio_bytes,
+    audio_media_type,
+    audio_payload,
+    flac_bytes,
+    flac_stream_parts,
+    stream_headers,
+)
+from .server.runtime import require_celune, voice_conversion_mode_active
 
 Callable = abc.Callable
 Iterator = abc.Iterator
@@ -202,23 +207,6 @@ def configure_api_security(
 def resolve_api_host(token: Optional[str] = None, host: Optional[str] = None) -> str:
     """Resolve the API bind host from authentication state."""
     return server_auth.resolve_api_host(token, host)
-
-
-def audio_bytes(
-    chunks: SpeechStreamQueue,
-    on_chunk: Optional[Callable[[int], None]] = None,
-    output_format: Literal["flac", "wav", "mp3"] = "flac",
-) -> Iterator[bytes]:
-    """Yield encoded audio bytes from a speech stream for an API response."""
-    return webui.audio_bytes(chunks, on_chunk, output_format)
-
-
-def stream_headers(
-    sample_rate: int = BASE_SR,
-    output_format: Literal["flac", "wav", "mp3"] = "flac",
-) -> dict[str, str]:
-    """Return headers for a streamed audio response."""
-    return webui.stream_headers(sample_rate, output_format)
 
 
 @api.exception_handler(ModelConsentRequired)
@@ -1018,7 +1006,7 @@ def _openai_model_documents(celune: Optional[Celune]) -> list[dict[str, object]]
             persona_ready = celune.persona_ready and celune.vision is not None
         if persona_ready:
             model_ids.extend(("celune-current", persona_model_id(celune.config)))
-            if not webui_vc_mode_active(celune):
+            if not voice_conversion_mode_active(celune):
                 from .registry.asr import (
                     WHISPER_TINY_MODEL_ID,
                     DEFAULT_PERSONA_SPEECH_MODEL_ID,
@@ -1167,7 +1155,7 @@ def speak(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
 
     return StreamingResponse(
         audio_bytes(chunks, output_format=body.response_format),
-        media_type=webui.audio_media_type(body.response_format),
+        media_type=audio_media_type(body.response_format),
         headers=stream_headers(output_format=body.response_format),
     )
 
@@ -1366,7 +1354,7 @@ async def openai_speech(
 
     return StreamingResponse(
         audio_bytes(chunks, output_format=body.response_format),
-        media_type=webui.audio_media_type(body.response_format),
+        media_type=audio_media_type(body.response_format),
         headers=stream_headers(output_format=body.response_format),
     )
 
@@ -1382,7 +1370,7 @@ async def openai_transcriptions(
 ) -> Union[dict[str, object], Response, JSONResponse]:
     """Transcribe an audio upload with the active Persona Whisper service."""
     celune = require_celune()
-    if not _openai_persona_mode_enabled(celune) or webui_vc_mode_active(celune):
+    if not _openai_persona_mode_enabled(celune) or voice_conversion_mode_active(celune):
         return _openai_error_response(
             409,
             string("api.persona_mode_unavailable"),
@@ -1727,7 +1715,7 @@ def speak_stream(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
         )
 
     return StreamingResponse(
-        webui.flac_stream_parts(
+        flac_stream_parts(
             chunks,
             AUDIO_STREAM_BOUNDARY,
             on_disconnect=lambda: force_stop_streamed_speech(celune),
@@ -2080,7 +2068,7 @@ def speak_job(job_id: str) -> Union[Response, JSONResponse]:
 
     return Response(
         content=job.audio
-        or webui.audio_payload(
+        or audio_payload(
             np.empty((0, 2), dtype=np.float32),
             job.audio_format,
         ),
@@ -2262,7 +2250,7 @@ async def convert_audio(
         failed.
     """
     celune = require_celune()
-    if not webui_vc_mode_active(celune):
+    if not voice_conversion_mode_active(celune):
         return voice_conversion_unavailable_response()
 
     filename = file.filename or f"convert_{uuid.uuid4()}"

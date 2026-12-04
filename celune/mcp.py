@@ -124,7 +124,7 @@ def _format_ip(
 
 def _audio_bytes(chunks: SpeechStreamQueue) -> bytes:
     """Drain Celune's audio stream into one FLAC payload for MCP clients."""
-    from .webui.runtime import audio_bytes
+    from .audio.encoding import audio_bytes
 
     return b"".join(audio_bytes(chunks))
 
@@ -143,7 +143,7 @@ def _drain_audio(chunks: SpeechStreamQueue) -> bool:
 
 def _require_celune() -> Celune:
     """Return the API-bound Celune instance without importing the API at startup."""
-    from .webui.runtime import require_celune
+    from .server.runtime import require_celune
 
     return require_celune()
 

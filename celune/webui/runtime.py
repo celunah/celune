@@ -3,25 +3,21 @@
 
 from __future__ import annotations
 
-import io
 import re
 import time
-import queue
 import inspect
 import datetime
 import contextlib
 from html import escape
-from typing import TYPE_CHECKING, Union, Literal, Optional, cast
+from typing import TYPE_CHECKING, Union, Optional, cast
 from pathlib import Path
 from functools import partial
-from collections.abc import Mapping, Callable, Iterator, Sequence
+from collections.abc import Mapping, Callable, Sequence
 from importlib.resources import files
 
-import numpy as np
 import gradio as gr
-import soundfile as sf
-from fastapi import HTTPException
 
+from ..audio.encoding import audio_bytes, flac_bytes, normalized_audio, stream_headers
 from ..ui import resources as ui_resources
 from ..i18n import string
 from ..event_bus import runtime_event_bus
@@ -31,7 +27,7 @@ from ..utils import available, format_error_message
 from ..ui.app import CeluneUI
 from ..cevoice import default_loader
 from ..cedts.ui import ui_timed_update_channel
-from ..constants import BASE_SR, APP_NAME
+from ..constants import APP_NAME
 from ..typing.api import (
     WEBUI_UNSET as _WEBUI_UNSET,
 )
@@ -42,22 +38,21 @@ from ..typing.api import (
     WebUiUpdate,
 )
 from ..server.jobs import (
-    TaskEvent,
-    task_status,
-    update_speech_job,
-    publish_task_event,
-    publish_task_progress,
-    set_active_speech_task,
+    collect_speech_job,
     publish_active_task_log,
     publish_active_task_progress,
 )
 from ..persona.impl import persona_enabled, persona_talkback_enabled
 from ..typing.events import EventName, EventCallback
 from ..dataclasses.ui import UiTimedUpdate as _UiTimedUpdate
-from ..server.runtime import invoke_message_callback, shutdown_api_for_fatal_error
+from ..server.runtime import (
+    invoke_message_callback,
+    require_celune,
+    shutdown_api_for_fatal_error,
+    voice_conversion_mode_active as webui_vc_mode_active,
+)
 from ..server.session import ServerSession, server_session
-from ..typing.aliases import LogLevel, AudioChunks
-from ..typing.pipeline import SpeechStreamQueue
+from ..typing.aliases import LogLevel
 from ..server.constants import (
     WEBUI_GENERATION_API_NAMES,
     WEBUI_RESOURCE_ROTATE_SECONDS,
@@ -72,8 +67,6 @@ from ..dataclasses.events import (
     AgentTaskStateChangedEvent,
     AgentApprovalRequestedEvent,
 )
-
-npt = np.typing
 
 if TYPE_CHECKING:
     from ..celune import Celune
@@ -966,23 +959,6 @@ def _sync_webui_runtime_locks(
     )
 
 
-def require_celune(session: ServerSession = server_session) -> Celune:
-    """Return the bound Celune instance or fail the request.
-
-    Returns:
-        Celune: The bound Celune instance set for the request.
-
-    Raises:
-        HTTPException: The user has requested an API route that required Celune, but Celune wasn't available.
-    """
-    if session.bound_celune is None:
-        raise HTTPException(
-            status_code=503,
-            detail="i'm not currently available",
-        )
-    return session.bound_celune
-
-
 def api_log(
     action: str,
     content: str,
@@ -1005,253 +981,6 @@ def api_log(
         append_webui_log(f"{action} {preview!r}{suffix}", session=session)
     with contextlib.suppress(ValueError):
         print(f"[{timestamp}] {action} {preview!r}{suffix}", flush=True)
-
-
-def normalized_audio(audio: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]:
-    """Return stereo audio in frame-major form for file encoding."""
-    normalized = np.asarray(audio, dtype=np.float32)
-    if normalized.ndim == 2 and normalized.shape[0] == 2 and normalized.shape[1] != 2:
-        return normalized.transpose()
-    return normalized
-
-
-def flac_bytes(audio: npt.NDArray[np.float32], sample_rate: int = BASE_SR) -> bytes:
-    """Encode audio as PCM24 FLAC bytes."""
-    buffer = io.BytesIO()
-    sf.write(
-        buffer,
-        normalized_audio(audio),
-        sample_rate,
-        format="FLAC",
-        subtype="PCM_24",
-    )
-    return buffer.getvalue()
-
-
-def wav_bytes(audio: npt.NDArray[np.float32], sample_rate: int = BASE_SR) -> bytes:
-    """Encode audio as PCM24 WAV bytes."""
-    buffer = io.BytesIO()
-    sf.write(
-        buffer,
-        normalized_audio(audio),
-        sample_rate,
-        format="WAV",
-        subtype="PCM_24",
-    )
-    return buffer.getvalue()
-
-
-def mp3_bytes(audio: npt.NDArray[np.float32], sample_rate: int = BASE_SR) -> bytes:
-    """Encode audio as MPEG Layer III bytes."""
-    buffer = io.BytesIO()
-    sf.write(
-        buffer,
-        normalized_audio(audio),
-        sample_rate,
-        format="MP3",
-        subtype="MPEG_LAYER_III",
-    )
-    return buffer.getvalue()
-
-
-def audio_payload(
-    audio: npt.NDArray[np.float32],
-    output_format: Literal["flac", "wav", "mp3"] = "flac",
-    sample_rate: int = BASE_SR,
-) -> bytes:
-    """Encode audio in one of Celune's supported client response formats."""
-    if output_format == "wav":
-        return wav_bytes(audio, sample_rate)
-    if output_format == "mp3":
-        return mp3_bytes(audio, sample_rate)
-    return flac_bytes(audio, sample_rate)
-
-
-def audio_media_type(output_format: Literal["flac", "wav", "mp3"]) -> str:
-    """Return the correct media type for one supported audio format."""
-    if output_format == "mp3":
-        return "audio/mpeg"
-    return f"audio/{output_format}"
-
-
-def audio_bytes(
-    chunks: SpeechStreamQueue,
-    on_chunk: Optional[Callable[[int], None]] = None,
-    output_format: Literal["flac", "wav", "mp3"] = "flac",
-) -> Iterator[bytes]:
-    """Yield one encoded payload from queued 48 kHz stereo float32 chunks.
-
-    Args:
-        chunks: A queue of audio chunks.
-        on_chunk: Optional callback invoked after each audio chunk is received.
-        output_format: Container to use for the completed audio payload.
-
-    Returns:
-        Iterator[bytes]: The audio chunk from the queue as raw bytes.
-
-    Raises:
-        item: An exception class was raised, causing the stream to be interrupted.
-        Exception: The stream was interrupted by Celune.
-    """
-    audio_chunks: AudioChunks = []
-    chunk_count = 0
-    while True:
-        item = chunks.get()
-        if item is None:
-            break
-        if isinstance(item, Exception):
-            raise item
-
-        audio_chunks.append(normalized_audio(item))
-        chunk_count += 1
-        if on_chunk is not None:
-            on_chunk(chunk_count)
-
-    if audio_chunks:
-        yield audio_payload(np.concatenate(audio_chunks), output_format)
-    else:
-        yield audio_payload(np.empty((0, 2), dtype=np.float32), output_format)
-
-
-def flac_stream_parts(
-    chunks: SpeechStreamQueue,
-    boundary: str,
-    on_disconnect: Callable[[], bool],
-    output_format: Literal["flac", "wav"] = "flac",
-) -> Iterator[bytes]:
-    """Yield generated audio chunks as independent PCM24 multipart parts.
-
-    Args:
-        chunks: A queue of generated 48 kHz stereo float32 audio chunks.
-        boundary: The multipart boundary used to frame each audio part.
-        on_disconnect: Callback used to stop speech if delivery ends early.
-        output_format: Container to use for each audio part.
-
-    Returns:
-        Iterator[bytes]: Multipart framing and one payload per generated chunk.
-
-    Raises:
-        Exception: If the speech pipeline places an error in the audio queue.
-    """
-    completed = False
-    try:
-        while True:
-            item = chunks.get()
-            if item is None:
-                yield f"--{boundary}--\r\n".encode("ascii")
-                completed = True
-                return
-            if isinstance(item, Exception):
-                raise item
-
-            payload = audio_payload(normalized_audio(item), output_format)
-            part_header = (
-                f"--{boundary}\r\n"
-                f"Content-Type: audio/{output_format}\r\n"
-                f"Content-Length: {len(payload)}\r\n\r\n"
-            ).encode("ascii")
-            yield part_header + payload + b"\r\n"
-    finally:
-        if not completed:
-            stop_requested = False
-            with contextlib.suppress(Exception):
-                stop_requested = on_disconnect()
-            drain_started = time.monotonic()
-            while True:
-                try:
-                    item = chunks.get(timeout=0.25)
-                except queue.Empty:
-                    if not stop_requested or time.monotonic() - drain_started >= 5.0:
-                        break
-                    continue
-                if item is None:
-                    break
-
-
-def stream_headers(
-    sample_rate: int = BASE_SR,
-    output_format: Literal["flac", "wav", "mp3"] = "flac",
-) -> dict[str, str]:
-    """Return headers describing the encoded audio response.
-
-    Args:
-        sample_rate: Sample rate advertised in the response headers.
-        output_format: Container used for the response payload.
-
-    Returns:
-        dict[str, str]: Headers describing the audio response.
-    """
-    return {
-        "X-Audio-Format": (
-            "mp3" if output_format == "mp3" else f"{output_format}-pcm24"
-        ),
-        "X-Sample-Rate": str(sample_rate),
-        "X-Channels": "2",
-    }
-
-
-def collect_speech_job(
-    job_id: str,
-    chunks: SpeechStreamQueue,
-    session: ServerSession = server_session,
-    output_format: Literal["flac", "wav"] = "flac",
-) -> None:
-    """Consume a speech stream queue and store its final audio payload."""
-    try:
-        audio = b"".join(
-            audio_bytes(
-                chunks,
-                on_chunk=lambda count: publish_task_progress(
-                    job_id,
-                    current=float(count),
-                    session=session,
-                ),
-                output_format=output_format,
-            )
-        )
-    except Exception as e:
-        if task_status(job_id, session) == "cancelled":
-            set_active_speech_task(None, session)
-            return
-        update_speech_job(
-            job_id,
-            status="failed",
-            error=format_error_message(
-                string("pipeline.gen_error"),
-                e,
-                getattr(session.bound_celune, "log_level", "info"),
-            ),
-            session=session,
-        )
-        publish_task_event(
-            job_id,
-            TaskEvent(
-                task_id=job_id,
-                event="failed",
-                status="failed",
-                error="generation_failed",
-            ),
-            session,
-        )
-        set_active_speech_task(None, session)
-        return
-
-    if task_status(job_id, session) == "cancelled":
-        set_active_speech_task(None, session)
-        return
-
-    update_speech_job(job_id, status="completed", audio=audio, session=session)
-    publish_task_event(
-        job_id,
-        TaskEvent(
-            task_id=job_id,
-            event="completed",
-            status="completed",
-            location=f"/v1/speak/jobs/{job_id}",
-        ),
-        session,
-    )
-    set_active_speech_task(None, session)
 
 
 def webui_logs_html(session: ServerSession = server_session) -> str:
@@ -1329,19 +1058,6 @@ def _voice_button_update(session: ServerSession = server_session) -> WebUiUpdate
     return gr.update(
         value=display_name,
         interactive=interactive,
-    )
-
-
-def webui_vc_mode_active(celune: Optional[Celune]) -> bool:
-    """Return whether the browser UI should expose active VC controls."""
-    if celune is None:
-        return False
-    predicate = getattr(celune, "is_voice_conversion_mode", None)
-    if callable(predicate):
-        return bool(predicate())
-    return bool(
-        getattr(celune, "input_mode", "text_to_speech") == "voice_conversion"
-        or getattr(celune, "vc_backend", None) is not None
     )
 
 

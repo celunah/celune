@@ -43,6 +43,17 @@ class TestMcpServer:
             "change_backend",
         ]
 
+    def test_runtime_lookup_uses_server_runtime_helper(self) -> None:
+        """Resolve Celune without routing MCP lookup through WebUI helpers."""
+        engine = SimpleNamespace()
+        with mock.patch(
+            "celune.server.runtime.require_celune",
+            return_value=engine,
+        ) as require_celune:
+            assert mcp._require_celune() is engine
+
+        require_celune.assert_called_once_with()
+
     def test_status_reports_sleep_and_readiness(self) -> None:
         """Report current runtime readiness without waking a sleeping engine."""
         engine = SimpleNamespace(

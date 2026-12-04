@@ -18,10 +18,13 @@ latency, and reference conditioning.
 | `dotstts` | Speaker similarity and diffusion quality | 6.25 chunks/s | Uses Celune's forked `dots.tts` package. |
 | `ming3` | Multilingual streaming voice cloning | Native model-time stream | Streams Ming 3.0 TTS through audio.cpp, supports Chinese, English, Japanese, Korean, German, French, and Spanish, and uses Q8_0 when quantization is enabled or BF16 otherwise. |
 
-Backend-specific packages are resolved from Celune's configured application
-environment and imported lazily when the selected backend is needed. Normal
-startup does not create or manage per-backend environments. Explicit CEDTS
-worker callers may still use the manifest-backed setup path.
+Normal startup resolves each registered backend ID through a CEDTS worker
+and its manifest-specific environment. This includes `mini`, even though Mini
+supports CPU-only systems. Passing a backend class or instance directly to
+`resolve_backend()` is the in-process path: it uses the application's current
+environment and does not create a managed worker environment. Inference modes
+such as `native` and `audio_cpp` select execution inside a worker; they do not
+switch a registered backend to the application environment.
 
 ## Voice selection
 

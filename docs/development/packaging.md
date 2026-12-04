@@ -179,7 +179,7 @@ checkout discovered above it. Release archives carry the default config,
 voice packs, fonts, icon, and CEDTS worker source there. Workers import the
 packaged source under their selected backend environment's Python, keeping
 backend dependencies isolated from the core. See [Backend
-environments](backends.md#application-environment)
+environments](backends.md#backend-environments)
 for the shared dispatch contract.
 
 When `celune.portable` is present, mutable state lives under `data/` beside

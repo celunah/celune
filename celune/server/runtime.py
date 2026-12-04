@@ -5,12 +5,51 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+from typing import TYPE_CHECKING, Optional
 from collections.abc import Callable, Awaitable
+
+from fastapi import HTTPException
 
 from .session import ServerSession, server_session
 
 from ..typing.aliases import LogLevel
 from ..typing.common import JSONSerializable
+
+if TYPE_CHECKING:
+    from ..celune import Celune
+
+
+def require_celune(session: ServerSession = server_session) -> Celune:
+    """Return the bound Celune instance or fail the server request.
+
+    Args:
+        session: Server state containing the active Celune binding.
+
+    Returns:
+        Celune: The runtime bound to the server session.
+
+    Raises:
+        HTTPException: If Celune is not currently bound to this server.
+    """
+    if session.bound_celune is None:
+        raise HTTPException(
+            status_code=503,
+            detail="i'm not currently available",
+        )
+    return session.bound_celune
+
+
+def voice_conversion_mode_active(celune: Optional[Celune]) -> bool:
+    """Return whether the bound runtime is in voice-conversion mode."""
+    if celune is None:
+        return False
+    predicate = getattr(celune, "is_voice_conversion_mode", None)
+    if callable(predicate):
+        return bool(predicate())
+    return bool(
+        getattr(celune, "input_mode", "text_to_speech") == "voice_conversion"
+        or getattr(celune, "vc_backend", None) is not None
+    )
 
 
 def run_async_runtime_call(

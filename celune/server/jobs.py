@@ -13,6 +13,9 @@ from dataclasses import field, dataclass
 
 from pydantic import BaseModel
 
+from ..audio.encoding import audio_bytes
+from ..utils import format_error_message
+from ..typing.pipeline import SpeechStreamQueue
 from .session import ServerSession, server_session
 from ..event_bus import runtime_event_bus
 from .constants import (
@@ -31,6 +34,7 @@ __all__ = (
     "TaskEvent",
     "TaskSubscription",
     "TaskSubscriptionLimitExceeded",
+    "collect_speech_job",
     "delete_expired_speech_jobs",
     "forget_speech_job",
     "publish_active_task_log",
@@ -367,6 +371,70 @@ def publish_active_task_progress(
             total=total,
             session=session,
         )
+
+
+def collect_speech_job(
+    job_id: str,
+    chunks: SpeechStreamQueue,
+    session: ServerSession = server_session,
+    output_format: Literal["flac", "wav"] = "flac",
+) -> None:
+    """Consume a speech stream queue and store its final audio payload."""
+    try:
+        audio = b"".join(
+            audio_bytes(
+                chunks,
+                on_chunk=lambda count: publish_task_progress(
+                    job_id,
+                    current=float(count),
+                    session=session,
+                ),
+                output_format=output_format,
+            )
+        )
+    except Exception as error:
+        if task_status(job_id, session) == "cancelled":
+            set_active_speech_task(None, session)
+            return
+        update_speech_job(
+            job_id,
+            status="failed",
+            error=format_error_message(
+                string("pipeline.gen_error"),
+                error,
+                getattr(session.bound_celune, "log_level", "info"),
+            ),
+            session=session,
+        )
+        publish_task_event(
+            job_id,
+            TaskEvent(
+                task_id=job_id,
+                event="failed",
+                status="failed",
+                error="generation_failed",
+            ),
+            session,
+        )
+        set_active_speech_task(None, session)
+        return
+
+    if task_status(job_id, session) == "cancelled":
+        set_active_speech_task(None, session)
+        return
+
+    update_speech_job(job_id, status="completed", audio=audio, session=session)
+    publish_task_event(
+        job_id,
+        TaskEvent(
+            task_id=job_id,
+            event="completed",
+            status="completed",
+            location=f"/v1/speak/jobs/{job_id}",
+        ),
+        session,
+    )
+    set_active_speech_task(None, session)
 
 
 def subscribe_to_speech_job(
