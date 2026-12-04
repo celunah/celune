@@ -108,7 +108,7 @@ api_key = key_file.read_text(encoding="utf-8").strip()
 | `GET` | `/ui/key` | Show the API-key prompt when authentication is enabled. |
 | `POST` | `/ui/key` | Exchange the API key for a browser WebUI session. |
 | `POST` | `/v1/think` | Ask Celune to think through Persona and reply asynchronously through the application's normal speech pipeline. |
-| `POST` | `/v1/speak` | Queue speech and return one complete FLAC or WAV response. |
+| `POST` | `/v1/speak` | Stream audio by default, or accept a job with `non_blocking: true`. |
 | `POST` | `/v1/audio/speech` | Accept the OpenAI audio speech request shape and return MP3, FLAC, or WAV. |
 | `POST` | `/v1/audio/transcriptions` | Transcribe an uploaded audio file with the current Persona Whisper model. |
 | `POST` | `/v1/chat/completions` | Generate a text completion with the current Persona LLM. |
@@ -117,6 +117,7 @@ api_key = key_file.read_text(encoding="utf-8").strip()
 | `POST` | `/v1/speak/async` | Add speech to the bounded FIFO and return `202 Accepted` with a job ID. |
 | `GET` | `/v1/speak/jobs/{job_id}` | Poll an async speech job. Returns `202` while pending and its selected audio format when complete. |
 | `POST` | `/v1/speak/jobs/{job_id}/cancel` | Cancel a queued job or stop an active async speech job. |
+| `WebSocket` | `/events` | Subscribe to Celune's unified runtime event stream. |
 | `WebSocket` | `/v1/ws/tasks/{job_id}` | Replay and stream typed lifecycle events for an async speech job. |
 | `POST` | `/v1/voice` | Change the active voice. |
 | `POST` | `/v1/sfx` | Upload and play a sound effect. |
@@ -176,14 +177,17 @@ The JSON models are intentionally small:
 {"content":"Hello from Celune.","save":true}
 ```
 
-`SpeakRequest.content` is a non-empty string, `save` defaults to `true`, and
-`response_format` defaults to `flac`. The supported formats are `flac` and
-`wav`. `ThinkRequest` has `content`. `VoiceRequest` has `voice_name`.
+`SpeakRequest.content` is a non-empty string, `save` defaults to `true`,
+`response_format` defaults to `flac`, and `non_blocking` defaults to `false`.
+The supported formats are `flac` and `wav`. `ThinkRequest` has `content`.
+`VoiceRequest` has `voice_name`.
 
 Synchronous speech returns `audio/flac` or `audio/wav` according to
-`response_format`. Audio is encoded as signed 24-bit PCM at 48 kHz. Async
-speech returns a task object with `status`, `job_id`, and `location`. Polling
-returns JSON while queued or running and the selected format when complete.
+`response_format`. Audio is encoded as signed 24-bit PCM at 48 kHz. Set
+`non_blocking` to `true` on `/v1/speak` to accept a queued job and return
+`202 Accepted` with `status`, `job_id`, and `location`. This is the same job
+contract as the compatible `/v1/speak/async` route. Polling returns JSON while
+queued or running and the selected format when complete.
 Task event objects contain `task_id`, `event`, `status`, optional `message`,
 `severity`, `current`, `total`, `location`, and `error`. WebSocket commands
 currently accept:
@@ -532,6 +536,42 @@ bounded event queues, which discard the oldest queued events when full.
 The WebSocket layer never runs speech generation itself and does not expose
 internal exception details. Polling and synchronous speech endpoints remain
 available alongside the event stream.
+
+### Unified Runtime Events
+
+Connect to `ws://127.0.0.1:2060/events` to observe Celune's runtime-wide event
+bus. This includes typed core lifecycle events, runtime callback updates,
+`playback_start` and `playback_done`, API speech-task events, and CEDTS packet
+metadata. CEDTS event records contain packet direction, kind, operation,
+correlation IDs, field names, and payload counts. They do not expose audio or
+other binary payload contents.
+
+Authenticate with `X-Celune-Token` or `Authorization: Bearer ...`. Event
+filters may be supplied on connection with `?events=state_changed,playback_start`
+and changed later with a subscription message. `after_id` replays retained
+records after a numeric event ID. The server retains the most recent 512
+records. Each connection has a bounded queue and reports the number of dropped
+records in `dropped_before` on the next delivered event.
+
+An event envelope has a monotonic process-local `id`, event name, source,
+Unix timestamp, JSON-safe data, and overflow count:
+
+```json
+{"id":42,"event":"playback_start","source":"playback","timestamp":1796412345.5,"data":{"source_id":7,"kind":"speech"},"dropped_before":0}
+```
+
+Subscribe or change the event filter after connecting:
+
+```json
+{"type":"subscribe","events":["playback_start","playback_done"]}
+```
+
+Omit `events` to receive all event types. Send `{"type":"ping"}` for a
+`{"type":"pong"}` response. Runtime events may contain log text, captions,
+transcription text, and other local activity. Treat the stream as sensitive and
+protect the API key. Gradio's `/ui` transport remains owned by Gradio. The
+per-job `/v1/ws/tasks/{job_id}` socket remains available for compatibility and
+supports task cancellation.
 
 ## Voice
 

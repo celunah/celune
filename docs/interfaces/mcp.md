@@ -34,6 +34,7 @@ down with it. It does not start a second Celune process.
 | Tool | Arguments | Result |
 | --- | --- | --- |
 | `status` | None | Runtime state, loaded/sleeping/locked flags, and a `ready` flag. |
+| `wait_for` | `event: str`, `timeout: float = 30` | Wait asynchronously for one future runtime event, or return a timeout result. |
 | `wake` | None | Runtime status after the engine finishes waking, with an `awake` flag. |
 | `speak` | `content: str`, `save: bool = true` | FLAC audio after the runtime finishes playing it. Requires a speaking backend. |
 | `sing` | `content: str`, `save: bool = true` | FLAC audio after the runtime finishes playing it. Requires a singing backend and valid CESN. |
@@ -61,11 +62,19 @@ verify readiness:
 Both tools take an empty argument object. Call `status` again after `wake` when
 the returned `ready` flag is false.
 
-Speech and singing tools return an MCP audio content block with MIME type
-`audio/flac`. Each call stays pending until the runtime finishes playing the
-audio through its normal playback path. This makes the tool response a safe
-point for a client to issue a backend or voice change. `save` defaults to
-`true`, matching `/v1/speak` and `/v1/sing`.
+Speech and singing tools start work without blocking by default and return a
+task ID. Use `get_speech_task` to check for completion. Set
+`wait_for_completion=true` when the client should wait for the FLAC result or
+host playback to finish. `save` defaults to `true`, matching `/v1/speak` and
+`/v1/sing`.
+
+`wait_for` listens to the same event bus exposed at `ws://<Celune host>:2060/events`.
+It accepts an event name such as `playback_start` or `playback_done` and a
+timeout from greater than zero through 300 seconds. It starts listening when
+the tool is called, returns the matching event envelope, and always removes its
+subscription on match, timeout, or cancellation. It does not block the MCP event
+loop. Use `/events` for continuous observation or `wait_for` when the MCP client
+cannot open a WebSocket.
 
 The TUI and WebUI disable their controls while Celune wakes, reloads a voice or
 backend, generates speech, or plays audio. `speak` and `sing` keep those

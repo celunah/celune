@@ -16,6 +16,7 @@ import mcp.types as mcp_types
 import mcp.server.mcpserver.exceptions as mcp_exceptions
 
 from celune import api, mcp
+from celune.event_bus import runtime_event_bus
 from celune.typing.pipeline import SpeechStreamQueue
 
 AudioContent = mcp_types.AudioContent
@@ -26,12 +27,13 @@ ToolError = mcp_exceptions.ToolError
 class TestMcpServer:
     """Verify the registered MCP tools share the Celune runtime."""
 
-    def test_server_registers_the_eight_core_tools(self) -> None:
-        """Expose lifecycle, speech, task polling, Persona, voice, and backend tools."""
+    def test_server_registers_the_nine_core_tools(self) -> None:
+        """Expose lifecycle, event waiting, speech, Persona, voice, and backend tools."""
         tools = asyncio.run(mcp.mcp_server.list_tools())
 
         assert [tool.name for tool in tools] == [
             "status",
+            "wait_for",
             "wake",
             "speak",
             "sing",
@@ -63,6 +65,33 @@ class TestMcpServer:
             "sleeping": True,
             "locked": False,
             "ready": False,
+        }
+
+    def test_wait_for_returns_the_matching_runtime_event(self) -> None:
+        """Wait asynchronously for a matching event and return its safe envelope."""
+
+        async def receive_event():
+            waiter = asyncio.create_task(mcp.wait_for("test.mcp_wait_for", timeout=1.0))
+            await asyncio.sleep(0.01)
+            runtime_event_bus.publish(
+                "test.mcp_wait_for",
+                {"source_id": 9},
+                source="test",
+            )
+            return await waiter
+
+        result = asyncio.run(receive_event())
+        assert result["matched"] is True
+        assert result["event"] == "test.mcp_wait_for"
+        assert result["data"] == {"source_id": 9}
+
+    def test_wait_for_returns_a_timeout_result(self) -> None:
+        """Return a structured timeout without blocking the MCP event loop."""
+        result = asyncio.run(mcp.wait_for("test.mcp_timeout", timeout=0.01))
+        assert result == {
+            "matched": False,
+            "event": "test.mcp_timeout",
+            "timeout": 0.01,
         }
 
     def test_wake_waits_for_core_wake_and_reports_resulting_status(self) -> None:

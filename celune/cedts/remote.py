@@ -17,6 +17,7 @@ from collections import OrderedDict, abc, deque
 from dataclasses import replace, dataclass
 
 from ..i18n import string
+from ..event_bus import runtime_event_bus
 from ..paths import (
     runtime_root,
     huggingface_home_dir,
@@ -83,6 +84,25 @@ __all__ = ["RemoteBackendProxy", "RemoteModelHandle", "RemoteVCBackendProxy"]
 
 if TYPE_CHECKING:
     from ..backends.tts.audio_cpp import AudioCppServerLease
+
+
+def _publish_cedts_packet(direction: str, packet: WorkerMessage) -> None:
+    """Publish bounded CEDTS packet metadata without exposing binary payloads."""
+    data = packet.get("data")
+    payloads = packet.get("payloads")
+    runtime_event_bus.publish(
+        "cedts.packet",
+        {
+            "direction": direction,
+            "kind": str(packet.get("kind", "unknown")),
+            "operation": str(packet.get("operation", "")),
+            "message_id": str(packet.get("message_id", "")),
+            "reply_to": str(packet.get("reply_to", "")),
+            "data_fields": sorted(data) if isinstance(data, dict) else [],
+            "payload_count": len(payloads) if isinstance(payloads, list) else 0,
+        },
+        source="cedts",
+    )
 
 
 def _worker_protocol_error(key: str, **kwargs: str) -> CEDTSError:
@@ -1078,6 +1098,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         if packet.get("cedts_version") != list(CEDTS_VERSION):
             raise _worker_protocol_error("worker_packet_version_is_unsupported")
         kind = packet.get("kind")
+        _publish_cedts_packet("inbound", packet)
         if kind == "pong":
             self._record_pong(packet)
             return
@@ -1632,6 +1653,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                         )
                 else:
                     send_payloads(self._binary_input, payloads, limits=limits)
+        _publish_cedts_packet("outbound", packet)
         return cast(str, packet["message_id"])
 
     def _load_description(self) -> None:

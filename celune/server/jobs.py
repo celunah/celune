@@ -14,6 +14,7 @@ from dataclasses import field, dataclass
 from pydantic import BaseModel
 
 from .session import ServerSession, server_session
+from ..event_bus import runtime_event_bus
 from .constants import (
     MAX_TASK_SUBSCRIPTIONS_PER_JOB,
     MAX_TASK_SUBSCRIPTION_EVENTS,
@@ -23,6 +24,7 @@ from ..i18n import string
 from ..constants import APP_NAME
 from ..exceptions import TaskSubscriptionClosed
 from ..typing.api import TaskStatus, TaskEventName
+from ..typing.common import JSONSerializable
 
 __all__ = (
     "SpeechJob",
@@ -33,6 +35,7 @@ __all__ = (
     "forget_speech_job",
     "publish_active_task_log",
     "publish_active_task_progress",
+    "publish_runtime_task_event",
     "publish_task_event",
     "publish_task_progress",
     "remember_speech_job",
@@ -229,6 +232,24 @@ def update_speech_job(
         job.error = error
 
 
+def publish_runtime_task_event(event: TaskEvent) -> None:
+    """Publish one speech-task transition to the unified runtime event bus."""
+    data: dict[str, JSONSerializable] = {
+        "task_id": event.task_id,
+        "event": event.event,
+        "status": event.status,
+    }
+    for key in ("message", "severity", "location", "error"):
+        value = getattr(event, key)
+        if value is not None:
+            data[key] = value
+    for key in ("current", "total"):
+        value = getattr(event, key)
+        if value is not None:
+            data[key] = value
+    runtime_event_bus.publish("task_event", data, source="api")
+
+
 def publish_task_event(
     job_id: str,
     event: TaskEvent,
@@ -242,6 +263,7 @@ def publish_task_event(
         job.events.append(event)
         subscriptions = tuple(job.subscriptions)
 
+    publish_runtime_task_event(event)
     for subscription in subscriptions:
         subscription.put(event)
 

@@ -62,6 +62,7 @@ from .buffering import (
 
 if TYPE_CHECKING:
     from ..celune import Celune
+from ..event_bus import runtime_event_bus
 
 
 def prioritize_playback_writer_thread() -> None:
@@ -1035,6 +1036,7 @@ async def playback_worker_job(engine: Celune) -> None:
     """
     source_buffers: dict[int, deque[tuple[AudioChunk, Optional[SpeechTiming]]]] = {}
     source_done: dict[int, PlaybackSourceDone] = {}
+    started_sources: set[int] = set()
     stop_requested = False
     stop_cleanup_generation: Optional[int] = None
     (
@@ -1058,6 +1060,26 @@ async def playback_worker_job(engine: Celune) -> None:
     def playback_queue_empty() -> bool:
         """Return whether both stages of the playback input queue are empty."""
         return engine.audio_queue.empty() and input_reader.empty()
+
+    def publish_source_event(source_id: int, *, done: bool = False) -> None:
+        """Publish the first actual playback start and final source completion."""
+        if done:
+            if source_id not in started_sources:
+                return
+            started_sources.remove(source_id)
+        elif source_id in started_sources:
+            return
+        else:
+            started_sources.add(source_id)
+        metadata = playback_source_meta(engine).get(source_id, {})
+        runtime_event_bus.publish(
+            "playback_done" if done else "playback_start",
+            {
+                "source_id": source_id,
+                "kind": str(metadata.get("kind", "unknown")),
+            },
+            source="playback",
+        )
 
     def publish_buffered_seconds() -> None:
         """Publish the complete application-side output reserve."""
@@ -1168,6 +1190,7 @@ async def playback_worker_job(engine: Celune) -> None:
         buffered_seconds = 0.0
         publish_buffered_seconds()
         for source_id in tuple(playback_source_meta(engine)):
+            publish_source_event(source_id, done=True)
             notify_speech_playback_finished(engine, source_id)
         playback_source_statuses(engine).clear()
         playback_source_meta(engine).clear()
@@ -1188,6 +1211,8 @@ async def playback_worker_job(engine: Celune) -> None:
         stop_cleanup_generation = current_generation
         source_buffers.clear()
         source_done.clear()
+        for source_id in tuple(started_sources):
+            publish_source_event(source_id, done=True)
         buffered_seconds = 0.0
         await run_in_daemon_thread(lambda: writer.stop(clear=True))
         publish_buffered_seconds()
@@ -1270,6 +1295,8 @@ async def playback_worker_job(engine: Celune) -> None:
     while True:
         if engine.exit_requested:
             finish_rebuffer_wait()
+            for source_id in tuple(started_sources):
+                publish_source_event(source_id, done=True)
             with engine.queue_lock:
                 clear_queue(engine.audio_queue)
             input_reader.clear()
@@ -1451,6 +1478,8 @@ async def playback_worker_job(engine: Celune) -> None:
                     _begin_glow_speaking(engine)
                 engine.glow.schedule(mixed)
                 writer.submit(mixed, tuple(ready_ids), tuple(timings_to_log))
+                for source_id in ready_ids:
+                    publish_source_event(source_id)
                 update_playback_progress(engine, source_buffers)
                 if yield_seconds > 0.0:
                     await asyncio.sleep(yield_seconds)
@@ -1471,6 +1500,7 @@ async def playback_worker_job(engine: Celune) -> None:
                 for source_id in newly_complete:
                     marker = source_done.pop(source_id)
                     engine.recently_saved = marker.saved_path
+                    publish_source_event(source_id, done=True)
                     notify_speech_playback_finished(engine, source_id)
                     clear_playback_source_status(engine, source_id)
                     if marker.release_pipeline:
@@ -1499,6 +1529,7 @@ async def playback_worker_job(engine: Celune) -> None:
             for source_id in orphaned:
                 marker = source_done.pop(source_id)
                 engine.recently_saved = marker.saved_path
+                publish_source_event(source_id, done=True)
                 notify_speech_playback_finished(engine, source_id)
                 clear_playback_source_status(engine, source_id)
                 if marker.release_pipeline:

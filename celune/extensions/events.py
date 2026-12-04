@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal, TypeVar, Optional, cast, overload
 
 from ..utils import format_error_message
+from ..event_bus import event_payload, runtime_event_bus
 from ..typing.aliases import LogLevel, DispatcherCallback
 from ..typing.events import (
     EventName,
@@ -576,6 +577,11 @@ class EventDispatcher:
         self._debug(
             f"[EVENT] dispatch name={event_name} callbacks={len(callbacks)} "
             f"payload={type(event).__name__}"
+        )
+        runtime_event_bus.publish(
+            event_name,
+            event_payload(event),
+            source="core",
         )
 
         for callback in callbacks:

@@ -48,6 +48,7 @@ from .utils import discard, format_error_message
 from .webui import actions as webactions
 from .webui import runtime as webui
 from .celune import Celune
+from .event_bus import EventSubscription, runtime_event_bus
 from .server import auth as server_auth
 from .server import jobs as server_jobs
 from .server.request_limits import UploadRequestBodyLimitMiddleware
@@ -584,6 +585,7 @@ class SpeakRequest(BaseModel):
     content: str = Field(min_length=1, max_length=65_536)
     save: bool = True
     response_format: Literal["flac", "wav"] = "flac"
+    non_blocking: bool = False
 
 
 class OpenAISpeechRequest(BaseModel):
@@ -703,6 +705,7 @@ async def _cancel_speech_job(job_id: str) -> bool:
         subscriptions = tuple(job.subscriptions)
         celune = server_session.bound_celune
 
+    server_jobs.publish_runtime_task_event(event)
     for subscription in subscriptions:
         subscription.put(event)
     if queued:
@@ -806,6 +809,120 @@ async def speech_task_websocket(websocket: WebSocket, job_id: str) -> None:
         if websocket.client_state.name != "DISCONNECTED":
             with contextlib.suppress(RuntimeError):
                 await websocket.close()
+
+
+@api.websocket("/events")
+async def runtime_events_websocket(websocket: WebSocket) -> None:
+    """Stream the unified runtime event bus to an authenticated client."""
+    if not websocket_authenticated(websocket):
+        await websocket.close(code=4401)
+        return
+
+    raw_events = websocket.query_params.get("events")
+    events: Optional[frozenset[str]] = None
+    if raw_events is not None:
+        names = tuple(name.strip() for name in raw_events.split(",") if name.strip())
+        if not names or len(names) > 32 or any(len(name) > 80 for name in names):
+            await websocket.close(code=4400)
+            return
+        events = frozenset(names)
+    raw_after_id = websocket.query_params.get("after_id")
+    try:
+        after_id = int(raw_after_id) if raw_after_id is not None else None
+    except ValueError:
+        await websocket.close(code=4400)
+        return
+    if after_id is not None and after_id < 0:
+        await websocket.close(code=4400)
+        return
+
+    await websocket.accept()
+    subscription = runtime_event_bus.subscribe(
+        asyncio.get_running_loop(),
+        events=events,
+        after_id=after_id,
+    )
+    sender = asyncio.create_task(_send_runtime_events(websocket, subscription))
+    receiver = asyncio.create_task(
+        _receive_runtime_event_commands(websocket, subscription)
+    )
+    try:
+        done, pending = await asyncio.wait(
+            {sender, receiver},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for task in pending:
+            task.cancel()
+        for task in done:
+            with contextlib.suppress(asyncio.CancelledError, RuntimeError):
+                await task
+    finally:
+        runtime_event_bus.unsubscribe(subscription)
+        if websocket.client_state.name != "DISCONNECTED":
+            with contextlib.suppress(RuntimeError):
+                await websocket.close()
+
+
+async def _send_runtime_events(
+    websocket: WebSocket,
+    subscription: EventSubscription,
+) -> None:
+    """Send subscribed runtime events until the client disconnects."""
+    try:
+        while True:
+            event = await subscription.next_event()
+            await websocket.send_json(event.to_dict())
+    except (WebSocketDisconnect, RuntimeError):
+        return
+
+
+async def _receive_runtime_event_commands(
+    websocket: WebSocket,
+    subscription: EventSubscription,
+) -> None:
+    """Handle subscription filters and liveness pings for the event socket."""
+    try:
+        while True:
+            payload = await websocket.receive_json()
+            if not isinstance(payload, dict):
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "message": string("api.events_invalid_command"),
+                    }
+                )
+                continue
+            command = payload.get("type")
+            if command == "ping":
+                await websocket.send_json({"type": "pong"})
+            elif command == "subscribe":
+                names = payload.get("events")
+                if names is None:
+                    subscription.set_events(None)
+                elif (
+                    isinstance(names, list)
+                    and 0 < len(names) <= 32
+                    and all(
+                        isinstance(name, str) and 0 < len(name) <= 80 for name in names
+                    )
+                ):
+                    subscription.set_events(frozenset(names))
+                else:
+                    await websocket.send_json(
+                        {
+                            "type": "error",
+                            "message": string("api.events_invalid_filter"),
+                        }
+                    )
+            else:
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "message": string("api.events_unknown_command"),
+                    }
+                )
+    except (WebSocketDisconnect, RuntimeError):
+        return
 
 
 @api.get("/favicon.ico", include_in_schema=False)
@@ -1016,15 +1133,17 @@ def webui_submit_model_consent(body: ModelConsentRequest) -> dict[str, object]:
 
 @api.post("/v1/speak", response_model=None)
 def speak(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
-    """Queue speech and stream generated audio chunks back to the caller.
+    """Queue speech and stream audio, or accept a non-blocking job request.
 
     Args:
         body: A speech request body.
 
     Returns:
-        Union[StreamingResponse, JSONResponse]: The corresponding audio stream, or a JSON error payload if generation
-        failed.
+        Union[StreamingResponse, JSONResponse]: Audio chunks or the accepted job result.
     """
+    if body.non_blocking:
+        return _enqueue_speech_request(body)
+
     celune = require_celune()
     if getattr(getattr(celune, "backend", None), "singing", False):
         return JSONResponse(
@@ -1714,6 +1833,7 @@ def _fail_queued_speech_job(
         subscriptions = tuple(job.subscriptions)
         if session.active_speech_task_id == job_id:
             session.active_speech_task_id = None
+    server_jobs.publish_runtime_task_event(event)
     for subscription in subscriptions:
         subscription.put(event)
 
@@ -1790,6 +1910,7 @@ def _dispatch_speech_jobs(session: ServerSession) -> None:
             continue
 
         if event is not None:
+            server_jobs.publish_runtime_task_event(event)
             for subscription in subscriptions:
                 subscription.put(event)
         collect_speech_job(job_id, chunks, session, output_format)
@@ -1832,19 +1953,8 @@ def _enqueue_speech_job(
     return True
 
 
-@api.post("/v1/speak/async", response_model=None)
-def speak_async(body: SpeakRequest) -> JSONResponse:
-    """Queue speech, return immediately, and expose the eventual result as a job.
-
-    Args:
-        body: A speech request body.
-
-    Returns:
-        JSONResponse: A 202 response with the created job ID, or an error payload.
-
-    Raises:
-        Exception: If speech-job setup or queueing fails unexpectedly.
-    """
+def _enqueue_speech_request(body: SpeakRequest) -> JSONResponse:
+    """Accept speech as a bounded task and return its polling location."""
     celune = require_celune()
     if getattr(getattr(celune, "backend", None), "singing", False):
         return JSONResponse(
@@ -1854,7 +1964,6 @@ def speak_async(body: SpeakRequest) -> JSONResponse:
                 "message": string("api.singing_backend_use_sing_endpoint"),
             },
         )
-
     if celune.input_mode != "text_to_speech":
         return JSONResponse(
             status_code=409,
@@ -1864,7 +1973,7 @@ def speak_async(body: SpeakRequest) -> JSONResponse:
             },
         )
 
-    api_log("SPEAK(ASYNC)", body.content)
+    api_log("SPEAK(NON_BLOCKING)", body.content)
     job_id = uuid.uuid4().hex
     location = f"/v1/speak/jobs/{job_id}"
     if not _enqueue_speech_job(
@@ -1880,12 +1989,27 @@ def speak_async(body: SpeakRequest) -> JSONResponse:
                 "message": string("webui.busy_try_again"),
             },
         )
-
     return JSONResponse(
         status_code=202,
         content={"status": "accepted", "job_id": job_id, "location": location},
         headers={"Location": location},
     )
+
+
+@api.post("/v1/speak/async", response_model=None)
+def speak_async(body: SpeakRequest) -> JSONResponse:
+    """Queue speech, return immediately, and expose the eventual result as a job.
+
+    Args:
+        body: A speech request body.
+
+    Returns:
+        JSONResponse: A 202 response with the created job ID, or an error payload.
+
+    Raises:
+        Exception: If speech-job setup or queueing fails unexpectedly.
+    """
+    return _enqueue_speech_request(body)
 
 
 @api.post("/v1/think", response_model=None)

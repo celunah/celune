@@ -76,6 +76,7 @@ npt = np.typing
 
 if TYPE_CHECKING:
     from ..celune import Celune
+from ..event_bus import runtime_event_bus
 
 __all__ = (
     "_probe_webui_runtime",
@@ -668,6 +669,10 @@ def wrap_celune_callbacks(
         Callable[[Optional[str]], None],
         getattr(celune, "caption_callback", lambda _caption: None),
     )
+    original_toast = cast(
+        Callable[..., None],
+        getattr(celune, "toast_callback", lambda *_args, **_kwargs: None),
+    )
     original_voice_changed = celune.voice_changed_callback
     original_input_state = celune.change_input_state_callback
     original_voice_lock_state = celune.change_voice_lock_state_callback
@@ -678,6 +683,11 @@ def wrap_celune_callbacks(
         *,
         loglevel: LogLevel = "info",
     ) -> None:
+        runtime_event_bus.publish(
+            "log",
+            {"message": msg, "severity": severity, "loglevel": loglevel},
+            source="callback",
+        )
         publish_active_task_log(msg, severity, session)
         append_webui_log(msg, severity, session)
         invoke_message_callback(original_log, msg, severity, loglevel)
@@ -688,11 +698,21 @@ def wrap_celune_callbacks(
         *,
         loglevel: LogLevel = "info",
     ) -> None:
+        runtime_event_bus.publish(
+            "status",
+            {"message": msg, "severity": severity},
+            source="callback",
+        )
         publish_active_task_log(msg, severity, session)
         set_webui_status(msg, severity, source="callback", session=session)
         invoke_message_callback(original_status, msg, severity, loglevel)
 
     def wrapped_error(msg: str) -> None:
+        runtime_event_bus.publish(
+            "error",
+            {"message": msg},
+            source="callback",
+        )
         publish_active_task_log(
             string("status.could_not_continue", app_name=APP_NAME),
             "error",
@@ -706,12 +726,18 @@ def wrap_celune_callbacks(
         progress: Optional[float],
         total: Optional[float],
     ) -> None:
+        runtime_event_bus.publish(
+            "progress",
+            {"current": progress, "total": total},
+            source="callback",
+        )
         session.webui_progress_current = progress
         session.webui_progress_total = total
         publish_active_task_progress(progress, total, session)
         original_progress(progress, total)
 
     def wrapped_idle() -> None:
+        runtime_event_bus.publish("idle", {}, source="callback")
         maintain_agent_status = bool(
             getattr(celune, "_maintain_status_after_playback", False)
         )
@@ -752,6 +778,7 @@ def wrap_celune_callbacks(
             set_webui_status(string("status.idle"), source="callback", session=session)
 
     def wrapped_queue_available() -> None:
+        runtime_event_bus.publish("queue_available", {}, source="callback")
         original_queue_available()
         locked = bool(
             getattr(celune, "locked", False)
@@ -784,6 +811,11 @@ def wrap_celune_callbacks(
         total: Optional[float],
         visible_words: Optional[int] = None,
     ) -> None:
+        runtime_event_bus.publish(
+            "caption_progress",
+            {"current": progress, "total": total, "visible_words": visible_words},
+            source="callback",
+        )
         if visible_words is not None:
             total_words = len(session.webui_caption_text.split())
             if total_words > 0:
@@ -803,6 +835,11 @@ def wrap_celune_callbacks(
         )
 
     def wrapped_caption(caption: Optional[str]) -> None:
+        runtime_event_bus.publish(
+            "caption",
+            {"text": caption},
+            source="callback",
+        )
         if caption:
             session.webui_caption_active = True
             session.webui_caption_text = caption
@@ -813,11 +850,34 @@ def wrap_celune_callbacks(
             session.webui_caption_progress = 0.0
         original_caption(caption)
 
+    def wrapped_toast(
+        msg: str,
+        severity: str = "info",
+        *,
+        duration: Optional[float] = None,
+    ) -> None:
+        runtime_event_bus.publish(
+            "toast",
+            {"message": msg, "severity": severity, "duration": duration},
+            source="callback",
+        )
+        original_toast(msg, severity=severity, duration=duration)
+
     def wrapped_voice_changed(name: str) -> None:
+        runtime_event_bus.publish(
+            "voice_changed_callback",
+            {"voice": name},
+            source="callback",
+        )
         append_webui_log(string("webui.voice_changed", voice=name), session=session)
         original_voice_changed(name)
 
     def wrapped_input_state(locked: bool) -> None:
+        runtime_event_bus.publish(
+            "input_state",
+            {"locked": locked},
+            source="callback",
+        )
         has_voice = bool(celune.current_voice) or bool(celune.voices)
         session.webui_input_locked = locked or not has_voice
         session.webui_input_placeholder = get_webui_input_placeholder(
@@ -828,6 +888,11 @@ def wrap_celune_callbacks(
         original_input_state(locked)
 
     def wrapped_voice_lock_state(locked: bool) -> None:
+        runtime_event_bus.publish(
+            "voice_lock_state",
+            {"locked": locked},
+            source="callback",
+        )
         session.webui_voice_locked = (
             locked
             or len(celune.voices) < 2
@@ -845,6 +910,7 @@ def wrap_celune_callbacks(
         (wrapped_queue_available, original_queue_available),
         (wrapped_caption_progress, original_caption_progress),
         (wrapped_caption, original_caption),
+        (wrapped_toast, original_toast),
         (wrapped_voice_changed, original_voice_changed),
         (wrapped_input_state, original_input_state),
         (wrapped_voice_lock_state, original_voice_lock_state),
@@ -870,6 +936,7 @@ def wrap_celune_callbacks(
     celune.progress_callback = wrapped_progress
     celune.caption_progress_callback = wrapped_caption_progress
     celune.caption_callback = wrapped_caption
+    celune.toast_callback = wrapped_toast
     celune.voice_changed_callback = wrapped_voice_changed
     celune.change_input_state_callback = wrapped_input_state
     celune.change_voice_lock_state_callback = wrapped_voice_lock_state

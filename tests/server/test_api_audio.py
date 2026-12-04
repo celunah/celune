@@ -112,6 +112,39 @@ class TestApiAudio:
             api.server_session.auth_token = previous_auth_token
             api.server_session.speech_jobs.clear()
 
+    def test_speak_non_blocking_uses_the_shared_speech_job_path(self) -> None:
+        """Accept async job behavior through the primary speech route parameter."""
+        previous_celune = api.server_session.bound_celune
+        previous_token = api.server_session.auth_token
+        api.server_session.auth_token = None
+        api.server_session.bound_celune = cast(
+            Celune,
+            SimpleNamespace(
+                backend=SimpleNamespace(singing=False),
+                input_mode="text_to_speech",
+            ),
+        )
+        try:
+            with (
+                TestClient(api.api) as client,
+                mock.patch.object(
+                    api, "_enqueue_speech_job", return_value=True
+                ) as enqueue,
+            ):
+                response = client.post(
+                    "/v1/speak",
+                    json={"content": "hello", "non_blocking": True},
+                )
+        finally:
+            api.server_session.bound_celune = previous_celune
+            api.server_session.auth_token = previous_token
+
+        assert response.status_code == 202
+        payload = response.json()
+        assert payload["status"] == "accepted"
+        assert payload["location"].startswith("/v1/speak/jobs/")
+        enqueue.assert_called_once()
+
     def test_speech_routes_reject_active_singing_backend_without_queueing(self) -> None:
         """Require CESN requests to use the dedicated singing endpoint."""
         previous_celune = api.server_session.bound_celune

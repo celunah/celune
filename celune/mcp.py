@@ -21,6 +21,8 @@ from starlette.responses import Response
 from starlette.types import Send, Scope, ASGIApp, Receive
 
 from .i18n import string
+from .typing.common import JSONSerializable
+from .event_bus import runtime_event_bus
 from .backends.tts import BACKENDS
 from .backends.vc import VC_BACKENDS
 from .exceptions import CEVoiceError
@@ -261,6 +263,37 @@ async def status() -> dict[str, Union[str, bool]]:
     return _runtime_status(_require_celune())
 
 
+async def wait_for(event: str, timeout: float = 30.0) -> dict[str, JSONSerializable]:
+    """Wait asynchronously for one future event on Celune's unified event bus."""
+    normalized_event = event.strip()
+    if not normalized_event or len(normalized_event) > 80:
+        raise ToolError(string("mcp.wait_for_invalid_event"))
+    if timeout <= 0.0 or timeout > 300.0:
+        raise ToolError(string("mcp.wait_for_invalid_timeout"))
+
+    loop = asyncio.get_running_loop()
+    after_id = runtime_event_bus.latest_event_id()
+    subscription = runtime_event_bus.subscribe(
+        loop,
+        events=frozenset({normalized_event}),
+        after_id=after_id,
+    )
+    try:
+        event_result = await asyncio.wait_for(
+            subscription.next_event(),
+            timeout=timeout,
+        )
+    except TimeoutError:
+        return {
+            "matched": False,
+            "event": normalized_event,
+            "timeout": timeout,
+        }
+    finally:
+        runtime_event_bus.unsubscribe(subscription)
+    return {"matched": True, **event_result.to_dict()}
+
+
 async def wake() -> dict[str, Union[str, bool]]:
     """Wake Celune from sleep and return the resulting runtime status."""
     engine = _require_celune()
@@ -369,6 +402,7 @@ def _create_mcp_server() -> MCPServer:
     """Create an MCP server with Celune's eight public control tools."""
     server = MCPServer("Celune")
     server.add_tool(status, description=string("mcp.status_description"))
+    server.add_tool(wait_for, description=string("mcp.wait_for_description"))
     server.add_tool(wake, description=string("mcp.wake_description"))
     server.add_tool(speak, description=string("mcp.speak_description"))
     server.add_tool(sing, description=string("mcp.sing_description"))
