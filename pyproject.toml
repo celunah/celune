@@ -14,7 +14,7 @@ dependencies = [
     # If not installed, Hugging Face falls back to the older Git LFS way of downloading models.
     "hf-xet",
     "qwen-vl-utils",
-    "huggingface-hub>=1.0.0,<2.0.0",
+    "huggingface-hub>=1.0.0,<3.0.0",
     "safetensors",
     "sentencepiece",
     "transformers>=5.16.1,<6.0.0",
@@ -127,7 +127,7 @@ explicit = true
 # Please install in order to not SLOP her up.
 dev = [
     # Linters
-    "ruff==0.17.5",
+    "ruff==0.17.6",
     # PLEASE, someone make a faster Pylint alternative! She's standing here for so long cuz Pylint holds her hostage!
     "pylint",
     # Type checker
@@ -154,7 +154,7 @@ dev = [
     "coverage",
     # Python compiler
     # Makes her able to run without providing an additional Python.
-    "nuitka>=4.1.2",
+    "nuitka==4.4",
     # If not installed, type checkers may complain.
     "types-pyyaml",
     "types-psutil",
