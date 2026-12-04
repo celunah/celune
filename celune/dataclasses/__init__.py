@@ -37,6 +37,7 @@ if TYPE_CHECKING:
         CaptionPlaybackSegment,
         VoiceConversionRequest,
     )
+    from .server import SpeechJob, TaskSubscription
     from .properties import (
         ConstantPropertySpec,
         ForwardedPropertySpec,
@@ -77,6 +78,8 @@ _MODULE_EXPORTS = {
     "SpeechRequest": "pipeline",
     "SpeechTiming": "pipeline",
     "UiTimedUpdate": "ui",
+    "SpeechJob": "server",
+    "TaskSubscription": "server",
     "VoiceConversionRequest": "pipeline",
     "bind_constant_properties": "properties",
     "bind_forwarded_properties": "properties",
@@ -110,8 +113,10 @@ __all__ = [
     "PlaybackChunk",
     "PlaybackSourceDone",
     "SpeechDone",
+    "SpeechJob",
     "SpeechRequest",
     "SpeechTiming",
+    "TaskSubscription",
     "UiTimedUpdate",
     "VoiceConversionRequest",
     "WhisperSegment",

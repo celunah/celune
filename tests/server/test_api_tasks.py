@@ -127,7 +127,9 @@ class TestApiTaskWebSocket:
         """Bound slow-client event memory while retaining the newest task state."""
 
         async def verify_queue_bound() -> None:
-            with mock.patch("celune.server.jobs.MAX_TASK_SUBSCRIPTION_EVENTS", 2):
+            with mock.patch(
+                "celune.dataclasses.server.MAX_TASK_SUBSCRIPTION_EVENTS", 2
+            ):
                 subscription = api.TaskSubscription(asyncio.get_running_loop())
                 for index in range(3):
                     subscription.put(
@@ -150,7 +152,9 @@ class TestApiTaskWebSocket:
         """Bound worker-thread bursts before they enter the event-loop queue."""
 
         async def verify_pending_bound() -> None:
-            with mock.patch("celune.server.jobs.MAX_TASK_SUBSCRIPTION_EVENTS", 2):
+            with mock.patch(
+                "celune.dataclasses.server.MAX_TASK_SUBSCRIPTION_EVENTS", 2
+            ):
                 subscription = api.TaskSubscription(asyncio.get_running_loop())
 
                 def publish_events() -> None:

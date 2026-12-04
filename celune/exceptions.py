@@ -39,6 +39,14 @@ class TaskSubscriptionClosed(RuntimeError, CeluneError):
     """A task subscription was closed."""
 
 
+class TaskSubscriptionLimitExceeded(RuntimeError, CeluneError):
+    """A speech job already has its maximum subscriber count."""
+
+
+class AudioUploadLimitError(ValueError, CeluneError):
+    """Decoded audio exceeds Celune's sample-count limit."""
+
+
 class RuntimeCheckError(RuntimeError, CeluneError):
     """Celune's runtime checks have failed."""
 

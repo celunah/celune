@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 
 from ..cesn import contains_cesn_note_event
 from ..i18n import string, tagged_string
+from ..exceptions import AudioUploadLimitError
 from ..ui.app import CeluneUI
 from .runtime import (
     api_log,
@@ -139,10 +140,6 @@ def webui_run_command(
 
 
 _MAX_UPLOADED_AUDIO_SAMPLES = 16 * 1024 * 1024
-
-
-class AudioUploadLimitError(ValueError):
-    """Raised when decoded audio would exceed Celune's sample-count limit."""
 
 
 def decode_uploaded_audio(
