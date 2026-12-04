@@ -1720,7 +1720,7 @@ def start(
                             )
                         )
                         time.sleep(2)
-                        sys.exit(runtime.ExitCodes.EXIT_PENDING_RESTART.value)
+                        sys.exit(runtime.ExitCodes.EXIT_PENDING_UPDATE.value)
 
                     print(string("cli.updating", app_name=APP_NAME))
                     try:
@@ -1743,7 +1743,7 @@ def start(
             if running_compiled():
                 print(string("cli.request_refresh_binaries"))
                 time.sleep(2)
-                sys.exit(runtime.ExitCodes.EXIT_PENDING_RESTART.value)
+                sys.exit(runtime.ExitCodes.EXIT_PENDING_UPDATE.value)
 
             print(string("cli.apply_update_noninteractive"))
             try:

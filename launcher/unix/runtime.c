@@ -903,9 +903,13 @@ int launcher_run(int argc, char **argv) {
             if (WIFEXITED(status)) {
                 int exit_code = WEXITSTATUS(status);
                 if (exit_code == CELUNE_EXIT_PENDING_RESTART) {
+                    launcher_child_failed = 0;
+                    return launcher_run(argc, argv);
+                }
+                if (exit_code == CELUNE_EXIT_PENDING_UPDATE) {
                     if (!launcher_has_update_manifest(repo_root)) {
-                        launcher_child_failed = 0;
-                        return launcher_run(argc, argv);
+                        printfe("Celune could not find the update manifest.\n");
+                        return 1;
                     }
                     if (!spawn_update_helper_unix(python, main_py, launcher, repo_root, argc, argv)) {
                         printfe("Celune could not start her update helper.\n");

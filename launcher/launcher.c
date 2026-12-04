@@ -102,6 +102,7 @@ const char *launcher_exit_reason(int return_code) {
         case CELUNE_EXIT_BAD_PYTHON:
             return "Celune is running on an unsupported Python interpreter.";
         case CELUNE_EXIT_PENDING_RESTART:
+        case CELUNE_EXIT_PENDING_UPDATE:
             return NULL;
         case CELUNE_EXIT_LAUNCHER_LOST:
             return NULL;

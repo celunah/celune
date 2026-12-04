@@ -97,6 +97,7 @@ class ExitCodes(Enum):
     EXIT_PENDING_RESTART = 7  # Celune requests a launcher-managed restart.
     EXIT_LAUNCHER_LOST = 8  # Celune lost the connection to her launcher.
     EXIT_UNSUPPORTED_CPU = 9  # Celune found unsupported native CPU features.
+    EXIT_PENDING_UPDATE = 10  # Celune requests a launcher-managed update.
 
     # the following exit codes may be disabled by the end user
     EXIT_CELINE_DAY_SIX_SEVEN = 67  # Celune refuses to run on Celine Day.

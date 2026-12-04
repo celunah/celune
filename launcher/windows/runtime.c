@@ -1472,9 +1472,14 @@ int launcher_run(int argc, char **argv) {
     CloseHandle(launcher_pipe);
 
     if ((int)exit_code == CELUNE_EXIT_PENDING_RESTART) {
+        launcher_child_failed = 0;
+        return launcher_run(argc, argv);
+    }
+
+    if ((int)exit_code == CELUNE_EXIT_PENDING_UPDATE) {
         if (!launcher_has_update_manifest(repo_root)) {
-            launcher_child_failed = 0;
-            return launcher_run(argc, argv);
+            printfe("Celune could not find the update manifest.\n");
+            return 1;
         }
         if (!file_exists(venv_python) || !file_exists(main_py)) {
             printfe("Celune could not find the Python helper needed to apply updates.\n");
