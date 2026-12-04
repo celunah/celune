@@ -155,7 +155,7 @@ class TestApiAudio:
         )
         api.server_session.bound_celune = cast(Celune, engine)
         try:
-            with mock.patch.object(api.server_jobs, "remember_speech_job") as remember:
+            with mock.patch.object(api, "_enqueue_speech_job") as enqueue:
                 responses = (
                     api.speak(api.SpeakRequest(content="hello")),
                     api.speak_async(api.SpeakRequest(content="hello")),
@@ -168,7 +168,7 @@ class TestApiAudio:
                 assert payload["message"] == (
                     "Use /v1/sing with CESN while a singing backend is active."
                 )
-            remember.assert_not_called()
+            enqueue.assert_not_called()
         finally:
             api.server_session.bound_celune = previous_celune
 

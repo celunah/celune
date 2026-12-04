@@ -3,6 +3,7 @@
 
 import asyncio
 import threading
+import time
 from unittest import mock
 from types import SimpleNamespace
 from collections.abc import Iterator
@@ -33,11 +34,14 @@ class TestApiTaskWebSocket:
 
     @staticmethod
     def _job(job_id: str = "task-1") -> str:
-        """Create one running speech task fixture."""
-        jobs.remember_speech_job(
-            job_id,
-            api.SpeechJob(status="running", created_at=0.0),
-        )
+        """Expire old jobs and register one running speech task fixture."""
+        session = api.server_session
+        with session.speech_jobs_lock:
+            jobs.delete_expired_speech_jobs(time.time(), session)
+            session.speech_jobs[job_id] = api.SpeechJob(
+                status="running",
+                created_at=0.0,
+            )
         return job_id
 
     @staticmethod

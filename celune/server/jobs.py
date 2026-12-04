@@ -42,7 +42,6 @@ __all__ = (
     "publish_runtime_task_event",
     "publish_task_event",
     "publish_task_progress",
-    "remember_speech_job",
     "set_active_speech_task",
     "speech_job_snapshot",
     "subscribe_to_speech_job",
@@ -191,17 +190,6 @@ def delete_expired_speech_jobs(
     ]
     for job_id in expired_ids:
         session.speech_jobs.pop(job_id, None)
-
-
-def remember_speech_job(
-    job_id: str,
-    job: SpeechJob,
-    session: ServerSession = server_session,
-) -> None:
-    """Store one speech job and remove expired entries."""
-    with session.speech_jobs_lock:
-        delete_expired_speech_jobs(time.time(), session)
-        session.speech_jobs[job_id] = job
 
 
 def forget_speech_job(
