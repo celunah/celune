@@ -1885,6 +1885,13 @@ class TestPipelineAsync:
         assert len(glow_calls) == len(fake_stream.written)
         np.testing.assert_allclose(np.concatenate(glow_calls), 0.5, atol=1e-6)
         assert engine.playback_done.is_set()
+        start_logs = [
+            message
+            for message, _severity in engine.messages
+            if "[PLAY] playback_start" in message
+        ]
+        assert any("source=1" in message for message in start_logs)
+        assert any("source=2" in message for message in start_logs)
 
     async def test_playback_worker_uses_configured_output_device(self) -> None:
         """Verify playback streams honor the configured output device override."""

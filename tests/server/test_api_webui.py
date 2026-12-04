@@ -2188,7 +2188,10 @@ class TestApiWebUI:
                 "celune.webui.runtime.ui_resources.resource_pages",
                 return_value=("VRAM: first", "Friday, June 11, 2026"),
             ),
-            mock.patch("celune.webui.runtime.time.monotonic", side_effect=[10.0, 12.2]),
+            mock.patch(
+                "celune.webui.runtime.time",
+                SimpleNamespace(monotonic=mock.Mock(side_effect=[10.0, 12.2])),
+            ),
         ):
             _logs1, status1, resources1, _voice1, _send1, _input1 = (
                 webui.webui_snapshot()

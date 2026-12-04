@@ -1072,12 +1072,15 @@ async def playback_worker_job(engine: Celune) -> None:
         else:
             started_sources.add(source_id)
         metadata = playback_source_meta(engine).get(source_id, {})
+        kind = str(metadata.get("kind", "unknown"))
+        if not done:
+            engine.log(
+                f"[PLAY] playback_start source={source_id} kind={kind}",
+                loglevel="debug",
+            )
         runtime_event_bus.publish(
             "playback_done" if done else "playback_start",
-            {
-                "source_id": source_id,
-                "kind": str(metadata.get("kind", "unknown")),
-            },
+            {"source_id": source_id, "kind": kind},
             source="playback",
         )
 
