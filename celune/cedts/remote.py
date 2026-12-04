@@ -57,7 +57,7 @@ from ..exceptions import (
     CEDTSProtocolError,
     CESNValidationError,
 )
-from ..typing.common import JSON
+from ..typing.common import JSON, JSONSerializable
 from ..typing.worker import (
     WorkerValue,
     WorkerMessage,
@@ -90,6 +90,9 @@ def _publish_cedts_packet(direction: str, packet: WorkerMessage) -> None:
     """Publish bounded CEDTS packet metadata without exposing binary payloads."""
     data = packet.get("data")
     payloads = packet.get("payloads")
+    data_fields: list[JSONSerializable] = []
+    if isinstance(data, dict):
+        data_fields.extend(sorted(data))
     runtime_event_bus.publish(
         "cedts.packet",
         {
@@ -98,7 +101,7 @@ def _publish_cedts_packet(direction: str, packet: WorkerMessage) -> None:
             "operation": str(packet.get("operation", "")),
             "message_id": str(packet.get("message_id", "")),
             "reply_to": str(packet.get("reply_to", "")),
-            "data_fields": sorted(data) if isinstance(data, dict) else [],
+            "data_fields": data_fields,
             "payload_count": len(payloads) if isinstance(payloads, list) else 0,
         },
         source="cedts",

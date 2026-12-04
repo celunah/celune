@@ -68,8 +68,9 @@ task ID. Use `get_speech_task` to check for completion. Set
 host playback to finish. `save` defaults to `true`, matching `/v1/speak` and
 `/v1/sing`.
 
-`wait_for` listens to the same event bus exposed at `ws://<Celune host>:2060/events`.
-It accepts an event name such as `playback_start` or `playback_done` and a
+`wait_for` listens to the same event bus exposed by Celune's `/events`
+WebSocket endpoint. Use `wss://` when the endpoint is served over TLS. It
+accepts an event name such as `playback_start` or `playback_done` and a
 timeout from greater than zero through 300 seconds. It starts listening when
 the tool is called, returns the matching event envelope, and always removes its
 subscription on match, timeout, or cancellation. It does not block the MCP event

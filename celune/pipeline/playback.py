@@ -22,6 +22,7 @@ import numpy as np
 import sounddevice as sd
 
 from ..i18n import string
+from ..event_bus import runtime_event_bus
 from ..typing.aliases import AudioChunk
 from ..config import resolve_audio_device
 from ..constants import BASE_SR, APP_NAME
@@ -62,7 +63,6 @@ from .buffering import (
 
 if TYPE_CHECKING:
     from ..celune import Celune
-from ..event_bus import runtime_event_bus
 
 
 def prioritize_playback_writer_thread() -> None:

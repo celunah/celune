@@ -24,6 +24,7 @@ from fastapi import HTTPException
 
 from ..ui import resources as ui_resources
 from ..i18n import string
+from ..event_bus import runtime_event_bus
 from ..paths import runtime_root, main_window_log_path
 from ..theme import colors
 from ..utils import available, format_error_message
@@ -76,7 +77,6 @@ npt = np.typing
 
 if TYPE_CHECKING:
     from ..celune import Celune
-from ..event_bus import runtime_event_bus
 
 __all__ = (
     "_probe_webui_runtime",
