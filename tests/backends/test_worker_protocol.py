@@ -61,6 +61,7 @@ from celune.dataclasses.pipeline import VoiceConversionRequest
 
 from ..platform import LINUX_ONLY, WINDOWS_ONLY
 from .backend_processes import send_no_payload_packet
+from .fixtures import initialize_cancellation_state
 
 
 def _worker_error_response(error: CESNError) -> tuple[WorkerResponse, str]:
@@ -1694,6 +1695,7 @@ raise SystemExit(worker.main())
             ),
         )
         proxy._protocol_lock = threading.Lock()
+        initialize_cancellation_state(proxy)
         proxy._log_callback = mock.Mock()
         proxy._received_message_ids = OrderedDict()
         proxy._worker_stderr = deque()

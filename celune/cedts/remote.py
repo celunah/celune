@@ -415,11 +415,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         self._stream_active = threading.Event()
         self._active_request_lock = threading.Lock()
         self._active_request_id: Optional[str] = None
-        self._cancel_target: Optional[str] = None
-        self._cancel_packet_id: Optional[str] = None
-        self._cancel_ack_event: Optional[threading.Event] = None
-        self._cancel_ack_result: Optional[bool] = None
-        self._cancel_sent = False
         self._request_cancellation_states: dict[str, _RequestCancellationState] = {}
         self._terminal_cancellation_states: OrderedDict[
             str, _RequestCancellationState
@@ -954,7 +949,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             self._event_queue.clear()
             self._event_condition.notify_all()
 
-        self._ensure_cancellation_state()
         with self._active_request_lock:
             for state in self._request_cancellation_states.values():
                 state.terminal = True
@@ -967,56 +961,9 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                     state.cancel_ack_event.set()
             self._terminal_cancellation_states.clear()
             self._active_request_id = None
-            self._cancel_target = None
-            self._cancel_packet_id = None
-            self._cancel_ack_event = None
-            self._cancel_ack_result = None
-            self._cancel_sent = False
         stream_active = getattr(self, "_stream_active", None)
         if stream_active is not None:
             stream_active.clear()
-
-    def _ensure_cancellation_state(self) -> None:
-        """Initialize request cancellation state for lightweight test doubles."""
-        if not hasattr(self, "_active_request_lock"):
-            self._active_request_lock = threading.Lock()
-            self._active_request_id = None
-            self._cancel_target = None
-            self._cancel_packet_id = None
-            self._cancel_ack_event = None
-            self._cancel_ack_result = None
-            self._cancel_sent = False
-        if not hasattr(self, "_request_cancellation_states"):
-            self._request_cancellation_states = {}
-        if not hasattr(self, "_terminal_cancellation_states"):
-            self._terminal_cancellation_states = OrderedDict()
-        active_request_id = getattr(self, "_active_request_id", None)
-        if (
-            isinstance(active_request_id, str)
-            and active_request_id not in self._request_cancellation_states
-            and active_request_id not in self._terminal_cancellation_states
-        ):
-            self._request_cancellation_states[active_request_id] = (
-                _RequestCancellationState(
-                    request_id=active_request_id,
-                    cancel_packet_id=getattr(self, "_cancel_packet_id", None),
-                    cancel_ack_event=getattr(self, "_cancel_ack_event", None),
-                    cancel_ack_result=getattr(self, "_cancel_ack_result", None),
-                    cancel_sent=getattr(self, "_cancel_sent", False),
-                )
-            )
-
-    def _sync_active_cancellation_fields(
-        self, state: _RequestCancellationState
-    ) -> None:
-        """Keep legacy active-request fields aligned with the request state."""
-        if getattr(self, "_active_request_id", None) != state.request_id:
-            return
-        self._cancel_target = state.request_id
-        self._cancel_packet_id = state.cancel_packet_id
-        self._cancel_ack_event = state.cancel_ack_event
-        self._cancel_ack_result = state.cancel_ack_result
-        self._cancel_sent = state.cancel_sent
 
     def _mark_request_terminal_locked(self, request_id: str) -> None:
         """Mark a request terminal while holding the active-request lock."""
@@ -1186,7 +1133,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             )
         cancel_data = cast(dict[str, WorkerValue], data)
         target = cancel_data.get("target_message_id")
-        self._ensure_cancellation_state()
         with self._active_request_lock:
             if not isinstance(target, str):
                 raise _worker_protocol_error(
@@ -1204,7 +1150,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                 if state.cancel_ack_event is not None:
                     state.cancel_ack_event.set()
                 self._terminal_cancellation_states.pop(target, None)
-                self._sync_active_cancellation_fields(state)
                 return
             if state.cancel_ack_event is None:
                 raise _worker_protocol_error(
@@ -1212,7 +1157,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                 )
             state.cancel_ack_result = cancel_data.get("cancelled") is True
             state.cancel_ack_event.set()
-            self._sync_active_cancellation_fields(state)
 
     def _dispatch_event(self, packet: WorkerMessage) -> None:
         """Queue and forward one correlated worker event or callback packet."""
@@ -1695,7 +1639,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             )
         if process.stdin is None or process.stdout is None:
             raise RuntimeError("backend worker protocol streams are unavailable")
-        self._ensure_cancellation_state()
         with self._protocol_lock:
             self._active_transport_operation = operation
             _emit_log(
@@ -1776,7 +1719,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         Returns:
             bool: Whether the worker accepted the cancellation request.
         """
-        self._ensure_cancellation_state()
         with self._active_request_lock:
             active_request_id = self._active_request_id
             if active_request_id is None or (
@@ -1787,10 +1729,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             state = self._request_cancellation_states.get(target_request_id)
             if state is None:
                 state = self._terminal_cancellation_states.get(target_request_id)
-            if state is None:
-                state = _RequestCancellationState(target_request_id)
-                self._request_cancellation_states[target_request_id] = state
-            if state.terminal:
+            if state is None or state.terminal:
                 return False
             cancel_event = state.cancel_ack_event
             if state.cancel_packet_id is None or cancel_event is None:
@@ -1807,7 +1746,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                 if not state.cancel_sent:
                     state.cancel_sent = True
                     should_send = True
-            self._sync_active_cancellation_fields(state)
 
         if cancel_packet_id is None:
             return False
@@ -1829,13 +1767,11 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                 if sent_cancel_packet_id != cancel_packet_id:
                     with self._active_request_lock:
                         state.cancel_packet_id = sent_cancel_packet_id
-                        self._sync_active_cancellation_fields(state)
             except (BrokenPipeError, OSError, CEDTSError) as error:
                 if isinstance(error, CEDTSError):
                     self._report_transport_error("cancel", error)
                 with self._active_request_lock:
                     state.cancel_sent = False
-                    self._sync_active_cancellation_fields(state)
                 return False
         if not wait_for_ack:
             return True
@@ -1862,7 +1798,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             )
         if process.stdin is None or process.stdout is None:
             raise RuntimeError("backend worker protocol streams are unavailable")
-        self._ensure_cancellation_state()
         with self._protocol_lock:
             self._active_transport_operation = operation
             if not hasattr(self, "_stream_active"):
@@ -1901,15 +1836,10 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                     self._pending_reply_ids.add(sent_request_id)
                 request_id = sent_request_id
             with self._active_request_lock:
-                self._active_request_id = request_id
                 self._request_cancellation_states[request_id] = (
                     _RequestCancellationState(request_id=request_id)
                 )
-                self._cancel_target = request_id
-                self._cancel_packet_id = None
-                self._cancel_ack_event = None
-                self._cancel_ack_result = None
-                self._cancel_sent = False
+                self._active_request_id = request_id
             completed = False
             stream_frame_count = 0
             try:
@@ -1966,11 +1896,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                 with self._active_request_lock:
                     if self._active_request_id == request_id:
                         self._active_request_id = None
-                        self._cancel_target = None
-                        self._cancel_packet_id = None
-                        self._cancel_ack_event = None
-                        self._cancel_ack_result = None
-                        self._cancel_sent = False
                     state = self._terminal_cancellation_states.get(request_id)
                     if (
                         state is not None

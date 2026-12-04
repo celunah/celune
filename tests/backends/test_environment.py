@@ -68,6 +68,8 @@ from celune.backends.environment import (
 )
 from celune.dataclasses.pipeline import AudioOutput, VoiceConversionRequest
 
+from .fixtures import initialize_cancellation_state
+
 
 class TestBackendEnvironment:
     """Verify backend environment paths and installation transactions."""
@@ -2333,13 +2335,7 @@ class TestBackendEnvironment:
             subprocess.Popen[bytes],
             SimpleNamespace(stdin=io.BytesIO(), poll=lambda: None),
         )
-        proxy._active_request_lock = threading.Lock()
-        proxy._active_request_id = "active-request"
-        proxy._cancel_target = None
-        proxy._cancel_packet_id = None
-        proxy._cancel_ack_event = None
-        proxy._cancel_ack_result = None
-        proxy._cancel_sent = False
+        initialize_cancellation_state(proxy, "active-request")
         proxy._protocol_lock = threading.Lock()
         proxy._send_packet = mock.Mock(return_value="cancel-packet")
 
@@ -2360,13 +2356,7 @@ class TestBackendEnvironment:
     def test_remote_stale_cancellation_cannot_target_new_stream(self) -> None:
         """Verify an old request ID cannot cancel a newer active stream."""
         proxy = object.__new__(remote.RemoteBackendProxy)
-        proxy._active_request_lock = threading.Lock()
-        proxy._active_request_id = "new-request"
-        proxy._cancel_target = None
-        proxy._cancel_packet_id = None
-        proxy._cancel_ack_event = None
-        proxy._cancel_ack_result = None
-        proxy._cancel_sent = False
+        initialize_cancellation_state(proxy, "new-request")
         proxy._send_packet = mock.Mock()
 
         assert not proxy.cancel_active_request("old-request")

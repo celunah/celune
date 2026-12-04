@@ -18,6 +18,21 @@ from celune.cedts.protocol import build_packet, send_message
 from .backend_processes import ShutdownProcess
 
 
+def initialize_cancellation_state(
+    proxy: remote.RemoteBackendProxy,
+    active_request_id: Optional[str] = None,
+) -> None:
+    """Initialize the request-scoped cancellation state on a proxy test double."""
+    proxy._active_request_lock = threading.Lock()
+    proxy._active_request_id = active_request_id
+    proxy._request_cancellation_states = {}
+    proxy._terminal_cancellation_states = OrderedDict()
+    if active_request_id is not None:
+        proxy._request_cancellation_states[active_request_id] = (
+            remote._RequestCancellationState(request_id=active_request_id)
+        )
+
+
 def make_shutdown_proxy(
     *,
     active_request_id: Optional[str] = None,
@@ -61,12 +76,6 @@ def make_shutdown_proxy(
     proxy._binary_input = None
     proxy._binary_output = None
     proxy._received_message_ids = OrderedDict()
-    proxy._active_request_lock = threading.Lock()
-    proxy._active_request_id = active_request_id
-    proxy._cancel_target = None
-    proxy._cancel_packet_id = None
-    proxy._cancel_ack_event = None
-    proxy._cancel_ack_result = None
-    proxy._cancel_sent = False
+    initialize_cancellation_state(proxy, active_request_id)
     proxy._send_packet = mock.Mock(return_value="shutdown-id")
     return proxy, process
