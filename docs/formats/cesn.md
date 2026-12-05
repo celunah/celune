@@ -221,7 +221,7 @@ decide how to render it.
 The selected CECHAR v5 singing voice defines its accepted pitch range in
 `voices.sing.range`. A note outside the inclusive MIDI bounds raises
 `CESNRangeError` during singing-backend preprocessing. For example, Celune's
-default pack accepts F#3-C5 (MIDI 54-72). Another character pack can declare a
+default pack accepts F#3-F5 (MIDI 54-77). Another character pack can declare a
 different range. See [CEVOICE singing
 metadata](../CEVOICE.md#cechar-v5-singing-voice).
 

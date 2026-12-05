@@ -6,12 +6,15 @@ from types import MappingProxyType
 from collections.abc import Mapping
 
 DEFAULT_CEVOICE_PACK_SHA256: Final[str] = (
-    "6aa4f7928e9333c89f9836635beae159b53a861bcb207f9e5a34b81ed717426a"
+    "e2e5cb2b6ec32dcc3b1d375657b24b1a094574b109296ed575dc0ed47c55e7ed"
 )
 PREVIOUS_DEFAULT_CEVOICE_PACK_SHA256: Final[str] = (
-    "8422d3f0a455fd5fd89bc4a687a8fb9e7a56a1746d89e4fe3404e29a7004bc5e"
+    "6aa4f7928e9333c89f9836635beae159b53a861bcb207f9e5a34b81ed717426a"
 )
 LEGACY_DEFAULT_CEVOICE_PACK_SHA256: Final[str] = (
+    "8422d3f0a455fd5fd89bc4a687a8fb9e7a56a1746d89e4fe3404e29a7004bc5e"
+)
+EARLIER_DEFAULT_CEVOICE_PACK_SHA256: Final[str] = (
     "35db55adca450062806e20d6c8ae1fc0c0ad5de569cb422321981de80e567851"
 )
 CLASSIC_CEVOICE_PACK_SHA256: Final[str] = (
@@ -31,6 +34,7 @@ KNOWN_DEFAULT_CEVOICE_PACKS: Final[Mapping[str, frozenset[str]]] = MappingProxyT
                 DEFAULT_CEVOICE_PACK_SHA256,
                 PREVIOUS_DEFAULT_CEVOICE_PACK_SHA256,
                 LEGACY_DEFAULT_CEVOICE_PACK_SHA256,
+                EARLIER_DEFAULT_CEVOICE_PACK_SHA256,
             }
         ),
         "default_sep19.cevoice": frozenset({NATURAL_CEVOICE_PACK_SHA256}),

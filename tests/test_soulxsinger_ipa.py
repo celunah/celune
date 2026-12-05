@@ -537,7 +537,7 @@ def test_pitch_to_midi_converts_notes_independently_of_voice_range(
 def test_cesn_preprocessing_uses_the_selected_singers_pitch_range() -> None:
     """Reject out-of-range notes with the CECHAR singing voice's named bounds."""
     backend = object.__new__(SoulXSinger)
-    singer = CESNSinger("Celune", Path("singer.cevoice"), (54, 72))
+    singer = CESNSinger("Celune", Path("singer.cevoice"), (54, 77))
     notation = "[lang:en][bpm:120,key:f#,scale:major][f3:4][æ]Ah."
     with mock.patch(
         "celune.backends.tts.soulxsinger.resolve_active_singer",
@@ -548,8 +548,11 @@ def test_cesn_preprocessing_uses_the_selected_singers_pitch_range() -> None:
         payload = backend.cesn_to_model(
             "[lang:en][bpm:120,key:f#,scale:major][f#3:4][æ]Ah."
         )
+        upper_payload = backend.cesn_to_model(
+            "[lang:en][bpm:120,key:f,scale:major][f5:4][æ]Ah."
+        )
 
-    assert str(error.value) == "note F3 is outside Celune's singing range (F#3-C5)."
+    assert str(error.value) == "note F3 is outside Celune's singing range (F#3-F5)."
     assert error.value.source_start == notation.index("f3")
     assert error.value.source_end == notation.index("f3") + 2
     assert f"{' ' * notation.index('f3')}^~" in format_cesn_error(
@@ -558,6 +561,7 @@ def test_cesn_preprocessing_uses_the_selected_singers_pitch_range() -> None:
     )
     assert isinstance(error.value, CESNValidationError)
     assert decode_score(payload)[0].events[0].pitch == "f#3"
+    assert decode_score(upper_payload)[0].events[0].pitch == "f5"
 
 
 def test_cesn_preprocessing_allows_a_different_characters_pitch_range() -> None:

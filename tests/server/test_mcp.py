@@ -200,8 +200,9 @@ class TestMcpServer:
             _return_utterance: bool,
             *,
             singing: bool,
+            concurrent: bool = False,
         ) -> mcp.Audio:
-            del singing
+            del concurrent, singing
             await gate.wait()
             return audio
 
@@ -250,7 +251,8 @@ class TestMcpServer:
             save=False,
             host_playback=True,
         )
-        engine.playback_done.wait.assert_called_once_with()
+        assert engine.playback_done.wait.call_count == 2
+        engine.playback_done.wait.assert_called_with()
 
     def test_sing_returns_flac_audio_content_after_validation(self) -> None:
         """Parse CESN before queueing and return the normal FLAC payload."""

@@ -269,7 +269,7 @@ class TestCEVoice:
         assert default.metadata["version"] == cevoice.V5_VERSION
         assert default.voice_order == ("balanced", "calm", "bold", "upbeat")
         assert default.singing_voice == cevoice.SINGING_VOICE_NAME
-        assert default.singing_pitch_range == (54, 72)
+        assert default.singing_pitch_range == (54, 77)
         assert (
             default.voices["sing"]["reference_text"]
             == "Moonlight resting, silver-blue, I'll keep one quiet light for you."

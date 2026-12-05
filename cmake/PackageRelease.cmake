@@ -20,6 +20,9 @@ file(REMOVE_RECURSE
     "${OUTPUT_DIR}/voices"
     "${OUTPUT_DIR}/resources"
 )
+if(NOT EXISTS "${OUTPUT_DIR}/.celune-root")
+    message(FATAL_ERROR "Release preparation did not generate .celune-root")
+endif()
 file(COPY "${REPO_ROOT}/celune" DESTINATION "${OUTPUT_DIR}"
     PATTERN "__pycache__" EXCLUDE
     PATTERN "*.pyc" EXCLUDE
@@ -28,7 +31,6 @@ file(COPY "${REPO_ROOT}/voices" DESTINATION "${OUTPUT_DIR}")
 file(COPY "${REPO_ROOT}/resources/fonts" DESTINATION "${OUTPUT_DIR}/resources")
 file(COPY_FILE "${REPO_ROOT}/resources/celune.ico" "${OUTPUT_DIR}/resources/celune.ico")
 file(COPY_FILE "${REPO_ROOT}/default_config.yaml" "${OUTPUT_DIR}/default_config.yaml")
-file(COPY_FILE "${REPO_ROOT}/.celune-root" "${OUTPUT_DIR}/.celune-root")
 file(COPY_FILE "${REPO_ROOT}/configure.py" "${OUTPUT_DIR}/configure.py")
 file(COPY_FILE "${REPO_ROOT}/main.py" "${OUTPUT_DIR}/main.py")
 file(COPY_FILE "${REPO_ROOT}/pyproject.toml" "${OUTPUT_DIR}/pyproject.toml")

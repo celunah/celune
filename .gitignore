@@ -226,6 +226,7 @@ __marimo__/
 #   To prevent unnecessary speech samples from being included, it has been gitignored.
 #   Other files that were once here have been moved to a unified data directory.
 #   Executable files are meant to be downloaded separately from Actions artifacts.
+.celune-root
 outputs/
 bin/
 voices/**/*.cevoice
