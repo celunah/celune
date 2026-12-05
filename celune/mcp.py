@@ -172,6 +172,7 @@ async def _start_speech_task(
     return_utterance: bool,
     *,
     singing: bool,
+    concurrent: bool,
 ) -> str:
     """Queue speech generation and return an opaque task ID immediately."""
     _expire_speech_tasks()
@@ -179,7 +180,13 @@ async def _start_speech_task(
         raise ToolError("too many pending speech tasks")
     task_id = uuid.uuid4().hex
     task = asyncio.create_task(
-        _generate_audio(content, save, return_utterance, singing=singing)
+        _generate_audio(
+            content,
+            save,
+            return_utterance,
+            singing=singing,
+            concurrent=concurrent,
+        )
     )
     task.add_done_callback(_observe_speech_task)
     _SPEECH_TASKS[task_id] = (time.monotonic(), task)
@@ -208,6 +215,7 @@ async def _generate_audio(
     return_utterance: bool,
     *,
     singing: bool,
+    concurrent: bool = False,
 ) -> Union[Audio, str]:
     """Generate audio for MCP, optionally playing it on the Celune host."""
     engine = _require_celune()
@@ -220,6 +228,9 @@ async def _generate_audio(
             raise ToolError(notation_error)
     elif backend_is_singing:
         raise ToolError("a singing backend is active, use `sing` with CESN notation")
+
+    if not concurrent and not return_utterance:
+        await run_in_daemon_thread(engine.playback_done.wait)
 
     chunks = await engine.say_stream_async(
         content,
@@ -317,11 +328,28 @@ async def speak(
     save: bool = True,
     return_utterance: bool = True,
     wait_for_completion: bool = False,
+    concurrent: bool = False,
 ) -> Union[Audio, str]:
-    """Start speech generation or wait for its FLAC result."""
+    """Start speech generation or wait for its FLAC result.
+
+    When playing on the host, wait for current playback unless ``concurrent`` is
+    true. Returned audio is not played and does not wait for host playback.
+    """
     if wait_for_completion:
-        return await _generate_audio(content, save, return_utterance, singing=False)
-    return await _start_speech_task(content, save, return_utterance, singing=False)
+        return await _generate_audio(
+            content,
+            save,
+            return_utterance,
+            singing=False,
+            concurrent=concurrent,
+        )
+    return await _start_speech_task(
+        content,
+        save,
+        return_utterance,
+        singing=False,
+        concurrent=concurrent,
+    )
 
 
 async def sing(
@@ -329,11 +357,28 @@ async def sing(
     save: bool = True,
     return_utterance: bool = True,
     wait_for_completion: bool = False,
+    concurrent: bool = False,
 ) -> Union[Audio, str]:
-    """Start CESN singing or wait for its FLAC result."""
+    """Start CESN singing or wait for its FLAC result.
+
+    When playing on the host, wait for current playback unless ``concurrent`` is
+    true. Returned audio is not played and does not wait for host playback.
+    """
     if wait_for_completion:
-        return await _generate_audio(content, save, return_utterance, singing=True)
-    return await _start_speech_task(content, save, return_utterance, singing=True)
+        return await _generate_audio(
+            content,
+            save,
+            return_utterance,
+            singing=True,
+            concurrent=concurrent,
+        )
+    return await _start_speech_task(
+        content,
+        save,
+        return_utterance,
+        singing=True,
+        concurrent=concurrent,
+    )
 
 
 async def run_persona(content: str) -> str:

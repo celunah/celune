@@ -36,8 +36,8 @@ down with it. It does not start a second Celune process.
 | `status` | None | Runtime state, loaded/sleeping/locked flags, and a `ready` flag. |
 | `wait_for` | `event: str`, `timeout: float = 30` | Wait asynchronously for one future runtime event, or return a timeout result. |
 | `wake` | None | Runtime status after the engine finishes waking, with an `awake` flag. |
-| `speak` | `content: str`, `save: bool = true` | FLAC audio after the runtime finishes playing it. Requires a speaking backend. |
-| `sing` | `content: str`, `save: bool = true` | FLAC audio after the runtime finishes playing it. Requires a singing backend and valid CESN. |
+| `speak` | `content: str`, `save: bool = true`, `return_utterance: bool = true`, `wait_for_completion: bool = false`, `concurrent: bool = false` | FLAC audio, a playback acknowledgment, or a task ID. Requires a speaking backend. |
+| `sing` | `content: str`, `save: bool = true`, `return_utterance: bool = true`, `wait_for_completion: bool = false`, `concurrent: bool = false` | FLAC audio, a playback acknowledgment, or a task ID. Requires a singing backend and valid CESN. |
 | `run_persona` | `content: str` | Text confirming that Persona accepted the request. |
 | `change_voice` | Exactly one of `voice_name: str` or `pack_name: str` | Text confirming the selected voice or pack. |
 | `change_backend` | `backend_name: str` | Text confirming the selected installed TTS or VC backend. |
@@ -65,8 +65,10 @@ the returned `ready` flag is false.
 Speech and singing tools start work without blocking by default and return a
 task ID. Use `get_speech_task` to check for completion. Set
 `wait_for_completion=true` when the client should wait for the FLAC result or
-host playback to finish. `save` defaults to `true`, matching `/v1/speak` and
-`/v1/sing`.
+host playback to finish. When `return_utterance=false` sends speech to the host,
+`concurrent=false` waits for existing playback to end before starting. Set
+`concurrent=true` to mix it over other sounds or utterances. `save` defaults to
+`true`, matching `/v1/speak` and `/v1/sing`.
 
 `wait_for` listens to the same event bus exposed by Celune's `/events`
 WebSocket endpoint. Use `wss://` when the endpoint is served over TLS. It
