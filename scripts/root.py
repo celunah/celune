@@ -58,8 +58,11 @@ def _git_checkout_messages() -> tuple[str, str]:
     )
 
 
-def update_marker(root: Optional[Path] = None) -> str:
-    """Write and return the current repository's Celune marker contents."""
+def update_marker(
+    root: Optional[Path] = None,
+    marker_path: Optional[Path] = None,
+) -> str:
+    """Write and return marker contents for the current repository."""
     repository = root or _repository_root()
     project = (repository / "pyproject.toml").read_text(encoding="utf-8")
     version_match = _VERSION_PATTERN.search(project)
@@ -71,20 +74,21 @@ def update_marker(root: Optional[Path] = None) -> str:
     commit_date = _git_value(repository, "log", "-1", "--format=%cs")
     year, month, day = commit_date.split("-")
     marker = f"v{version} ({commit}), {day}/{month}/{year}\n"
-    marker_path = repository / ".celune-root"
+    output_path = marker_path or repository / ".celune-root"
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     current_marker = (
-        marker_path.read_text(encoding="utf-8") if marker_path.exists() else None
+        output_path.read_text(encoding="utf-8") if output_path.exists() else None
     )
     if current_marker != marker:
-        marker_path.write_text(marker, encoding="utf-8")
+        output_path.write_text(marker, encoding="utf-8")
     return marker.rstrip("\n")
 
 
 def main(arguments: Optional[Sequence[str]] = None) -> int:
-    """Update the marker or print the current revision for build scripts.
+    """Update a marker or print the current revision for build scripts.
 
     Args:
-        arguments: Optional command-line arguments, primarily ``--revision``.
+        arguments: Optional ``--revision`` or ``--output PATH`` arguments.
 
     Returns:
         int: Zero on success, one without a valid checkout, or two for invalid arguments.
@@ -94,6 +98,11 @@ def main(arguments: Optional[Sequence[str]] = None) -> int:
     try:
         if args == ["--revision"]:
             print(_git_revision(repository))
+        elif len(args) == 2 and args[0] == "--output":
+            output_path = Path(args[1])
+            if not output_path.is_absolute():
+                output_path = repository / output_path
+            print(update_marker(repository, output_path))
         elif not args:
             print(update_marker(repository))
         else:

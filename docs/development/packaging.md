@@ -61,9 +61,10 @@ artifacts.
 
 Celune treats a build as non-development only when `HEAD` matches an annotated
 tag named for the project version, with or without a leading `v`. Lightweight
-tags do not count, and tracked source changes or untracked files keep the
-development warning enabled. The generated `.celune-root` marker may differ
-because release preparation refreshes it before compilation. Compiled bundles
+tags do not count, and tracked source changes or untracked non-ignored files
+keep the development warning enabled. Release preparation generates
+`.celune-root` directly in the package staging directory from the checkout
+revision, without modifying or tracking a source-tree marker. Compiled bundles
 store this decision in the `development` field of `celune-update.json`, so the
 runtime can retain the correct status without shipping Git metadata. Earlier
 manifests without this field are treated as development builds.
@@ -162,15 +163,16 @@ When the automatic lookup should be bypassed, the compiled launchers accept
 The launcher removes `--root` and its value before forwarding the remaining
 arguments to the runtime.
 
-The repository root is identified by a `.celune-root` marker containing a
-version, abbreviated commit, and date in the form `v5.0.0 (d870260),
-23/08/2026`. The native search ignores unreadable entries and all symbolic-link
-or reparse-point entries. A marker stops traversal only when its expected
-`celune-bin` runtime is also present. Configure the tracked post-commit hook
-once with
+The native launcher's runtime root is identified by a `.celune-root` marker
+containing a version, abbreviated commit, and date in the form
+`v5.0.0 (d870260), 23/08/2026`. Release preparation generates this marker in
+the package staging directory, and the archive includes it. The source
+checkout's marker is ignored by Git. Run `python scripts/root.py` to refresh it
+for local launcher searches. The optional post-commit hook does this
+automatically without staging the marker. Configure it with
 `git config core.hooksPath .githooks`. On Linux, make the hook executable with
-`chmod +x .githooks/post-commit`. Builds also run `python scripts/root.py` as a
-fallback when the hook is not installed.
+`chmod +x .githooks/post-commit`. Release packaging does not depend on the
+hook.
 
 ## Relocatable data
 
