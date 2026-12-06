@@ -184,10 +184,10 @@ h6,
   color: var(--celune-secondary);
 }
 
-.md-nav__link:is(:focus, :hover),
+.md-nav__link:is(:focus-visible, :hover),
 .md-nav__link--active,
 .md-tabs__link--active,
-.md-toc__link:is(:focus, :hover),
+.md-toc__link:is(:focus-visible, :hover),
 .md-toc__link--active {
   color: var(--celune-link) !important;
 }
@@ -201,8 +201,8 @@ h6,
 }
 
 .md-typeset a:hover,
-.md-nav__link:is(:focus, :hover),
-.md-tabs__link:is(:focus, :hover) {
+.md-nav__link:is(:focus-visible, :hover),
+.md-tabs__link:is(:focus-visible, :hover) {
   color: var(--celune-link) !important;
 }
 
