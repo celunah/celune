@@ -874,7 +874,7 @@ def pytest_sessionstart(session: pytest.Session) -> None:
         seen.add(key)
     randomly_seed = config.getoption("randomly_seed", default=None)
     if randomly_seed is not None:
-        versions.append(f"pytest-randomly seed {randomly_seed}")
+        versions.append(f"• pytest-randomly seed {randomly_seed}")
     _write_line(" ".join(versions))
 
     if (
