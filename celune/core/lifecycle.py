@@ -390,7 +390,7 @@ def initialize(
     except Exception as e:
         raise BackendError(
             format_error_message(
-                "Internal backend error.",
+                "internal backend error",
                 e,
                 log_level,
             )
@@ -431,7 +431,7 @@ def initialize(
     except Exception as e:
         raise BackendError(
             format_error_message(
-                "Internal voice-conversion backend error.",
+                "internal voice-conversion backend error",
                 e,
                 log_level,
             )
