@@ -93,7 +93,7 @@ def _watch_windows_pipe(pipe_name: str) -> None:
 
     try:
         buffer = ctypes.create_string_buffer(1)
-        bytes_read = wintypes.DWORD()  # pylint: disable=E1120
+        bytes_read = wintypes.DWORD(0)
         while kernel32.ReadFile(
             handle,
             buffer,

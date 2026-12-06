@@ -9,9 +9,10 @@ import zipfile
 import tempfile
 import threading
 import subprocess
-from typing import Optional, cast
 from pathlib import Path
 from unittest import mock
+from types import ModuleType
+from typing import Optional, cast
 from collections.abc import Iterator
 
 import yaml
@@ -727,19 +728,16 @@ print(json.dumps({
 
     def test_running_compiled_detects_compiled_main_module(self) -> None:
         """Verify compiled-mode detection checks the active main module."""
-        main_module = sys.modules["__main__"]
-        original = getattr(main_module, "__compiled__", None)
-        had_attr = hasattr(main_module, "__compiled__")
 
-        # the type errors are suppressed because they are Nuitka specific
-        try:
-            main_module.__compiled__ = True  # type: ignore[missing-attribute]
+        class CompiledMainModule(ModuleType):
+            """Represent a compiled main module for runtime detection."""
+
+            __compiled__: bool
+
+        main_module = CompiledMainModule("__main__")
+        main_module.__compiled__ = True
+        with mock.patch.dict(sys.modules, {"__main__": main_module}):
             assert running_compiled()
-        finally:
-            if had_attr:
-                main_module.__compiled__ = original  # type: ignore[missing-attribute]
-            else:
-                delattr(main_module, "__compiled__")
 
     @staticmethod
     def _assert_compiled_project_root_and_bundled_paths(

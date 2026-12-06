@@ -18,7 +18,7 @@ from typing import (
 )
 from pathlib import Path
 from unittest import mock
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, MutableSequence
 
 import numpy as np
 import pytest
@@ -439,11 +439,25 @@ def mock_dotstts_backend():
     class StubDotsTtsRuntime:
         """Import-time stand-in for the dots.tts runtime class."""
 
-    package = ModuleType("dots_tts")
-    package.__path__ = []
-    runtime_module = ModuleType("dots_tts.runtime")
-    runtime_module.DotsTtsRuntime = StubDotsTtsRuntime  # type: ignore[missing-attribute]
-    package.runtime = runtime_module  # type: ignore[missing-attribute]
+    class DotsTtsRuntimeModule(ModuleType):
+        """Type the runtime export used by the dots.tts import stub."""
+
+        DotsTtsRuntime: type[StubDotsTtsRuntime]
+
+    class DotsTtsPackageModule(ModuleType):
+        """Type the runtime submodule exported by the dots.tts package stub."""
+
+        __path__: MutableSequence[str]
+        runtime: DotsTtsRuntimeModule
+
+        def __init__(self, name: str) -> None:
+            super().__init__(name)
+            self.__path__ = []
+
+    package = DotsTtsPackageModule("dots_tts")
+    runtime_module = DotsTtsRuntimeModule("dots_tts.runtime")
+    runtime_module.DotsTtsRuntime = StubDotsTtsRuntime
+    package.runtime = runtime_module
 
     with mock.patch.dict(
         sys.modules,

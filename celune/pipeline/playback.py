@@ -239,7 +239,7 @@ class _PlaybackWriter:
                     if timing.first_playback_time is None:
                         log_first_playback(self._engine, timing, started_at)
                 self._record_played_frames(item)
-            except BaseException as error:  # pylint: disable=W0718
+            except BaseException as error:
                 failed = error
                 with self._lock:
                     self._error = error
