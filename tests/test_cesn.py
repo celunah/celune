@@ -7,10 +7,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from celune import cevoice
 from celune.cesn import (
     CESNSinger,
     CESNTuplet,
+    CESNTimeSignature,
     CESNVibrato,
     CESNNotePair,
     CESNNoteEvent,
@@ -20,6 +20,7 @@ from celune.cesn import (
     resolve_singer,
     format_cesn_error,
 )
+from celune import cevoice
 from celune.exceptions import (
     CESNError,
     CESNMatchError,
@@ -43,6 +44,113 @@ def test_parse_cesn_returns_typed_note_ipa_pairs() -> None:
         CESNNotePair(CESNNoteEvent("e3", 16, False), "sɪŋ"),
     )
     assert result[0].blocks[0].lyrics == "Text to sing."
+
+
+def test_time_signature_defaults_to_four_four() -> None:
+    """Use 4/4 when notation does not declare a time signature."""
+    block = parse_cesn("[lang:en][c3:4][ɑ]One")[0].blocks[0]
+
+    assert block.time_signature == CESNTimeSignature(4, 4)
+    assert block.time_signature.measure_duration_beats == 4
+    assert block.duration_units == 1
+    assert block.duration_measures == Fraction(1, 4)
+
+
+def test_time_signature_changes_align_events_without_splitting_sections() -> None:
+    """Keep meter changes inside a section and measure durations exactly."""
+    notation = (
+        "[u:8,m:6][lang:en][c3:8,d3:8,e3:8,f3:8,g3:8,a3:8]"
+        "[ɑ.ɑ.ɑ.ɑ.ɑ.ɑ]Six notes"
+        "[u:4,m:4][b3:4][ɑ]One note"
+    )
+
+    sections = parse_cesn(notation)
+    blocks = sections[0].blocks
+
+    assert len(sections) == 1
+    assert tuple(block.time_signature for block in blocks) == (
+        CESNTimeSignature(8, 6),
+        CESNTimeSignature(4, 4),
+    )
+    assert blocks[0].duration_beats == 3
+    assert blocks[0].duration_units == 6
+    assert blocks[0].duration_measures == 1
+    assert blocks[1].duration_measures == Fraction(1, 4)
+    timings = sections[0].event_timings
+    assert tuple(timing.start_beats for timing in timings) == (
+        Fraction(0),
+        Fraction(1, 2),
+        Fraction(1),
+        Fraction(3, 2),
+        Fraction(2),
+        Fraction(5, 2),
+        Fraction(3),
+    )
+    assert tuple(timing.beat_offset for timing in timings[:6]) == tuple(
+        Fraction(index) for index in range(6)
+    )
+    assert tuple(timing.measure_index for timing in timings) == (
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+    )
+    assert timings[-1].beat_offset == 0
+    rendered = render_cesn(sections)
+    assert "[u:8,m:6]" in rendered
+    assert "[u:4,m:4]" in rendered
+    assert parse_cesn(rendered) == sections
+
+
+def test_time_signature_allows_incomplete_measures() -> None:
+    """Retain a score ending partway through its declared measure."""
+    block = parse_cesn("[lang:en][u:8,m:6][c3:8,d3:8][ɑ.ɑ]Phrase")[0].blocks[0]
+
+    assert block.duration_units == 2
+    assert block.duration_measures == Fraction(1, 3)
+
+
+def test_event_timeline_preserves_tuplet_positions_without_quantizing() -> None:
+    """Keep exact fractional event offsets from tuplets in meter units."""
+    section = parse_cesn(
+        "[lang:en][u:8,m:6][tuplet:3,2][c3:8,d3:8,e3:8][ɑ.ɑ.ɑ]Triplet"
+    )[0]
+    timings = section.event_timings
+
+    assert tuple(timing.start_beats for timing in timings) == (
+        Fraction(0),
+        Fraction(1, 3),
+        Fraction(2, 3),
+    )
+    assert tuple(timing.beat_offset for timing in timings) == (
+        Fraction(0),
+        Fraction(2, 3),
+        Fraction(4, 3),
+    )
+    assert tuple(timing.duration_beats for timing in timings) == (
+        Fraction(1, 3),
+        Fraction(1, 3),
+        Fraction(1, 3),
+    )
+
+
+@pytest.mark.parametrize(
+    "tag",
+    (
+        "[u:3,m:4]",
+        "[u:8,m:0]",
+        "[u:8]",
+        "[u:8,m:6,m:4]",
+        "[u:x,m:6]",
+    ),
+)
+def test_time_signature_rejects_invalid_values(tag: str) -> None:
+    """Reject incomplete, unsupported, and non-positive meter fields."""
+    with pytest.raises(CESNValidationError, match="time signature"):
+        parse_cesn(f"[lang:en]{tag}[c3:4][ɑ]One")
 
 
 def test_joined_notes_require_equal_pitch_and_render_round_trip() -> None:

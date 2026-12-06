@@ -16,22 +16,22 @@ from typing import TYPE_CHECKING, Optional
 
 import soundfile as sf
 
-from ..i18n import string
-from ..constants import APP_SLUG
-from .buffering import config_value_lines
 from ..cesn import contains_cesn_note_event
-from .timing import MAX_YOUTUBE_DOWNLOAD_RETRIES
+from ..i18n import string
+from ..paths import (
+    outputs_dir,
+    runtime_root,
+    temp_data_dir,
+    running_compiled,
+)
 from ..utils import (
     discard,
     available,
     cesn_to_text,
 )
-from ..paths import (
-    outputs_dir,
-    project_root,
-    temp_data_dir,
-    running_compiled,
-)
+from .timing import MAX_YOUTUBE_DOWNLOAD_RETRIES
+from .buffering import config_value_lines
+from ..constants import APP_SLUG
 
 if TYPE_CHECKING:
     from ..celune import Celune
@@ -158,9 +158,9 @@ def download_youtube_sfx(
     python_executable = sys.executable
     if running_compiled():
         if os.name == "nt":
-            python_executable = str(project_root() / ".venv" / "Scripts" / "python.exe")
+            python_executable = str(runtime_root() / ".venv" / "Scripts" / "python.exe")
         else:
-            python_executable = str(project_root() / ".venv" / "bin" / "python")
+            python_executable = str(runtime_root() / ".venv" / "bin" / "python")
     command = [
         python_executable,
         "-m",

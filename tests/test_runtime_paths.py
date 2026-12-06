@@ -3,29 +3,33 @@
 
 import os
 import sys
+import json
+import shutil
+import zipfile
 import tempfile
 import threading
+import subprocess
+from typing import Optional, cast
 from pathlib import Path
 from unittest import mock
-from typing import Optional, cast
 from collections.abc import Iterator
 
 import yaml
 import pytest
 from textual.widgets import RichLog
 
-from celune.utils import discard, format_error
-from celune.ui.app import CeluneUI, UILogMessage
-from celune.cevoice import bundled_voices_dir, default_bundle_path
-from celune.constants import APP_SLUG
-from celune.persona.memory import default_memory_dir
 from celune.paths import (
+    outputs_dir,
+    app_data_dir,
     project_root,
+    runtime_root,
     voices_data_dir,
     persona_data_dir,
     running_compiled,
     runtime_data_dir,
     ensure_config_path,
+    default_config_path,
+    extensions_data_dir,
     huggingface_home_dir,
     huggingface_progress,
     migrate_legacy_app_data,
@@ -35,6 +39,11 @@ from celune.paths import (
     configure_huggingface_runtime,
     configure_huggingface_cache_environment,
 )
+from celune.utils import discard, format_error
+from celune.ui.app import CeluneUI, UILogMessage
+from celune.cevoice import bundled_voices_dir, default_bundle_path
+from celune.constants import APP_SLUG
+from celune.persona.memory import default_memory_dir
 
 from .platform import LINUX_ONLY, WINDOWS_ONLY
 
@@ -62,6 +71,135 @@ class TestRuntimePath:
         yield
         CeluneUI._instance = None
 
+    def test_portable_data_directory_is_relative_to_runtime_root(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Portable builds keep mutable app data beside the runtime."""
+        monkeypatch.setattr("celune.paths.runtime_root", lambda: tmp_path)
+        monkeypatch.delenv("CELUNE_PORTABLE", raising=False)
+        (tmp_path / "celune.portable").touch()
+
+        assert app_data_dir() == tmp_path / "data"
+        assert outputs_dir() == tmp_path / "data" / "outputs"
+
+    def test_portable_environment_override_selects_runtime_data(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The portable environment flag selects a writable runtime data tree."""
+        monkeypatch.setattr("celune.paths.runtime_root", lambda: tmp_path)
+        monkeypatch.setenv("CELUNE_PORTABLE", "yes")
+
+        assert app_data_dir() == tmp_path / "data"
+
+    def test_distribution_paths_do_not_follow_the_git_checkout(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Bundled defaults follow the running distribution root."""
+        monkeypatch.setattr("celune.paths.runtime_root", lambda: tmp_path)
+
+        assert default_config_path() == tmp_path / "default_config.yaml"
+
+    def test_runtime_root_follows_compiled_executable_not_repo_root(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Compiled runtime resources resolve beside the executable."""
+        fake_main = type("CompiledMain", (), {"__compiled__": True})()
+        executable = tmp_path / "portable" / "celune.exe"
+        monkeypatch.setattr("sys.argv", [str(executable)])
+        monkeypatch.setitem(sys.modules, "__main__", fake_main)
+
+        assert runtime_root() == executable.parent
+
+    def test_compiled_runtime_root_follows_bundle_markers_from_nested_bin(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Nested compiled runtimes resolve bundled resources from the AppDir root."""
+        bundle_root = tmp_path / "Celune.AppDir"
+        (bundle_root / "celune").mkdir(parents=True)
+        (bundle_root / "default_config.yaml").touch()
+        (bundle_root / "pyproject.toml").touch()
+        executable = bundle_root / "usr" / "bin" / "celune-bin"
+        executable.parent.mkdir(parents=True)
+        executable.touch()
+
+        fake_main = type("CompiledMain", (), {"__compiled__": True})()
+        monkeypatch.setattr("sys.argv", [str(executable)])
+        monkeypatch.setitem(sys.modules, "__main__", fake_main)
+
+        assert runtime_root() == bundle_root
+        assert project_root() == bundle_root
+        assert default_config_path() == bundle_root / "default_config.yaml"
+
+    def test_extracted_runtime_imports_its_packaged_worker_outside_checkout(
+        self, tmp_path: Path
+    ) -> None:
+        """An extracted runtime resolves resources and CEDTS without the checkout."""
+        source_root = project_root()
+        staging = tmp_path / "staging"
+        staging.mkdir()
+        shutil.copytree(
+            source_root / "celune",
+            staging / "celune",
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+        shutil.copytree(source_root / "voices", staging / "voices")
+        shutil.copytree(source_root / "resources", staging / "resources")
+        for filename in (
+            "default_config.yaml",
+            "configure.py",
+            "main.py",
+            "pyproject.toml",
+            "uv.lock",
+        ):
+            shutil.copy2(source_root / filename, staging / filename)
+        (staging / "celune.portable").touch()
+
+        archive_path = tmp_path / "release.zip"
+        with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as archive:
+            for path in staging.rglob("*"):
+                if path.is_file():
+                    archive.write(path, path.relative_to(staging))
+
+        extracted = tmp_path / "extracted"
+        with zipfile.ZipFile(archive_path) as archive:
+            archive.extractall(extracted)
+        outside_checkout = tmp_path / "outside-checkout"
+        outside_checkout.mkdir()
+        script = """
+import json
+from pathlib import Path
+import celune
+from celune.cedts import bootstrap
+from celune.paths import app_data_dir, default_config_path, runtime_root
+
+root = runtime_root()
+assert Path(celune.__file__).resolve().is_relative_to(root)
+print(json.dumps({
+    "runtime": str(root),
+    "data": str(app_data_dir()),
+    "config": str(default_config_path()),
+    "worker": str(Path(bootstrap.__file__).resolve()),
+}))
+"""
+        environment = os.environ.copy()
+        environment["PYTHONPATH"] = str(extracted)
+        environment["PYTHONNOUSERSITE"] = "1"
+        environment.pop("CELUNE_PORTABLE", None)
+        process = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=outside_checkout,
+            env=environment,
+            capture_output=True,
+            check=True,
+            text=True,
+        )
+        paths = json.loads(process.stdout)
+
+        assert Path(paths["runtime"]) == extracted
+        assert Path(paths["data"]) == extracted / "data"
+        assert Path(paths["config"]) == extracted / "default_config.yaml"
+        assert Path(paths["worker"]) == extracted / "celune" / "cedts" / "bootstrap.py"
+
     def test_default_memory_dir_uses_persona_runtime_directory(self) -> None:
         """Verify Persona memory defaults to the shared character app-data path."""
         expected = Path("C:/runtime-data/persona")
@@ -77,6 +215,13 @@ class TestRuntimePath:
 
         with mock.patch("celune.paths.user_data_dir", return_value="C:/runtime-data"):
             assert persona_data_dir() == expected
+
+    def test_extensions_data_dir_uses_portable_data_directory(self) -> None:
+        """Keep user extensions under the active Celune data root."""
+        expected = Path("C:/runtime-data/extensions")
+
+        with mock.patch("celune.paths.user_data_dir", return_value="C:/runtime-data"):
+            assert extensions_data_dir() == expected
 
     def test_voices_data_dir_uses_runtime_voice_pack_directory(self) -> None:
         """Verify voice packs use a sibling directory in Celune's app data."""

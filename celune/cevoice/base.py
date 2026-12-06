@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import copy
 import json
+import math
 import atexit
 import shutil
 import struct
@@ -13,19 +14,23 @@ import hashlib
 import tempfile
 import threading
 import contextlib
+from typing import Final, Union, BinaryIO, Optional, cast
 from pathlib import Path
 from dataclasses import field, dataclass
 from collections.abc import Mapping, Callable, Sequence
-from typing import Final, Union, BinaryIO, Optional, cast
 
 from ..i18n import string
-from ..paths import project_root, temp_data_dir, voices_data_dir
+from ..paths import runtime_root, temp_data_dir, voices_data_dir
 from .registry import KNOWN_DEFAULT_CEVOICE_PACKS, OFFICIAL_CEVOICE_PACK_SHA256S
 from ..exceptions import CEVoiceError
 from ..typing.cevoice import Manifest, ManifestValue, VoiceManifest
 from ..dataclasses.cevoice import (
     CEVoicePersona as _CEVoicePersona,
+)
+from ..dataclasses.cevoice import (
     PersonaIdentity as _PersonaIdentity,
+)
+from ..dataclasses.cevoice import (
     PersonaStyleValues as _PersonaStyleValues,
 )
 
@@ -573,6 +578,7 @@ def _write_legacy_cevoice(
         ensure_ascii=True,
         separators=(",", ":"),
         sort_keys=True,
+        allow_nan=False,
     ).encode("utf-8")
 
     output_path = Path(path)
@@ -1021,6 +1027,7 @@ def _validate_metadata(
         if cfg_scale is not None and (
             not isinstance(cfg_scale, (int, float))
             or isinstance(cfg_scale, bool)
+            or not _is_finite_number(cfg_scale)
             or cfg_scale <= 0
         ):
             raise CEVoiceError(f"voice '{voice}' cfg_scale must be a positive number")
@@ -1080,6 +1087,14 @@ def _validate_metadata(
                 )
     for name, asset in cast(Manifest, metadata.get("assets", {})).items():
         _validate_bundle_asset_entry(name, asset, payload_length)
+
+
+def _is_finite_number(value: float) -> bool:
+    """Return whether a JSON numeric value is finite and float-representable."""
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _is_hex_color(value: ManifestValue) -> bool:
@@ -1548,7 +1563,7 @@ def bundled_voices_dir() -> Path:
         Path: The absolute path to the user-local CEVOICE directory.
     """
     user_directory = voices_data_dir()
-    repository_directory = project_root() / "voices"
+    repository_directory = runtime_root() / "voices"
     if not repository_directory.is_dir():
         return user_directory
 

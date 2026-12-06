@@ -21,7 +21,11 @@ from celune.ui.app import (
     VoiceButton,
     ButtonActions,
 )
-from celune.terminal import set_terminal_title, terminal_status_escape
+from celune.terminal import (
+    clear_terminal_status,
+    set_terminal_title,
+    terminal_status_escape,
+)
 from celune.constants import APP_NAME
 from celune.typing.common import JSONSerializable
 
@@ -516,6 +520,17 @@ class TestUIRuntime:
 
         terminal.write.assert_called_once_with(
             f"\x1b]0;{APP_NAME} ・ Ready ・ Idle\x07"
+        )
+        terminal.flush.assert_called_once_with()
+
+    def test_terminal_status_clear_resets_all_celune_indicators(self) -> None:
+        """Verify title, progress, and program status escapes are cleared."""
+        terminal = mock.Mock()
+
+        clear_terminal_status(terminal)
+
+        terminal.write.assert_called_once_with(
+            "\x1b]0;\x07\x1b]9;4;0\x07\x1b]7501;state=idle:app=:msg=\x1b\\"
         )
         terminal.flush.assert_called_once_with()
 

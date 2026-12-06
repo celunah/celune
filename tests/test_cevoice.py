@@ -269,7 +269,7 @@ class TestCEVoice:
         assert default.metadata["version"] == cevoice.V5_VERSION
         assert default.voice_order == ("balanced", "calm", "bold", "upbeat")
         assert default.singing_voice == cevoice.SINGING_VOICE_NAME
-        assert default.singing_pitch_range == (54, 72)
+        assert default.singing_pitch_range == (54, 77)
         assert (
             default.voices["sing"]["reference_text"]
             == "Moonlight resting, silver-blue, I'll keep one quiet light for you."
@@ -392,6 +392,21 @@ class TestCEVoice:
         metadata["sing"]["range"] = {"min": 73, "max": 72}
         with pytest.raises(CEVoiceError, match="ordered MIDI pitches"):
             cevoice.write_cechar_v5(self.path, voices, voice_metadata=metadata)
+
+    @pytest.mark.parametrize("cfg_scale", [float("nan"), float("inf")])
+    def test_indexed_cechar_rejects_nonfinite_cfg_scale(self, cfg_scale: float) -> None:
+        """Reject JSON numeric sentinels from indexed CECHAR voice metadata."""
+        with pytest.raises(CEVoiceError, match="cfg_scale"):
+            cevoice_v4._validate_v4_semantic_metadata(
+                {},
+                {
+                    "balanced": {
+                        "cfg_scale": cfg_scale,
+                        "reference_text": "Balanced reference.",
+                    }
+                },
+                cevoice.V4_VERSION,
+            )
 
     def test_cechar_v4_treats_sing_as_an_ordinary_voice(self) -> None:
         """Keep the reserved singing role scoped to CECHAR v5 and newer."""
@@ -558,6 +573,28 @@ class TestCEVoice:
         with pytest.raises(CEVoiceError, match="cfg_scale"):
             cevoice.CEVoice.open(self.path)
 
+        for cfg_scale in (float("nan"), float("inf")):
+            bundle = self._write_bundle()
+            metadata = copy.deepcopy(bundle.metadata)
+            voices = cast(cevoice.VoiceManifest, metadata["voices"])
+            voices["balanced"]["cfg_scale"] = cfg_scale
+            self._rewrite_metadata(metadata)
+            with pytest.raises(CEVoiceError, match="cfg_scale"):
+                cevoice.CEVoice.open(self.path)
+
+        with pytest.raises(ValueError, match="Out of range float values"):
+            cevoice.write_cevoice(
+                self.path,
+                {"balanced": {"wav": b"wav"}},
+                voice_metadata={"balanced": {"cfg_scale": float("nan")}},
+            )
+        with pytest.raises(ValueError, match="Out of range float values"):
+            cevoice.write_cechar_v4(
+                self.path,
+                {"balanced": {"wav": self._minimal_wav()}},
+                voice_metadata={"balanced": {"cfg_scale": float("inf")}},
+            )
+
         bundle = self._write_bundle()
         metadata = copy.deepcopy(bundle.metadata)
         voices = cast(cevoice.VoiceManifest, metadata["voices"])
@@ -687,7 +724,7 @@ class TestCEVoice:
             assert cevoice.resolve_bundle_path("fixture.cevoice") == expected
 
     def test_bundled_voices_are_copied_to_user_data_on_first_use(self) -> None:
-        """Verify repository voice packs are copied to user data once."""
+        """Verify bundled runtime voice packs are copied to user data once."""
         repository_root = self.temp_dir / "repository-root"
         repository_dir = repository_root / "voices"
         user_dir = self.temp_dir / "user-voices"
@@ -696,7 +733,7 @@ class TestCEVoice:
 
         with (
             mock.patch(
-                "celune.cevoice.base.project_root",
+                "celune.cevoice.base.runtime_root",
                 return_value=repository_root,
             ),
             mock.patch(
@@ -708,8 +745,8 @@ class TestCEVoice:
 
         assert (user_dir / "default.cevoice").read_bytes() == b"default"
 
-    def test_stale_user_default_pack_is_refreshed_from_repository(self) -> None:
-        """Verify the managed default pack follows the bundled repository pack."""
+    def test_stale_user_default_pack_is_refreshed_from_runtime(self) -> None:
+        """Verify the managed default pack follows the bundled runtime pack."""
         repository_root = self.temp_dir / "repository-root"
         repository_dir = repository_root / "voices"
         user_dir = self.temp_dir / "user-voices"
@@ -720,7 +757,7 @@ class TestCEVoice:
 
         with (
             mock.patch(
-                "celune.cevoice.base.project_root",
+                "celune.cevoice.base.runtime_root",
                 return_value=repository_root,
             ),
             mock.patch(
@@ -732,8 +769,8 @@ class TestCEVoice:
 
         assert (user_dir / "default.cevoice").read_bytes() == b"new-default"
 
-    def test_all_repository_cevoice_packs_are_synced_to_user_data(self) -> None:
-        """Verify repository-provided official packs are available to the loader."""
+    def test_all_bundled_cevoice_packs_are_synced_to_user_data(self) -> None:
+        """Verify all bundled official packs are available to the loader."""
         repository_root = self.temp_dir / "repository-root"
         repository_dir = repository_root / "voices"
         user_dir = self.temp_dir / "user-voices"
@@ -743,7 +780,7 @@ class TestCEVoice:
 
         with (
             mock.patch(
-                "celune.cevoice.base.project_root",
+                "celune.cevoice.base.runtime_root",
                 return_value=repository_root,
             ),
             mock.patch(

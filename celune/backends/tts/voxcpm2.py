@@ -22,7 +22,10 @@ from ...constants import BASE_SR
 from ...typing.backends import BackendArgumentValue
 from ...cevoice import CEVoiceLoader, default_loader
 from ...typing.aliases import AudioChunk, AudioChunks
-from ...registry.consent import require_model_consent
+from ...registry.consent import (
+    is_pinned_model_revision,
+    require_model_consent,
+)
 from ...utils import discard, available, custom_assert
 from ...registry.audio_cpp import audio_cpp_model_artifact
 from ...registry.tts import TTS_DEFAULT_VOICE, VOXCPM2_VOICE_MODELS
@@ -680,6 +683,8 @@ class VoxCPM2(CeluneBackend[Union[VoxCPM, AudioCppRuntime]]):
     def _install_checkpoint_tokenizer(
         model: Optional[VoxCPM],
         snapshot_path: Optional[str],
+        *,
+        trust_remote_code: bool,
     ) -> None:
         """Install VoxCPM2's checkpoint tokenizer after the package loader runs."""
         if model is None or snapshot_path is None:
@@ -688,7 +693,7 @@ class VoxCPM2(CeluneBackend[Union[VoxCPM, AudioCppRuntime]]):
         tokenizer = AutoTokenizer.from_pretrained(
             snapshot_path,
             local_files_only=True,
-            trust_remote_code=True,
+            trust_remote_code=trust_remote_code,
         )
         runtime = getattr(model, "tts_model", None)
         if runtime is None or not available("text_tokenizer", obj=runtime):
@@ -825,7 +830,14 @@ class VoxCPM2(CeluneBackend[Union[VoxCPM, AudioCppRuntime]]):
                     optimize=load_optimize,
                 )
             self.model = native_model
-            self._install_checkpoint_tokenizer(native_model, path)
+            self._install_checkpoint_tokenizer(
+                native_model,
+                path,
+                trust_remote_code=is_pinned_model_revision(
+                    model_id,
+                    metadata.revision,
+                ),
+            )
         self._resize_runtime_caches(native_model)
         native_model = cast(
             VoxCPM,

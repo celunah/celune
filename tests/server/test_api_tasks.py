@@ -3,6 +3,7 @@
 
 import asyncio
 import threading
+import time
 from unittest import mock
 from types import SimpleNamespace
 from collections.abc import Iterator
@@ -33,11 +34,14 @@ class TestApiTaskWebSocket:
 
     @staticmethod
     def _job(job_id: str = "task-1") -> str:
-        """Create one running speech task fixture."""
-        jobs.remember_speech_job(
-            job_id,
-            api.SpeechJob(status="running", created_at=0.0),
-        )
+        """Expire old jobs and register one running speech task fixture."""
+        session = api.server_session
+        with session.speech_jobs_lock:
+            jobs.delete_expired_speech_jobs(time.time(), session)
+            session.speech_jobs[job_id] = api.SpeechJob(
+                status="running",
+                created_at=0.0,
+            )
         return job_id
 
     @staticmethod
@@ -119,6 +123,80 @@ class TestApiTaskWebSocket:
 
         asyncio.run(receive_event())
 
+    def test_subscription_queue_drops_old_events_at_its_capacity(self) -> None:
+        """Bound slow-client event memory while retaining the newest task state."""
+
+        async def verify_queue_bound() -> None:
+            with mock.patch(
+                "celune.dataclasses.server.MAX_TASK_SUBSCRIPTION_EVENTS", 2
+            ):
+                subscription = api.TaskSubscription(asyncio.get_running_loop())
+                for index in range(3):
+                    subscription.put(
+                        api.TaskEvent(
+                            task_id="task-1",
+                            event="progress",
+                            status="running",
+                            current=float(index),
+                        )
+                    )
+                await asyncio.sleep(0)
+
+                assert subscription.events.qsize() == 2
+                assert (await subscription.next_event()).current == 1.0
+                assert (await subscription.next_event()).current == 2.0
+
+        asyncio.run(verify_queue_bound())
+
+    def test_cross_thread_publication_bounds_pending_loop_callbacks(self) -> None:
+        """Bound worker-thread bursts before they enter the event-loop queue."""
+
+        async def verify_pending_bound() -> None:
+            with mock.patch(
+                "celune.dataclasses.server.MAX_TASK_SUBSCRIPTION_EVENTS", 2
+            ):
+                subscription = api.TaskSubscription(asyncio.get_running_loop())
+
+                def publish_events() -> None:
+                    for index in range(1000):
+                        subscription.put(
+                            api.TaskEvent(
+                                task_id="task-1",
+                                event="progress",
+                                status="running",
+                                current=float(index),
+                            )
+                        )
+
+                worker = threading.Thread(target=publish_events)
+                worker.start()
+                worker.join()
+                assert len(subscription.pending_events) == 2
+                assert subscription.drain_scheduled
+
+                await asyncio.sleep(0)
+
+                assert subscription.events.qsize() == 2
+                assert (await subscription.next_event()).current == 998.0
+                assert (await subscription.next_event()).current == 999.0
+
+        asyncio.run(verify_pending_bound())
+
+    def test_subscription_count_is_bounded_per_job(self) -> None:
+        """Reject additional subscriptions once a task reaches its listener limit."""
+
+        async def verify_subscription_bound() -> None:
+            job_id = self._job()
+            with mock.patch("celune.server.jobs.MAX_TASK_SUBSCRIPTIONS_PER_JOB", 1):
+                first = jobs.subscribe_to_speech_job(job_id)
+                with pytest.raises(api.TaskSubscriptionLimitExceeded):
+                    jobs.subscribe_to_speech_job(job_id)
+
+            assert first is not None
+            jobs.unsubscribe_from_speech_job(job_id, first)
+
+        asyncio.run(verify_subscription_bound())
+
     def test_subscription_close_wakes_native_async_waiter(self) -> None:
         """Verify closing a subscription releases a pending async event wait."""
 
@@ -199,15 +277,15 @@ class TestApiTaskWebSocket:
         api.server_session.active_speech_task_id = job_id
         calls: list[str] = []
 
-        async def force_stop_speech_async() -> bool:
-            calls.append("stop")
+        async def force_stop_speech_request_async(request_id: str) -> bool:
+            calls.append(request_id)
             return True
 
         previous_celune = api.server_session.bound_celune
         api.server_session.bound_celune = cast(
             Celune,
             SimpleNamespace(
-                force_stop_speech_async=force_stop_speech_async,
+                force_stop_speech_request_async=force_stop_speech_request_async,
             ),
         )
         try:
@@ -215,7 +293,7 @@ class TestApiTaskWebSocket:
         finally:
             api.server_session.bound_celune = previous_celune
 
-        assert calls == ["stop"]
+        assert calls == [job_id]
         assert isinstance(response, api.TaskCancelResponse)
         assert api.server_session.speech_jobs[job_id].status == "cancelled"
         assert api.server_session.speech_jobs[job_id].events[-1].event == "cancelled"

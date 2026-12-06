@@ -9,6 +9,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | --- | --- |
 | `celune/__init__.py` | Lazy package exports and build metadata. |
 | `celune/exceptions.py` | Canonical Celune-owned exception hierarchy and structured failure metadata. |
+| `celune/event_bus.py` | Bounded, thread-safe runtime event history and async subscriber fan-out. |
 | `celune/celune.py` | Concrete singleton façade, state properties, constructor, and declared public calls. |
 | `celune/core/lifecycle.py` | Engine construction, shutdown, cleanup, worker startup, Persona lifecycle, and callbacks. |
 | `celune/core/loading.py` | Runtime loading, warmup, normalizer loading, and normalization. |

@@ -10,18 +10,21 @@ import platform
 import tempfile
 import threading
 import subprocess
+from types import SimpleNamespace
+from typing import IO, Optional, cast
 from pathlib import Path
 from unittest import mock
 from collections import abc
-from types import SimpleNamespace
-from typing import IO, Optional, cast
 from dataclasses import asdict, replace
 
-
-import pytest
 import numpy as np
+import pytest
 
-
+from celune.i18n import string
+from celune.cedts import remote, worker
+from celune.paths import temp_data_dir
+from celune.utils import discard
+from celune.backends import environment
 from celune.exceptions import (
     CEDTSError,
     CEDTSEOFError,
@@ -31,7 +34,7 @@ from celune.exceptions import (
     CEDTSProtocolError,
     BackendEnvironmentError,
 )
-from celune.utils import discard
+from celune.backends.tts import resolve_backend
 from celune.typing.worker import (
     WorkerValue,
     WorkerRequest,
@@ -56,9 +59,6 @@ from celune.typing.backends import (
     BackendGeneration,
     BackendArgumentValue,
 )
-from celune.paths import temp_data_dir
-from celune.backends import environment
-from celune.cedts import remote, worker
 from celune.backends.environment import (
     BACKEND_MANIFESTS,
     BackendManifest,
@@ -67,6 +67,8 @@ from celune.backends.environment import (
     backend_manifest,
 )
 from celune.dataclasses.pipeline import AudioOutput, VoiceConversionRequest
+
+from .fixtures import initialize_cancellation_state
 
 
 class TestBackendEnvironment:
@@ -103,6 +105,14 @@ class TestBackendEnvironment:
         assert manager.environment_for(native).root != (
             manager.environment_for(audio_cpp).root
         )
+
+    def test_backend_resolver_forwards_startup_progress_to_worker_proxy(self) -> None:
+        """Connect the engine startup callback to isolated worker setup."""
+        progress_callback = mock.Mock()
+        with mock.patch("celune.cedts.remote.RemoteBackendProxy") as proxy:
+            resolve_backend("mini", startup_progress_callback=progress_callback)
+
+        assert proxy.call_args.kwargs["startup_progress_callback"] is progress_callback
 
     def test_worker_description_and_proxy_preserve_singing_capability(self) -> None:
         """Expose the worker's singing capability to the core proxy."""
@@ -424,13 +434,18 @@ class TestBackendEnvironment:
         )
         assert "omegaconf==2.3.0" in requirements
 
-    def test_soulxsinger_pins_its_upstream_transformers_compatibility(self) -> None:
-        """Keep SoulX on its supported Transformers and Python versions."""
+    def test_soulxsinger_pins_its_validated_transformers_compatibility(self) -> None:
+        """Keep SoulX on the Python 3.13 and Transformers versions that passed CEDTS inference."""
         manifest = BACKEND_MANIFESTS["soulxsinger"]
         requirements = manifest.requirements
-        assert manifest.python == "3.12"
-        assert "transformers==4.41.2" in requirements
+        assert manifest.python == "3.13"
+        assert "transformers==4.45.2" in requirements
         assert "transformers>=4.56,<5.0.0" not in requirements
+
+    def test_inference_checked_manifests_use_python_313(self) -> None:
+        """Keep inference-validated backends on the shared Python 3.13 ABI."""
+        for backend_id in ("dotstts", "voxcpm2", "zonos3", "soulxsinger"):
+            assert BACKEND_MANIFESTS[backend_id].python == "3.13"
 
     def test_manifests_use_the_main_branch_huggingface_versions(self) -> None:
         """Verify standard isolated backends use the main Hugging Face ranges."""
@@ -496,7 +511,7 @@ class TestBackendEnvironment:
         """Keep ZONOS3's shared dependencies and dedicated CUDA stack declared."""
         manifest = BACKEND_MANIFESTS["zonos3"]
 
-        assert manifest.python == "3.12"
+        assert manifest.python == "3.13"
         assert all(
             requirement in manifest.requirements
             for requirement in environment._WORKER_SHARED_REQUIREMENTS
@@ -636,6 +651,44 @@ class TestBackendEnvironment:
             assert "--no-cache" in run.call_args_list[1].args[0]
             assert "--no-sources" in run.call_args_list[1].args[0]
             assert "--no-deps" not in run.call_args_list[1].args[0]
+
+    def test_ensure_reports_setup_progress_before_uv_operations(self) -> None:
+        """Show each long environment setup stage as it begins."""
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            manager = BackendEnvironmentManager(
+                root=Path(temporary_directory), uv_executable="uv"
+            )
+            manifest = BackendManifest("test", "tts", (), "module", "Backend")
+            progress: list[str] = []
+
+            def fake_run(command: list[str], **_kwargs) -> None:
+                if command[1] == "venv":
+                    assert progress[-1] == string(
+                        "backend.environment_creating", backend="test"
+                    )
+                    backend_environment = manager.environment_for(manifest)
+                    relative_python = backend_environment.python.relative_to(
+                        backend_environment.virtualenv
+                    )
+                    virtualenv_python = Path(command[-1]) / relative_python
+                    virtualenv_python.parent.mkdir(parents=True, exist_ok=True)
+                    virtualenv_python.touch()
+                elif command[1] == "pip":
+                    assert progress[-1] == string(
+                        "backend.environment_installing", backend="test"
+                    )
+
+            with mock.patch(
+                "celune.backends.environment.subprocess.run", side_effect=fake_run
+            ):
+                manager.ensure(manifest, progress_callback=progress.append)
+
+            assert progress == [
+                string("backend.environment_preparing", backend="test"),
+                string("backend.environment_creating", backend="test"),
+                string("backend.environment_installing", backend="test"),
+                string("backend.environment_ready", backend="test"),
+            ]
 
     def test_ensure_installs_into_a_temporary_environment_then_publishes_it(
         self,
@@ -801,7 +854,7 @@ class TestBackendEnvironment:
                     return_value=root,
                 ),
                 mock.patch.object(remote, "configure_numba_cache", return_value=root),
-                mock.patch.object(remote, "project_root", return_value=root),
+                mock.patch.object(remote, "runtime_root", return_value=root),
                 mock.patch.dict(os.environ, {}, clear=True),
             ):
                 worker_environment = remote._worker_environment(backend_environment)
@@ -846,7 +899,7 @@ class TestBackendEnvironment:
             mock.patch.object(
                 remote, "configure_numba_cache", return_value=Path(temp_directory)
             ),
-            mock.patch.object(remote, "project_root", return_value=Path.cwd()),
+            mock.patch.object(remote, "runtime_root", return_value=Path.cwd()),
             mock.patch.dict(
                 os.environ,
                 {variable: "system-temp" for variable in ("TMPDIR", "TEMP", "TMP")},
@@ -876,7 +929,7 @@ class TestBackendEnvironment:
                     remote, "huggingface_hub_cache_dir", return_value=root
                 ),
                 mock.patch.object(remote, "configure_numba_cache", return_value=root),
-                mock.patch.object(remote, "project_root", return_value=root),
+                mock.patch.object(remote, "runtime_root", return_value=root),
                 mock.patch.dict(
                     os.environ,
                     {"zonos3_audio_codec_device": "cuda:1"},
@@ -1053,7 +1106,7 @@ class TestBackendEnvironment:
         with pytest.raises(CEDTSStreamError) as context:
             send_message(
                 cast(IO[bytes], _ClosedStream()),
-                build_packet("ping", "protocol"),
+                build_packet("ping", "heartbeat"),
             )
         assert "pipe is closed" in (str(context.value))
 
@@ -1125,7 +1178,7 @@ class TestBackendEnvironment:
             + b"}}}"
         )
         oversized_collection = {
-            "cedts_version": [1, 4],
+            "cedts_version": [1, 5],
             "kind": "request",
             "message_id": "collection",
             "reply_to": None,
@@ -1133,7 +1186,7 @@ class TestBackendEnvironment:
             "data": {"arguments": {"value": list(range(1025))}},
         }
         unknown_packet_field = {
-            "cedts_version": [1, 4],
+            "cedts_version": [1, 5],
             "kind": "request",
             "message_id": "unknown-field",
             "reply_to": None,
@@ -1153,7 +1206,7 @@ class TestBackendEnvironment:
 
         oversized_string = json.dumps(
             {
-                "cedts_version": [1, 4],
+                "cedts_version": [1, 5],
                 "kind": "request",
                 "message_id": "string",
                 "reply_to": None,
@@ -1282,7 +1335,7 @@ class TestBackendEnvironment:
                 cast(
                     dict[str, WorkerValue],
                     {
-                        "versions": [[1, 4]],
+                        "versions": [[1, 5]],
                         "capabilities": remote.CORE_CAPABILITIES,
                         "unexpected": True,
                     },
@@ -1297,6 +1350,7 @@ class TestBackendEnvironment:
             build_packet("event", "fatal", {"fatal": "yes"}),
             build_packet("cancel", "cancel", {"target_message_id": 1}),
             build_packet("shutdown", "shutdown", {}),
+            build_packet("ping", "protocol"),
             build_packet(
                 "error",
                 "protocol",
@@ -2281,13 +2335,7 @@ class TestBackendEnvironment:
             subprocess.Popen[bytes],
             SimpleNamespace(stdin=io.BytesIO(), poll=lambda: None),
         )
-        proxy._active_request_lock = threading.Lock()
-        proxy._active_request_id = "active-request"
-        proxy._cancel_target = None
-        proxy._cancel_packet_id = None
-        proxy._cancel_ack_event = None
-        proxy._cancel_ack_result = None
-        proxy._cancel_sent = False
+        initialize_cancellation_state(proxy, "active-request")
         proxy._protocol_lock = threading.Lock()
         proxy._send_packet = mock.Mock(return_value="cancel-packet")
 
@@ -2308,13 +2356,7 @@ class TestBackendEnvironment:
     def test_remote_stale_cancellation_cannot_target_new_stream(self) -> None:
         """Verify an old request ID cannot cancel a newer active stream."""
         proxy = object.__new__(remote.RemoteBackendProxy)
-        proxy._active_request_lock = threading.Lock()
-        proxy._active_request_id = "new-request"
-        proxy._cancel_target = None
-        proxy._cancel_packet_id = None
-        proxy._cancel_ack_event = None
-        proxy._cancel_ack_result = None
-        proxy._cancel_sent = False
+        initialize_cancellation_state(proxy, "new-request")
         proxy._send_packet = mock.Mock()
 
         assert not proxy.cancel_active_request("old-request")

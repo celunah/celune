@@ -52,10 +52,11 @@ emits each final result directly as a plain line terminated by `\n`. It does not
 use carriage-return replacement.
 
 `F` marks assertion-style failures, while `E` marks execution, setup, teardown,
-collection, and other errors. Configured skips use the blue `S` marker. Tests
-that were collected but never started use `N`.
+collection, and other errors. Timed-out tests use the red `T` marker. Configured
+skips use the blue `S` marker. Tests that were collected but never started use
+`N`.
 
-If CTRL+C interrupts a run after collection, Celtest keeps any completed test
+If ^C interrupts a run after collection, Celtest keeps any completed test
 results already shown and ends with a simple `interrupted` message. It omits
 the interruption hint, totals, and all incomplete or skipped test entries:
 
@@ -76,7 +77,8 @@ Assertion-style failures are marked `F`. Execution, setup, teardown, collection,
 and other errors are marked `E`, including when a failed test also produces
 warnings. Skipped tests are omitted from the final list, count, and summary.
 Fallback descriptions preserve common Celune acronyms such as `UI`, `TTS`, and
-`VRAM`. Parallel runs label worker startup as `setting up parallel test harness`.
+`VRAM`. Parallel runs label worker startup as `setting up parallel test
+harness`.
 Collection and other fatal errors use a separate failure block with module names
 and a concise hint. Configured skips appear as blue `S` markers in the
 non-verbose status row, while tests prevented from starting use `N` and are
@@ -131,6 +133,21 @@ uv run --no-sync poe test_basic
 
 The basic task runs the complete `tests/` collection without xdist. Both
 tasks return pytest's exit status and include all selected tests.
+
+Every test has a 120-second timeout supplied by `pytest-timeout`. Celtest marks
+a timed-out test with a red `T`. On platforms with `SIGALRM`, pytest reports the
+timeout as a test failure and continues. On platforms without it, including
+Windows, the timeout plugin uses a timer thread, and Celtest prints `T` before
+the plugin terminates the test process and writes thread traces. In serial mode,
+that hard exit prevents the normal final totals. With xdist, Celtest's controller
+watchdog records the timed-out worker and fails the run while preserving its
+summary.
+
+Override the limit with `PYTEST_TIMEOUT`, in seconds. For example:
+
+```bash
+PYTEST_TIMEOUT=300 uv run --no-sync poe test_basic
+```
 
 ## Run end-to-end workflows
 

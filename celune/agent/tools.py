@@ -106,6 +106,7 @@ class OfflineToolSpec:
     handler: OfflineToolHandler
     available: bool = True
     end_task_on_success: bool = False
+    approval_required: bool = False
 
 
 class OfflineAgentTool:
@@ -1342,6 +1343,7 @@ def _spec(
     danger: AgentToolDangerLevel = AgentToolDangerLevel.LOW,
     available: bool = True,
     end_task_on_success: bool = False,
+    approval_required: bool = False,
 ) -> OfflineToolSpec:
     """Create one catalog entry."""
     return OfflineToolSpec(
@@ -1354,6 +1356,7 @@ def _spec(
         handler,
         available,
         end_task_on_success,
+        approval_required,
     )
 
 
@@ -1566,6 +1569,7 @@ _LOCAL_SPECS = (
                 "limit", AgentToolValueType.INTEGER, "Maximum entries.", required=False
             ),
         ),
+        approval_required=True,
     ),
     _spec(
         "local_file_metadata",
@@ -1579,6 +1583,7 @@ _LOCAL_SPECS = (
                 "Absolute path or path relative to Celune's working directory.",
             ),
         ),
+        approval_required=True,
     ),
     _spec(
         "local_read_text",
@@ -1598,6 +1603,7 @@ _LOCAL_SPECS = (
                 required=False,
             ),
         ),
+        approval_required=True,
     ),
     _spec(
         "local_write_text",
@@ -1819,7 +1825,9 @@ def _schemas_for_specs(
             arguments=spec.arguments,
             behavior=spec.behavior,
             danger=spec.danger,
-            approval_required=spec.behavior == AgentToolBehavior.MUTATING,
+            approval_required=(
+                spec.approval_required or spec.behavior == AgentToolBehavior.MUTATING
+            ),
             available=spec.available,
         )
         for spec in specs

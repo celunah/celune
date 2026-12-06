@@ -590,7 +590,12 @@ def change_input_state(self, locked: bool) -> None:
                 "ui.wake_placeholder", character_name=character_name
             )
         elif locked and engine_state == "error":
-            placeholder = _app.string("ui.error_placeholder", app_name=APP_NAME)
+            placeholder_key = (
+                "ui.fatal_error_placeholder"
+                if operation_state in {OperationState.FATAL, OperationState.SEMI_FATAL}
+                else "ui.error_placeholder"
+            )
+            placeholder = _app.string(placeholder_key, app_name=APP_NAME)
         elif locked:
             placeholder = _app.string("ui.wait_placeholder")
         elif self._agent_test_response_queue is not None:
@@ -677,6 +682,21 @@ def safe_log(
         loglevel: The minimum configured log level required to append the line.
     """
     if self.cur_state == "exiting":
+        return
+
+    if msg.startswith("[CEDTS] "):
+        cedts_message = msg.removeprefix("[CEDTS] ")
+        with self._cedts_log_history_lock:
+            self.cedts_log_history.append((cedts_message, severity))
+            if len(self.cedts_log_history) > 10_000:
+                del self.cedts_log_history[: len(self.cedts_log_history) - 10_000]
+        if self.log_source == "CEDTS" and self.logs is not None:
+            if threading.current_thread() is threading.main_thread():
+                self.logs.write(
+                    _app.Text(cedts_message, style=self._severity_color(severity))
+                )
+            else:
+                self.post_message(_app.UILogMessage(cedts_message, severity))
         return
 
     levels = {"info": 0, "verbose": 1, "debug": 2}

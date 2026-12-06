@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for score-guided F0 melody conditioning."""
 
-import pytest
 import numpy as np
+import pytest
 
 from celune.cesn import CESNVibrato
 from celune.backends.tts.soulxsinger import _ScoreEvent, _natural_f0_contour
@@ -117,3 +117,114 @@ def test_natural_f0_contour_applies_zero_delay_vibrato_from_note_onset() -> None
     assert contour[0] == pytest.approx(note_frequency)
     assert contour[25] == pytest.approx(note_frequency * 2 ** (20 / 1200))
     assert contour[150:] == pytest.approx(np.full(150, note_frequency))
+
+
+def test_natural_f0_contour_bridges_short_interior_extractor_dropouts() -> None:
+    """Interpolate brief RMVPE misses inside a note while retaining its pitch."""
+    event = (_ScoreEvent("g3", 1, 1, False),)
+    observed_f0 = np.full(12, 200.0, dtype=np.float32)
+    observed_f0[4:6] = 0.0
+
+    contour = np.array(
+        [
+            float(value)
+            for value in _natural_f0_contour(
+                event,
+                ["0.12"],
+                ["55"],
+                observed_f0,
+                sample_rate=100,
+                hop_size=1,
+            ).split()
+        ]
+    )
+
+    assert len(contour) == 12
+    assert np.all(contour > 0)
+    assert np.allclose(contour, contour[0])
+
+
+def test_natural_f0_contour_repairs_long_dropouts_inside_vowel_only_notes() -> None:
+    """Restore an extractor-missed span inside a sustained vowel."""
+    event = (_ScoreEvent("g3", 4, 1, False, ipa="u"),)
+    observed_f0 = np.full(100, 200.0, dtype=np.float32)
+    observed_f0[:10] = 0.0
+    observed_f0[15:50] = 0.0
+    observed_f0[-10:] = 0.0
+
+    contour = np.array(
+        [
+            float(value)
+            for value in _natural_f0_contour(
+                event,
+                ["2.0"],
+                ["55"],
+                observed_f0,
+                sample_rate=1000,
+                hop_size=20,
+            ).split()
+        ]
+    )
+
+    assert np.all(contour[:15] > 0.0)
+    assert np.all(contour[15:50] > 0.0)
+    assert np.all(contour[50:-10] > 0.0)
+    assert np.all(contour[-10:] > 0.0)
+
+
+def test_natural_f0_contour_keeps_long_gaps_in_consonant_bearing_notes() -> None:
+    """Do not interpolate a long span that may belong to a consonant."""
+    event = (_ScoreEvent("g3", 4, 1, False, ipa="mɑ"),)
+    observed_f0 = np.full(100, 200.0, dtype=np.float32)
+    observed_f0[:4] = 0.0
+    observed_f0[25:50] = 0.0
+    observed_f0[-4:] = 0.0
+
+    contour = np.array(
+        [
+            float(value)
+            for value in _natural_f0_contour(
+                event,
+                ["2.0"],
+                ["55"],
+                observed_f0,
+                sample_rate=1000,
+                hop_size=20,
+            ).split()
+        ]
+    )
+
+    assert np.all(contour[:4] == 0.0)
+    assert np.all(contour[25:50] == 0.0)
+    assert np.all(contour[-4:] == 0.0)
+    assert np.all(contour[4:25] > 0.0)
+    assert np.all(contour[50:-4] > 0.0)
+
+
+def test_natural_f0_contour_preserves_long_and_note_edge_unvoiced_regions() -> None:
+    """Do not turn long missed spans or note-edge consonants into voiced F0."""
+    event = (_ScoreEvent("g3", 1, 1, False),)
+    observed_f0 = np.full(20, 200.0, dtype=np.float32)
+    observed_f0[:2] = 0.0
+    observed_f0[5:13] = 0.0
+    observed_f0[-2:] = 0.0
+
+    contour = np.array(
+        [
+            float(value)
+            for value in _natural_f0_contour(
+                event,
+                ["0.2"],
+                ["55"],
+                observed_f0,
+                sample_rate=100,
+                hop_size=1,
+            ).split()
+        ]
+    )
+
+    assert np.all(contour[:2] == 0.0)
+    assert np.all(contour[5:13] == 0.0)
+    assert np.all(contour[-2:] == 0.0)
+    assert np.all(contour[2:5] > 0)
+    assert np.all(contour[13:-2] > 0)

@@ -7,6 +7,8 @@ import time
 import queue
 import asyncio
 import threading
+from collections import deque
+from collections.abc import Iterator
 from typing import cast
 from unittest import mock
 from types import SimpleNamespace
@@ -28,6 +30,17 @@ from ..celtest import celtest
 
 class TestApiAudio:
     """Tests for API audio payload formatting."""
+
+    @pytest.fixture(autouse=True)
+    def _isolate_rate_limit_hits(self) -> Iterator[None]:
+        """Keep unrelated API requests from exhausting this test client's quota."""
+        previous_hits = {
+            key: deque(hits) for key, hits in api.server_session.rate_limit_hits.items()
+        }
+        api.server_session.rate_limit_hits.clear()
+        yield
+        api.server_session.rate_limit_hits.clear()
+        api.server_session.rate_limit_hits.update(previous_hits)
 
     @staticmethod
     def _wav_bytes(
@@ -62,7 +75,7 @@ class TestApiAudio:
                     say_lock=threading.Lock(),
                     locked=False,
                     cur_state="idle",
-                    say_stream=lambda content, save=True: chunks,
+                    say_stream=lambda content, save=True, **_kwargs: chunks,
                 ),
             )
             with TestClient(api.api) as client:
@@ -99,6 +112,39 @@ class TestApiAudio:
             api.server_session.auth_token = previous_auth_token
             api.server_session.speech_jobs.clear()
 
+    def test_speak_non_blocking_uses_the_shared_speech_job_path(self) -> None:
+        """Accept async job behavior through the primary speech route parameter."""
+        previous_celune = api.server_session.bound_celune
+        previous_token = api.server_session.auth_token
+        api.server_session.auth_token = None
+        api.server_session.bound_celune = cast(
+            Celune,
+            SimpleNamespace(
+                backend=SimpleNamespace(singing=False),
+                input_mode="text_to_speech",
+            ),
+        )
+        try:
+            with (
+                TestClient(api.api) as client,
+                mock.patch.object(
+                    api, "_enqueue_speech_job", return_value=True
+                ) as enqueue,
+            ):
+                response = client.post(
+                    "/v1/speak",
+                    json={"content": "hello", "non_blocking": True},
+                )
+        finally:
+            api.server_session.bound_celune = previous_celune
+            api.server_session.auth_token = previous_token
+
+        assert response.status_code == 202
+        payload = response.json()
+        assert payload["status"] == "accepted"
+        assert payload["location"].startswith("/v1/speak/jobs/")
+        enqueue.assert_called_once()
+
     def test_speech_routes_reject_active_singing_backend_without_queueing(self) -> None:
         """Require CESN requests to use the dedicated singing endpoint."""
         previous_celune = api.server_session.bound_celune
@@ -109,7 +155,7 @@ class TestApiAudio:
         )
         api.server_session.bound_celune = cast(Celune, engine)
         try:
-            with mock.patch.object(api.server_jobs, "remember_speech_job") as remember:
+            with mock.patch.object(api, "_enqueue_speech_job") as enqueue:
                 responses = (
                     api.speak(api.SpeakRequest(content="hello")),
                     api.speak_async(api.SpeakRequest(content="hello")),
@@ -122,11 +168,98 @@ class TestApiAudio:
                 assert payload["message"] == (
                     "Use /v1/sing with CESN while a singing backend is active."
                 )
-            remember.assert_not_called()
+            enqueue.assert_not_called()
         finally:
             api.server_session.bound_celune = previous_celune
 
         engine.say_stream.assert_not_called()
+
+    def test_uploaded_audio_is_rejected_before_decode_when_sample_count_is_too_large(
+        self,
+    ) -> None:
+        """Inspect audio metadata before allocating the decoded waveform."""
+        metadata = SimpleNamespace(frames=16 * 1024 * 1024 + 1, channels=1)
+        with (
+            mock.patch("celune.webui.actions.sf.info", return_value=metadata),
+            mock.patch("celune.webui.actions.sf.read") as read_audio,
+            pytest.raises(api.AudioUploadLimitError),
+        ):
+            api.decode_uploaded_audio(b"audio")
+
+        read_audio.assert_not_called()
+
+    def test_upload_body_limit_rejects_oversized_multipart_before_route(self) -> None:
+        """Reject oversized HTTP bodies before Starlette spools multipart files."""
+        previous_limit = api.server_session.max_sfx_upload_bytes
+        previous_token = api.server_session.auth_token
+        api.server_session.max_sfx_upload_bytes = 1024
+        api.server_session.auth_token = None
+        try:
+            with TestClient(api.api) as client:
+                response = client.post(
+                    "/v1/sfx",
+                    files={"file": ("large.wav", b"x" * (66 * 1024), "audio/wav")},
+                )
+        finally:
+            api.server_session.max_sfx_upload_bytes = previous_limit
+            api.server_session.auth_token = previous_token
+
+        assert response.status_code == 413
+        assert response.json()["error"] == "request_too_large"
+
+    def test_rest_generation_requests_have_text_and_message_bounds(self) -> None:
+        """Reject oversized text and chat item collections during model validation."""
+        with pytest.raises(ValueError):
+            api.SpeakRequest(content="x" * 65_537)
+        with pytest.raises(ValueError):
+            api.OpenAISpeechRequest(
+                model="celune",
+                input="x" * 65_537,
+                voice="balanced",
+            )
+        with pytest.raises(ValueError):
+            api.OpenAIChatCompletionRequest(
+                model="celune",
+                messages=[
+                    api.OpenAIChatMessage(role="user", content="x") for _ in range(65)
+                ],
+            )
+
+    def test_speech_job_ttl_preserves_active_jobs_and_expires_terminal_jobs(
+        self,
+    ) -> None:
+        """Keep queued work alive and base terminal retention on its last update."""
+        previous_ttl = api.server_session.speech_job_ttl_seconds
+        api.server_session.speech_job_ttl_seconds = 10
+        api.server_session.speech_jobs.clear()
+        try:
+            api.server_session.speech_jobs["queued"] = api.SpeechJob(
+                status="queued",
+                created_at=time.time() - 100,
+            )
+            api.server_session.speech_jobs["running"] = api.SpeechJob(
+                status="running",
+                created_at=time.time() - 100,
+            )
+            api.server_session.speech_jobs["completed"] = api.SpeechJob(
+                status="completed",
+                created_at=time.time() - 100,
+                updated_at=time.time(),
+            )
+
+            jobs.delete_expired_speech_jobs(time.time(), api.server_session)
+
+            assert set(api.server_session.speech_jobs) == {
+                "queued",
+                "running",
+                "completed",
+            }
+            api.server_session.speech_jobs["completed"].updated_at = time.time() - 11
+            jobs.delete_expired_speech_jobs(time.time(), api.server_session)
+            assert "completed" not in api.server_session.speech_jobs
+        finally:
+            api.server_session.speech_job_ttl_seconds = previous_ttl
+            api.server_session.speech_jobs.clear()
 
     def test_speech_job_lookup_expires_old_jobs(self) -> None:
         """Verify async speech jobs are removed after their in-memory TTL."""

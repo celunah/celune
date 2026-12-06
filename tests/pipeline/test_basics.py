@@ -23,6 +23,7 @@ from celune.utils import discard, clear_queue
 from celune.audio.speakers import SpeakerChannel
 from celune.agent import routing as agent_routing
 from celune.typing.locks import ComponentLockName
+from celune.typing.pipeline import SpeechStreamQueue
 from celune.constants import BASE_SR, PipelineStates
 from celune.typing.common import JSON, JSONSerializable
 from celune.core.concurrency import run_in_daemon_thread
@@ -137,6 +138,39 @@ class TestPipeline:
         releaser.join(timeout=1)
         assert engine.locked
         buffering.release_pipeline(cast(Celune, engine))
+
+    def test_cancelled_speech_submission_does_not_wait_for_model_readiness(
+        self,
+    ) -> None:
+        """Stop an API request while its speech submission awaits model loading."""
+        engine = make_pipeline_engine()
+        engine.model_ready.clear()
+        cancel_event = threading.Event()
+        cancel_event.set()
+
+        assert not submission._wait_for_model_ready(
+            cast(Celune, engine),
+            cancel_event,
+        )
+
+    def test_cancelled_unreserved_stream_clears_queued_generating_state(
+        self,
+    ) -> None:
+        """Clear the queued status and close the stream before generation starts."""
+        engine = make_pipeline_engine()
+        engine.cur_state = "generating"
+        stream_queue: SpeechStreamQueue = queue.Queue()
+        request = SpeechRequest(
+            "cancelled",
+            display_text="cancelled",
+            stream_queue=stream_queue,
+            play_audio=False,
+        )
+
+        generation._finish_cancelled_speech_request(cast(Celune, engine), request)
+
+        assert engine.cur_state == "idle"
+        assert stream_queue.get_nowait() is None
 
     def test_speech_submission_wakes_celune_on_demand(self) -> None:
         """Wake a sleeping engine before accepting an explicit speech request."""
@@ -345,6 +379,12 @@ class TestPipeline:
         )
 
         assert not playback.force_stop_speech(celune_engine)
+        engine._active_speech_request_id = "request-1"
+        engine.backend.cancel_active_request = mock.Mock()
+        assert not playback.force_stop_speech_request(celune_engine, "request-2")
+        engine.backend.cancel_active_request.assert_not_called()
+        assert playback.force_stop_speech_request(celune_engine, "request-1")
+        engine.backend.cancel_active_request.assert_called_once_with(wait_for_ack=False)
         engine.locked = True
         engine.backend.cancel_active_request = mock.Mock()
         engine.text_queue.put("pending")
@@ -894,6 +934,20 @@ class TestPipelineAsync:
         request = engine.text_queue.get_nowait()
         assert request.language == "ja"
 
+    def test_queue_speech_skips_detection_for_explicit_language(self) -> None:
+        """An explicit language code bypasses auto-detection and its warnings."""
+        engine = make_pipeline_engine()
+        engine.language = "en"
+
+        with mock.patch(
+            "celune.pipeline.submission.detect_language",
+            side_effect=AssertionError("language detection should be skipped"),
+        ):
+            assert submission.queue_speech(cast(Celune, engine), "Hello from Pi.")
+
+        request = engine.text_queue.get_nowait()
+        assert request.language == "en"
+
     def test_persona_wait_does_not_cross_a_model_reload_boundary(self) -> None:
         """Verify Persona waits for reload completion before changing engine state."""
         engine = make_pipeline_engine()
@@ -997,7 +1051,7 @@ class TestPipelineAsync:
 
         request = engine.text_queue.get_nowait()
         assert request.text == (
-            "status, ok C drive, Users, user foo underscore bar dot py"
+            "status, ok C drive, Users, user foo underscore bar dot P Y"
         )
         assert request.display_text == raw_text
 
@@ -1312,7 +1366,7 @@ class TestPipelineAsync:
         assert str(temp_root / "temp" / "temporary_audio.%(ext)s") in command
 
     @staticmethod
-    def _assert_download_youtube_sfx_uses_repo_venv_python(
+    def _assert_download_youtube_sfx_uses_runtime_venv_python(
         expected_python: str,
     ) -> None:
         """Verify a compiled yt-dlp launch uses the expected venv Python."""
@@ -1344,7 +1398,7 @@ class TestPipelineAsync:
                     "celune.pipeline.output.running_compiled", return_value=True
                 ),
                 mock.patch(
-                    "celune.pipeline.output.project_root", return_value=Path("/repo")
+                    "celune.pipeline.output.runtime_root", return_value=Path("/repo")
                 ),
                 mock.patch(
                     "celune.pipeline.output.subprocess.run", side_effect=fake_run
@@ -1361,16 +1415,16 @@ class TestPipelineAsync:
         assert command[1:3] == ["-m", "yt_dlp"]
 
     @LINUX_ONLY
-    def test_download_youtube_sfx_uses_repo_venv_python_on_linux(self) -> None:
-        """Verify Linux compiled launches use the repository venv Python."""
-        self._assert_download_youtube_sfx_uses_repo_venv_python(
+    def test_download_youtube_sfx_uses_runtime_venv_python_on_linux(self) -> None:
+        """Verify Linux compiled launches use the runtime venv Python."""
+        self._assert_download_youtube_sfx_uses_runtime_venv_python(
             "/repo/.venv/bin/python"
         )
 
     @WINDOWS_ONLY
-    def test_download_youtube_sfx_uses_repo_venv_python_on_windows(self) -> None:
-        """Verify Windows compiled launches use the repository venv Python."""
-        self._assert_download_youtube_sfx_uses_repo_venv_python(
+    def test_download_youtube_sfx_uses_runtime_venv_python_on_windows(self) -> None:
+        """Verify Windows compiled launches use the runtime venv Python."""
+        self._assert_download_youtube_sfx_uses_runtime_venv_python(
             r"\repo\.venv\Scripts\python.exe"
         )
 
@@ -1831,6 +1885,13 @@ class TestPipelineAsync:
         assert len(glow_calls) == len(fake_stream.written)
         np.testing.assert_allclose(np.concatenate(glow_calls), 0.5, atol=1e-6)
         assert engine.playback_done.is_set()
+        start_logs = [
+            message
+            for message, _severity in engine.messages
+            if "[PLAY] playback_start" in message
+        ]
+        assert any("source=1" in message for message in start_logs)
+        assert any("source=2" in message for message in start_logs)
 
     async def test_playback_worker_uses_configured_output_device(self) -> None:
         """Verify playback streams honor the configured output device override."""
@@ -1949,15 +2010,33 @@ class TestPipelineAsync:
         ):
             await run_playback_worker(cast(Celune, engine))
 
-        assert engine.errors[-1] == "No suitable audio devices"
+        assert not engine.errors
         warning_messages = [
             msg for msg, severity in engine.messages if severity == "warning"
         ]
-        assert warning_messages
-        assert (
-            "the specified output device name has multiple matches"
-            in warning_messages[-1]
+        assert any("cannot play sound locally" in msg for msg in warning_messages)
+        assert any(
+            "the specified output device name has multiple matches" in msg
+            for msg in warning_messages
         )
+
+    def test_portaudio_failure_reports_client_audio_fallback_as_warning(self) -> None:
+        """Verify unavailable local playback is nonfatal to clients."""
+        engine = make_pipeline_engine()
+        failure = playback.sd.PortAudioError("no output device")
+
+        with mock.patch(
+            "celune.pipeline.playback.sd.OutputStream",
+            side_effect=failure,
+        ):
+            assert not playback._ensure_playback_stream(cast(Celune, engine), 48000)
+
+        assert not engine.errors
+        assert any(
+            "cannot play sound locally" in msg and severity == "warning"
+            for msg, severity in engine.messages
+        )
+        assert not any(severity == "error" for _, severity in engine.messages)
 
     async def test_playback_worker_does_not_emit_idle_for_non_idle_completion_marker(
         self,

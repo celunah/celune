@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 
 from ..cesn import contains_cesn_note_event
 from ..i18n import string, tagged_string
+from ..exceptions import AudioUploadLimitError
 from ..ui.app import CeluneUI
 from .runtime import (
     api_log,
@@ -30,6 +31,7 @@ from .runtime import (
     append_webui_error,
     webui_resources_html,
     webui_vc_mode_active,
+    _webui_persona_input_available,
     configure_webui_theme,
     webui_submit_snapshot,
     webui_vc_controls_update,
@@ -137,10 +139,16 @@ def webui_run_command(
     return True
 
 
+_MAX_UPLOADED_AUDIO_SAMPLES = 16 * 1024 * 1024
+
+
 def decode_uploaded_audio(
     data: bytes,
 ) -> tuple[AudioChunk, int]:
-    """Decode uploaded audio bytes into float32 audio and a source sample rate."""
+    """Decode bounded audio bytes into float32 samples and a source sample rate."""
+    metadata = sf.info(io.BytesIO(data))
+    if metadata.frames * metadata.channels > _MAX_UPLOADED_AUDIO_SAMPLES:
+        raise AudioUploadLimitError("uploaded audio exceeds the decoded sample limit")
     audio, sample_rate = sf.read(io.BytesIO(data), dtype="float32")
     return np.asarray(audio, dtype=np.float32), sample_rate
 
@@ -707,7 +715,10 @@ def _webui_record_button_update(
         return gr.update(interactive=False)
     if getattr(celune, "is_in_tutorial", False):
         return gr.update(interactive=False)
-    return gr.update(interactive=True)
+    return gr.update(
+        interactive=webui_vc_mode_active(celune)
+        or _webui_persona_input_available(celune)
+    )
 
 
 def _webui_toggle_recording(
@@ -720,7 +731,7 @@ def _webui_toggle_recording(
     WebUiUpdate,
     WebUiUpdate,
 ]:
-    """Toggle the same Persona or live VC capture path used by ``CTRL+R``."""
+    """Toggle the same Persona or live VC capture path used by ``^R``."""
     celune = session.bound_celune
     ui = CeluneUI.get_instance()
     if celune is None or ui is None:
@@ -798,12 +809,12 @@ def build_webui(session: ServerSession = server_session) -> gr.Blocks:
                                 min_width=0,
                                 interactive=False,
                             )
-                    record_hotkey = gr.Button(
-                        value="",
-                        elem_id="celune-record-hotkey",
-                        visible=True,
-                        interactive=False,
-                    )
+                            record_hotkey = gr.Button(
+                                value=string("webui.recording_toggle_button"),
+                                elem_id="celune-record-hotkey",
+                                visible=True,
+                                interactive=False,
+                            )
                     with gr.Row(elem_id="celune-footer"):
                         status = gr.HTML(
                             webui_status_html(session), elem_id="celune-status"

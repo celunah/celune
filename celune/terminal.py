@@ -247,6 +247,22 @@ def terminal_status_escape(
     )
 
 
+def terminal_clear_escape() -> str:
+    """Build escape sequences that clear Celune's terminal title and status."""
+    return "\x1b]0;\x07\x1b]9;4;0\x07\x1b]7501;state=idle:app=:msg=\x1b\\"
+
+
+def clear_terminal_status(output: Optional[IO[str]] = None) -> None:
+    """Clear Celune's terminal title, progress indicator, and program status.
+
+    Args:
+        output: Terminal stream to receive the clear sequences.
+    """
+    target = sys.stdout if output is None else output
+    target.write(terminal_clear_escape())
+    target.flush()
+
+
 def set_terminal_title(
     status: tuple[str, str, str],
     output: Optional[IO[str]] = None,

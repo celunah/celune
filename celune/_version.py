@@ -21,8 +21,8 @@ EXTRA_IDENTIFIER: str = ""
 def _is_annotated_release(path: Path, version: str) -> bool:
     """Return whether a clean release commit has its matching annotated tag.
 
-    The build process refreshes ``.celune-root`` before compilation, so that
-    generated marker is the only tracked file allowed to differ from ``HEAD``.
+    The ignored ``.celune-root`` marker is generated outside the checkout for
+    release packages and does not count as a tracked source change.
 
     Args:
         path: Repository root to inspect.
@@ -64,7 +64,7 @@ def _is_annotated_release(path: Path, version: str) -> bool:
                     for changed_path in (change.a_path, change.b_path)
                     if changed_path is not None
                 )
-            return not repository.untracked_files and changed_paths <= {".celune-root"}
+            return not repository.untracked_files and not changed_paths
     except (GitError, OSError, TypeError, ValueError):
         return False
 

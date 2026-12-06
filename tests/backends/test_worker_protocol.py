@@ -8,12 +8,12 @@ import time
 import select
 import argparse
 import threading
-import subprocess
 import contextlib
-from pathlib import Path
-from unittest import mock
+import subprocess
 from types import SimpleNamespace
 from typing import Optional, cast
+from pathlib import Path
+from unittest import mock
 from collections import OrderedDict, deque
 
 import numpy as np
@@ -61,6 +61,7 @@ from celune.dataclasses.pipeline import VoiceConversionRequest
 
 from ..platform import LINUX_ONLY, WINDOWS_ONLY
 from .backend_processes import send_no_payload_packet
+from .fixtures import initialize_cancellation_state
 
 
 def _worker_error_response(error: CESNError) -> tuple[WorkerResponse, str]:
@@ -77,6 +78,66 @@ def _worker_error_response(error: CESNError) -> tuple[WorkerResponse, str]:
 
 class TestWorkerProtocol:
     """Exercise the CEDTS worker wire protocol in subprocesses."""
+
+    def test_worker_logs_schema_aware_cedts_traffic(self) -> None:
+        """Show packet fields in verbose diagnostics without dumping arrays."""
+        worker_stderr = io.StringIO()
+        request = cast(
+            WorkerMessage,
+            {
+                "kind": "request",
+                "operation": "generate_stream",
+                "cedts_version": [1, 5],
+                "message_id": "request-1",
+                "data": {
+                    "arguments": {
+                        "text": "hello",
+                        "audio": cast(WorkerValue, np.zeros(64, dtype=np.float32)),
+                    }
+                },
+            },
+        )
+        response = cast(
+            WorkerMessage,
+            {
+                "kind": "response",
+                "operation": "generate_stream",
+                "cedts_version": [1, 5],
+                "reply_to": "request-1",
+                "data": {
+                    "ok": True,
+                    "audio": cast(WorkerValue, np.zeros(64, dtype=np.float32)),
+                },
+            },
+        )
+        error_response = cast(
+            WorkerMessage,
+            {
+                "kind": "error",
+                "operation": "describe",
+                "cedts_version": [1, 5],
+                "reply_to": "request-2",
+                "data": {"error": "unsupported model", "error_type": "BackendError"},
+            },
+        )
+        with mock.patch.object(worker, "_WORKER_STDERR", worker_stderr):
+            worker._log_packet(request, "in")
+            worker._log_packet(response, "out")
+            worker._log_packet(error_response, "out")
+        lines = worker_stderr.getvalue().splitlines()
+        assert len(lines) == 3
+        assert "[verbose][info] [CEDTS] GENERATE_STREAM, version=[1,5]" in lines[0]
+        assert "version=[1,5]" in lines[0]
+        assert "client=core, server=worker, id=request-1" in lines[0]
+        assert (
+            'args={"text":"hello","audio":"<ndarray shape=(64,) dtype=float32>"}'
+            in lines[0]
+        )
+        assert "[verbose][info] [CEDTS] GENERATE_STREAM, version=[1,5]" in lines[1]
+        assert "client=worker, server=core, id=request-1" in lines[1]
+        assert lines[1].endswith("response=ok")
+        assert "DESCRIBE, version=[1,5]" in lines[2]
+        assert 'response="unsupported model"' in lines[2]
 
     def test_cedts_preserves_cesn_error_source_spans(self) -> None:
         """Return worker-side CESN diagnostics as source-aware parser errors."""
@@ -417,7 +478,7 @@ raise SystemExit(worker.main())
                 cast(
                     dict[str, WorkerValue],
                     {
-                        "versions": [[1, 4]],
+                        "versions": [[1, 5]],
                         "capabilities": remote.CORE_CAPABILITIES,
                         "required_capabilities": {"streaming": True},
                     },
@@ -436,10 +497,11 @@ raise SystemExit(worker.main())
             send_no_payload_packet(
                 process.stdin,
                 core_binary_output,
-                build_packet("ping", "protocol", message_id=heartbeat_id),
+                build_packet("ping", "heartbeat", message_id=heartbeat_id),
             )
             pong = receive_worker_message()
             assert pong["kind"] == "pong"
+            assert pong["operation"] == "heartbeat"
             assert pong["reply_to"] == heartbeat_id
 
             request = build_packet(
@@ -489,9 +551,10 @@ raise SystemExit(worker.main())
             except subprocess.TimeoutExpired:
                 pytest.fail("worker did not exit after shutdown acknowledgement")
             assert process.returncode == 0
-            assert "backend load diagnostic" in (
-                stderr_output.decode("utf-8", errors="replace")
-            )
+            stderr_text = stderr_output.decode("utf-8", errors="replace")
+            assert "backend load diagnostic" in stderr_text
+            assert "[verbose][info] [CEDTS] HANDSHAKE, version=[1,5]" in stderr_text
+            assert "[verbose][info] [CEDTS] DESCRIBE, version=[1,5]" in stderr_text
         finally:
             for descriptor in (
                 worker_binary_input,
@@ -786,7 +849,7 @@ raise SystemExit(worker.main())
                     cast(
                         dict[str, WorkerValue],
                         {
-                            "versions": [[1, 4]],
+                            "versions": [[1, 5]],
                             "capabilities": remote.CORE_CAPABILITIES,
                             "required_capabilities": {"streaming": True},
                         },
@@ -1101,7 +1164,7 @@ finally:
                     cast(
                         dict[str, WorkerValue],
                         {
-                            "versions": [[1, 4]],
+                            "versions": [[1, 5]],
                             "capabilities": remote.CORE_CAPABILITIES,
                             "required_capabilities": {"streaming": True},
                         },
@@ -1408,7 +1471,7 @@ raise SystemExit(worker.main())
                     cast(
                         dict[str, WorkerValue],
                         {
-                            "versions": [[1, 4]],
+                            "versions": [[1, 5]],
                             "capabilities": remote.CORE_CAPABILITIES,
                             "required_capabilities": {"streaming": True},
                         },
@@ -1632,6 +1695,7 @@ raise SystemExit(worker.main())
             ),
         )
         proxy._protocol_lock = threading.Lock()
+        initialize_cancellation_state(proxy)
         proxy._log_callback = mock.Mock()
         proxy._received_message_ids = OrderedDict()
         proxy._worker_stderr = deque()
@@ -1683,6 +1747,30 @@ raise SystemExit(worker.main())
         proxy._read_worker_logs(stream, log)
 
         log.assert_called_once_with("backend message", "info", loglevel="info")
+
+    def test_remote_proxy_forwards_cedts_traffic_with_source_marker(self) -> None:
+        """Forward worker packet diagnostics with their source marker intact."""
+        proxy = object.__new__(remote.RemoteBackendProxy)
+        proxy._worker_stderr = deque()
+        proxy._worker_stderr_lock = threading.Lock()
+        log = mock.Mock()
+        stream = io.BytesIO(
+            b"[verbose][info] [CEDTS] request.describe version=[1,5]\n"
+            b"[info] backend ready\n"
+        )
+
+        proxy._read_worker_logs(stream, log)
+
+        assert log.call_args_list == [
+            mock.call(
+                "[CEDTS] request.describe version=[1,5]", "info", loglevel="info"
+            ),
+            mock.call("backend ready", "info", loglevel="info"),
+        ]
+        assert list(proxy._worker_stderr) == [
+            "[verbose][info] [CEDTS] request.describe version=[1,5]",
+            "[info] backend ready",
+        ]
 
     def test_remote_proxy_suppresses_multiline_tokenizer_warning(self) -> None:
         """Verify a filtered third-party warning and its continuation stay hidden."""
@@ -1787,7 +1875,7 @@ raise SystemExit(worker.main())
         assert "HF_TOKEN" not in popen.call_args.kwargs["env"]
         assert "C:/attacker" not in popen.call_args.kwargs["env"]["PYTHONPATH"]
         assert popen.call_args.kwargs["env"]["PYTHONPATH"] == (
-            str(remote.project_root().resolve())
+            str(remote.runtime_root().resolve())
         )
         assert popen.call_args.kwargs["env"]["PATH"] == (
             os.pathsep.join(
@@ -1812,7 +1900,9 @@ raise SystemExit(worker.main())
         assert popen.call_args.kwargs["env"]["CUDA_PATH"] == "C:/CUDA"
         assert popen.call_args.kwargs["env"]["LD_LIBRARY_PATH"] == "/opt/cuda/lib64"
         assert popen.call_args.kwargs["env"]["PYTHONNOUSERSITE"] == "1"
-        assert popen.call_args.args[0][2] == "--backend"
+        command = popen.call_args.args[0]
+        assert command[1:4] == ["-m", "celune", "cedts"]
+        assert command[4] == "--backend"
         assert proxy._binary_input is not None
         assert proxy._binary_output is not None
         proxy._binary_input.close()
@@ -1843,7 +1933,7 @@ raise SystemExit(worker.main())
 
             def __str__(self) -> str:
                 """Return a mock path string."""
-                return "/root/VoiceSpeaker/celune/cedts/bootstrap.py"
+                return "/root/VoiceSpeaker"
 
         class StartupInfo:
             """Mock startup info."""
@@ -1866,7 +1956,7 @@ raise SystemExit(worker.main())
             return process
 
         with (
-            mock.patch.object(remote, "project_root", return_value=ProjectRoot()),
+            mock.patch.object(remote, "runtime_root", return_value=ProjectRoot()),
             mock.patch.dict(sys.modules, {"msvcrt": fake_msvcrt}),
             mock.patch.object(
                 remote.os,

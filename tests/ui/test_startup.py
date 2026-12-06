@@ -4,9 +4,10 @@
 import sys
 import time
 import queue
+import signal
 import asyncio
+import logging
 import tempfile
-import warnings
 import threading
 from pathlib import Path
 from unittest import mock
@@ -20,20 +21,21 @@ import numpy as np
 from textual import events
 from textual.app import App
 from textual.containers import Vertical
-from textual.widgets import Label, Static, RichLog, TextArea, ProgressBar
+from textual.widgets import Label, Static, TextArea, ProgressBar
 
 from celune.theme import colors
-from celune.celune import Celune
 from celune.utils import discard
+from celune.celune import Celune
 from celune.ui import app as ui_app
+from celune.ui.log import SelectableRichLog as RichLog
 from celune.ui import compat as ui_compat
 from celune.i18n import string, tagged_string
 from celune.ui import terminal as ui_terminal
-from celune.typing.modes import OperationState
-from celune.ui.headless import CeluneHeadlessUI
 from celune.ui import resources as ui_resources
 from celune.constants import APP_NAME, ExitCodes
 from celune.core import lifecycle as core_lifecycle
+from celune.typing.modes import OperationState
+from celune.ui.headless import CeluneHeadlessUI
 from celune.extensions.events import EventDispatcher
 from celune.dataclasses.events import CharacterChangedEvent
 from celune.ui.app import (
@@ -293,6 +295,7 @@ class TestUIStartup:
         self, request: pytest.FixtureRequest
     ) -> None:
         """Verify a pack transition updates palette, glow, and voice selection."""
+        ui_app.ensure_ui_runtime_dependencies()
         colors.configure_theme()
         ui = CeluneUI()
         dispatcher = EventDispatcher(log_warning=mock.Mock())
@@ -579,7 +582,7 @@ class TestUIStartup:
                 assert footer.region.right <= 80
                 assert starting.region.x >= 2
                 assert quit_hint.region.right <= 78
-                assert str(quit_hint.render()) == "CTRL+Q to quit"
+                assert str(quit_hint.render()) == "^Q to quit"
 
                 screen.show_error("Backend failed", help_message="Run configure.py")
                 await pilot.pause()
@@ -715,6 +718,36 @@ class TestUIStartup:
             string("osc.action_warning"),
         )
 
+    def test_cedts_traffic_is_retained_separately_from_celune_logs(self) -> None:
+        """Keep worker traffic available as a selectable log source only."""
+        ui = CeluneUI(startup_log_level="info")
+        ui.logs = None
+        loading_screen = mock.Mock()
+        ui._loading_screen = loading_screen
+
+        ui.safe_log("[CEDTS] request.describe id=request-1")
+
+        assert ui.cedts_log_history == [("request.describe id=request-1", "info")]
+        assert not ui.log_history
+        loading_screen.set_latest_log_message.assert_not_called()
+
+    def test_toggle_log_source_switches_between_celune_and_cedts(self) -> None:
+        """Restore the selected source in the log widget when toggled."""
+        ui = CeluneUI()
+        ui.logs = mock.Mock()
+        ui._refresh_logs = mock.Mock()
+        ui.update_resources = mock.Mock()
+
+        ui.action_toggle_log_source()
+        assert ui.log_source == "CEDTS"
+        ui.logs.clear.assert_called_once_with()
+        ui._refresh_logs.assert_called_once_with()
+        ui.update_resources.assert_called_once_with()
+
+        ui.action_toggle_log_source()
+        assert ui.log_source == "Celune"
+        assert ui._refresh_logs.call_count == 2
+
     def test_pre_attach_logs_use_configured_startup_log_level(self) -> None:
         """Verify deferred full-mode startup logs use the configured level before attach."""
         ui = CeluneUI(startup_log_level="info")
@@ -828,18 +861,6 @@ class TestUIStartup:
         assert ui.safe_log.call_args_list == [
             mock.call("visible", "info", loglevel="info")
         ]
-
-    def test_headless_log_preserves_backend_log_level_filtering(self) -> None:
-        """Verify headless isolated backend logs honor the configured level."""
-        ui = CeluneHeadlessUI({"headless_nocolor": True})
-        ui.celune = cast(Celune, SimpleNamespace(log_level="info"))
-
-        with mock.patch("builtins.print") as print_output:
-            ui.headless_log("hidden", loglevel="debug")
-            print_output.assert_not_called()
-
-            ui.headless_log("visible", loglevel="info")
-            print_output.assert_called_once()
 
     def test_crossfade_vc_overlap_keeps_mono_audio_one_dimensional(self) -> None:
         """Verify mono live VC overlap crossfades stay valid 1D audio."""
@@ -959,7 +980,6 @@ class TestUIStartup:
             "#loading-overlay": CeluneLoadingScreen(),
         }
         with (
-            mock.patch("celune.ui.app.colors.configure_theme"),
             mock.patch.object(
                 ui,
                 "query_one",
@@ -1061,6 +1081,13 @@ class TestUIStartup:
 
         with (
             mock.patch("celune.ui.app.default_loader", return_value=None),
+            mock.patch.object(ui, "prepare_theme") as prepare_theme,
+            mock.patch.object(
+                ui_app,
+                "main_window_log_path",
+                return_value=Path("celune.log"),
+                create=True,
+            ),
             mock.patch("celune.ui.app.ui_resources") as resources,
             mock.patch.object(ui, "_enable_runtime_log_capture"),
             mock.patch.object(ui, "refresh_vc_controls"),
@@ -1073,6 +1100,7 @@ class TestUIStartup:
 
         assert (ui.celune) is (fake_celune)
         assert fake_celune.log_callback == ui.tts_log  # pylint: disable=W0143
+        prepare_theme.assert_called_once_with()
         resources.prime_usage.assert_called_once_with()
         call_after_refresh.assert_called_once_with(start_init)
 
@@ -1153,8 +1181,8 @@ class TestUIStartup:
         assert runtime._closed
         assert ui._interaction_state.runtime_shutdown_complete
 
-    def test_callback_binding_does_not_chain_same_callback(self) -> None:
-        """Verify an already-installed callback is not invoked through a wrapper."""
+    def test_callback_binding_tracks_same_callback_without_duplicating_it(self) -> None:
+        """Count an already-installed callback while invoking it only once."""
         calls: list[str] = []
 
         def callback(message: str) -> None:
@@ -1166,12 +1194,62 @@ class TestUIStartup:
             SimpleNamespace(log_callback=callback),
         )
         ui.celune = fake_celune
+        trace = ui._debug_call_trace
+        trace.set_enabled(True)
+        trace.set_inspector_open(True)
+        try:
+            ui._chain_runtime_callback("log_callback", callback)
+            fake_celune.log_callback("message")
 
-        ui._chain_runtime_callback("log_callback", callback)
-        fake_celune.log_callback("message")
+            assert calls == ["message"]
+            assert fake_celune.log_callback is not callback
+            assert trace.callback_usage(fake_celune.log_callback)[0] == 1
+        finally:
+            trace.set_inspector_open(False)
+            trace.set_enabled(False)
+            ui.release_instance()
 
-        assert calls == ["message"]
-        assert fake_celune.log_callback is callback
+    def test_callback_binding_tracks_each_chained_invocation(self) -> None:
+        """Count UI callback wrappers separately even though they share code."""
+        calls: list[tuple[str, str]] = []
+
+        def log_handler(message: str) -> None:
+            calls.append(("log", message))
+
+        def status_handler(message: str) -> None:
+            calls.append(("status", message))
+
+        ui = CeluneUI()
+        fake_celune = SimpleNamespace(
+            log_callback=core_lifecycle._noop_message,
+            status_callback=core_lifecycle._noop_message,
+        )
+        ui.celune = cast(Celune, fake_celune)
+        trace = ui._debug_call_trace
+        trace.set_enabled(True)
+        trace.set_inspector_open(True)
+        try:
+            ui._chain_runtime_callback("log_callback", log_handler)
+            ui._chain_runtime_callback("status_callback", status_handler)
+            log_target = cast(Callable[[str], None], fake_celune.log_callback)
+            status_target = cast(Callable[[str], None], fake_celune.status_callback)
+            trace.callback_usage(log_target)
+            trace.callback_usage(status_target)
+
+            log_target("first")
+            log_target("second")
+            status_target("third")
+
+            assert trace.callback_usage(log_target)[0] == 2
+            assert trace.callback_usage(status_target)[0] == 1
+            assert calls == [
+                ("log", "first"),
+                ("log", "second"),
+                ("status", "third"),
+            ]
+        finally:
+            trace.set_inspector_open(False)
+            trace.set_enabled(False)
 
     def test_caption_callback_chaining_preserves_legacy_callbacks(self) -> None:
         """Verify three-argument caption updates tolerate legacy two-argument callbacks."""
@@ -1256,9 +1334,11 @@ class TestUIStartup:
 
         try:
             with (
-                mock.patch("celune.ui.app.colors.configure_theme"),
+                mock.patch.object(ui_app, "colors", colors, create=True),
+                mock.patch.object(ui_app, "ui_resources", ui_resources),
+                mock.patch.object(colors, "configure_theme"),
                 mock.patch("celune.ui.app.default_loader", return_value=None),
-                mock.patch("celune.ui.app.ui_resources.prime_usage"),
+                mock.patch.object(ui_resources, "prime_usage"),
                 mock.patch.object(
                     ui,
                     "query_one",
@@ -1327,9 +1407,11 @@ class TestUIStartup:
 
         try:
             with (
-                mock.patch("celune.ui.app.colors.configure_theme"),
+                mock.patch.object(ui_app, "colors", colors, create=True),
+                mock.patch.object(ui_app, "ui_resources", ui_resources),
+                mock.patch.object(colors, "configure_theme"),
                 mock.patch("celune.ui.app.default_loader", return_value=None),
-                mock.patch("celune.ui.app.ui_resources.prime_usage"),
+                mock.patch.object(ui_resources, "prime_usage"),
                 mock.patch.object(
                     ui,
                     "query_one",
@@ -1516,6 +1598,7 @@ class TestUIStartup:
 
     def test_runtime_log_filters_text2semantic_loading(self) -> None:
         """Verify checkpoint loading chatter stays out of the UI log."""
+        ui_app.ensure_ui_runtime_dependencies()
         stream = mock.Mock()
         stream.isatty.return_value = True
         captured: list[tuple[str, str]] = []
@@ -1533,6 +1616,7 @@ class TestUIStartup:
 
     def test_runtime_log_filters_transformers_ignored_generation_flags(self) -> None:
         """Verify harmless Transformers generation-flag warnings stay out of the UI log."""
+        ui_app.ensure_ui_runtime_dependencies()
         stream = mock.Mock()
         stream.isatty.return_value = True
         captured: list[tuple[str, str]] = []
@@ -1553,6 +1637,7 @@ class TestUIStartup:
 
     def test_runtime_log_filters_firered_frontend_notice(self) -> None:
         """Verify FireRedTTS3's redundant frontend notice stays out of the UI log."""
+        ui_app.ensure_ui_runtime_dependencies()
         stream = mock.Mock()
         stream.isatty.return_value = True
         captured: list[tuple[str, str]] = []
@@ -1654,22 +1739,61 @@ class TestUIStartup:
         assert not cancel_thread.is_alive()
         assert (ui.call_from_thread.call_count) == (2)
 
-    def test_headless_ui_warns_without_attached_celune(self) -> None:
-        """Verify headless mode warns before doing nothing without Celune."""
-        ui = CeluneHeadlessUI({"headless_nocolor": True})
+    def test_headless_close_clears_terminal_status_when_ansi_is_supported(
+        self,
+    ) -> None:
+        """Verify headless shutdown clears OSC state left by startup."""
+        ui = CeluneHeadlessUI()
+
         with (
-            warnings.catch_warnings(record=True) as caught,
+            mock.patch("celune.ui.headless.supports_ansi", return_value=True),
+            mock.patch("celune.ui.headless.clear_terminal_status") as clear_status,
+        ):
+            ui.close()
+
+        clear_status.assert_called_once_with()
+
+    def test_headless_sigint_closes_celune_after_the_run_loop(self) -> None:
+        """Handle Ctrl+C as a graceful exit and close Celune outside the signal handler."""
+        ui = CeluneHeadlessUI()
+        celune = mock.Mock()
+        ui.celune = cast(Celune, celune)
+
+        def interrupt(_interval: float) -> None:
+            ui._signal_handler(signal.SIGINT, None)
+            celune.close.assert_not_called()
+
+        with (
+            mock.patch("celune.ui.headless.signal.signal"),
+            mock.patch("celune.ui.headless.time.sleep", side_effect=interrupt),
+            mock.patch(
+                "celune.ui.headless.launcher_loss_requested", return_value=False
+            ),
+        ):
+            ui.run()
+
+        assert ui._exit
+        celune.close.assert_called_once_with()
+
+    def test_headless_ui_logs_without_attached_celune(
+        self,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """Verify headless startup warnings use Python's logging pipeline."""
+        ui = CeluneHeadlessUI()
+        caplog.set_level(logging.WARNING, logger="celune.ui.headless")
+
+        with (
             mock.patch("celune.ui.headless.signal.signal"),
             mock.patch("celune.ui.headless.time.sleep", side_effect=KeyboardInterrupt),
             pytest.raises(KeyboardInterrupt),
         ):
-            warnings.simplefilter("always")
             ui.run()
 
-        assert len(caught) == 1
-        assert issubclass(caught[0].category, RuntimeWarning)
-        assert f"CeluneHeadlessUI has no attached {APP_NAME} instance" in str(
-            caught[0].message
+        assert len(caplog.records) == 1
+        assert caplog.records[0].name == "celune.ui.headless"
+        assert f"CeluneHeadlessUI has no attached {APP_NAME} instance" in (
+            caplog.records[0].message
         )
 
     def test_load_tts_marks_ui_error_when_startup_returns_false(self) -> None:
@@ -2052,7 +2176,7 @@ class TestUIStartup:
         ui.change_voice_lock_state.assert_called_once_with(locked=True)
 
     def test_textual_resource_footer_only_advertises_ctrl_q_exit(self) -> None:
-        """Verify the Textual UI footer no longer advertises CTRL+C exit."""
+        """Verify the Textual UI footer no longer advertises ^C exit."""
         celune = cast(
             Celune,
             SimpleNamespace(
@@ -2065,9 +2189,50 @@ class TestUIStartup:
 
         pages = ui_resources.resource_pages(celune, "celune")
 
-        exit_page = next(page for page in pages if "CTRL+Q exit" in page)
-        assert "CTRL+C" not in exit_page
-        assert "CTRL+R toggle recording" not in pages
+        exit_page = next(page for page in pages if "^Q exit" in page)
+        assert "^C" not in exit_page
+        assert "^R toggle recording" not in pages
+
+    def test_log_source_hint_has_its_own_resource_page_and_names_other_source(
+        self,
+    ) -> None:
+        """Show only the alternate log source on its dedicated resource page."""
+        ui = CeluneUI()
+        ui.cur_state = "idle"
+        ui.celune = cast(Celune, SimpleNamespace())
+        ui.resources = mock.Mock()
+        ui._run_on_ui_thread = lambda callback: callback()
+        pages = ["resource page one", "resource page two"]
+        resources = SimpleNamespace(resource_pages=lambda *_args: pages)
+
+        with mock.patch.object(ui_app, "ui_resources", resources):
+            ui._resource_page = 0
+            ui.update_resources()
+            ui.resources.update.assert_called_once_with(
+                ui_app.indent(pages[0], spaces=2, direction="right")
+            )
+
+            ui.resources.update.reset_mock()
+            ui._resource_page = len(pages)
+            ui.update_resources()
+            ui.resources.update.assert_called_once_with(
+                ui_app.indent(
+                    string("ui.log_source_hint", source="CEDTS"),
+                    spaces=2,
+                    direction="right",
+                )
+            )
+
+            ui.resources.update.reset_mock()
+            ui.log_source = "CEDTS"
+            ui.update_resources()
+            ui.resources.update.assert_called_once_with(
+                ui_app.indent(
+                    string("ui.log_source_hint", source="Celune"),
+                    spaces=2,
+                    direction="right",
+                )
+            )
 
     def test_textual_resource_footer_advertises_ctrl_r_only_in_vc_mode(self) -> None:
         """Verify the resource footer advertises recording only while VC mode is active."""
@@ -2083,7 +2248,7 @@ class TestUIStartup:
 
         pages = ui_resources.resource_pages(celune, "celune")
 
-        assert "CTRL+R toggle recording" in pages
+        assert "^R toggle recording" in pages
 
     def test_textual_resource_footer_keeps_savings_out_of_rotating_pages(self) -> None:
         """Keep API cost comparisons in their on-demand command report."""
@@ -2109,7 +2274,8 @@ class TestUIStartup:
     def test_ctrl_r_toggles_tui_vc_recording(
         self, request: pytest.FixtureRequest
     ) -> None:
-        """Verify CTRL+R streams VC audio live and flushes the final tail on stop."""
+        """Verify ^R streams VC audio live and flushes the final tail on stop."""
+        ui_app.ensure_ui_runtime_dependencies()
         ui = CeluneUI()
         request.addfinalizer(partial(setattr, CeluneUI, "_instance", None))
         ui.celune = cast(

@@ -7,13 +7,19 @@ import os
 import asyncio
 import threading
 from pathlib import Path
-from dataclasses import dataclass
 from urllib.parse import urlparse
-from collections.abc import Callable, Awaitable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Optional, cast
+from collections.abc import Callable, Awaitable
 
 import soundfile as sf
 
+from ..utils import (
+    available,
+    replace_ipa,
+    format_number,
+    format_error_message,
+)
 from ..constants import APP_NAME
 from ..i18n import string, tagged_string
 from ..typing.modes import OperationState
@@ -22,16 +28,10 @@ from ..pipeline.playback import close_stream
 from ..exceptions import InvalidExtensionError
 from ..audio.server import restart_audio_server
 from ..core.concurrency import run_in_daemon_thread
-from ..persona.capabilities import PersonaCapabilities
 from ..core.lifecycle import active_runtime_backend_name
+from ..persona.capabilities import PersonaCapabilities
 from ..cevoice import active_bundle_path, resolve_bundle_path
 from ..vram import vram_report_int, format_vram_bytes, runtime_vram_report
-from ..utils import (
-    available,
-    replace_ipa,
-    format_number,
-    format_error_message,
-)
 
 if TYPE_CHECKING:
     from ..celune import Celune
@@ -399,6 +399,7 @@ def _handle_help(ui: CeluneUI, _args: list[str]) -> None:
         ui.safe_log(string("commands.help_cesn_order"))
         ui.safe_log(string("commands.help_cesn_language"))
         ui.safe_log(string("commands.help_cesn_music"))
+        ui.safe_log(string("commands.help_cesn_time"))
         ui.safe_log(string("commands.help_cesn_notes"))
         ui.safe_log(string("commands.help_cesn_rest"))
         ui.safe_log(string("commands.help_cesn_ipa"))

@@ -2,6 +2,7 @@
 """UI protocol definitions."""
 
 from __future__ import annotations
+
 from typing import TYPE_CHECKING, Optional, Protocol
 
 if TYPE_CHECKING:
@@ -82,19 +83,4 @@ class CeluneTextualUI(CeluneBaseUI, Protocol):
 
 
 class CeluneHeadlessBaseUI(CeluneBaseUI, Protocol):
-    """Protocol for Celune's headless UI callbacks."""
-
-    def headless_log(self, msg: str, severity: str = "info") -> None:
-        """Log to the headless interface.
-
-        Args:
-            msg: Message text emitted by Celune.
-            severity: Message severity label.
-        """
-
-    def headless_error(self, error: str) -> None:
-        """Log an error to the headless interface.
-
-        Args:
-            error: Error text to surface to the operator.
-        """
+    """Protocol for Celune's headless interface."""

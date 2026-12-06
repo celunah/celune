@@ -50,7 +50,7 @@ from celune.backends.environment import (
     BackendEnvironment,
 )
 
-from .fixtures import make_shutdown_proxy
+from .fixtures import initialize_cancellation_state, make_shutdown_proxy
 from .backend_processes import ShutdownProcess
 
 
@@ -170,12 +170,11 @@ class TestBackendProxyLifecycle:
         stream.seek(0)
         proxy = object.__new__(remote.RemoteBackendProxy)
         proxy._received_message_ids = OrderedDict()
-        proxy._active_request_lock = threading.Lock()
-        proxy._active_request_id = "active-request"
-        proxy._cancel_target = "active-request"
-        proxy._cancel_packet_id = "cancel-packet"
-        proxy._cancel_ack_event = threading.Event()
-        proxy._cancel_ack_result = None
+        initialize_cancellation_state(proxy, "active-request")
+        cancel_event = threading.Event()
+        cancellation = proxy._request_cancellation_states["active-request"]
+        cancellation.cancel_packet_id = "cancel-packet"
+        cancellation.cancel_ack_event = cancel_event
         proxy._worker_stderr = deque()
         proxy._worker_stderr_lock = threading.Lock()
 
@@ -185,8 +184,8 @@ class TestBackendProxyLifecycle:
         )
 
         assert response["cancelled"]
-        assert proxy._cancel_ack_event.is_set()
-        assert proxy._cancel_ack_result
+        assert cancel_event.is_set()
+        assert cancellation.cancel_ack_result
 
     def test_remote_late_cancel_ack_does_not_poison_request_reuse(self) -> None:
         """Verify a terminal request's late acknowledgement is safely ignored."""
@@ -228,22 +227,16 @@ class TestBackendProxyLifecycle:
         stream.seek(0)
         proxy = object.__new__(remote.RemoteBackendProxy)
         proxy._received_message_ids = OrderedDict()
-        proxy._active_request_lock = threading.Lock()
-        proxy._active_request_id = "old-request"
-        proxy._cancel_target = "old-request"
-        proxy._cancel_packet_id = "old-cancel"
-        proxy._cancel_ack_event = threading.Event()
-        proxy._cancel_ack_result = None
-        proxy._cancel_sent = True
-        proxy._request_cancellation_states = {
-            "old-request": remote._RequestCancellationState(
+        initialize_cancellation_state(proxy, "old-request")
+        proxy._request_cancellation_states["old-request"] = (
+            remote._RequestCancellationState(
                 request_id="old-request",
                 terminal=True,
                 cancel_packet_id="old-cancel",
-                cancel_ack_event=proxy._cancel_ack_event,
+                cancel_ack_event=threading.Event(),
                 cancel_sent=True,
             )
-        }
+        )
         proxy._worker_stderr = deque()
         proxy._worker_stderr_lock = threading.Lock()
 
@@ -267,26 +260,31 @@ class TestBackendProxyLifecycle:
     def test_remote_repeated_cancel_after_terminal_is_a_noop(self) -> None:
         """Verify a completed request cannot emit a stale repeated cancellation."""
         proxy = object.__new__(remote.RemoteBackendProxy)
-        proxy._active_request_lock = threading.Lock()
-        proxy._active_request_id = "completed-request"
-        proxy._cancel_target = "completed-request"
-        proxy._cancel_packet_id = "cancel-packet"
-        proxy._cancel_ack_event = threading.Event()
-        proxy._cancel_ack_result = True
-        proxy._cancel_sent = True
-        proxy._request_cancellation_states = {
-            "completed-request": remote._RequestCancellationState(
+        initialize_cancellation_state(proxy, "completed-request")
+        proxy._request_cancellation_states["completed-request"] = (
+            remote._RequestCancellationState(
                 request_id="completed-request",
                 terminal=True,
                 cancel_packet_id="cancel-packet",
-                cancel_ack_event=proxy._cancel_ack_event,
+                cancel_ack_event=threading.Event(),
                 cancel_ack_result=True,
                 cancel_sent=True,
             )
-        }
+        )
         proxy._send_packet = mock.Mock()
 
         assert not proxy.cancel_active_request("completed-request")
+        proxy._send_packet.assert_not_called()
+
+    def test_remote_cancel_does_not_reconstruct_missing_request_state(self) -> None:
+        """Require every active request to own its cancellation state record."""
+        proxy = object.__new__(remote.RemoteBackendProxy)
+        initialize_cancellation_state(proxy, "active-request")
+        proxy._request_cancellation_states.clear()
+        proxy._send_packet = mock.Mock()
+
+        assert not proxy.cancel_active_request("active-request")
+        assert not proxy._request_cancellation_states
         proxy._send_packet.assert_not_called()
 
     def test_remote_terminal_request_releases_cancellation_state(self) -> None:
@@ -312,26 +310,18 @@ class TestBackendProxyLifecycle:
         """Verify a late cancellation acknowledgement resolves a terminal request."""
         cancel_event = threading.Event()
         proxy = object.__new__(remote.RemoteBackendProxy)
-        proxy._active_request_lock = threading.Lock()
-        proxy._active_request_id = "active-request"
-        proxy._cancel_target = "active-request"
-        proxy._cancel_packet_id = "cancel-packet"
-        proxy._cancel_ack_event = cancel_event
-        proxy._cancel_ack_result = None
-        proxy._cancel_sent = True
+        initialize_cancellation_state(proxy, "active-request")
         proxy._process = cast(
             subprocess.Popen[bytes],
             SimpleNamespace(stdin=io.BytesIO(), poll=lambda: None),
         )
-        proxy._request_cancellation_states = {
-            "active-request": remote._RequestCancellationState(
-                request_id="active-request",
-                cancel_packet_id="cancel-packet",
-                cancel_ack_event=cancel_event,
-                cancel_sent=True,
-            )
-        }
-        proxy._terminal_cancellation_states = OrderedDict()
+        cancellation = remote._RequestCancellationState(
+            request_id="active-request",
+            cancel_packet_id="cancel-packet",
+            cancel_ack_event=cancel_event,
+            cancel_sent=True,
+        )
+        proxy._request_cancellation_states["active-request"] = cancellation
         proxy._send_packet = mock.Mock()
 
         with proxy._active_request_lock:
@@ -355,7 +345,7 @@ class TestBackendProxyLifecycle:
 
         assert cancel_event.is_set()
         assert not proxy._terminal_cancellation_states
-        assert proxy._cancel_ack_result
+        assert cancellation.cancel_ack_result
         proxy._send_packet.assert_not_called()
 
     def test_remote_proxy_gracefully_shuts_down_when_idle(self) -> None:
@@ -491,13 +481,7 @@ class TestBackendProxyLifecycle:
         proxy._binary_input = None
         proxy._binary_output = None
         proxy._received_message_ids = OrderedDict()
-        proxy._active_request_lock = threading.Lock()
-        proxy._active_request_id = None
-        proxy._cancel_target = None
-        proxy._cancel_packet_id = None
-        proxy._cancel_ack_event = None
-        proxy._cancel_ack_result = None
-        proxy._cancel_sent = False
+        initialize_cancellation_state(proxy)
         proxy._reader_stop = threading.Event()
         proxy._reader_thread = None
         proxy._reader_error = None
@@ -707,6 +691,7 @@ class TestBackendProxyLifecycle:
         proxy._close_lock = threading.Lock()
         proxy._binary_input = io.BytesIO()
         proxy._binary_output = io.BytesIO()
+        initialize_cancellation_state(proxy)
         proxy._reader_stop = threading.Event()
         stderr_thread = threading.Thread(target=proxy._reader_stop.wait)
         reader_thread = threading.Thread(target=proxy._reader_stop.wait)
@@ -742,6 +727,7 @@ class TestBackendProxyLifecycle:
         proxy._stderr_thread = None
         proxy._reader_thread = None
         proxy._received_message_ids = OrderedDict()
+        initialize_cancellation_state(proxy)
         termination_observed = False
 
         def terminate(_process: subprocess.Popen[bytes]) -> None:
@@ -775,7 +761,9 @@ class TestBackendProxyLifecycle:
             BACKEND_MANIFESTS["mini"], Path("C:/backend")
         )
         with (
-            mock.patch.object(remote.subprocess, "Popen", return_value=process),
+            mock.patch.object(
+                remote.subprocess, "Popen", return_value=process
+            ) as popen,
             mock.patch.object(
                 remote.os,
                 "fdopen",
@@ -789,6 +777,12 @@ class TestBackendProxyLifecycle:
                 {},
             )
 
+        if os.name == "nt":
+            assert popen.call_args.kwargs["creationflags"] & (
+                subprocess.CREATE_NEW_PROCESS_GROUP
+            )
+        else:
+            assert popen.call_args.kwargs["start_new_session"] is True
         assert process.terminated
         assert process.stdin.closed
         assert process.stdout.closed
@@ -851,6 +845,7 @@ class TestBackendProxyLifecycle:
         proxy._protocol_lock = threading.Lock()
         proxy._log_callback = mock.Mock()
         proxy._received_message_ids = OrderedDict()
+        initialize_cancellation_state(proxy)
         proxy._worker_stderr = deque()
         proxy._worker_stderr_lock = threading.Lock()
         proxy._binary_output = None
@@ -900,6 +895,7 @@ class TestBackendProxyLifecycle:
         proxy._protocol_lock = threading.Lock()
         proxy._log_callback = mock.Mock()
         proxy._received_message_ids = OrderedDict()
+        initialize_cancellation_state(proxy)
         proxy._worker_stderr = deque()
         proxy._worker_stderr_lock = threading.Lock()
         proxy._binary_output = None
@@ -1128,7 +1124,7 @@ class TestBackendProxyLifecycle:
         try:
             send_message(
                 writer,
-                build_packet("pong", "protocol", reply_to="heartbeat-request"),
+                build_packet("pong", "heartbeat", reply_to="heartbeat-request"),
             )
             send_message(
                 writer,
@@ -1528,20 +1524,20 @@ class TestBackendProxyLifecycle:
 
     def test_worker_handshake_negotiates_the_cedts_capabilities(self) -> None:
         """Verify the worker accepts a compatible hello and rejects requirements it lacks."""
-        assert remote.CEDTS_VERSION == (1, 4)
+        assert remote.CEDTS_VERSION == (1, 5)
         hello = build_packet(
             "hello",
             "handshake",
             cast(
                 dict[str, WorkerValue],
                 {
-                    "versions": [[1, 4]],
+                    "versions": [[1, 5]],
                     "capabilities": remote.CORE_CAPABILITIES,
                     "required_capabilities": {"streaming": True},
                 },
             ),
         )
-        assert (hello["cedts_version"]) == ([1, 4])
+        assert (hello["cedts_version"]) == ([1, 5])
         negotiated = worker._negotiate_hello(hello)
         assert (negotiated["streaming"]) is True
         assert (negotiated["cancellation"]) is True
@@ -1552,7 +1548,7 @@ class TestBackendProxyLifecycle:
             cast(
                 dict[str, WorkerValue],
                 {
-                    "versions": [[1, 1]],
+                    "versions": [[1, 4]],
                     "capabilities": remote.CORE_CAPABILITIES,
                     "required_capabilities": {"streaming": True},
                 },
@@ -1567,7 +1563,7 @@ class TestBackendProxyLifecycle:
             cast(
                 dict[str, WorkerValue],
                 {
-                    "versions": [[1, 4]],
+                    "versions": [[1, 5]],
                     "capabilities": remote.CORE_CAPABILITIES,
                     "required_capabilities": {"callback": True},
                 },
@@ -1596,7 +1592,7 @@ class TestBackendProxyLifecycle:
             cast(
                 dict[str, WorkerValue],
                 {
-                    "versions": [[1, 4]],
+                    "versions": [[1, 5]],
                     "capabilities": offered_capabilities,
                 },
             ),
@@ -1692,7 +1688,7 @@ class TestBackendProxyLifecycle:
                 cast(
                     dict[str, WorkerValue],
                     {
-                        "cedts_version": [1, 4],
+                        "cedts_version": [1, 5],
                         "capabilities": remote.CORE_CAPABILITIES,
                     },
                 ),
@@ -1732,7 +1728,7 @@ class TestBackendProxyLifecycle:
                 cast(
                     dict[str, WorkerValue],
                     {
-                        "cedts_version": [1, 4],
+                        "cedts_version": [1, 5],
                         "capabilities": remote.CORE_CAPABILITIES,
                     },
                 ),
@@ -1839,7 +1835,7 @@ class TestBackendProxyLifecycle:
                 cast(
                     dict[str, WorkerValue],
                     {
-                        "cedts_version": [1, 4],
+                        "cedts_version": [1, 5],
                         "capabilities": remote.CORE_CAPABILITIES,
                     },
                 ),
@@ -1932,7 +1928,7 @@ class TestBackendProxyLifecycle:
                 cast(
                     dict[str, WorkerValue],
                     {
-                        "cedts_version": [1, 4],
+                        "cedts_version": [1, 5],
                         "capabilities": small_capabilities,
                     },
                 ),

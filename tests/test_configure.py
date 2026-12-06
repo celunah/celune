@@ -51,6 +51,13 @@ def test_sync_arguments_allow_a_different_cuda_index() -> None:
     ]
 
 
+def test_sync_arguments_can_pin_the_compiled_python_version() -> None:
+    """Verify compiled runtime setup uses its matching Python release."""
+    command = sync_arguments("Windows", Path("uv.exe"), python_version="3.13")
+
+    assert command[:5] == ["uv.exe", "sync", "--dev", "--python", "3.13"]
+
+
 def test_sync_arguments_reject_unknown_cuda_index() -> None:
     """Verify setup does not construct an invalid CUDA extra."""
     try:
@@ -132,6 +139,70 @@ def test_distro_package_keys_cover_supported_linux_distributions() -> None:
         assert configure._distro_package_key(distro_name) == package_key
 
 
+def test_ensure_scoop_keeps_existing_extras_bucket(monkeypatch) -> None:
+    """Avoid re-adding the extras bucket when Scoop already has it."""
+    commands = []
+    monkeypatch.setattr(configure.shutil, "which", lambda _name: "scoop")
+    monkeypatch.setattr(
+        configure.subprocess,
+        "run",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            returncode=0,
+            stdout="Name Source\n---- ------\nmain https://example/main\nextras https://example/extras\n",
+        ),
+    )
+    monkeypatch.setattr(
+        configure,
+        "_run",
+        lambda command: commands.append(command) or True,
+    )
+
+    assert configure.ensure_scoop()
+    assert not commands
+
+
+def test_ensure_scoop_adds_extras_to_existing_installation(monkeypatch) -> None:
+    """Add the extras bucket when Scoop is installed but lacks it."""
+    commands = []
+    monkeypatch.setattr(configure.shutil, "which", lambda _name: "scoop")
+    monkeypatch.setattr(
+        configure.subprocess,
+        "run",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            returncode=0,
+            stdout="Name Source\n---- ------\nmain https://example/main\n",
+        ),
+    )
+    monkeypatch.setattr(
+        configure,
+        "_run",
+        lambda command: commands.append(command) or True,
+    )
+
+    assert configure.ensure_scoop()
+    assert commands == [["scoop", "bucket", "add", "extras"]]
+
+
+def test_ensure_scoop_adds_extras_after_installing_scoop(monkeypatch) -> None:
+    """Install Scoop and then add its required extras bucket."""
+    commands = []
+    monkeypatch.setattr(configure.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(
+        configure.subprocess,
+        "run",
+        lambda *_args, **_kwargs: SimpleNamespace(returncode=0, stdout=""),
+    )
+    monkeypatch.setattr(
+        configure,
+        "_run",
+        lambda command: commands.append(command) or True,
+    )
+
+    assert configure.ensure_scoop()
+    assert commands[0][0] == "powershell"
+    assert commands[1] == ["scoop", "bucket", "add", "extras"]
+
+
 def test_try_install_uses_supported_package_manager_commands(monkeypatch) -> None:
     """Verify each supported Linux manager receives its non-interactive command."""
     commands = []
@@ -181,6 +252,45 @@ def test_initialize_app_data_seeds_only_missing_runtime_files(
     config_path.write_text("backend: qwen3\n", encoding="utf-8")
     assert initialize_app_data("Windows", source_root)
     assert config_path.read_text(encoding="utf-8") == "backend: qwen3\n"
+
+
+def test_initialize_app_data_uses_portable_runtime_data(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    """Portable setup seeds runtime data beside the application."""
+    source_root = tmp_path / "portable"
+    (source_root / "voices").mkdir(parents=True)
+    (source_root / "default_config.yaml").write_text(
+        "backend: mini\n", encoding="utf-8"
+    )
+    (source_root / "voices" / "default.cevoice").write_bytes(b"default voice")
+    (source_root / "celune.portable").touch()
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local-app-data"))
+
+    assert initialize_app_data("Windows", source_root)
+    assert (source_root / "data" / "config.yaml").is_file()
+    assert (source_root / "data" / "voices" / "default.cevoice").is_file()
+    assert not (tmp_path / "AppData" / "Local" / "Celune").exists()
+
+
+def test_initialize_app_data_honors_portable_environment_override(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    """An explicit portable setting places setup data beside the runtime."""
+    source_root = tmp_path / "portable"
+    (source_root / "voices").mkdir(parents=True)
+    (source_root / "default_config.yaml").write_text(
+        "backend: mini\n", encoding="utf-8"
+    )
+    (source_root / "voices" / "default.cevoice").write_bytes(b"default voice")
+    monkeypatch.setenv("CELUNE_PORTABLE", "yes")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local-app-data"))
+
+    assert initialize_app_data("Windows", source_root)
+    assert (source_root / "data" / "config.yaml").is_file()
+    assert not (tmp_path / "local-app-data").exists()
 
 
 def test_configuration_complete_requires_environment_tools_and_runtime_data(

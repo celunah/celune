@@ -105,12 +105,14 @@ assert engine.operation_state is OperationState.SEMI_FATAL
 The engine exposes typed collaborators and event helpers for Celune's split
 runtime modules. Integrations should normally use the higher-level speech,
 agent, and lifecycle methods above. When a runtime extension needs to publish a
-state transition directly, `update_cur_state(value: str) -> Optional[StateChangedEvent]`
+state transition directly, `update_cur_state(value: str) ->
+Optional[StateChangedEvent]`
 stores the state and returns an event only when the value changed.
 `emit_event(event_name: EventName, event: EventPayload) -> None` dispatches a
 typed event to subscribers. `run_pipeline_jobs() -> None` is the worker-thread
 entry point for generation and playback. The
-`run_agent_route(route: AgentClassificationResult) -> bool` method executes one classified route, and
+`run_agent_route(route: AgentClassificationResult) -> bool` method executes one
+classified route, and
 `reset_persona_conversation() -> None` clears Persona history, summary, and
 pending attachments.
 
@@ -133,7 +135,8 @@ playback methods and callbacks instead of mutating the maps directly.
 
 ## Notifications
 
-`toast(msg: str, severity: str = "info", *, duration: Optional[float] = None) -> None`
+`toast(msg: str, severity: str = "info", *, duration: Optional[float] = None) ->
+None`
 asks the active UI to display a transient message. It returns immediately and
 does nothing when the engine has no interactive toast callback. `severity` may
 be `info`, `warning`, or `error`. Unsupported values use the info
@@ -184,13 +187,14 @@ async form.
 | --- | --- |
 | `say(text, save=True, display_text=None, maintain_status=False) -> bool` | Queue literal text for TTS. `display_text` changes only logs/captions. When `maintain_status=True`, playback completion restores the status active when speech was queued. |
 | `say_async(text, save=True, display_text=None) -> bool` | Non-blocking async form of `say`. |
-| `say_stream(text, save=True) -> SpeechStreamQueue` | Queue speech and mirror generated audio chunks to a bounded queue. |
+| `say_stream(text, save=True, *, host_playback=False, speed=None, instructions=None, request_id=None, cancel_event=None) -> SpeechStreamQueue` | Queue speech and mirror generated audio chunks to a bounded queue. Optional request identity and cancellation event support targeted cancellation. |
 | `say_stream_async(text, save=True) -> SpeechStreamQueue` | Async form of streaming speech. |
 | `think(text) -> bool` | Route text through Persona and the shared speech pipeline. |
 | `think_async(text) -> bool` | Async Persona turn. |
 | `normalize(text) -> Optional[str]` | Apply the optional text normalizer. Returns `None` when unavailable/rejected. |
 | `force_stop_speech() -> bool` | Interrupt active speech and queued generation. |
-| `force_stop_speech_async() -> bool` | Async interruption path. |
+| `force_stop_speech_async() -> bool` | Async interruption path for active and queued speech. |
+| `force_stop_speech_request_async(request_id) -> bool` | Stop only the active stream with the matching request identity. |
 | `try_play_signal(name) -> bool` | Play a readiness/sleep/working/error signal. |
 | `is_voice_conversion_mode` | Report whether text-to-speech calls are currently unavailable. |
 | `vision.capabilities()` | Read text/vision/upload/emotion support when Persona is loaded. |
@@ -243,7 +247,8 @@ them to normalized float32. The returned `AudioOutput` includes the actual
 sample rate and channel data.
 
 The DSP module also exposes
-`generate_test_tone(frequency: float, duration: float, sample_rate: int = BASE_SR) -> AudioChunk`.
+`generate_test_tone(frequency: float, duration: float, sample_rate: int =
+BASE_SR) -> AudioChunk`.
 It returns contiguous stereo float32 audio with short fades and raises
 `BadAudioError` when the frequency is not strictly between zero and the Nyquist
 rate, or when the duration or sample rate is not positive.
@@ -394,9 +399,19 @@ remove_cevoice_entries("my_pack.cevoice", ["identity.md"])
 `parse_cesn(text: str, *, supported_languages: Optional[tuple[str, ...]] =
 None) -> tuple[CESNSection, ...]` parses the section-based notation and aligns
 explicit IPA syllables with pitched notes. A `CESNSection` carries BPM, key,
-scale, explicit language, singer identity, and ordered note blocks. A block
-keeps `CESNNotePair` entries and `CESNRestEvent` values in event order. Each
-note pair stores its IPA syllable and slur state. Rests consume no syllable.
+scale, explicit language, singer identity, and ordered note blocks. Each block
+carries its `CESNTimeSignature(unit, measure)`, defaulting to 4/4. A signature
+converts quarter-note beats into exact note units and measure lengths. Blocks
+expose exact `duration_beats`, `duration_units`, and fractional
+`duration_measures`, so incomplete measures remain representable. Meter changes
+do not split sections. `CESNSection.event_timings` returns ordered
+`CESNEventTiming` records with exact quarter-note `start_beats` from the section
+start, `duration_beats`, zero-based `measure_index`, and zero-based meter-unit
+`beat_offset`. Tuplet positions remain fractional and are not quantized. A meter
+change begins a measure at its exact timeline position without padding the
+previous measure. A block keeps `CESNNotePair` entries and `CESNRestEvent`
+values in event order. Each note pair stores its IPA syllable and slur state.
+Rests consume no syllable.
 Every group follows `[extra tags][notes][raw dot-separated IPA] lyrics`, with
 one IPA syllable per pitched note. `render_cesn(sections:
 tuple[CESNSection, ...]) -> str`
@@ -420,9 +435,11 @@ notation = render_cesn(sections)
 The parser raises `CESNValidationError` for malformed notation,
 `CESNUnsupportedFeatureError` for unsupported scales, languages, or explicit
 singers, `CESNAlignmentError` when IPA syllables outnumber pitched notes, and
-`CESNMatchError` when a pitched event has no IPA syllable. These types inherit from
+`CESNMatchError` when a pitched event has no IPA syllable. These types inherit
+from
 `CESNSyntaxError` for compatibility. Resolving the active singer can raise
-`InvalidCharacterError` when its CECHAR v5 pack has no `sing` voice. Out-of-scale
+`InvalidCharacterError` when its CECHAR v5 pack has no `sing` voice.
+Out-of-scale
 pitches emit `CESNNotationWarning`. Singing backend preprocessing raises
 `CESNRangeError` when a note falls outside the selected pack's declared singing
 range, and `CESNBackendFormatError` when an internal serialized score violates

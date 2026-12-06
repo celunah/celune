@@ -1,15 +1,87 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for terminal and Textual selection menus."""
 
+import os
+import logging
+
 import pytest
 from textual.app import App
-from textual.message import Message
 from textual.events import Key, MouseMove
+from textual.message import Message
 from textual.widgets import Button, Static
 
-from celune.ui.theme import CELUNE_CSS
 from celune.ui.app import CeluneUI, SelectMenuOverlay
-from celune.ui.terminal import SelectMenuOption, SelectMenuWidget
+from celune.ui.theme import CELUNE_CSS
+from celune.ui.terminal import (
+    SelectMenu,
+    UILogHandler,
+    SelectMenuOption,
+    SelectMenuWidget,
+)
+
+
+def test_ui_log_handler_preserves_error_tracebacks() -> None:
+    """Include captured Python exception details in UI error logs."""
+    captured: list[tuple[str, str]] = []
+    handler = UILogHandler(
+        lambda msg, severity="info", **_kwargs: captured.append((msg, severity))
+    )
+    with pytest.raises(RuntimeError) as caught:
+        raise RuntimeError("voice reload failed")
+    error = caught.value
+    record = logging.LogRecord(
+        "uvicorn.error",
+        logging.ERROR,
+        __file__,
+        1,
+        "Exception in ASGI application",
+        (),
+        (type(error), error, error.__traceback__),
+    )
+
+    handler.emit(record)
+
+    assert len(captured) == 1
+    message, severity = captured[0]
+    assert severity == "error"
+    assert message.startswith("Internal runtime error: Exception in ASGI application")
+    assert "Traceback (most recent call last):" in message
+    assert "RuntimeError: voice reload failed" in message
+
+
+def test_select_menu_render_scrolls_to_selected_choice(monkeypatch, capsys) -> None:
+    """The terminal menu renders a bounded window around the selection."""
+    monkeypatch.setattr(
+        "celune.ui.terminal.shutil.get_terminal_size",
+        lambda fallback: os.terminal_size((20, 7)),
+    )
+    menu = SelectMenu([f"option-{index}" for index in range(10)], list(range(10)))
+    menu.idx = 9
+
+    menu.render()
+
+    rendered = capsys.readouterr().out
+    assert "option-6" in rendered
+    assert "option-9" in rendered
+    assert "option-5" not in rendered
+    assert "\033[4A" in rendered
+
+
+def test_select_menu_render_truncates_labels_to_terminal_width(
+    monkeypatch, capsys
+) -> None:
+    """Long terminal menu labels are clipped before they can wrap."""
+    monkeypatch.setattr(
+        "celune.ui.terminal.shutil.get_terminal_size",
+        lambda fallback: os.terminal_size((12, 24)),
+    )
+    menu = SelectMenu(["a" * 500], [0])
+
+    menu.render()
+
+    rendered = capsys.readouterr().out
+    assert "aaaaa…" in rendered
+    assert "a" * 500 not in rendered
 
 
 def test_select_menu_widget_aligns_values_after_longest_label() -> None:

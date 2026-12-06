@@ -36,7 +36,7 @@ Both presets build the `celune_release` target with at most two build jobs.
 Nuitka's C compiler is also capped at two jobs.
 The dependency chain enforces libsodium → C launcher and native signature
 verification → Python core (Nuitka) → release packaging. Set up the source
-environment with `python configure.py` first. It defaults to CUDA 13.2; use
+environment with `python configure.py` first. It defaults to CUDA 13.2, use
 `--cuda-index` to choose another supported index. Run build tasks with
 `uv run --no-sync poe build` for the unsigned preset or
 `uv run --no-sync poe build_signed` for the signed preset, preserving the
@@ -53,24 +53,29 @@ artifacts use Python 3.13 deliberately so v4 and v5 releases share one
 CPython ABI. The CMake build pins the Nuitka invocation to Python 3.13.
 
 Build from a Git checkout with at least one commit. CMake checks for a valid
-`HEAD` before stopping a running Celune process or changing build artifacts. A GitHub
+`HEAD` before stopping a running Celune process or changing build artifacts. A
+GitHub
 **Download ZIP** has no commit history and cannot supply the revision recorded
 in `.celune-root` and the update manifest. Use a Git clone to build release
 artifacts.
 
 Celune treats a build as non-development only when `HEAD` matches an annotated
 tag named for the project version, with or without a leading `v`. Lightweight
-tags do not count, and tracked source changes or untracked files keep the
-development warning enabled. The generated `.celune-root` marker may differ
-because release preparation refreshes it before compilation. Compiled bundles
+tags do not count, and tracked source changes or untracked non-ignored files
+keep the development warning enabled. Release preparation generates
+`.celune-root` directly in the package staging directory from the checkout
+revision, without modifying or tracking a source-tree marker. Compiled bundles
 store this decision in the `development` field of `celune-update.json`, so the
 runtime can retain the correct status without shipping Git metadata. Earlier
 manifests without this field are treated as development builds.
 
-The compiled build remains a deployment build rather than a fully standalone
-bundle, so its `.venv` must use the matching Python 3.13 runtime. Python 3.14
-remains available for source development and source-based launches. A Python
-3.14 `.venv` cannot run the compiled 3.13 executable.
+Compiled releases keep the matching Python 3.13 runtime environment separate
+from the native launcher. On Windows, if `.venv` is absent, the launcher runs
+the bundled `configure.py` to provision it with Python 3.13. A system
+`python.exe` must be available on `PATH`, and first-run setup may download
+Python and package dependencies. Python 3.14 remains available for source
+development and source-based launches. A Python 3.14 `.venv` cannot run the
+compiled 3.13 executable.
 
 Windows builds use CMake, Visual Studio C++ tools, the launcher C sources, the
 project icon/resource, and `scripts/write_update_manifest.py`. Linux builds
@@ -101,14 +106,28 @@ Typical output files are:
 | Platform | Artifacts |
 | --- | --- |
 | Windows | `bin/celune.exe`, `bin/celune-bin.exe`, `bin/vcruntime140.dll`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-win-x64.zip` or `bin/Celune-win-x64-signed.zip` |
-| Linux | `bin/celune`, `bin/celune-bin`, `bin/celune.AppImage`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-linux-x64.zip` or `bin/Celune-linux-x64-signed.zip` |
+| Linux | `bin/bin/celune`, `bin/bin/celune-bin`, `bin/celune/`, `bin/celune.AppImage`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-linux-x64.zip` or `bin/Celune-linux-x64-signed.zip` |
 
 The Windows archive contains `celune.exe`, `celune-bin.exe`,
-`vcruntime140.dll`, and `celune-update.json`. Signed builds also include
-`celune-update.sig`. It does not contain the legacy
-`celune-bin.cmd` compatibility wrapper. The native launcher owns the runtime
-environment setup. The launcher checks for AVX in native C before starting
-Python on x86-64,
+`vcruntime140.dll`, update metadata, the packaged `celune` worker sources,
+`default_config.yaml`, the bundled voices, `resources/`, the update helper
+`main.py`, and setup inputs `configure.py`, `pyproject.toml`, `uv.lock`, and
+`README.md`. It also includes
+`.celune-root`. Signed builds include `celune-update.sig`. Every packaged
+sidecar is covered by the update manifest. The release ZIP defaults to a normal
+install that stores mutable state in the platform's user-data directory. To
+install it portably, create an empty `celune.portable` beside the launcher
+before first launch, or set `CELUNE_PORTABLE=1` for the launch process.
+The archive does not contain the legacy `celune-bin.cmd` compatibility wrapper.
+The Linux ZIP contains the launcher and compiled runtime under `bin/`, with
+the Python package under `celune/`, alongside these sidecars and runtime trees.
+Inside the AppImage, the launcher and compiled runtime live in
+`usr/bin/`, while the Python `celune/` package and repository marker remain at
+the AppDir root. This keeps the executable name distinct from the package
+directory and lets the launcher find the runtime and root marker by walking up
+from `usr/bin`. `AppRun` resolves the launcher through the AppImage mount
+point. The native launcher owns the runtime environment setup and checks for
+AVX in native C before starting Python on x86-64,
 consistently on Windows and Linux. The `doctor`, help, and version commands
 remain available so a missing AVX capability can be diagnosed. The launcher
 sets the compiled environment, owns update handoff, and preserves
@@ -131,37 +150,49 @@ is breadth-first, so progress levels are processed in ascending order. Level
 transitions repaint immediately. Repeated updates within one level are
 throttled. The loading screen's terminal-title and early-shutdown helpers stay
 lightweight, so exiting before runtime initialization cannot enter an undefined
-or heavy runtime-import path. Ctrl+C stops an active runtime search, and the
+or heavy runtime-import path. ^C stops an active runtime search, and the
 launcher failure screen handles errors from the default, `start`, and `run`
 operations. Other CLI commands return their own exit status directly.
 On Windows, a `CreateProcessA` failure with `ERROR_FILE_CORRUPT` (1392) while
 starting the compiled runtime displays the recovery guidance in
-[First run](../getting-started/first-run.md#recover-a-corrupted-windows-runtime).
+[First
+run](../getting-started/first-run.md#recover-a-corrupted-windows-runtime).
 When the automatic lookup should be bypassed, the compiled launchers accept
 `CELUNE_ROOT=/path/to/celune`, `--root /path/to/celune`, or
 `--root=/path/to/celune`. The selected path must identify a valid Celune root.
 The launcher removes `--root` and its value before forwarding the remaining
 arguments to the runtime.
 
-The repository root is identified by a `.celune-root` marker containing a
-version, abbreviated commit, and date in the form `v5.0.0 (d870260),
-23/08/2026`. The native search ignores unreadable entries and all symbolic-link
-or reparse-point entries. A marker stops traversal only when its expected
-`celune-bin` runtime is also present. Configure the tracked post-commit hook once with
+The native launcher's runtime root is identified by a `.celune-root` marker
+containing a version, abbreviated commit, and date in the form
+`v5.0.0 (d870260), 23/08/2026`. Release preparation generates this marker in
+the package staging directory, and the archive includes it. The source
+checkout's marker is ignored by Git. Run `python scripts/root.py` to refresh it
+for local launcher searches. The optional post-commit hook does this
+automatically without staging the marker. Configure it with
 `git config core.hooksPath .githooks`. On Linux, make the hook executable with
-`chmod +x .githooks/post-commit`. Builds also run `python scripts/root.py` as a
-fallback when the hook is not installed.
+`chmod +x .githooks/post-commit`. Release packaging does not depend on the
+hook.
 
 ## Relocatable data
 
-Compiled launches resolve the project root beside the executable and use the
-Celune application-data directory for configuration, model caches, runtime
-downloads, voice packs, Persona memory, and backend environments. The
-`configure.py` setup helper seeds AppData with `config.yaml` and the default
-voice pack from the bundled `default_config.yaml` and `voices/` files. Package
-assets remain alongside the installed Python package. Source-tree launches use the repository root, but Hugging Face
-downloads still use the same Celune application-data cache as compiled
-launches. Explicit `HF_HOME` and `HF_HUB_CACHE` values remain authoritative.
+The runtime root is the directory containing the compiled launcher, not a Git
+checkout discovered above it. Release archives carry the default config,
+voice packs, fonts, icon, and CEDTS worker source there. Workers import the
+packaged source under their selected backend environment's Python, keeping
+backend dependencies isolated from the core. See [Backend
+environments](backends.md#backend-environments)
+for the shared dispatch contract.
+
+When `celune.portable` is present, mutable state lives under `data/` beside
+the runtime: configuration, installed voices, extensions, outputs, caches,
+Persona memory, logs, and backend environments. Without the marker, Celune uses
+the platform's normal user-data directory. The AppImage defaults to user data
+because its mounted image is read-only. Source-tree launches retain their
+Git-checkout root for development and updates, while runtime data remains
+outside the checkout. Set `CELUNE_PORTABLE=1` to use the portable layout for
+source runs too. Portable mode requires a writable runtime directory. Explicit
+`HF_HOME` and `HF_HUB_CACHE` values remain authoritative.
 
 ## Updates
 
@@ -183,13 +214,15 @@ runtime files. Signed launchers carry a root-signed public-key catalog in a
 trailer after the executable image. The C launcher reads that keyring from its
 own file, verifies the manifest signature and selected runtime digest, then
 starts the runtime. The Python entrypoint independently reads the same launcher
-trailer and verifies the signature and every listed file during startup. A present but
+trailer and verifies the signature and every listed file during startup. A
+present but
 invalid signature or a mismatched runtime digest rejects startup. When no
 signature is present, the C launcher allows startup and Python warns that the
 copy is unsigned. This keeps legacy JSON-manifest bundles usable. The updater
 still rejects unsigned remote release ZIPs.
 
-The public keys that sign manifests live in `celune/assets/release_keyring.json`.
+The public keys that sign manifests live in
+`celune/assets/release_keyring.json`.
 Only the Ed25519 keyring root remains pinned in the C and Python verifier
 sources. The root signs the catalog before the builder appends it to the
 launcher. A missing or invalid trailer rejects a signed bundle. This lets a
@@ -218,7 +251,8 @@ key at
 `~/.celune/release-keyring-root.pem` on Linux. If the root key is missing, the
 script generates it and updates the public root pin in `celune/constants.py`
 and `launcher/release_keys.h`, along with the root entry in
-`celune/assets/release_keyring.json`. Existing root keys that match both verifier pins
+`celune/assets/release_keyring.json`. Existing root keys that match both
+verifier pins
 are reused. If an existing key does not match, the script stops unless
 `--trust-existing-root` is supplied. That option updates the checkout's trust
 pins to the existing key. A root-key change means launchers compiled with the
@@ -228,7 +262,8 @@ the updated public files with the release.
 The script restricts generated key-file access to the current account, rejects
 destinations inside the checkout, never overwrites an existing file, and does
 not print private-key contents. It adds both public keys to
-`celune/assets/release_keyring.json`, preserving other catalogued release keys. It then
+`celune/assets/release_keyring.json`, preserving other catalogued release keys.
+It then
 configures the signed CMake preset with both private-key paths. `--no-configure`
 prepares the keys and trust data without running CMake. A cached root path left
 over from older configurations is reset to the separate default path when it
@@ -328,6 +363,7 @@ project's GitHub integration is enabled. The published URL is
 `https://celune.readthedocs.io/en/latest/`. The repository's
 `.github/workflows/docs.yml` workflow builds the same MkDocs site in GitHub
 Actions for documentation changes, but it does not replace the ReadTheDocs
-incoming webhook. The site loads the canonical palette from `celune/theme/colors.py`
+incoming webhook. The site loads the canonical palette from
+`celune/theme/colors.py`
 into `docs/assets/stylesheets/celune.css` and uses Michroma for display text
 and Outfit for body text.

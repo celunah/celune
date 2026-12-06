@@ -883,7 +883,22 @@ class TestApiWebUI:
                 change_voice_lock_state_callback=lambda locked: None,
             ),
         )
+        original_log_callback = celune.log_callback
+        original_input_state_callback = celune.change_input_state_callback
         api.bind_celune(celune)
+
+        assert (
+            getattr(celune.log_callback, "_celune_callback_trace_target", None)
+            is original_log_callback
+        )
+        assert (
+            getattr(
+                celune.change_input_state_callback,
+                "_celune_callback_trace_target",
+                None,
+            )
+            is original_input_state_callback
+        )
 
         celune.change_input_state_callback(True)
         celune.change_voice_lock_state_callback(True)
@@ -2118,6 +2133,7 @@ class TestApiWebUI:
         assert "celune-stop" not in component_ids
         assert "celune-settings" not in component_ids
         assert "celune-record-hotkey" in component_ids
+        assert string("webui.recording_toggle_button") in str(config)
         assert "Usage may differ. Some Celune features may not be available." in str(
             config
         )
@@ -2172,7 +2188,10 @@ class TestApiWebUI:
                 "celune.webui.runtime.ui_resources.resource_pages",
                 return_value=("VRAM: first", "Friday, June 11, 2026"),
             ),
-            mock.patch("celune.webui.runtime.time.monotonic", side_effect=[10.0, 12.2]),
+            mock.patch(
+                "celune.webui.runtime.time",
+                SimpleNamespace(monotonic=mock.Mock(side_effect=[10.0, 12.2])),
+            ),
         ):
             _logs1, status1, resources1, _voice1, _send1, _input1 = (
                 webui.webui_snapshot()

@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable
 
 import numpy as np
 from scipy.signal import butter, sosfilt
+from scipy.ndimage import uniform_filter1d
 from pedalboard import Reverb, Pedalboard, PitchShift
 
 from ..typing.aliases import AudioChunk
@@ -113,41 +114,48 @@ def _transpose_frequencies(
 def pad_note(
     frequencies: Iterable[float],
     duration: float = 3.0,
-    sample_rate: int = BASE_SR,
+    sample_rate: int = 48000,
     target_rms_dbfs: float = -36.0,
-    attack_seconds: float = 3.0,
-    release_seconds: float = 3.0,
+    attack_seconds: float = 1.0,
+    release_seconds: float = 1.0,
     detune_cents: float = 1.0,
     leading_silence_seconds: float = 1.0,
     trailing_silence_seconds: float = 1.0,
-) -> AudioChunk:
-    """Generate a softly blended, normalized stereo chord pad.
+    warble_hz: float = 0.5,
+    warble_depth: float = 0.4,
+):
+    """Generate a stereo pad with a leveled sustain and volume tremolo.
 
     Args:
         frequencies: Frequencies in hertz for the simultaneously played notes.
-        duration: Duration of the audible pad in seconds, excluding silence.
+        duration: Duration of the pad in seconds, excluding silence.
         sample_rate: Output sample rate in hertz.
-        target_rms_dbfs: RMS level for the audible pad in dBFS.
+        target_rms_dbfs: RMS level in dBFS before tremolo and peak limiting.
         attack_seconds: Fade-in duration in seconds.
         release_seconds: Fade-out duration in seconds.
         detune_cents: Maximum detuning of the quiet unison voices in cents.
-        leading_silence_seconds: Silence added before the audible pad.
-        trailing_silence_seconds: Silence added after the audible pad.
+        leading_silence_seconds: Silence added before the pad.
+        trailing_silence_seconds: Silence added after the pad.
+        warble_hz: Volume modulation cycles per second. Zero disables tremolo.
+        warble_depth: Fractional gain drop at the trough, from 0 to 1.
 
     Returns:
-        AudioChunk: Stereo float32 audio with shape ``(samples, 2)``.
+        Stereo float32 audio with shape ``(samples, 2)``.
 
     Raises:
-        BadAudioError: If the frequencies, duration, or sample rate are invalid.
+        ValueError: If the frequencies, duration, sample rate, timing,
+            or tremolo settings are invalid.
     """
     note_frequencies = tuple(frequencies)
 
-    if not note_frequencies or any(frequency <= 0 for frequency in note_frequencies):
-        raise BadAudioError("all notes must be positive frequency")
+    if not note_frequencies or any(
+        not np.isfinite(frequency) or frequency <= 0 for frequency in note_frequencies
+    ):
+        raise ValueError("all notes must have finite positive frequencies")
     if duration <= 0:
-        raise BadAudioError("duration must be positive")
-    if sample_rate <= 0:
-        raise BadAudioError("sample rate must be positive")
+        raise ValueError("duration must be positive")
+    if sample_rate <= 412:
+        raise ValueError("sample rate must exceed twice the 206 Hz cutoff")
     if (
         min(
             attack_seconds,
@@ -157,7 +165,11 @@ def pad_note(
         )
         < 0
     ):
-        raise BadAudioError("timing values must be positive")
+        raise ValueError("timing values must be nonnegative")
+    if not np.isfinite(warble_hz) or warble_hz < 0:
+        raise ValueError("warble rate must be finite and nonnegative")
+    if not 0.0 <= warble_depth <= 1.0:
+        raise ValueError("warble depth must be between 0 and 1")
 
     sample_count = max(1, int(duration * sample_rate))
     time = np.arange(sample_count, dtype=np.float64) / sample_rate
@@ -174,37 +186,47 @@ def pad_note(
 
     signal /= len(note_frequencies)
 
-    attack_samples = min(int(attack_seconds * sample_rate), sample_count)
-    release_samples = min(int(release_seconds * sample_rate), sample_count)
-    envelope = np.ones(sample_count, dtype=np.float64)
-
-    if attack_samples:
-        envelope[:attack_samples] *= (
-            np.sin(np.linspace(0, np.pi / 2, attack_samples)) ** 2
-        )
-    if release_samples:
-        envelope[-release_samples:] *= (
-            np.cos(np.linspace(0, np.pi / 2, release_samples)) ** 2
-        )
-
-    signal *= envelope
-
-    cutoff = 206.0
     sos = butter(
         3,
-        cutoff,
+        206.0,
         btype="lowpass",
         fs=sample_rate,
         output="sos",
     )
     filtered = np.asarray(sosfilt(sos, signal), dtype=np.float64)
 
+    power = np.square(filtered)
+    reference_rms = np.sqrt(np.mean(power))
+    if reference_rms > 0.0:
+        window_samples = 2 * int(0.075 * sample_rate) + 1
+        local_power = uniform_filter1d(power, size=window_samples, mode="reflect")
+        local_power = uniform_filter1d(local_power, size=window_samples, mode="reflect")
+        local_rms = np.sqrt(np.maximum(local_power, 0.0))
+        filtered *= reference_rms / np.maximum(local_rms, 0.5 * reference_rms)
+
+    attack_samples = min(int(attack_seconds * sample_rate), sample_count)
+    release_samples = min(int(release_seconds * sample_rate), sample_count)
+
+    if attack_samples:
+        filtered[:attack_samples] *= (
+            np.sin(np.linspace(0, np.pi / 2, attack_samples)) ** 2
+        )
+    if release_samples:
+        filtered[-release_samples:] *= (
+            np.sin(np.linspace(np.pi / 2, 0, release_samples)) ** 2
+        )
+        filtered[-1] = 0.0
+
     stereo = np.column_stack((filtered * 0.96, filtered * 1.04))
     target_rms = 10 ** (target_rms_dbfs / 20)
     rms = np.sqrt(np.mean(np.square(stereo), dtype=np.float64))
 
-    if rms > 0:
+    if rms > 0.0:
         stereo *= target_rms / rms
+
+    if warble_hz > 0.0 and warble_depth > 0.0:
+        lfo = 0.5 * (1.0 - np.cos(2 * np.pi * warble_hz * time))
+        stereo *= (1.0 - warble_depth * lfo)[:, None]
 
     peak = np.max(np.abs(stereo))
     if peak > 0.95:

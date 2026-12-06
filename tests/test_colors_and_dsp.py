@@ -113,6 +113,7 @@ class TestDsp:
             release_seconds=0.05,
             leading_silence_seconds=leading_samples / sample_rate,
             trailing_silence_seconds=trailing_samples / sample_rate,
+            warble_hz=0.0,
         )
 
         assert audio.shape == (280, 2)
@@ -126,7 +127,7 @@ class TestDsp:
         assert float(rms) == pytest.approx(expected_rms)
         assert float(np.max(np.abs(audio))) <= 0.95
 
-        with pytest.raises(BadAudioError):
+        with pytest.raises(ValueError):
             dsp.pad_note((), duration=0.25, sample_rate=sample_rate)
 
     def test_test_tone_preserves_very_low_frequency(self) -> None:
@@ -148,8 +149,12 @@ class TestDsp:
         assert dsp._transpose_frequencies((440.0,), 12)[0] == pytest.approx(880.0)
         assert dsp._transpose_frequencies((440.0,), -12)[0] == pytest.approx(220.0)
 
-    def test_ui_signal_helpers_reuse_cached_audio(self) -> None:
+    def test_ui_signal_helpers_reuse_cached_audio(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
         """Verify UI signal helpers reuse immutable cached buffers."""
+        monkeypatch.setattr(dsp, "_SIGNAL_CACHE", {})
         base = np.ones((4, 2), dtype=np.float32)
 
         with (

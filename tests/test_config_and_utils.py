@@ -54,6 +54,15 @@ class TestConfig:
 
         with mock.patch.dict("os.environ", {}, clear=True):
             assert config.config_bool(values, "CELUNE_TEST", "enabled", default=False)
+            assert not config.config_bool(
+                {"enabled": "false"}, "CELUNE_TEST", "enabled", default=True
+            )
+            assert config.config_bool(
+                {"enabled": "yes"}, "CELUNE_TEST", "enabled", default=False
+            )
+            assert not config.config_bool(
+                {"enabled": "invalid"}, "CELUNE_TEST", "enabled", default=False
+            )
 
     def test_inference_mode_defaults_normalizes_and_rejects_invalid_values(
         self,
@@ -577,7 +586,30 @@ class TestUtils:
             "C drive, Users, user"
         )
         assert (utils.normalize_special_characters("foo_bar.py", for_tts=True)) == (
-            "foo underscore bar dot py"
+            "foo underscore bar dot P Y"
+        )
+        assert (
+            utils.normalize_special_characters("soft-pad - now", for_tts=True)
+            == "softpad, now"
+        )
+        assert (
+            utils.normalize_special_characters(
+                "Run rg from script.py. Use the API.",
+                for_tts=True,
+            )
+            == "Run R G from script dot P Y. Use the A P I."
+        )
+        assert (
+            utils.normalize_special_characters("Save config.json", for_tts=True)
+            == "Save config dot J S O N"
+        )
+        assert (
+            utils.normalize_special_characters("Version 3.14 is current.", for_tts=True)
+            == "Version 3 point 14 is current."
+        )
+        assert (
+            utils.normalize_special_characters("Use yt-dlp and ffmpeg", for_tts=True)
+            == "Use Y T D L P and F F M P E G"
         )
         assert (utils.normalize_special_characters('{status: "ok"}', for_tts=True)) == (
             "status, ok"
@@ -591,6 +623,30 @@ class TestUtils:
                 for_tts=True,
             )
         ) == "status, ready, now"
+        assert (
+            utils.normalize_special_characters(
+                "Before <think>private thoughts</think> spoken answer",
+                for_tts=True,
+            )
+            == "Before spoken answer"
+        )
+
+    def test_reasoning_trace_removal_handles_nested_and_incomplete_tags(self) -> None:
+        """Remove nested reasoning blocks without discarding visible completion text."""
+        assert (
+            utils.strip_reasoning_traces(
+                "Before <think>inner <think>nested</think> still hidden</think> After"
+            )
+            == "Before  After"
+        )
+        assert (
+            utils.strip_reasoning_traces("Visible <analysis>unfinished internal text")
+            == "Visible "
+        )
+        assert (
+            utils.strip_reasoning_traces("internal text</think> Visible answer")
+            == " Visible answer"
+        )
 
     def test_format_number_handles_precision_and_non_finite_values(self) -> None:
         """Verify number formatting and invalid precision handling.

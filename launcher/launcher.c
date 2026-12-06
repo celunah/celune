@@ -102,6 +102,7 @@ const char *launcher_exit_reason(int return_code) {
         case CELUNE_EXIT_BAD_PYTHON:
             return "Celune is running on an unsupported Python interpreter.";
         case CELUNE_EXIT_PENDING_RESTART:
+        case CELUNE_EXIT_PENDING_UPDATE:
             return NULL;
         case CELUNE_EXIT_LAUNCHER_LOST:
             return NULL;
@@ -130,8 +131,7 @@ int main(int argc, char **argv) {
 
     int return_code = launcher_run(argc, argv);
 
-    if (main_operation &&
-        (return_code != 0 || launcher_startup_was_interrupted())) {
+    if (main_operation && return_code != 0) {
         launcher_reset_terminal_state();
         launcher_prepare_failure_output();
         launcher_report_failure(return_code);

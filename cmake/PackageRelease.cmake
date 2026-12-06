@@ -12,6 +12,31 @@ function(run_checked)
     endif()
 endfunction()
 
+file(REMOVE
+    "${OUTPUT_DIR}/celune.portable"
+)
+file(REMOVE_RECURSE
+    "${OUTPUT_DIR}/celune"
+    "${OUTPUT_DIR}/voices"
+    "${OUTPUT_DIR}/resources"
+)
+if(NOT EXISTS "${OUTPUT_DIR}/.celune-root")
+    message(FATAL_ERROR "Release preparation did not generate .celune-root")
+endif()
+file(COPY "${REPO_ROOT}/celune" DESTINATION "${OUTPUT_DIR}"
+    PATTERN "__pycache__" EXCLUDE
+    PATTERN "*.pyc" EXCLUDE
+)
+file(COPY "${REPO_ROOT}/voices" DESTINATION "${OUTPUT_DIR}")
+file(COPY "${REPO_ROOT}/resources/fonts" DESTINATION "${OUTPUT_DIR}/resources")
+file(COPY_FILE "${REPO_ROOT}/resources/celune.ico" "${OUTPUT_DIR}/resources/celune.ico")
+file(COPY_FILE "${REPO_ROOT}/default_config.yaml" "${OUTPUT_DIR}/default_config.yaml")
+file(COPY_FILE "${REPO_ROOT}/configure.py" "${OUTPUT_DIR}/configure.py")
+file(COPY_FILE "${REPO_ROOT}/main.py" "${OUTPUT_DIR}/main.py")
+file(COPY_FILE "${REPO_ROOT}/pyproject.toml" "${OUTPUT_DIR}/pyproject.toml")
+file(COPY_FILE "${REPO_ROOT}/uv.lock" "${OUTPUT_DIR}/uv.lock")
+file(COPY_FILE "${REPO_ROOT}/README.md" "${OUTPUT_DIR}/README.md")
+
 if(PLATFORM_WINDOWS)
     set(_executable "celune.exe")
     set(_runtime "celune-bin.exe")
@@ -21,8 +46,8 @@ if(PLATFORM_WINDOWS)
     set(_archive_files celune.exe celune-bin.exe vcruntime140.dll celune-update.json)
     file(COPY_FILE "${REPO_ROOT}/resources/vcruntime140.dll" "${OUTPUT_DIR}/vcruntime140.dll" ONLY_IF_DIFFERENT)
 else()
-    set(_executable "celune")
-    set(_runtime "celune-bin")
+    set(_executable "bin/celune")
+    set(_runtime "bin/celune-bin")
     set(_version "${PROJECT_VERSION}")
     string(TOLOWER "${PLATFORM_PROCESSOR}" _processor)
     if(_processor MATCHES "^(aarch64|arm64)$")
@@ -31,15 +56,26 @@ else()
         set(_artifact_arch "x86_64")
     endif()
     set(_artifact "Celune-linux-${_artifact_arch}")
-    set(_archive_files celune celune-bin celune.AppImage celune-update.json)
+    set(_archive_files bin/celune bin/celune-bin celune.AppImage celune-update.json)
 
     set(_appdir "${OUTPUT_DIR}/Celune.AppDir")
     file(REMOVE_RECURSE "${_appdir}")
     file(MAKE_DIRECTORY "${_appdir}")
     file(COPY_FILE "${REPO_ROOT}/Celune.AppDir/celune.desktop" "${_appdir}/celune.desktop")
     file(COPY_FILE "${REPO_ROOT}/Celune.AppDir/celune.png" "${_appdir}/celune.png")
-    file(COPY_FILE "${OUTPUT_DIR}/celune" "${_appdir}/celune")
-    file(CHMOD "${_appdir}/celune" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    file(MAKE_DIRECTORY "${_appdir}/usr/bin")
+    file(COPY_FILE "${OUTPUT_DIR}/${_executable}" "${_appdir}/usr/bin/celune")
+    file(COPY_FILE "${OUTPUT_DIR}/default_config.yaml" "${_appdir}/default_config.yaml")
+    file(COPY_FILE "${OUTPUT_DIR}/.celune-root" "${_appdir}/.celune-root")
+    file(COPY_FILE "${OUTPUT_DIR}/configure.py" "${_appdir}/configure.py")
+    file(COPY_FILE "${OUTPUT_DIR}/main.py" "${_appdir}/main.py")
+    file(COPY_FILE "${OUTPUT_DIR}/pyproject.toml" "${_appdir}/pyproject.toml")
+    file(COPY_FILE "${OUTPUT_DIR}/uv.lock" "${_appdir}/uv.lock")
+    file(COPY_FILE "${OUTPUT_DIR}/README.md" "${_appdir}/README.md")
+    file(COPY "${OUTPUT_DIR}/celune" "${OUTPUT_DIR}/voices" "${OUTPUT_DIR}/resources" DESTINATION "${_appdir}")
+    file(CHMOD "${_appdir}/usr/bin/celune" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    file(COPY_FILE "${OUTPUT_DIR}/${_runtime}" "${_appdir}/usr/bin/celune-bin")
+    file(CHMOD "${_appdir}/usr/bin/celune-bin" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
     file(COPY_FILE "${REPO_ROOT}/cmake/AppRun.in" "${_appdir}/AppRun")
     file(CHMOD "${_appdir}/AppRun" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
     execute_process(COMMAND "${CMAKE_COMMAND}" -E create_symlink celune.png "${_appdir}/.DirIcon")
@@ -98,6 +134,12 @@ if(REQUIRE_RELEASE_SIGNATURE OR RELEASE_SIGNING_KEY_FILE)
         "${OUTPUT_DIR}/${_executable}" --root-key "${RELEASE_ROOT_KEY_FILE}")
 endif()
 
+file(GLOB_RECURSE _runtime_sidecar_files
+    RELATIVE "${OUTPUT_DIR}"
+    "${OUTPUT_DIR}/celune/*"
+    "${OUTPUT_DIR}/voices/*"
+    "${OUTPUT_DIR}/resources/*"
+)
 set(_manifest_args
     run python "${REPO_ROOT}/scripts/write_update_manifest.py"
     --output-dir "${OUTPUT_DIR}"
@@ -106,7 +148,17 @@ set(_manifest_args
     --artifact "${_artifact}"
     --file "${_executable}"
     --file "${_runtime}"
+    --file "default_config.yaml"
+    --file ".celune-root"
+    --file "configure.py"
+    --file "main.py"
+    --file "pyproject.toml"
+    --file "uv.lock"
+    --file "README.md"
 )
+foreach(_sidecar_file IN LISTS _runtime_sidecar_files)
+    list(APPEND _manifest_args --file "${_sidecar_file}")
+endforeach()
 if(PLATFORM_WINDOWS)
     list(APPEND _manifest_args --file vcruntime140.dll)
 else()
@@ -120,6 +172,18 @@ if(REQUIRE_RELEASE_SIGNATURE)
 endif()
 run_checked("${CMAKE_COMMAND}" -E env ${_python_env} "${UV_EXECUTABLE}" ${_manifest_args})
 
+list(APPEND _archive_files
+    default_config.yaml
+    .celune-root
+    configure.py
+    main.py
+    pyproject.toml
+    uv.lock
+    README.md
+    celune
+    voices
+    resources
+)
 if(EXISTS "${OUTPUT_DIR}/celune-update.sig")
     list(APPEND _archive_files celune-update.sig)
 endif()
@@ -132,4 +196,4 @@ execute_process(
 if(NOT _archive_result EQUAL 0)
     message(FATAL_ERROR "Could not create release archive ${ARCHIVE_NAME}")
 endif()
-file(REMOVE_RECURSE "${OUTPUT_DIR}/nuitka_main.build")
+file(REMOVE_RECURSE "${OUTPUT_DIR}/bin/nuitka_main.build")

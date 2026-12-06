@@ -18,9 +18,10 @@ class TestWatchdog:
 
     @pytest.fixture(autouse=True)
     def _pytest_setup_and_teardown(self) -> Iterator[None]:
-        """Clear the process-wide launcher-loss request before each test."""
+        """Clear the process-wide launcher-loss request around each test."""
         watchdog._LAUNCHER_LOST.clear()
         yield
+        watchdog._LAUNCHER_LOST.clear()
 
     def test_launcher_lost_exit_code_is_eight(self) -> None:
         """Verify launcher loss uses the reserved exit code eight."""

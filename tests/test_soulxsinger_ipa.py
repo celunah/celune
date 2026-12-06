@@ -2,17 +2,23 @@
 """Tests for explicit CESN IPA syllable alignment."""
 
 import json
-from pathlib import Path
-from unittest import mock
 from types import SimpleNamespace
 from typing import Optional, cast
+from pathlib import Path
+from unittest import mock
+from fractions import Fraction
 
-import pytest
 import numpy as np
+import pytest
 
-
+from celune.cesn import (
+    CESNSinger,
+    CESNVibrato,
+    CESNTimeSignature,
+    parse_cesn,
+    format_cesn_error,
+)
 from celune.cevoice import CEVoiceLoader
-from celune.cesn import CESNSinger, CESNVibrato, format_cesn_error, parse_cesn
 from celune.exceptions import (
     CESNIPAError,
     CESNRangeError,
@@ -22,11 +28,11 @@ from celune.exceptions import (
 from celune.typing.common import JSON
 from celune.backends.tts.soulxsinger import (
     SoulXSinger,
+    _score_event,
     decode_score,
     _SoulXRuntime,
-    _score_event,
-    _natural_f0_contour,
     pitch_to_midi,
+    _natural_f0_contour,
 )
 
 
@@ -200,8 +206,14 @@ def test_generate_stream_uses_or_rejects_explicit_ipa(
             assert "f0" not in target_metadata
 
 
-def test_generate_stream_emits_one_captioned_chunk_per_cesn_section() -> None:
-    """Preserve section lyrics and audio boundaries through generation."""
+def test_generate_stream_preserves_captions_across_bounded_audio_frames(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep one CESN caption span across multiple transport-sized audio frames."""
+    monkeypatch.setattr(
+        "celune.backends.tts.soulxsinger._SOULX_MAX_OUTPUT_CHUNK_BYTES",
+        96000,
+    )
     backend = object.__new__(SoulXSinger)
     backend.name = "soulxsinger"
     backend.high_precision = False
@@ -265,15 +277,19 @@ def test_generate_stream_emits_one_captioned_chunk_per_cesn_section() -> None:
             backend.generate_stream(cast(_SoulXRuntime, runtime), text=notation)
         )
 
-    assert len(chunks) == 2
+    assert len(chunks) == 3
     timings: list[JSON] = []
     for _audio, _sample_rate, timing in chunks:
         assert timing is not None
         timings.append(timing)
-    assert [timing["section_caption"] for timing in timings] == ["First", "Second."]
-    assert [timing["section_final"] for timing in timings] == [True, True]
-    assert [timing["is_final"] for timing in timings] == [False, True]
-    assert [chunk[0].shape for chunk in chunks] == [(48000,), (48000,)]
+    assert [timing["section_caption"] for timing in timings] == [
+        "First",
+        "Second.",
+        "Second.",
+    ]
+    assert [timing["section_final"] for timing in timings] == [True, False, True]
+    assert [timing["is_final"] for timing in timings] == [False, False, True]
+    assert [chunk[0].shape for chunk in chunks] == [(12000,), (24000,), (24000,)]
 
 
 def test_high_precision_prompt_metadata_contains_frame_aligned_f0(
@@ -365,9 +381,70 @@ def test_slurred_cesn_keeps_distinct_syllables_as_note_events() -> None:
     legacy_payload["sections"][0].pop("display_text")
     for raw_event in legacy_payload["sections"][0]["events"]:
         raw_event.pop("slur_from_previous")
+        raw_event.pop("start_beats")
+        raw_event.pop("measure_index")
+        raw_event.pop("beat_offset")
     legacy_section = decode_score(json.dumps(legacy_payload))[0]
     assert not any(event.slur_from_previous for event in legacy_section.events)
+    assert all(event.start_beats is None for event in legacy_section.events)
     assert legacy_section.display_text == ""
+
+
+def test_time_signature_survives_backend_score_serialization() -> None:
+    """Retain meter per note event without changing event beat durations."""
+    backend = object.__new__(SoulXSinger)
+    singer = CESNSinger("Test Singer", Path("singer.cevoice"))
+    notation = "[lang:en][u:8,m:6][c4:8,d4:8][ɑ.ɑ]Two notes"
+    with mock.patch(
+        "celune.backends.tts.soulxsinger.resolve_active_singer",
+        return_value=singer,
+    ):
+        score_text = backend.cesn_to_model(notation)
+
+    section = decode_score(score_text)[0]
+    raw_events = json.loads(score_text)["sections"][0]["events"]
+
+    assert tuple(event.time_signature for event in section.events) == (
+        CESNTimeSignature(8, 6),
+        CESNTimeSignature(8, 6),
+    )
+    assert tuple(event.start_beats for event in section.events) == (
+        Fraction(0),
+        Fraction(1, 2),
+    )
+    assert tuple(event.measure_index for event in section.events) == (0, 0)
+    assert tuple(event.beat_offset for event in section.events) == (
+        Fraction(0),
+        Fraction(1),
+    )
+    assert tuple(
+        event.duration_numerator / event.duration_denominator
+        for event in section.events
+    ) == (
+        1 / 2,
+        1 / 2,
+    )
+    assert tuple(tuple(event["time_signature"]) for event in raw_events) == (
+        (8, 6),
+        (8, 6),
+    )
+    assert tuple(tuple(event["start_beats"]) for event in raw_events) == (
+        (0, 1),
+        (1, 2),
+    )
+    assert tuple(event["measure_index"] for event in raw_events) == (0, 0)
+    assert tuple(tuple(event["beat_offset"]) for event in raw_events) == (
+        (0, 1),
+        (1, 1),
+    )
+
+    invalid_payload = json.loads(score_text)
+    invalid_payload["sections"][0]["events"][1]["start_beats"] = [1, 1]
+    with pytest.raises(
+        CESNBackendFormatError,
+        match="discontinuous event position",
+    ):
+        decode_score(json.dumps(invalid_payload))
 
 
 def test_vibrato_survives_backend_score_serialization() -> None:
@@ -537,7 +614,7 @@ def test_pitch_to_midi_converts_notes_independently_of_voice_range(
 def test_cesn_preprocessing_uses_the_selected_singers_pitch_range() -> None:
     """Reject out-of-range notes with the CECHAR singing voice's named bounds."""
     backend = object.__new__(SoulXSinger)
-    singer = CESNSinger("Celune", Path("singer.cevoice"), (54, 72))
+    singer = CESNSinger("Celune", Path("singer.cevoice"), (54, 77))
     notation = "[lang:en][bpm:120,key:f#,scale:major][f3:4][æ]Ah."
     with mock.patch(
         "celune.backends.tts.soulxsinger.resolve_active_singer",
@@ -548,8 +625,11 @@ def test_cesn_preprocessing_uses_the_selected_singers_pitch_range() -> None:
         payload = backend.cesn_to_model(
             "[lang:en][bpm:120,key:f#,scale:major][f#3:4][æ]Ah."
         )
+        upper_payload = backend.cesn_to_model(
+            "[lang:en][bpm:120,key:f,scale:major][f5:4][æ]Ah."
+        )
 
-    assert str(error.value) == "note F3 is outside Celune's singing range (F#3-C5)."
+    assert str(error.value) == "note F3 is outside Celune's singing range (F#3-F5)."
     assert error.value.source_start == notation.index("f3")
     assert error.value.source_end == notation.index("f3") + 2
     assert f"{' ' * notation.index('f3')}^~" in format_cesn_error(
@@ -558,6 +638,7 @@ def test_cesn_preprocessing_uses_the_selected_singers_pitch_range() -> None:
     )
     assert isinstance(error.value, CESNValidationError)
     assert decode_score(payload)[0].events[0].pitch == "f#3"
+    assert decode_score(upper_payload)[0].events[0].pitch == "f5"
 
 
 def test_cesn_preprocessing_allows_a_different_characters_pitch_range() -> None:

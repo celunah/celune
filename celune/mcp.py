@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
+import time
+import uuid
 from pathlib import Path
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -18,6 +21,8 @@ from starlette.responses import Response
 from starlette.types import Send, Scope, ASGIApp, Receive
 
 from .i18n import string
+from .typing.common import JSONSerializable
+from .event_bus import runtime_event_bus
 from .backends.tts import BACKENDS
 from .backends.vc import VC_BACKENDS
 from .exceptions import CEVoiceError
@@ -37,6 +42,9 @@ TransportSecuritySettings = mcp_transport_security.TransportSecuritySettings
 _transport_security = TransportSecuritySettings(
     allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*"],
 )
+_SPEECH_TASKS: dict[str, tuple[float, asyncio.Task[Union[Audio, str]]]] = {}
+_SPEECH_TASK_TTL_SECONDS = 900.0
+_SPEECH_TASK_LIMIT = 64
 
 
 class _MCPApplication:
@@ -116,20 +124,100 @@ def _format_ip(
 
 def _audio_bytes(chunks: SpeechStreamQueue) -> bytes:
     """Drain Celune's audio stream into one FLAC payload for MCP clients."""
-    from .webui.runtime import audio_bytes
+    from .audio.encoding import audio_bytes
 
     return b"".join(audio_bytes(chunks))
 
 
+def _drain_audio(chunks: SpeechStreamQueue) -> bool:
+    """Consume generated chunks when MCP requested host playback only."""
+    has_audio = False
+    while True:
+        chunk = chunks.get()
+        if chunk is None:
+            return has_audio
+        if isinstance(chunk, Exception):
+            raise chunk
+        has_audio = True
+
+
 def _require_celune() -> Celune:
     """Return the API-bound Celune instance without importing the API at startup."""
-    from .webui.runtime import require_celune
+    from .server.runtime import require_celune
 
     return require_celune()
 
 
-async def _generate_audio(content: str, save: bool, *, singing: bool) -> Audio:
-    """Generate one audio response through Celune's normal speech queue."""
+def _expire_speech_tasks() -> None:
+    """Discard speech task results that have exceeded their retention period."""
+    now = time.monotonic()
+    expired = [
+        task_id
+        for task_id, (created_at, task) in _SPEECH_TASKS.items()
+        if task.done() and now - created_at >= _SPEECH_TASK_TTL_SECONDS
+    ]
+    for task_id in expired:
+        del _SPEECH_TASKS[task_id]
+
+
+def _observe_speech_task(task: asyncio.Task[Union[Audio, str]]) -> None:
+    """Observe background failures so unpolled tasks do not emit warnings."""
+    if not task.cancelled():
+        task.exception()
+
+
+async def _start_speech_task(
+    content: str,
+    save: bool,
+    return_utterance: bool,
+    *,
+    singing: bool,
+    concurrent: bool,
+) -> str:
+    """Queue speech generation and return an opaque task ID immediately."""
+    _expire_speech_tasks()
+    if len(_SPEECH_TASKS) >= _SPEECH_TASK_LIMIT:
+        raise ToolError("too many pending speech tasks")
+    task_id = uuid.uuid4().hex
+    task = asyncio.create_task(
+        _generate_audio(
+            content,
+            save,
+            return_utterance,
+            singing=singing,
+            concurrent=concurrent,
+        )
+    )
+    task.add_done_callback(_observe_speech_task)
+    _SPEECH_TASKS[task_id] = (time.monotonic(), task)
+    return string("mcp.speech_task_started", task_id=task_id)
+
+
+async def get_speech_task(task_id: str) -> Union[Audio, str]:
+    """Return a speech task's status, or its completed audio result."""
+    _expire_speech_tasks()
+    entry = _SPEECH_TASKS.get(task_id)
+    if entry is None:
+        raise ToolError("speech task not found or expired")
+    task = entry[1]
+    if not task.done():
+        return string("mcp.speech_task_working", task_id=task_id)
+    del _SPEECH_TASKS[task_id]
+    try:
+        return task.result()
+    except Exception as error:
+        raise ToolError(f"speech task failed: {error}") from error
+
+
+async def _generate_audio(
+    content: str,
+    save: bool,
+    return_utterance: bool,
+    *,
+    singing: bool,
+    concurrent: bool = False,
+) -> Union[Audio, str]:
+    """Generate audio for MCP, optionally playing it on the Celune host."""
     engine = _require_celune()
     backend_is_singing = bool(getattr(engine.backend, "singing", False))
     if singing:
@@ -141,14 +229,28 @@ async def _generate_audio(content: str, save: bool, *, singing: bool) -> Audio:
     elif backend_is_singing:
         raise ToolError("a singing backend is active, use `sing` with CESN notation")
 
-    chunks = await engine.say_stream_async(content, save=save)
+    if not concurrent and not return_utterance:
+        await run_in_daemon_thread(engine.playback_done.wait)
+
+    chunks = await engine.say_stream_async(
+        content,
+        save=save,
+        host_playback=not return_utterance,
+    )
     if chunks is None:
         raise ToolError("no chunks were returned")
-    audio_data = await run_in_daemon_thread(_audio_bytes, chunks)
-    if not audio_data:
+    if return_utterance:
+        audio_data = await run_in_daemon_thread(_audio_bytes, chunks)
+        if not audio_data:
+            raise ToolError("there was no audio data")
+        await run_in_daemon_thread(engine.playback_done.wait)
+        return Audio(data=audio_data, format="flac")
+
+    has_audio = await run_in_daemon_thread(_drain_audio, chunks)
+    if not has_audio:
         raise ToolError("there was no audio data")
     await run_in_daemon_thread(engine.playback_done.wait)
-    return Audio(data=audio_data, format="flac")
+    return string("mcp.playing_on_host")
 
 
 def _runtime_status(engine: Celune) -> dict[str, Union[str, bool]]:
@@ -172,6 +274,37 @@ async def status() -> dict[str, Union[str, bool]]:
     return _runtime_status(_require_celune())
 
 
+async def wait_for(event: str, timeout: float = 30.0) -> dict[str, JSONSerializable]:
+    """Wait asynchronously for one future event on Celune's unified event bus."""
+    normalized_event = event.strip()
+    if not normalized_event or len(normalized_event) > 80:
+        raise ToolError(string("mcp.wait_for_invalid_event"))
+    if timeout <= 0.0 or timeout > 300.0:
+        raise ToolError(string("mcp.wait_for_invalid_timeout"))
+
+    loop = asyncio.get_running_loop()
+    after_id = runtime_event_bus.latest_event_id()
+    subscription = runtime_event_bus.subscribe(
+        loop,
+        events=frozenset({normalized_event}),
+        after_id=after_id,
+    )
+    try:
+        event_result = await asyncio.wait_for(
+            subscription.next_event(),
+            timeout=timeout,
+        )
+    except TimeoutError:
+        return {
+            "matched": False,
+            "event": normalized_event,
+            "timeout": timeout,
+        }
+    finally:
+        runtime_event_bus.unsubscribe(subscription)
+    return {"matched": True, **event_result.to_dict()}
+
+
 async def wake() -> dict[str, Union[str, bool]]:
     """Wake Celune from sleep and return the resulting runtime status."""
     engine = _require_celune()
@@ -190,14 +323,62 @@ def _find_installed_pack(pack_name: str) -> Optional[Path]:
     return None
 
 
-async def speak(content: str, save: bool = True) -> Audio:
-    """Generate speech and return its FLAC audio after playback finishes."""
-    return await _generate_audio(content, save, singing=False)
+async def speak(
+    content: str,
+    save: bool = True,
+    return_utterance: bool = True,
+    wait_for_completion: bool = False,
+    concurrent: bool = False,
+) -> Union[Audio, str]:
+    """Start speech generation or wait for its FLAC result.
+
+    When playing on the host, wait for current playback unless ``concurrent`` is
+    true. Returned audio is not played and does not wait for host playback.
+    """
+    if wait_for_completion:
+        return await _generate_audio(
+            content,
+            save,
+            return_utterance,
+            singing=False,
+            concurrent=concurrent,
+        )
+    return await _start_speech_task(
+        content,
+        save,
+        return_utterance,
+        singing=False,
+        concurrent=concurrent,
+    )
 
 
-async def sing(content: str, save: bool = True) -> Audio:
-    """Generate CESN singing and return its FLAC audio after playback finishes."""
-    return await _generate_audio(content, save, singing=True)
+async def sing(
+    content: str,
+    save: bool = True,
+    return_utterance: bool = True,
+    wait_for_completion: bool = False,
+    concurrent: bool = False,
+) -> Union[Audio, str]:
+    """Start CESN singing or wait for its FLAC result.
+
+    When playing on the host, wait for current playback unless ``concurrent`` is
+    true. Returned audio is not played and does not wait for host playback.
+    """
+    if wait_for_completion:
+        return await _generate_audio(
+            content,
+            save,
+            return_utterance,
+            singing=True,
+            concurrent=concurrent,
+        )
+    return await _start_speech_task(
+        content,
+        save,
+        return_utterance,
+        singing=True,
+        concurrent=concurrent,
+    )
 
 
 async def run_persona(content: str) -> str:
@@ -263,12 +444,17 @@ async def change_backend(backend_name: str) -> str:
 
 
 def _create_mcp_server() -> MCPServer:
-    """Create an MCP server with Celune's seven public control tools."""
+    """Create an MCP server with Celune's eight public control tools."""
     server = MCPServer("Celune")
     server.add_tool(status, description=string("mcp.status_description"))
+    server.add_tool(wait_for, description=string("mcp.wait_for_description"))
     server.add_tool(wake, description=string("mcp.wake_description"))
     server.add_tool(speak, description=string("mcp.speak_description"))
     server.add_tool(sing, description=string("mcp.sing_description"))
+    server.add_tool(
+        get_speech_task,
+        description=string("mcp.get_speech_task_description"),
+    )
     server.add_tool(run_persona, description=string("mcp.run_persona_description"))
     server.add_tool(change_voice, description=string("mcp.change_voice_description"))
     server.add_tool(

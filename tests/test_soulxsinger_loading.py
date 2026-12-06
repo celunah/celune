@@ -161,7 +161,7 @@ def test_soulxsinger_load_model_reports_progress_without_stage_logs(
             soulxsinger.torch,
             "load",
             return_value={"state_dict": {}},
-        ),
+        ) as load_checkpoint,
         mock.patch.object(soulxsinger.sys, "path", [*soulxsinger.sys.path]),
         mock.patch.dict(soulxsinger.sys.modules, {"omegaconf": omega_module}),
     ):
@@ -175,6 +175,7 @@ def test_soulxsinger_load_model_reports_progress_without_stage_logs(
     if high_precision:
         expected_imports.append(mock.call("preprocess.tools.f0_extraction"))
     assert import_module.call_args_list == expected_imports
+    assert load_checkpoint.call_args.kwargs["weights_only"] is True
     assert backend._progress_callback.call_args_list == [
         mock.call(step, 8) for step in range(9)
     ]

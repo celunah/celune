@@ -9,34 +9,30 @@ import json
 import time
 import select
 import threading
-import subprocess
 import contextlib
+import subprocess
 from uuid import uuid4
-from dataclasses import replace, dataclass
-from collections import OrderedDict, abc, deque
 from typing import IO, TYPE_CHECKING, Optional, cast
+from collections import OrderedDict, abc, deque
+from dataclasses import replace, dataclass
 
 from ..i18n import string
-from ..typing.common import JSON
-from ..utils import format_error_message
-from ..cevoice import active_bundle_path
-from ..backends.tts.base import CeluneBackend
-from ..backends.vc.base import CeluneVCBackend
-from ..typing.aliases import LogLevel, LogCallback
-from ..dataclasses.pipeline import AudioOutput, VoiceConversionRequest
+from ..event_bus import runtime_event_bus
 from ..paths import (
-    project_root,
+    runtime_root,
     huggingface_home_dir,
     configure_numba_cache,
     huggingface_hub_cache_dir,
     temp_directory_environment,
 )
+from ..utils import format_error_message
+from ..cevoice import active_bundle_path
 from .protocol import (
     CEDTS_VERSION,
     CORE_CAPABILITIES,
     DEFAULT_CEDTS_LIMITS,
-    HEARTBEAT_INTERVAL_SECONDS,
     WORKER_TRACEBACK_MARKER,
+    HEARTBEAT_INTERVAL_SECONDS,
     CEDTSLimits,
     build_packet,
     send_message,
@@ -61,29 +57,55 @@ from ..exceptions import (
     CEDTSProtocolError,
     CESNValidationError,
 )
+from ..typing.common import JSON, JSONSerializable
 from ..typing.worker import (
     WorkerValue,
     WorkerMessage,
     WorkerResponse,
     WorkerPayloadDescriptor,
 )
+from ..typing.aliases import LogLevel, LogCallback
 from ..typing.backends import (
     BackendArguments,
     BackendGeneration,
     BackendDescription,
     BackendArgumentValue,
 )
+from ..backends.vc.base import CeluneVCBackend
+from ..backends.tts.base import CeluneBackend
 from ..backends.environment import (
     BackendManifest,
     BackendEnvironment,
     BackendEnvironmentManager,
 )
-
+from ..dataclasses.pipeline import AudioOutput, VoiceConversionRequest
 
 __all__ = ["RemoteBackendProxy", "RemoteModelHandle", "RemoteVCBackendProxy"]
 
 if TYPE_CHECKING:
     from ..backends.tts.audio_cpp import AudioCppServerLease
+
+
+def _publish_cedts_packet(direction: str, packet: WorkerMessage) -> None:
+    """Publish bounded CEDTS packet metadata without exposing binary payloads."""
+    data = packet.get("data")
+    payloads = packet.get("payloads")
+    data_fields: list[JSONSerializable] = []
+    if isinstance(data, dict):
+        data_fields.extend(sorted(data))
+    runtime_event_bus.publish(
+        "cedts.packet",
+        {
+            "direction": direction,
+            "kind": str(packet.get("kind", "unknown")),
+            "operation": str(packet.get("operation", "")),
+            "message_id": str(packet.get("message_id", "")),
+            "reply_to": str(packet.get("reply_to", "")),
+            "data_fields": data_fields,
+            "payload_count": len(payloads) if isinstance(payloads, list) else 0,
+        },
+        source="cedts",
+    )
 
 
 def _worker_protocol_error(key: str, **kwargs: str) -> CEDTSError:
@@ -251,7 +273,7 @@ def _worker_environment(environment: BackendEnvironment) -> dict[str, str]:
         item for item in (str(backend_bin), parent_path) if item
     )
     worker_environment["NUMBA_CACHE_DIR"] = str(configure_numba_cache())
-    worker_environment["PYTHONPATH"] = str(project_root().resolve())
+    worker_environment["PYTHONPATH"] = str(runtime_root().resolve())
     worker_environment["PYTHONNOUSERSITE"] = "1"
     return worker_environment
 
@@ -350,6 +372,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         fatal: Optional[abc.Callable[[], None]] = None,
         environment_manager: Optional[BackendEnvironmentManager] = None,
         event_callback: Optional[abc.Callable[[WorkerMessage], None]] = None,
+        startup_progress_callback: Optional[abc.Callable[[str], None]] = None,
         **backend_kwargs: BackendArgumentValue,
     ) -> None:
         from ..config import inference_mode as config_inference_mode
@@ -392,11 +415,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         self._stream_active = threading.Event()
         self._active_request_lock = threading.Lock()
         self._active_request_id: Optional[str] = None
-        self._cancel_target: Optional[str] = None
-        self._cancel_packet_id: Optional[str] = None
-        self._cancel_ack_event: Optional[threading.Event] = None
-        self._cancel_ack_result: Optional[bool] = None
-        self._cancel_sent = False
         self._request_cancellation_states: dict[str, _RequestCancellationState] = {}
         self._terminal_cancellation_states: OrderedDict[
             str, _RequestCancellationState
@@ -419,7 +437,11 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         self._response_queue_item_sizes = {}
         self._response_queue_bytes = {}
 
-        environment = self._environment_manager.ensure(manifest)
+        environment = self._environment_manager.ensure(
+            manifest,
+            log_callback=log,
+            progress_callback=startup_progress_callback,
+        )
         try:
             if effective_mode == "audio_cpp":
                 try:
@@ -523,7 +545,9 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             core_binary_output, worker_binary_output = os.pipe()
             command = [
                 str(environment.python),
-                str(project_root() / "celune" / "cedts" / "bootstrap.py"),
+                "-m",
+                "celune",
+                "cedts",
                 "--backend",
                 self._manifest.backend_id,
                 "--backend-kwargs",
@@ -558,6 +582,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                     env=environment_variables,
                     close_fds=True,
                     startupinfo=startup_info,
+                    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
                 )
             else:
                 command.extend(
@@ -575,6 +600,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                     stderr=subprocess.PIPE,
                     env=environment_variables,
                     pass_fds=(worker_binary_input, worker_binary_output),
+                    start_new_session=True,
                 )
             for handle in windows_binary_handles:
                 with contextlib.suppress(OSError):
@@ -641,6 +667,9 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             with self._worker_stderr_lock:
                 self._worker_stderr.append(text)
             severity, explicit, message, loglevel = self._split_worker_log(text)
+            if message.startswith("[CEDTS] "):
+                _emit_log(log, message, severity, "info")
+                continue
             if filtered_continuation:
                 if not explicit:
                     continue
@@ -819,7 +848,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                 self._send_packet(
                     process.stdin,
                     "ping",
-                    "protocol",
+                    "heartbeat",
                     message_id=heartbeat_id,
                 )
             except (BrokenPipeError, OSError, CEDTSError) as error:
@@ -920,7 +949,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             self._event_queue.clear()
             self._event_condition.notify_all()
 
-        self._ensure_cancellation_state()
         with self._active_request_lock:
             for state in self._request_cancellation_states.values():
                 state.terminal = True
@@ -933,56 +961,9 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                     state.cancel_ack_event.set()
             self._terminal_cancellation_states.clear()
             self._active_request_id = None
-            self._cancel_target = None
-            self._cancel_packet_id = None
-            self._cancel_ack_event = None
-            self._cancel_ack_result = None
-            self._cancel_sent = False
         stream_active = getattr(self, "_stream_active", None)
         if stream_active is not None:
             stream_active.clear()
-
-    def _ensure_cancellation_state(self) -> None:
-        """Initialize request cancellation state for lightweight test doubles."""
-        if not hasattr(self, "_active_request_lock"):
-            self._active_request_lock = threading.Lock()
-            self._active_request_id = None
-            self._cancel_target = None
-            self._cancel_packet_id = None
-            self._cancel_ack_event = None
-            self._cancel_ack_result = None
-            self._cancel_sent = False
-        if not hasattr(self, "_request_cancellation_states"):
-            self._request_cancellation_states = {}
-        if not hasattr(self, "_terminal_cancellation_states"):
-            self._terminal_cancellation_states = OrderedDict()
-        active_request_id = getattr(self, "_active_request_id", None)
-        if (
-            isinstance(active_request_id, str)
-            and active_request_id not in self._request_cancellation_states
-            and active_request_id not in self._terminal_cancellation_states
-        ):
-            self._request_cancellation_states[active_request_id] = (
-                _RequestCancellationState(
-                    request_id=active_request_id,
-                    cancel_packet_id=getattr(self, "_cancel_packet_id", None),
-                    cancel_ack_event=getattr(self, "_cancel_ack_event", None),
-                    cancel_ack_result=getattr(self, "_cancel_ack_result", None),
-                    cancel_sent=getattr(self, "_cancel_sent", False),
-                )
-            )
-
-    def _sync_active_cancellation_fields(
-        self, state: _RequestCancellationState
-    ) -> None:
-        """Keep legacy active-request fields aligned with the request state."""
-        if getattr(self, "_active_request_id", None) != state.request_id:
-            return
-        self._cancel_target = state.request_id
-        self._cancel_packet_id = state.cancel_packet_id
-        self._cancel_ack_event = state.cancel_ack_event
-        self._cancel_ack_result = state.cancel_ack_result
-        self._cancel_sent = state.cancel_sent
 
     def _mark_request_terminal_locked(self, request_id: str) -> None:
         """Mark a request terminal while holding the active-request lock."""
@@ -1067,6 +1048,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         if packet.get("cedts_version") != list(CEDTS_VERSION):
             raise _worker_protocol_error("worker_packet_version_is_unsupported")
         kind = packet.get("kind")
+        _publish_cedts_packet("inbound", packet)
         if kind == "pong":
             self._record_pong(packet)
             return
@@ -1151,7 +1133,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             )
         cancel_data = cast(dict[str, WorkerValue], data)
         target = cancel_data.get("target_message_id")
-        self._ensure_cancellation_state()
         with self._active_request_lock:
             if not isinstance(target, str):
                 raise _worker_protocol_error(
@@ -1169,7 +1150,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                 if state.cancel_ack_event is not None:
                     state.cancel_ack_event.set()
                 self._terminal_cancellation_states.pop(target, None)
-                self._sync_active_cancellation_fields(state)
                 return
             if state.cancel_ack_event is None:
                 raise _worker_protocol_error(
@@ -1177,7 +1157,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                 )
             state.cancel_ack_result = cancel_data.get("cancelled") is True
             state.cancel_ack_event.set()
-            self._sync_active_cancellation_fields(state)
 
     def _dispatch_event(self, packet: WorkerMessage) -> None:
         """Queue and forward one correlated worker event or callback packet."""
@@ -1621,6 +1600,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                         )
                 else:
                     send_payloads(self._binary_input, payloads, limits=limits)
+        _publish_cedts_packet("outbound", packet)
         return cast(str, packet["message_id"])
 
     def _load_description(self) -> None:
@@ -1659,7 +1639,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             )
         if process.stdin is None or process.stdout is None:
             raise RuntimeError("backend worker protocol streams are unavailable")
-        self._ensure_cancellation_state()
         with self._protocol_lock:
             self._active_transport_operation = operation
             _emit_log(
@@ -1740,7 +1719,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         Returns:
             bool: Whether the worker accepted the cancellation request.
         """
-        self._ensure_cancellation_state()
         with self._active_request_lock:
             active_request_id = self._active_request_id
             if active_request_id is None or (
@@ -1751,10 +1729,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             state = self._request_cancellation_states.get(target_request_id)
             if state is None:
                 state = self._terminal_cancellation_states.get(target_request_id)
-            if state is None:
-                state = _RequestCancellationState(target_request_id)
-                self._request_cancellation_states[target_request_id] = state
-            if state.terminal:
+            if state is None or state.terminal:
                 return False
             cancel_event = state.cancel_ack_event
             if state.cancel_packet_id is None or cancel_event is None:
@@ -1771,7 +1746,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                 if not state.cancel_sent:
                     state.cancel_sent = True
                     should_send = True
-            self._sync_active_cancellation_fields(state)
 
         if cancel_packet_id is None:
             return False
@@ -1793,13 +1767,11 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                 if sent_cancel_packet_id != cancel_packet_id:
                     with self._active_request_lock:
                         state.cancel_packet_id = sent_cancel_packet_id
-                        self._sync_active_cancellation_fields(state)
             except (BrokenPipeError, OSError, CEDTSError) as error:
                 if isinstance(error, CEDTSError):
                     self._report_transport_error("cancel", error)
                 with self._active_request_lock:
                     state.cancel_sent = False
-                    self._sync_active_cancellation_fields(state)
                 return False
         if not wait_for_ack:
             return True
@@ -1826,7 +1798,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             )
         if process.stdin is None or process.stdout is None:
             raise RuntimeError("backend worker protocol streams are unavailable")
-        self._ensure_cancellation_state()
         with self._protocol_lock:
             self._active_transport_operation = operation
             if not hasattr(self, "_stream_active"):
@@ -1865,15 +1836,10 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                     self._pending_reply_ids.add(sent_request_id)
                 request_id = sent_request_id
             with self._active_request_lock:
-                self._active_request_id = request_id
                 self._request_cancellation_states[request_id] = (
                     _RequestCancellationState(request_id=request_id)
                 )
-                self._cancel_target = request_id
-                self._cancel_packet_id = None
-                self._cancel_ack_event = None
-                self._cancel_ack_result = None
-                self._cancel_sent = False
+                self._active_request_id = request_id
             completed = False
             stream_frame_count = 0
             try:
@@ -1930,11 +1896,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                 with self._active_request_lock:
                     if self._active_request_id == request_id:
                         self._active_request_id = None
-                        self._cancel_target = None
-                        self._cancel_packet_id = None
-                        self._cancel_ack_event = None
-                        self._cancel_ack_result = None
-                        self._cancel_sent = False
                     state = self._terminal_cancellation_states.get(request_id)
                     if (
                         state is not None
@@ -2342,11 +2303,13 @@ class RemoteVCBackendProxy(CeluneVCBackend):
         manifest: BackendManifest,
         log: LogCallback,
         environment_manager: Optional[BackendEnvironmentManager] = None,
+        startup_progress_callback: Optional[abc.Callable[[str], None]] = None,
     ) -> None:
         self._worker = RemoteBackendProxy(
             manifest,
             log=log,
             environment_manager=environment_manager,
+            startup_progress_callback=startup_progress_callback,
         )
         super().__init__(log=log)
         self.name = self._worker.name

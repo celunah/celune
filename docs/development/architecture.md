@@ -69,7 +69,7 @@ before importing or initializing the engine, Persona, agent runtime, backend
 environments, audio backends, or model libraries. The first-frame path is
 limited to launcher state and lightweight Textual/loading/theme primitives. The
 existing post-frame worker loads the selected runtime and later applies
-pack-derived colors. This keeps startup responsive and lets `CTRL+C` use the UI
+pack-derived colors. This keeps startup responsive and lets `^C` use the UI
 shutdown path even while runtime loading fails.
 
 The GPU runtime preflight runs from `Celune.load()` after the UI callbacks are
@@ -104,7 +104,8 @@ message while initialization is in progress.
 The terminal title follows the same startup and runtime transitions using the
 format `Celune ・ state ・ action`. The state and action portion is limited to
 20 characters, so titles remain visible in narrow terminal tabs. ANSI-capable
-terminals also receive [OSC 9;4 progress updates](https://docs.otty.sh/vt/osc/osc-9-4)
+terminals also receive [OSC 9;4 progress
+updates](https://docs.otty.sh/vt/osc/osc-9-4)
 and [OSC 7501 program status](https://docs.otty.sh/vt/osc/osc-7501):
 Celune shows an indeterminate progress spinner while working, clears it while
 idle or blocked, and marks errors. OSC 7501 carries `app=Celune`, the protocol
@@ -153,6 +154,20 @@ overlays, before unloading runtime state. If an unload fails, the model-ready
 signal is still released and Celune remains asleep so the wake path can recover.
 
 ## Async coordination and blocking boundaries
+
+The global runtime event bus lives in `celune.event_bus`. Core typed events,
+API callbacks, playback boundaries, speech-task transitions, and CEDTS packet
+metadata publish into its bounded, process-local history. The `/events`
+WebSocket and MCP `wait_for` tool subscribe to the same bus. Subscribers own
+bounded asyncio queues, and publication from runtime threads schedules delivery
+onto each subscriber's event loop without waiting for network clients. Slow
+subscribers drop the oldest queued events and receive a `dropped_before` count.
+The playback mixer publishes `playback_start` when it submits a source's first
+audio block and records `[PLAY] playback_start` in the debug log. It publishes
+`playback_done` after that source drains. CEDTS publication contains validated
+packet metadata only, never raw binary audio payloads. Gradio's mounted
+WebSocket remains its own transport, and the per-job task WebSocket remains as
+a compatibility surface.
 
 The API task WebSocket uses an `asyncio.Queue` owned by its event loop. Core
 callbacks may publish from generation or playback threads through a
@@ -212,7 +227,8 @@ hardware capacity includes the adapter's dedicated memory plus the WDDM
 shared-memory limit. Microsoft's formula is
 `min(80% of RAM, max(RAM - 16 GiB, 50% of RAM))`. See the [graphics memory
 calculation](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/calculating-graphics-memory).
-Admission uses current dedicated GPU free memory and shared-memory headroom above
+Admission uses current dedicated GPU free memory and shared-memory headroom
+above
 the system reserve.
 `celune/vram.py` resolves the active GPU, backend and artifact revisions,
 quantization, model tiers, context limits, and enabled GPU components into an
@@ -271,7 +287,7 @@ and out-of-memory cleanup without requiring a GPU.
 
 ## Shutdown
 
-UI unmount, `CTRL+Q`, API shutdown, process-loss detection, and `Celune.close()`
+UI unmount, `^Q`, API shutdown, process-loss detection, and `Celune.close()`
 converge on idempotent teardown. Active live recording is stopped, workers are
 asked to shut down, streams are closed, models release their state, and event
 listeners receive terminal notifications. Pipeline blocking work uses daemon
@@ -284,7 +300,8 @@ threads. These paths let UI shutdown finish without waiting for abandoned
 startup work or timer threads. CEDTS backends receive an abort/shutdown request
 before their daemon caller is abandoned. Active TTS work is cancelled before
 shutdown waits for the model lock. If a CEDTS stream still holds that lock after
-one second, the engine terminates its worker so generation blocked before the first
+one second, the engine terminates its worker so generation blocked before the
+first
 output cannot prevent shutdown. A fatal state can stop generation
 without pretending that the engine is healthy. The fatal WebUI hook requests a
 normal Uvicorn shutdown so the ASGI lifespan can complete its cleanup.

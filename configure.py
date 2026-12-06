@@ -19,9 +19,11 @@ PYTORCH_INDEXES = ("cu128", "cu130", "cu132", "cu134")
 DEFAULT_PYTORCH_INDEX = "cu132"
 RUNTIME_DIRECTORIES = (
     "environments",
+    "extensions",
     "huggingface/hub",
     "memory",
     "persona",
+    "outputs",
     "runtime",
     "temp",
     "voices",
@@ -106,23 +108,44 @@ def ensure_uv() -> Optional[Path]:
 
 def ensure_scoop() -> bool:
     """Ensure Scoop and its extras bucket are available on Windows."""
-    if shutil.which("scoop"):
-        return True
+    scoop = shutil.which("scoop")
+    if scoop is None:
+        print("Installing Scoop...")
+        if not _run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                "iwr -useb https://get.scoop.sh | iex",
+            ]
+        ):
+            return False
+        scoop = "scoop"
 
-    print("Installing Scoop...")
-    if not _run(
-        [
-            "powershell",
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            "iwr -useb https://get.scoop.sh | iex",
-        ]
-    ):
-        return False
+    try:
+        result = subprocess.run(
+            [scoop, "bucket", "list"],
+            cwd=PROJECT_ROOT,
+            capture_output=True,
+            check=False,
+            text=True,
+        )
+    except (FileNotFoundError, PermissionError) as error:
+        print(f"Could not run {scoop}: {error}")
+        result = None
 
-    return _run(["scoop", "bucket", "add", "extras"])
+    if result is not None and result.returncode == 0:
+        buckets = {
+            line.split(maxsplit=1)[0].casefold()
+            for line in result.stdout.splitlines()
+            if line.split()
+        }
+        if "extras" in buckets:
+            return True
+
+    return _run([scoop, "bucket", "add", "extras"])
 
 
 def resolve_openrgb() -> Optional[str]:
@@ -257,8 +280,21 @@ def try_install(manager: str, package_name: str) -> bool:
     return _run(command)
 
 
-def _app_data_dir(system_name: str) -> Path:
-    """Return Celune's platform-specific application-data directory."""
+def _app_data_dir(
+    system_name: str,
+    root: Path = PROJECT_ROOT,
+) -> Path:
+    """Return the portable or platform-specific application-data directory."""
+    portable_setting = os.getenv("CELUNE_PORTABLE", "").strip().lower()
+    if (root / "celune.portable").is_file() or portable_setting in {
+        "1",
+        "true",
+        "yes",
+        "on",
+        "enabled",
+    }:
+        return root / "data"
+
     if system_name == "Windows":
         root = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
     else:
@@ -281,8 +317,8 @@ def _copy_if_missing(source: Path, destination: Path) -> bool:
 
 
 def initialize_app_data(system_name: str, root: Path = PROJECT_ROOT) -> bool:
-    """Create Celune's AppData tree and seed essential runtime assets."""
-    data_root = _app_data_dir(system_name)
+    """Create Celune's data tree and seed essential runtime assets."""
+    data_root = _app_data_dir(system_name, root)
     try:
         data_root.mkdir(parents=True, exist_ok=True)
         for relative_path in RUNTIME_DIRECTORIES:
@@ -312,7 +348,7 @@ def configuration_complete(
     root: Path = PROJECT_ROOT,
 ) -> bool:
     """Return whether the environment and essential runtime data are ready."""
-    data_root = _app_data_dir(system_name)
+    data_root = _app_data_dir(system_name, root)
     required_directories = all(
         (data_root / path).is_dir() for path in RUNTIME_DIRECTORIES
     )
@@ -359,12 +395,15 @@ def sync_arguments(
     system_name: str,
     uv: Path,
     pytorch_index: str = DEFAULT_PYTORCH_INDEX,
+    python_version: Optional[str] = None,
 ) -> list[str]:
     """Return the platform-safe dependency synchronization command."""
     if pytorch_index not in PYTORCH_INDEXES:
         raise ValueError(f"unsupported CUDA index: {pytorch_index}")
 
     command = [str(uv), "sync", "--dev"]
+    if python_version is not None:
+        command.extend(("--python", python_version))
     if system_name == "Windows":
         command.extend(("--extra", "api"))
     else:
@@ -418,6 +457,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         choices=PYTORCH_INDEXES,
         default=DEFAULT_PYTORCH_INDEX,
         help="PyTorch CUDA index to install (default: cu132)",
+    )
+    parser.add_argument(
+        "--python-version",
+        choices=("3.12", "3.13", "3.14"),
+        help=argparse.SUPPRESS,
     )
     arguments = parser.parse_args(argv)
 
@@ -502,7 +546,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if repair_requested and not _recreate_virtual_environment(uv):
         print("Celune setup did not complete successfully.")
         return 1
-    if not _run(sync_arguments(system_name, uv, arguments.cuda_index)):
+    if not _run(
+        sync_arguments(
+            system_name,
+            uv,
+            arguments.cuda_index,
+            arguments.python_version,
+        )
+    ):
         print("Celune's Python environment could not be synchronized.")
         ok = False
 

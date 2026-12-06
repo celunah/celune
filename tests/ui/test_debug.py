@@ -590,6 +590,10 @@ def test_glow_effects_component_validates_inputs_and_runs_actions() -> None:
             glow.set_color.assert_called_once_with("#baceff", 2.06)
             assert not validation.display
 
+            screen.on_input_changed(Input.Changed(color_input, "#12"))
+            assert not validation.display
+            assert str(validation.content) == ""
+
             await pilot.click("#debug-glow-effect-halloween")
             await pilot.click("#debug-glow-effect-christmas")
             await pilot.click("#debug-glow-effect-june")
@@ -632,6 +636,32 @@ def second_callback(_message: str) -> None:
 
 def replacement_callback(_message: str) -> None:
     """Serve as a replacement module-level callback for the live inspector test."""
+
+
+def test_callback_usage_follows_outer_callback_trace_targets() -> None:
+    """Use explicit inner-wrapper counts for nested runtime callbacks."""
+    invoked: list[str] = []
+    trace = DebugCallTrace(SimpleNamespace())
+    trace.set_inspector_open(True)
+
+    def traced_callback(message: str) -> None:
+        invoked.append(message)
+
+    def outer_callback(message: str) -> None:
+        trace.record_callback_invocation(traced_callback)
+        traced_callback(message)
+
+    outer_callback._celune_callback_trace_target = traced_callback  # type: ignore[attr-defined]
+    try:
+        outer_callback("message")
+
+        call_count, last_called_ns = trace.callback_usage(outer_callback)
+
+        assert invoked == ["message"]
+        assert call_count == 1
+        assert last_called_ns is not None
+    finally:
+        trace.set_inspector_open(False)
 
 
 def test_engine_callbacks_render_as_a_live_callback_viewer() -> None:
@@ -677,8 +707,10 @@ def test_engine_callbacks_render_as_a_live_callback_viewer() -> None:
             trace.set_paused(False)
             callback_state.log_callback("first message")
             callback_state.log_callback("second message")
-            screen._refresh_live_calls(force=True)
-            await pilot.pause()
+            for _ in range(40):
+                await pilot.pause(0.05)
+                if screen._callback_entries["log_callback"].call_count == 2:
+                    break
 
             callback_record = screen._callback_entries["log_callback"]
             assert callback_record.call_count == 2
@@ -699,8 +731,10 @@ def test_engine_callbacks_render_as_a_live_callback_viewer() -> None:
 
             trace.set_paused(False)
             callback_state.log_callback("replacement message")
-            screen._refresh_live_calls(force=True)
-            await pilot.pause()
+            for _ in range(40):
+                await pilot.pause(0.05)
+                if screen._callback_entries["log_callback"].call_count == 1:
+                    break
 
             callback_record = screen._callback_entries["log_callback"]
             assert callback_record.call_count == 1

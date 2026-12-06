@@ -872,6 +872,47 @@ def raise_test() -> None:
     raise RuntimeError("testing exception")
 
 
+_REASONING_MARKER_RE = re.compile(
+    r"<\s*(?P<closing>/)?\s*(?P<tag>think|analysis|reasoning)\s*>",
+    re.IGNORECASE,
+)
+
+
+def strip_reasoning_traces(text: str) -> str:
+    """Remove tagged reasoning sections, including incomplete and nested traces.
+
+    Args:
+        text: Generated text that may contain tagged internal reasoning.
+
+    Returns:
+        str: Text with tagged reasoning sections removed.
+    """
+    cleaned: list[str] = []
+    active_tags: list[str] = []
+    cursor = 0
+
+    for marker in _REASONING_MARKER_RE.finditer(text):
+        tag = marker.group("tag").casefold()
+        if marker.group("closing") is None:
+            if not active_tags:
+                cleaned.append(text[cursor : marker.start()])
+            active_tags.append(tag)
+            continue
+
+        if active_tags:
+            if tag in active_tags:
+                matching_tag = len(active_tags) - 1 - active_tags[::-1].index(tag)
+                del active_tags[matching_tag:]
+                if not active_tags:
+                    cursor = marker.end()
+        else:
+            cursor = marker.end()
+
+    if not active_tags:
+        cleaned.append(text[cursor:])
+    return "".join(cleaned)
+
+
 def normalize_special_characters(text: str, *, for_tts: bool = False) -> str:
     """Normalize special characters while optionally preparing text for TTS.
 
@@ -882,6 +923,9 @@ def normalize_special_characters(text: str, *, for_tts: bool = False) -> str:
     Returns:
         str: The normalized text.
     """
+
+    if for_tts:
+        text = strip_reasoning_traces(text)
 
     special_char_mappings = str.maketrans(
         {
@@ -922,16 +966,125 @@ def normalize_special_characters(text: str, *, for_tts: bool = False) -> str:
     return re.sub(r"\s{2,}", " ", normalized).strip()
 
 
+_TTS_SPELLED_COMMANDS = frozenset(
+    {
+        "cp",
+        "df",
+        "du",
+        "fd",
+        "ffmpeg",
+        "fzf",
+        "gh",
+        "ip",
+        "jq",
+        "ln",
+        "ls",
+        "mv",
+        "nc",
+        "npm",
+        "npx",
+        "ps",
+        "rg",
+        "rm",
+        "scp",
+        "sftp",
+        "sox",
+        "ssh",
+        "uv",
+        "yt-dlp",
+    }
+)
+_TTS_SPELLED_FILE_EXTENSIONS = frozenset(
+    {
+        "bat",
+        "cfg",
+        "cjs",
+        "cmd",
+        "csv",
+        "css",
+        "dll",
+        "docx",
+        "env",
+        "exe",
+        "flac",
+        "gguf",
+        "gz",
+        "html",
+        "ini",
+        "ipynb",
+        "jar",
+        "js",
+        "json",
+        "jsonl",
+        "jsx",
+        "lock",
+        "log",
+        "md",
+        "mdx",
+        "mjs",
+        "mp3",
+        "mp4",
+        "onnx",
+        "pdf",
+        "ps1",
+        "pt",
+        "pth",
+        "py",
+        "pyc",
+        "sh",
+        "so",
+        "sql",
+        "svg",
+        "tar",
+        "toml",
+        "ts",
+        "tsx",
+        "txt",
+        "vtt",
+        "wav",
+        "wasm",
+        "webp",
+        "xml",
+        "yaml",
+        "yml",
+        "zip",
+    }
+)
+
+
 def _normalize_tts_token(match: re.Match[str]) -> str:
-    """Render technical token punctuation for speech without changing prose dots."""
+    """Render technical names as letter sequences and expand punctuation."""
     token = match.group(0)
-    token_without_trailing = token.rstrip(",;:!?)]}")
-    is_technical = any(mark in token for mark in ("_", "\\", "/", ":")) or bool(
-        re.search(r"\.[A-Za-z0-9]{1,8}$", token_without_trailing)
-    )
+    token_without_trailing = token.rstrip(",.;:!?)]}")
+    trailing_punctuation = token[len(token_without_trailing) :]
+    normalized_token = token_without_trailing
+
+    if normalized_token.isalpha() and normalized_token.isupper():
+        return " ".join(normalized_token) + trailing_punctuation
+    if normalized_token.casefold() in _TTS_SPELLED_COMMANDS:
+        return (
+            " ".join(
+                character
+                for character in normalized_token.upper()
+                if character.isalnum()
+            )
+            + trailing_punctuation
+        )
+
+    filename, separator, extension = normalized_token.rpartition(".")
+    if separator and extension.casefold() in _TTS_SPELLED_FILE_EXTENSIONS:
+        normalized_token = f"{filename}.{' '.join(extension.upper())}"
+
+    normalized_token = re.sub(r"(?<=\w)-(?=\w)", "", normalized_token)
+    is_technical = any(
+        mark in normalized_token for mark in ("_", "\\", "/", ":")
+    ) or bool(re.search(r"\.[A-Za-z0-9]{1,8}$", token_without_trailing))
     if not is_technical:
-        return token
-    return token.replace("_", " underscore ").replace(".", " dot ")
+        return normalized_token + trailing_punctuation
+    normalized_token = normalized_token.replace("_", " underscore ")
+    normalized_token = re.sub(r"(?<=\d)\.(?=\d)", " point ", normalized_token)
+    normalized_token = normalized_token.replace(".", " dot ")
+    return normalized_token + trailing_punctuation
 
 
 def available(

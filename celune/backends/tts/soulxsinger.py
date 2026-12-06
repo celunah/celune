@@ -12,30 +12,26 @@ import shutil
 import tempfile
 import importlib
 import unicodedata
-from pathlib import Path
 from types import ModuleType
+from typing import Union, NoReturn, Optional, Protocol, cast
+from pathlib import Path
+from fractions import Fraction
 from dataclasses import field, replace, dataclass
 from collections.abc import Mapping, Callable, Iterator
-from typing import Union, NoReturn, Optional, Protocol, cast
 
 import numpy as np
-import numpy.typing as npt
 import torch
+import numpy.typing as npt
 from huggingface_hub import snapshot_download
 
-from ...utils import discard
-from ...typing.common import JSON
-from ..environment import exclusive_lock
-from ...typing.aliases import AudioChunk
-from ...registry.consent import require_model_consent
-from ...registry.other import SOULX_SINGER_RMVPE_MODEL_ID
-from ...constants import DEFAULT_TARGET_CHUNK_LENGTH_SECONDS
 from .base import CeluneBackend, to_numpy_audio, cached_hf_snapshot_path
 from ...cesn import (
     CESNSection,
     CESNVibrato,
     CESNNotePair,
     CESNRestEvent,
+    CESNEventTiming,
+    CESNTimeSignature,
     parse_cesn,
     resolve_active_singer,
     contains_cesn_note_event,
@@ -46,6 +42,7 @@ from ...paths import (
     backend_environments_dir,
     huggingface_hub_cache_dir,
 )
+from ...utils import discard
 from ...cevoice import (
     V5_VERSION,
     SINGING_VOICE_NAME,
@@ -54,6 +51,7 @@ from ...cevoice import (
     default_loader,
     bundle_character_name,
 )
+from ...constants import DEFAULT_TARGET_CHUNK_LENGTH_SECONDS
 from ...exceptions import (
     BackendError,
     CESNIPAError,
@@ -64,6 +62,7 @@ from ...exceptions import (
     CESNBackendFormatError,
     CESNUnsupportedFeatureError,
 )
+from ..environment import exclusive_lock
 from ...registry.tts import (
     TTS_DEFAULT_VOICE,
     SOULX_SINGER_MODEL_ID,
@@ -71,6 +70,10 @@ from ...registry.tts import (
     SOULX_SINGER_CODE_REVISION,
     SOULX_SINGER_CODE_REPOSITORY,
 )
+from ...typing.common import JSON
+from ...registry.other import SOULX_SINGER_RMVPE_MODEL_ID
+from ...typing.aliases import AudioChunk
+from ...registry.consent import require_model_consent
 
 __all__ = [
     "SoulXSinger",
@@ -79,9 +82,14 @@ __all__ = [
     "pitch_to_midi",
 ]
 
+_DEFAULT_TIME_SIGNATURE = CESNTimeSignature(4, 4)
 _MODEL_FILES = ["config.yaml", "model.pt"]
 _MODEL_LOAD_STEPS = 8
 _MODEL_ONSET_PREROLL_SECONDS = 2.0
+_SOULX_STREAMING_BOUNDARY_OVERLAP_SECONDS = 0.08
+_SOULX_MAX_INTERIOR_F0_GAP_SECONDS = 0.06
+_SOULX_MAX_VOWEL_F0_GAP_SECONDS = 0.8
+_SOULX_MAX_OUTPUT_CHUNK_BYTES = 1_000_000
 _SOULX_STREAMING_CHUNK_COUNT = 3
 _SOULX_STREAMING_CHUNK_SECONDS = (
     DEFAULT_TARGET_CHUNK_LENGTH_SECONDS * _SOULX_STREAMING_CHUNK_COUNT
@@ -225,6 +233,10 @@ class _ScoreEvent:
     slur_from_previous: bool = False
     tie_from_previous: bool = False
     vibrato: Optional[CESNVibrato] = None
+    time_signature: CESNTimeSignature = _DEFAULT_TIME_SIGNATURE
+    start_beats: Optional[Fraction] = None
+    measure_index: Optional[int] = None
+    beat_offset: Optional[Fraction] = None
     note_source_start: Optional[int] = None
     note_source_end: Optional[int] = None
     ipa_source_start: Optional[int] = None
@@ -242,6 +254,17 @@ class _ScoreSection:
     singer_path: str
     events: tuple[_ScoreEvent, ...]
     display_text: str = ""
+
+
+@dataclass(frozen=True)
+class _SoulXInferenceChunk:
+    """One inference payload, score span, and optional trimmed context."""
+
+    section: _ScoreSection
+    section_final: bool
+    target_start_beats: Fraction
+    target_end_beats: Fraction
+    context_event: Optional[_ScoreEvent] = None
 
 
 @dataclass
@@ -376,6 +399,8 @@ def _is_vowel_continuation(
 def _score_event(
     event: Union[CESNNotePair, CESNRestEvent],
     *,
+    time_signature: CESNTimeSignature = _DEFAULT_TIME_SIGNATURE,
+    timing: Optional[CESNEventTiming] = None,
     note_source_span: Optional[tuple[int, int]] = None,
     ipa_source_span: Optional[tuple[int, int]] = None,
 ) -> _ScoreEvent:
@@ -387,6 +412,10 @@ def _score_event(
             duration_numerator=duration.numerator,
             duration_denominator=duration.denominator,
             rest=True,
+            time_signature=time_signature,
+            start_beats=timing.start_beats if timing else None,
+            measure_index=timing.measure_index if timing else None,
+            beat_offset=timing.beat_offset if timing else None,
         )
     if isinstance(event, CESNNotePair):
         duration = event.event.duration_beats
@@ -395,6 +424,10 @@ def _score_event(
             duration_numerator=duration.numerator,
             duration_denominator=duration.denominator,
             rest=False,
+            time_signature=time_signature,
+            start_beats=timing.start_beats if timing else None,
+            measure_index=timing.measure_index if timing else None,
+            beat_offset=timing.beat_offset if timing else None,
             ipa=event.ipa,
             slur_from_previous=event.slur_from_previous,
             tie_from_previous=event.event.tie_from_previous,
@@ -411,6 +444,7 @@ def _serialize_section(section: CESNSection) -> _ScoreSection:
     """Convert one CESN section while retaining its exact beat fractions."""
     singer = section.singer or resolve_active_singer()
     events_list: list[_ScoreEvent] = []
+    event_timings = iter(section.event_timings)
     for block in section.blocks:
         for index, event in enumerate(block.events):
             note_spans = block.source_note_spans
@@ -419,6 +453,8 @@ def _serialize_section(section: CESNSection) -> _ScoreSection:
             ipa_span = ipa_spans[index] if index < len(ipa_spans) else None
             score_event = _score_event(
                 event,
+                time_signature=block.time_signature,
+                timing=next(event_timings),
                 note_source_span=note_span,
                 ipa_source_span=ipa_span,
             )
@@ -476,6 +512,27 @@ def _score_to_dict(section: _ScoreSection) -> dict[str, object]:
                     event.duration_denominator,
                 ],
                 "rest": event.rest,
+                "time_signature": [
+                    event.time_signature.unit,
+                    event.time_signature.measure,
+                ],
+                **(
+                    {
+                        "start_beats": [
+                            event.start_beats.numerator,
+                            event.start_beats.denominator,
+                        ],
+                        "measure_index": event.measure_index,
+                        "beat_offset": [
+                            event.beat_offset.numerator,
+                            event.beat_offset.denominator,
+                        ],
+                    }
+                    if event.start_beats is not None
+                    and event.measure_index is not None
+                    and event.beat_offset is not None
+                    else {}
+                ),
                 **({"ipa": event.ipa} if event.ipa is not None else {}),
                 "slur_from_previous": event.slur_from_previous,
                 "tie_from_previous": event.tie_from_previous,
@@ -505,6 +562,67 @@ def _score_to_dict(section: _ScoreSection) -> dict[str, object]:
             for event in section.events
         ],
     }
+
+
+def _decode_fraction_pair(value: object, field_name: str) -> Optional[Fraction]:
+    """Decode a non-negative fraction from the internal score payload."""
+    if value is None:
+        return None
+    if (
+        not isinstance(value, list)
+        or len(value) != 2
+        or not all(
+            isinstance(part, int) and not isinstance(part, bool) for part in value
+        )
+        or value[0] < 0
+        or value[1] < 1
+    ):
+        raise CESNBackendFormatError(
+            f"prepared CESN event has an invalid {field_name} fraction"
+        )
+    return Fraction(value[0], value[1])
+
+
+def _validate_score_timeline(events: tuple[_ScoreEvent, ...]) -> None:
+    """Validate exact, contiguous event positions against the meter sequence."""
+    if not events or all(event.start_beats is None for event in events):
+        return
+
+    cursor = Fraction(0)
+    meter_start = Fraction(0)
+    measure_base = 0
+    active_signature: Optional[CESNTimeSignature] = None
+    for event in events:
+        if (
+            event.start_beats is None
+            or event.measure_index is None
+            or event.beat_offset is None
+        ):
+            raise CESNBackendFormatError(
+                "prepared CESN timeline is missing event positions"
+            )
+        if event.start_beats != cursor:
+            raise CESNBackendFormatError(
+                "prepared CESN timeline has a discontinuous event position"
+            )
+        signature = event.time_signature
+        if active_signature != signature:
+            if active_signature is not None:
+                elapsed_units = active_signature.duration_units(cursor - meter_start)
+                measure_base += math.ceil(elapsed_units / active_signature.measure)
+            active_signature = signature
+            meter_start = cursor
+        elapsed_units = signature.duration_units(cursor - meter_start)
+        expected_measure = measure_base + elapsed_units // signature.measure
+        expected_beat = elapsed_units % signature.measure
+        if (
+            event.measure_index != expected_measure
+            or event.beat_offset != expected_beat
+        ):
+            raise CESNBackendFormatError(
+                "prepared CESN timeline does not match its time signature"
+            )
+        cursor += Fraction(event.duration_numerator, event.duration_denominator)
 
 
 def decode_score(text: str) -> tuple[_ScoreSection, ...]:
@@ -573,6 +691,49 @@ def decode_score(text: str) -> tuple[_ScoreSection, ...]:
             slur_from_previous = raw_event.get("slur_from_previous", False)
             tie_from_previous = raw_event.get("tie_from_previous", False)
             raw_vibrato = raw_event.get("vibrato")
+            raw_time_signature = raw_event.get("time_signature", [4, 4])
+            if (
+                not isinstance(raw_time_signature, list)
+                or len(raw_time_signature) != 2
+                or not all(
+                    isinstance(value, int) and not isinstance(value, bool)
+                    for value in raw_time_signature
+                )
+                or raw_time_signature[0] not in {1, 2, 4, 8, 16, 32}
+                or raw_time_signature[1] < 1
+            ):
+                raise CESNBackendFormatError(
+                    "prepared CESN event has an invalid time signature"
+                )
+            time_signature = CESNTimeSignature(
+                raw_time_signature[0],
+                raw_time_signature[1],
+            )
+            start_beats = _decode_fraction_pair(
+                raw_event.get("start_beats"),
+                "start beat",
+            )
+            beat_offset = _decode_fraction_pair(
+                raw_event.get("beat_offset"),
+                "meter beat offset",
+            )
+            measure_index = raw_event.get("measure_index")
+            has_timing = (
+                start_beats is not None
+                or beat_offset is not None
+                or measure_index is not None
+            )
+            if has_timing and (
+                start_beats is None
+                or beat_offset is None
+                or not isinstance(measure_index, int)
+                or isinstance(measure_index, bool)
+                or measure_index < 0
+                or beat_offset >= time_signature.measure
+            ):
+                raise CESNBackendFormatError(
+                    "prepared CESN event has invalid or incomplete timeline data"
+                )
             vibrato: Optional[CESNVibrato] = None
             if raw_vibrato is not None:
                 if not isinstance(raw_vibrato, dict):
@@ -682,6 +843,10 @@ def decode_score(text: str) -> tuple[_ScoreSection, ...]:
                     duration_numerator=duration[0],
                     duration_denominator=duration[1],
                     rest=rest,
+                    time_signature=time_signature,
+                    start_beats=start_beats,
+                    measure_index=(cast(int, measure_index) if has_timing else None),
+                    beat_offset=beat_offset,
                     ipa=ipa,
                     slur_from_previous=slur_from_previous,
                     tie_from_previous=tie_from_previous,
@@ -700,6 +865,7 @@ def decode_score(text: str) -> tuple[_ScoreSection, ...]:
                     ),
                 )
             )
+        _validate_score_timeline(tuple(events))
         sections.append(
             _ScoreSection(
                 bpm=bpm,
@@ -756,6 +922,101 @@ def _split_streaming_section(section: _ScoreSection) -> tuple[_ScoreSection, ...
     return tuple(chunks) if chunks else (section,)
 
 
+def _score_event_beat_span(
+    events: tuple[_ScoreEvent, ...],
+    fallback_start: Fraction,
+) -> tuple[Fraction, Fraction]:
+    """Return exact score beat boundaries for a section event sequence."""
+    if not events:
+        return fallback_start, fallback_start
+    start_beats = events[0].start_beats
+    if start_beats is None:
+        start_beats = fallback_start
+    duration_beats = sum(
+        (
+            Fraction(event.duration_numerator, event.duration_denominator)
+            for event in events
+        ),
+        Fraction(0),
+    )
+    return start_beats, start_beats + duration_beats
+
+
+def _score_beat_frame_index(
+    beats: Fraction,
+    bpm: int,
+    sample_rate: int,
+    hop_size: int,
+) -> int:
+    """Map an exact beat position to the cumulative model frame grid."""
+    return (beats.numerator * 60 * sample_rate) // (beats.denominator * bpm * hop_size)
+
+
+def _streaming_inference_chunks(
+    section: _ScoreSection,
+) -> tuple[_SoulXInferenceChunk, ...]:
+    """Split a section and add one event of context across voiced boundaries."""
+    chunks = _split_streaming_section(section)
+    inference_chunks: list[_SoulXInferenceChunk] = []
+    timeline_cursor = Fraction(0)
+    for index, chunk in enumerate(chunks):
+        target_start_beats, target_end_beats = _score_event_beat_span(
+            chunk.events,
+            timeline_cursor,
+        )
+        timeline_cursor = target_end_beats
+        context_event: Optional[_ScoreEvent] = None
+        if index > 0 and chunk.events and not chunk.events[0].rest:
+            preceding_event = chunks[index - 1].events[-1]
+            if not preceding_event.rest:
+                context_event = replace(
+                    preceding_event,
+                    slur_from_previous=False,
+                    tie_from_previous=False,
+                )
+        if context_event is not None:
+            first_event = chunk.events[0]
+            if context_event.ipa is not None and first_event.ipa is not None:
+                try:
+                    context_phones = tuple(
+                        phone
+                        for phone, _start, _end in _ipa_to_arpabet_symbols(
+                            context_event.ipa
+                        )
+                    )
+                    first_phones = tuple(
+                        phone
+                        for phone, _start, _end in _ipa_to_arpabet_symbols(
+                            first_event.ipa
+                        )
+                    )
+                except ValueError:
+                    context_phones = ()
+                    first_phones = ()
+                if (
+                    context_phones
+                    and first_phones
+                    and (
+                        context_phones == first_phones
+                        or _is_vowel_continuation(context_phones, first_phones)
+                    )
+                ):
+                    first_event = replace(first_event, slur_from_previous=True)
+            chunk = replace(
+                chunk, events=(context_event, first_event, *chunk.events[1:])
+            )
+        inference_chunks.append(
+            _SoulXInferenceChunk(
+                section=chunk,
+                section_final=index + 1 == len(chunks),
+                target_start_beats=target_start_beats,
+                target_end_beats=target_end_beats,
+                context_event=context_event,
+            )
+        )
+    return tuple(inference_chunks)
+
+
 def pitch_to_midi(pitch: str) -> int:
     """Convert a validated CESN scientific pitch name to a MIDI note number."""
     match = _PITCH_PATTERN.fullmatch(pitch.casefold())
@@ -790,6 +1051,51 @@ def _pitch_to_midi_for_singer(
             maximum,
         )
     return midi_note
+
+
+def _interpolate_short_f0_gaps(
+    f0: np.ndarray,
+    max_gap_frames: int,
+    fill_note_edges: bool = False,
+) -> np.ndarray:
+    """Fill bounded internal gaps and optionally extend vowel-only note edges."""
+    contour = np.asarray(f0, dtype=np.float64).copy()
+    unvoiced = contour <= 0
+    boundaries = np.diff(np.pad(unvoiced.astype(np.int8), (1, 1)))
+    starts = np.flatnonzero(boundaries == 1)
+    ends = np.flatnonzero(boundaries == -1)
+    for start, end in zip(starts, ends):
+        if end - start > max_gap_frames:
+            continue
+        if start == 0:
+            if fill_note_edges and end < len(contour):
+                contour[start:end] = contour[end]
+            continue
+        if end == len(contour):
+            if fill_note_edges:
+                contour[start:end] = contour[start - 1]
+            continue
+        left_frequency = contour[start - 1]
+        right_frequency = contour[end]
+        fractions = np.arange(1, end - start + 1, dtype=np.float64) / (end - start + 1)
+        contour[start:end] = np.exp(
+            np.log(left_frequency)
+            + fractions * (np.log(right_frequency) - np.log(left_frequency))
+        )
+    return contour
+
+
+def _is_single_vowel_event(event: _ScoreEvent) -> bool:
+    """Whether one IPA vowel supplies the complete event pronunciation."""
+    if event.ipa is None:
+        return False
+    try:
+        phone_tokens = tuple(
+            phone for phone, _start, _end in _ipa_to_arpabet_symbols(event.ipa)
+        )
+    except ValueError:
+        return False
+    return len(phone_tokens) == 1 and phone_tokens[0].rstrip("012") in _ARPABET_VOWELS
 
 
 def _natural_f0_contour(
@@ -841,7 +1147,18 @@ def _natural_f0_contour(
         if not event.rest and frame_end > frame_cursor:
             midi_pitch = int(pitches[index])
             target_frequency = 440.0 * 2.0 ** ((midi_pitch - 69) / 12.0)
-            event_f0 = source_f0[frame_cursor:frame_end]
+            single_vowel_event = _is_single_vowel_event(event)
+            max_gap_seconds = (
+                _SOULX_MAX_VOWEL_F0_GAP_SECONDS
+                if single_vowel_event
+                else _SOULX_MAX_INTERIOR_F0_GAP_SECONDS
+            )
+            max_gap_frames = max(1, int(frame_rate * max_gap_seconds))
+            event_f0 = _interpolate_short_f0_gaps(
+                source_f0[frame_cursor:frame_end],
+                max_gap_frames,
+                fill_note_edges=single_vowel_event,
+            )
             voiced = event_f0 > 0
             event_contour = contour[frame_cursor:frame_end]
             if np.any(voiced):
@@ -893,6 +1210,61 @@ def _natural_f0_contour(
             event_contour[vibrato_mask] *= np.exp2(cents_offset / 1200.0)
 
     return " ".join(f"{frequency:.10g}" for frequency in contour)
+
+
+def _score_event_frame_count(
+    event: _ScoreEvent,
+    bpm: int,
+    sample_rate: int,
+    hop_size: int,
+) -> int:
+    """Return a score event's duration rounded to the model frame grid."""
+    duration_seconds = (
+        event.duration_numerator / event.duration_denominator * 60.0 / bpm
+    )
+    return round(duration_seconds * sample_rate / hop_size)
+
+
+def _crossfade_streaming_audio(
+    previous_audio: np.ndarray,
+    context_audio: np.ndarray,
+    max_overlap_samples: int,
+) -> np.ndarray:
+    """Blend two versions of a shared score tail with constant-amplitude fades."""
+    overlap_samples = min(
+        max_overlap_samples,
+        previous_audio.size,
+        context_audio.size,
+    )
+    if overlap_samples <= 0:
+        return np.empty(0, dtype=np.float32)
+    fade_in = np.linspace(0.0, 1.0, overlap_samples, dtype=np.float32)
+    fade_out = 1.0 - fade_in
+    blended = (
+        previous_audio[-overlap_samples:] * fade_out
+        + context_audio[-overlap_samples:] * fade_in
+    )
+    return np.ascontiguousarray(blended, dtype=np.float32)
+
+
+def _fit_audio_to_score_samples(
+    audio: np.ndarray,
+    target_samples: int,
+    trailing_rest: bool,
+) -> np.ndarray:
+    """Align one inference waveform to its cumulative score frame span."""
+    if audio.size >= target_samples:
+        return np.ascontiguousarray(audio[:target_samples], dtype=np.float32)
+    missing_samples = target_samples - audio.size
+    if trailing_rest:
+        padded_audio = np.pad(audio, (0, missing_samples))
+    else:
+        padded_audio = np.pad(
+            audio,
+            (0, missing_samples),
+            mode="reflect" if audio.size > 1 else "edge",
+        )
+    return np.ascontiguousarray(padded_audio, dtype=np.float32)
 
 
 def _prepend_onset_rest(
@@ -1266,10 +1638,11 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
         report_stage(3)
         checkpoint = cast(
             Mapping[str, object],
-            torch.load(
+            # The weights-only unpickler restricts globals to PyTorch's safe allowlist.
+            torch.load(  # nosemgrep: trailofbits.python.pickles-in-pytorch.pickles-in-pytorch
                 snapshot / "model.pt",
                 map_location="cpu",
-                weights_only=False,
+                weights_only=True,
             ),
         )
         state_dict = cast(Mapping[str, torch.Tensor], checkpoint["state_dict"])
@@ -1548,21 +1921,32 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
                 raise CESNValidationError("No CESN notation found")
             text = self.cesn_to_model(text)
         sections = decode_score(text)
-        inference_sections: list[tuple[_ScoreSection, bool]] = []
+        inference_sections: list[_SoulXInferenceChunk] = []
         for section in sections:
-            chunks = _split_streaming_section(section) if streaming else (section,)
-            inference_sections.extend(
-                (chunk, chunk_index + 1 == len(chunks))
-                for chunk_index, chunk in enumerate(chunks)
-            )
+            if streaming:
+                inference_sections.extend(_streaming_inference_chunks(section))
+            else:
+                target_start_beats, target_end_beats = _score_event_beat_span(
+                    section.events,
+                    Fraction(0),
+                )
+                inference_sections.append(
+                    _SoulXInferenceChunk(
+                        section=section,
+                        section_final=True,
+                        target_start_beats=target_start_beats,
+                        target_end_beats=target_end_beats,
+                    )
+                )
         section_count = len(inference_sections)
         owned_loaders: dict[str, CEVoiceLoader] = {}
         first_chunk_time: Optional[float] = None
+        pending_boundary_audio: Optional[np.ndarray] = None
         self._apply_seed()
         try:
-            for section_index, (section, section_final) in enumerate(
-                inference_sections
-            ):
+            for section_index, inference_chunk in enumerate(inference_sections):
+                section = inference_chunk.section
+                section_final = inference_chunk.section_final
                 if section.language.split("-")[0].casefold() != "en":
                     raise CESNUnsupportedFeatureError(
                         "SoulX-Singer supports English CESN only"
@@ -1586,12 +1970,43 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
                     character_name=character_name,
                     pitch_range=loader.bundle.singing_pitch_range or (0, 127),
                 )
+                target_events = (
+                    section.events[1:]
+                    if inference_chunk.context_event is not None
+                    else section.events
+                )
+                target_start_frame = _score_beat_frame_index(
+                    inference_chunk.target_start_beats,
+                    section.bpm,
+                    model.sample_rate,
+                    model.processor.hop_size,
+                )
+                target_end_frame = _score_beat_frame_index(
+                    inference_chunk.target_end_beats,
+                    section.bpm,
+                    model.sample_rate,
+                    model.processor.hop_size,
+                )
+                target_samples = (
+                    target_end_frame - target_start_frame
+                ) * model.processor.hop_size
                 onset_preroll_frames = round(
                     _MODEL_ONSET_PREROLL_SECONDS
                     * model.sample_rate
                     / model.processor.hop_size
                 )
                 onset_preroll_samples = onset_preroll_frames * model.processor.hop_size
+                context_frames = (
+                    _score_event_frame_count(
+                        inference_chunk.context_event,
+                        section.bpm,
+                        model.sample_rate,
+                        model.processor.hop_size,
+                    )
+                    if inference_chunk.context_event is not None
+                    else 0
+                )
+                context_samples = context_frames * model.processor.hop_size
                 onset_preroll_seconds = onset_preroll_samples / model.sample_rate
                 model_metadata = _prepend_onset_rest(
                     target_metadata,
@@ -1614,6 +2029,11 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
                         performance_audio = np.ascontiguousarray(
                             np.clip(to_numpy_audio(performance), -1.0, 1.0),
                             dtype=np.float32,
+                        )
+                        performance_audio = _fit_audio_to_score_samples(
+                            performance_audio,
+                            onset_preroll_samples + context_samples + target_samples,
+                            target_events[-1].rest,
                         )
                         extracted_f0 = self._extract_performance_f0(
                             model,
@@ -1656,28 +2076,103 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
                     np.clip(to_numpy_audio(audio), -1.0, 1.0),
                     dtype=np.float32,
                 )
-                if generated_audio.size <= onset_preroll_samples:
+                target_start_sample = onset_preroll_samples + context_samples
+                if generated_audio.size <= target_start_sample:
                     raise BackendError(
                         "SoulX-Singer generated no audio after onset conditioning",
                         error_code="soulx_empty_audio",
                     )
-                section_audio = generated_audio[onset_preroll_samples:]
+                context_audio = generated_audio[
+                    onset_preroll_samples:target_start_sample
+                ]
+                section_audio = _fit_audio_to_score_samples(
+                    generated_audio[target_start_sample:],
+                    target_samples,
+                    target_events[-1].rest,
+                )
+                if inference_chunk.context_event is not None:
+                    overlap_frames = min(
+                        context_frames,
+                        max(
+                            1,
+                            round(
+                                _SOULX_STREAMING_BOUNDARY_OVERLAP_SECONDS
+                                * model.sample_rate
+                                / model.processor.hop_size
+                            ),
+                        ),
+                    )
+                    overlap_samples = overlap_frames * model.processor.hop_size
+                    if pending_boundary_audio is not None:
+                        blended_audio = _crossfade_streaming_audio(
+                            pending_boundary_audio,
+                            context_audio,
+                            overlap_samples,
+                        )
+                        section_audio = np.concatenate((blended_audio, section_audio))
+                        pending_boundary_audio = None
+                if not section_final:
+                    next_context_event = inference_sections[
+                        section_index + 1
+                    ].context_event
+                    if next_context_event is not None:
+                        next_context_frames = _score_event_frame_count(
+                            next_context_event,
+                            section.bpm,
+                            model.sample_rate,
+                            model.processor.hop_size,
+                        )
+                        overlap_frames = min(
+                            next_context_frames,
+                            max(
+                                1,
+                                round(
+                                    _SOULX_STREAMING_BOUNDARY_OVERLAP_SECONDS
+                                    * model.sample_rate
+                                    / model.processor.hop_size
+                                ),
+                            ),
+                        )
+                        overlap_samples = overlap_frames * model.processor.hop_size
+                        if overlap_samples:
+                            pending_boundary_audio = section_audio[-overlap_samples:]
+                            section_audio = section_audio[:-overlap_samples]
+                bytes_per_sample_frame = section_audio.dtype.itemsize * (
+                    math.prod(section_audio.shape[1:]) if section_audio.ndim > 1 else 1
+                )
+                output_chunk_samples = max(
+                    1,
+                    _SOULX_MAX_OUTPUT_CHUNK_BYTES // bytes_per_sample_frame,
+                )
+                output_chunk_count = math.ceil(
+                    section_audio.shape[0] / output_chunk_samples
+                )
                 if first_chunk_time is None:
                     first_chunk_time = time.monotonic()
-                yield (
-                    section_audio,
-                    model.sample_rate,
-                    {
-                        "backend": self.name,
-                        "chunk_index": section_index,
-                        "chunk_steps": section_count,
-                        "total_steps_so_far": section_index + 1,
-                        "section_caption": section.display_text,
-                        "section_final": section_final,
-                        "first_chunk_time": first_chunk_time,
-                        "is_final": section_index + 1 == section_count,
-                    },
-                )
+                for output_chunk_index, start_sample in enumerate(
+                    range(0, section_audio.shape[0], output_chunk_samples)
+                ):
+                    end_sample = min(
+                        section_audio.shape[0],
+                        start_sample + output_chunk_samples,
+                    )
+                    last_output_chunk = output_chunk_index + 1 == output_chunk_count
+                    yield (
+                        section_audio[start_sample:end_sample],
+                        model.sample_rate,
+                        {
+                            "backend": self.name,
+                            "chunk_index": section_index,
+                            "chunk_steps": section_count,
+                            "total_steps_so_far": section_index + 1,
+                            "section_caption": section.display_text,
+                            "section_final": section_final and last_output_chunk,
+                            "first_chunk_time": first_chunk_time,
+                            "is_final": (
+                                section_index + 1 == section_count and last_output_chunk
+                            ),
+                        },
+                    )
         finally:
             for loader in owned_loaders.values():
                 loader.close()

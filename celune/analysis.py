@@ -6,36 +6,34 @@ import sqlite3
 import warnings
 import threading
 import contextlib
-from pathlib import Path
 from typing import Optional, cast
 from collections.abc import Callable
 
+import numpy as np
 import torch
 import librosa
 import matplotlib
-import numpy as np
 from numpy import typing as npt
-from matplotlib import pyplot as plt
 from matplotlib import colors as mcolors
-from matplotlib.projections import PolarAxes
+from matplotlib import pyplot as plt
 from matplotlib import rcParams, font_manager
+from matplotlib.projections import PolarAxes
 
-from .i18n import string
-from .utils import run_async
-from .constants import N_A_NUMERIC
-from .typing.aliases import AudioChunk
-from .paths import huggingface_progress
-from .compat import torchao_compatibility
-from .registry.other import VOICE_EMBEDDING_MODEL
-from .cevoice import ManifestValue, default_loader
-from .registry.consent import require_model_consent
 from .cvs import (
     language_key,
     calculate_cvs,
-    record_cvs_utterance,
     word_error_counts,
+    record_cvs_utterance,
     supports_word_error_rate,
 )
+from .i18n import string
+from .paths import runtime_root, huggingface_progress
+from .utils import run_async
+from .compat import torchao_compatibility
+from .cevoice import ManifestValue, default_loader
+from .constants import N_A_NUMERIC
+from .registry.other import VOICE_EMBEDDING_MODEL
+from .typing.aliases import AudioChunk
 from .typing.analysis import (
     TextConfig,
     VoiceMatch,
@@ -44,12 +42,16 @@ from .typing.analysis import (
     EmbeddingPayload,
     EmbeddingProcessor,
 )
+from .registry.consent import (
+    is_pinned_model_revision,
+    require_model_consent,
+)
 
 matplotlib.use("Agg")
 
 # this font is included within Celune
 # check resources/fonts to find the font files
-font_path = Path(__file__).resolve().parent / "resources" / "fonts"
+font_path = runtime_root() / "resources" / "fonts"
 if font_path.exists():
     for font in font_path.iterdir():
         if font.suffix.lower() in {".ttf", ".otf"}:
@@ -337,6 +339,10 @@ def _load_embedding_model(
     if _EMBEDDING_MODEL is None or _EMBEDDING_PROCESSOR is None:
         metadata = require_model_consent(VOICE_EMBEDDING_MODEL)
         revision = metadata.revision
+        trust_remote_code = is_pinned_model_revision(
+            VOICE_EMBEDDING_MODEL,
+            revision,
+        )
         with torchao_compatibility():
             from transformers import AutoModel, AutoProcessor
 
@@ -345,7 +351,7 @@ def _load_embedding_model(
                     EmbeddingProcessor,
                     AutoProcessor.from_pretrained(
                         VOICE_EMBEDDING_MODEL,
-                        trust_remote_code=True,
+                        trust_remote_code=trust_remote_code,
                         revision=revision,
                     ),
                 )
@@ -353,7 +359,7 @@ def _load_embedding_model(
                     EmbeddingModel,
                     AutoModel.from_pretrained(
                         VOICE_EMBEDDING_MODEL,
-                        trust_remote_code=True,
+                        trust_remote_code=trust_remote_code,
                         revision=revision,
                     ),
                 )

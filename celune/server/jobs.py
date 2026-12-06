@@ -5,32 +5,40 @@ from __future__ import annotations
 
 import time
 import asyncio
-import threading
 import contextlib
 from typing import Optional, Literal
-from collections import deque
-from dataclasses import field, dataclass
 
 from pydantic import BaseModel
 
+from ..audio.encoding import audio_bytes
+from ..utils import format_error_message
+from ..typing.pipeline import SpeechStreamQueue
 from .session import ServerSession, server_session
+from ..event_bus import runtime_event_bus
+from .constants import (
+    MAX_TASK_SUBSCRIPTIONS_PER_JOB,
+)
 
 from ..i18n import string
 from ..constants import APP_NAME
-from ..exceptions import TaskSubscriptionClosed
+from ..exceptions import TaskSubscriptionLimitExceeded
+from ..dataclasses.server import SpeechJob, TaskSubscription
 from ..typing.api import TaskStatus, TaskEventName
+from ..typing.common import JSONSerializable
 
 __all__ = (
     "SpeechJob",
     "TaskEvent",
     "TaskSubscription",
+    "TaskSubscriptionLimitExceeded",
+    "collect_speech_job",
     "delete_expired_speech_jobs",
     "forget_speech_job",
     "publish_active_task_log",
     "publish_active_task_progress",
+    "publish_runtime_task_event",
     "publish_task_event",
     "publish_task_progress",
-    "remember_speech_job",
     "set_active_speech_task",
     "speech_job_snapshot",
     "subscribe_to_speech_job",
@@ -55,85 +63,6 @@ class TaskEvent(BaseModel):
     error: Optional[str] = None
 
 
-@dataclass
-class TaskSubscription:
-    """Event-loop-owned queue with a thread-safe event publisher."""
-
-    loop: asyncio.AbstractEventLoop
-    events: asyncio.Queue[Optional[TaskEvent]] = field(
-        default_factory=asyncio.Queue,
-        repr=False,
-    )
-    closed: threading.Event = field(default_factory=threading.Event)
-
-    def _enqueue(self, event: Optional[TaskEvent]) -> None:
-        """Enqueue an event or the close sentinel on the owning loop."""
-        if event is None or not self.closed.is_set():
-            self.events.put_nowait(event)
-
-    def _call_on_loop(self, event: Optional[TaskEvent]) -> None:
-        """Schedule one queue mutation on the subscription's event loop."""
-        try:
-            running_loop = asyncio.get_running_loop()
-        except RuntimeError:
-            running_loop = None
-
-        if running_loop is self.loop:
-            self._enqueue(event)
-            return
-
-        with contextlib.suppress(RuntimeError):
-            self.loop.call_soon_threadsafe(self._enqueue, event)
-
-    def put(self, event: TaskEvent) -> None:
-        """Queue one event for the subscribed WebSocket.
-
-        Args:
-            event: The typed event to deliver to the subscriber.
-        """
-        if not self.closed.is_set():
-            self._call_on_loop(event)
-
-    def close(self) -> None:
-        """Stop waiting for events without affecting the underlying task."""
-        if self.closed.is_set():
-            return
-        self.closed.set()
-        self._call_on_loop(None)
-
-    async def next_event(self) -> TaskEvent:
-        """Wait natively on the subscription's event-loop queue.
-
-        Returns:
-            TaskEvent: The next event published for this subscription.
-
-        Raises:
-            TaskSubscriptionClosed: If the subscription was closed.
-        """
-        if self.closed.is_set():
-            raise TaskSubscriptionClosed
-        event = await self.events.get()
-        if event is None:
-            raise TaskSubscriptionClosed
-        return event
-
-
-@dataclass
-class SpeechJob:
-    """In-memory state for an accepted speech request."""
-
-    status: TaskStatus
-    created_at: float
-    audio: Optional[bytes] = None
-    audio_format: Literal["flac", "wav"] = "flac"
-    error: Optional[str] = None
-    events: deque[TaskEvent] = field(
-        default_factory=lambda: deque(maxlen=256),
-        repr=False,
-    )
-    subscriptions: list[TaskSubscription] = field(default_factory=list, repr=False)
-
-
 def delete_expired_speech_jobs(
     now: float,
     session: ServerSession = server_session,
@@ -142,21 +71,14 @@ def delete_expired_speech_jobs(
     expired_ids = [
         job_id
         for job_id, job in session.speech_jobs.items()
-        if now - job.created_at > session.speech_job_ttl_seconds
+        if (
+            job.status in {"completed", "failed", "cancelled"}
+            and now - (job.updated_at if job.updated_at is not None else job.created_at)
+            > session.speech_job_ttl_seconds
+        )
     ]
     for job_id in expired_ids:
         session.speech_jobs.pop(job_id, None)
-
-
-def remember_speech_job(
-    job_id: str,
-    job: SpeechJob,
-    session: ServerSession = server_session,
-) -> None:
-    """Store one speech job and remove expired entries."""
-    with session.speech_jobs_lock:
-        delete_expired_speech_jobs(time.time(), session)
-        session.speech_jobs[job_id] = job
 
 
 def forget_speech_job(
@@ -186,8 +108,27 @@ def update_speech_job(
         if job is None:
             return
         job.status = status
+        job.updated_at = time.time()
         job.audio = audio
         job.error = error
+
+
+def publish_runtime_task_event(event: TaskEvent) -> None:
+    """Publish one speech-task transition to the unified runtime event bus."""
+    data: dict[str, JSONSerializable] = {
+        "task_id": event.task_id,
+        "event": event.event,
+        "status": event.status,
+    }
+    for key in ("message", "severity", "location", "error"):
+        value = getattr(event, key)
+        if value is not None:
+            data[key] = value
+    for key in ("current", "total"):
+        value = getattr(event, key)
+        if value is not None:
+            data[key] = value
+    runtime_event_bus.publish("task_event", data, source="api")
 
 
 def publish_task_event(
@@ -203,6 +144,7 @@ def publish_task_event(
         job.events.append(event)
         subscriptions = tuple(job.subscriptions)
 
+    publish_runtime_task_event(event)
     for subscription in subscriptions:
         subscription.put(event)
 
@@ -308,6 +250,70 @@ def publish_active_task_progress(
         )
 
 
+def collect_speech_job(
+    job_id: str,
+    chunks: SpeechStreamQueue,
+    session: ServerSession = server_session,
+    output_format: Literal["flac", "wav"] = "flac",
+) -> None:
+    """Consume a speech stream queue and store its final audio payload."""
+    try:
+        audio = b"".join(
+            audio_bytes(
+                chunks,
+                on_chunk=lambda count: publish_task_progress(
+                    job_id,
+                    current=float(count),
+                    session=session,
+                ),
+                output_format=output_format,
+            )
+        )
+    except Exception as error:
+        if task_status(job_id, session) == "cancelled":
+            set_active_speech_task(None, session)
+            return
+        update_speech_job(
+            job_id,
+            status="failed",
+            error=format_error_message(
+                string("pipeline.gen_error"),
+                error,
+                getattr(session.bound_celune, "log_level", "info"),
+            ),
+            session=session,
+        )
+        publish_task_event(
+            job_id,
+            TaskEvent(
+                task_id=job_id,
+                event="failed",
+                status="failed",
+                error="generation_failed",
+            ),
+            session,
+        )
+        set_active_speech_task(None, session)
+        return
+
+    if task_status(job_id, session) == "cancelled":
+        set_active_speech_task(None, session)
+        return
+
+    update_speech_job(job_id, status="completed", audio=audio, session=session)
+    publish_task_event(
+        job_id,
+        TaskEvent(
+            task_id=job_id,
+            event="completed",
+            status="completed",
+            location=f"/v1/speak/jobs/{job_id}",
+        ),
+        session,
+    )
+    set_active_speech_task(None, session)
+
+
 def subscribe_to_speech_job(
     job_id: str,
     session: ServerSession = server_session,
@@ -318,6 +324,8 @@ def subscribe_to_speech_job(
         job = session.speech_jobs.get(job_id)
         if job is None:
             return None
+        if len(job.subscriptions) >= MAX_TASK_SUBSCRIPTIONS_PER_JOB:
+            raise TaskSubscriptionLimitExceeded
         for event in job.events:
             subscription.put(event)
         job.subscriptions.append(subscription)
@@ -351,6 +359,7 @@ def speech_job_snapshot(
         return SpeechJob(
             status=job.status,
             created_at=job.created_at,
+            updated_at=job.updated_at,
             audio=job.audio,
             audio_format=job.audio_format,
             error=job.error,

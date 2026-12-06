@@ -15,8 +15,6 @@ import asyncio
 import threading
 import contextlib
 import subprocess
-from pathlib import Path
-from collections import abc
 from hmac import compare_digest
 from typing import (
     Union,
@@ -25,49 +23,44 @@ from typing import (
     Annotated,
     cast,
 )
+from pathlib import Path
+from collections import abc
 
-import fastapi
-import uvicorn
 import numpy as np
 import gradio as gr
+import fastapi
+import uvicorn
 from pydantic import Field, BaseModel
 from starlette import types, concurrency, datastructures
 from starlette.middleware import base as middleware_base
 
-from .i18n import string
 from . import __version__
-from .celune import Celune
-from .paths import project_root
-
-from .webui import runtime as webui
-from .audio.dsp import resample_audio
-from .typing.api import TaskCommandName
-from .typing.common import JSONSerializable
-from .dataclasses.asr import WhisperSegment
-from .server import auth as server_auth
-from .server import jobs as server_jobs
-from .constants import BASE_SR, APP_NAME
-from .webui import actions as webactions
 from .ui import resources as ui_resources
-from .typing.registry import ModelMetadata
-from .cesn import validate_singing_notation
-from .typing.pipeline import SpeechStreamQueue
-from .utils import discard, format_error_message
-from .pipeline.submission import prepare_playback_audio
-from .server.session import ServerSession, server_session
-from .pipeline.playback import force_stop_streamed_speech
-from .server.jobs import SpeechJob, TaskEvent, TaskSubscription
 from .mcp import (
     mcp_app,
     mcp_lifespan,
     configure_mcp_host_allowlist,
 )
+from .cesn import validate_singing_notation
+from .i18n import string
+from .paths import runtime_root
+from .utils import discard, format_error_message
+from .webui import actions as webactions
+from .webui import runtime as webui
+from .celune import Celune
+from .event_bus import EventSubscription, runtime_event_bus
+from .server import auth as server_auth
+from .server import jobs as server_jobs
+from .server.request_limits import UploadRequestBodyLimitMiddleware
+from .audio.dsp import resample_audio
+from .constants import BASE_SR, APP_NAME
 from .exceptions import (
     ModelConsentDeclined,
     ModelConsentRequired,
     TaskSubscriptionClosed,
     ModelCommercialUseRestricted,
 )
+from .typing.api import TaskCommandName
 from .server.auth import (
     clean_token,
     same_origin,
@@ -85,26 +78,34 @@ from .server.auth import (
     remember_webui_auth_client,
     is_webui_generation_request,
 )
+from .server.jobs import (
+    SpeechJob,
+    TaskEvent,
+    TaskSubscription,
+    collect_speech_job,
+    TaskSubscriptionLimitExceeded,
+)
+from .typing.common import JSONSerializable
 from .webui.actions import (
+    AudioUploadLimitError,
     build_webui,
     decode_uploaded_audio,
     voice_conversion_unavailable_response,
 )
 from .webui.runtime import (
     api_log,
-    flac_bytes,
-    require_celune,
     seed_webui_logs,
     append_webui_log,
     set_webui_status,
-    collect_speech_job,
-    webui_vc_mode_active,
     configure_webui_theme,
     wrap_celune_callbacks,
     subscribe_webui_events,
     get_webui_input_placeholder,
     subscribe_webui_timed_updates,
 )
+from .server.session import ServerSession, server_session
+from .dataclasses.asr import WhisperSegment
+from .typing.registry import ModelMetadata
 from .registry.consent import (
     consent_status,
     consent_details,
@@ -121,6 +122,17 @@ from .server.constants import (
     WEBUI_AUTH_PATH,
     MAX_PENDING_SPEECH_JOBS,
 )
+from .pipeline.playback import force_stop_streamed_speech
+from .pipeline.submission import prepare_playback_audio
+from .audio.encoding import (
+    audio_bytes,
+    audio_media_type,
+    audio_payload,
+    flac_bytes,
+    flac_stream_parts,
+    stream_headers,
+)
+from .server.runtime import require_celune, voice_conversion_mode_active
 
 Callable = abc.Callable
 Iterator = abc.Iterator
@@ -160,6 +172,15 @@ webui_convert_audio = webactions.webui_convert_audio
 webui_cycle_voice = webactions.webui_cycle_voice
 CeluneUI = webui.CeluneUI
 api = FastAPI(title=f"{APP_NAME}API", lifespan=mcp_lifespan)
+api.add_middleware(
+    UploadRequestBodyLimitMiddleware,
+    max_bytes=lambda: server_session.max_sfx_upload_bytes + 64 * 1024,
+    message_keys={
+        "/v1/audio/transcriptions": "api.transcription_too_large",
+        "/v1/sfx": "api.sound_too_large",
+        "/v1/convert": "api.source_audio_too_large",
+    },
+)
 
 
 def generate_api_key() -> str:
@@ -186,23 +207,6 @@ def configure_api_security(
 def resolve_api_host(token: Optional[str] = None, host: Optional[str] = None) -> str:
     """Resolve the API bind host from authentication state."""
     return server_auth.resolve_api_host(token, host)
-
-
-def audio_bytes(
-    chunks: SpeechStreamQueue,
-    on_chunk: Optional[Callable[[int], None]] = None,
-    output_format: Literal["flac", "wav", "mp3"] = "flac",
-) -> Iterator[bytes]:
-    """Yield encoded audio bytes from a speech stream for an API response."""
-    return webui.audio_bytes(chunks, on_chunk, output_format)
-
-
-def stream_headers(
-    sample_rate: int = BASE_SR,
-    output_format: Literal["flac", "wav", "mp3"] = "flac",
-) -> dict[str, str]:
-    """Return headers for a streamed audio response."""
-    return webui.stream_headers(sample_rate, output_format)
 
 
 @api.exception_handler(ModelConsentRequired)
@@ -566,16 +570,17 @@ class VersionResponse(BaseModel):
 class SpeakRequest(BaseModel):
     """Request body for asking the app to speak."""
 
-    content: str = Field(min_length=1)
+    content: str = Field(min_length=1, max_length=65_536)
     save: bool = True
     response_format: Literal["flac", "wav"] = "flac"
+    non_blocking: bool = False
 
 
 class OpenAISpeechRequest(BaseModel):
     """OpenAI audio speech request accepted by Celune's compatibility route."""
 
     model: str = Field(min_length=1, max_length=128)
-    input: str = Field(min_length=1)
+    input: str = Field(min_length=1, max_length=65_536)
     voice: str = Field(min_length=1, max_length=128)
     response_format: Literal["mp3", "flac", "wav"] = "mp3"
     speed: float = Field(default=1.0, ge=0.25, le=4.0)
@@ -587,14 +592,14 @@ class OpenAIChatMessage(BaseModel):
     """Text message accepted by the OpenAI chat-completions route."""
 
     role: Literal["system", "developer", "user", "assistant"]
-    content: str
+    content: str = Field(max_length=16_384)
 
 
 class OpenAIChatCompletionRequest(BaseModel):
     """Text chat-completion request handled by Celune's active Persona model."""
 
     model: str = Field(min_length=1, max_length=256)
-    messages: list[OpenAIChatMessage] = Field(min_length=1)
+    messages: list[OpenAIChatMessage] = Field(min_length=1, max_length=64)
     max_tokens: Optional[int] = Field(default=None, ge=1, le=4096)
     max_completion_tokens: Optional[int] = Field(default=None, ge=1, le=4096)
     temperature: float = Field(default=0.75, ge=0.0, le=2.0)
@@ -606,7 +611,7 @@ class OpenAIChatCompletionRequest(BaseModel):
 class ThinkRequest(BaseModel):
     """Request body for asking the app to think and reply."""
 
-    content: str = Field(min_length=1)
+    content: str = Field(min_length=1, max_length=65_536)
 
 
 class VoiceRequest(BaseModel):
@@ -665,8 +670,10 @@ async def authenticate_webui(
 
 
 async def _cancel_speech_job(job_id: str) -> bool:
-    """Cancel one pending speech job or stop that job when it is active."""
+    """Cancel one pending speech job or its identity-bound active request."""
+    event = TaskEvent(task_id=job_id, event="cancelled", status="cancelled")
     queued = False
+    subscriptions: tuple[TaskSubscription, ...] = ()
     with server_session.speech_jobs_lock:
         job = server_session.speech_jobs.get(job_id)
         if job is None or job.status in {"completed", "failed", "cancelled"}:
@@ -676,22 +683,26 @@ async def _cancel_speech_job(job_id: str) -> bool:
                 if request[0] == job_id:
                     server_session.speech_job_queue.remove(request)
                     break
-            job.status = "cancelled"
             queued = True
         elif server_session.active_speech_task_id != job_id:
             return False
+        job.cancel_event.set()
+        job.status = "cancelled"
+        job.updated_at = time.time()
+        job.events.append(event)
+        subscriptions = tuple(job.subscriptions)
+        celune = server_session.bound_celune
 
+    server_jobs.publish_runtime_task_event(event)
+    for subscription in subscriptions:
+        subscription.put(event)
     if queued:
-        server_jobs.publish_task_event(
-            job_id,
-            TaskEvent(task_id=job_id, event="cancelled", status="cancelled"),
-        )
         return True
 
-    celune = require_celune()
-    # noinspection PyBroadException
+    if celune is None:
+        return True
     try:
-        stopped = await celune.force_stop_speech_async()
+        await celune.force_stop_speech_request_async(job_id)
     except Exception as error:
         celune.log(
             format_error_message(
@@ -701,18 +712,6 @@ async def _cancel_speech_job(job_id: str) -> bool:
             ),
             "warning",
         )
-        return False
-    if not stopped:
-        return False
-
-    server_jobs.update_speech_job(job_id, status="cancelled")
-    server_jobs.publish_task_event(
-        job_id,
-        TaskEvent(task_id=job_id, event="cancelled", status="cancelled"),
-    )
-    with server_session.speech_jobs_lock:
-        if server_session.active_speech_task_id == job_id:
-            server_session.active_speech_task_id = None
     return True
 
 
@@ -771,7 +770,11 @@ async def speech_task_websocket(websocket: WebSocket, job_id: str) -> None:
         await websocket.close(code=4401)
         return
 
-    subscription = server_jobs.subscribe_to_speech_job(job_id)
+    try:
+        subscription = server_jobs.subscribe_to_speech_job(job_id)
+    except TaskSubscriptionLimitExceeded:
+        await websocket.close(code=4429)
+        return
     if subscription is None:
         await websocket.close(code=4404)
         return
@@ -796,6 +799,120 @@ async def speech_task_websocket(websocket: WebSocket, job_id: str) -> None:
                 await websocket.close()
 
 
+@api.websocket("/events")
+async def runtime_events_websocket(websocket: WebSocket) -> None:
+    """Stream the unified runtime event bus to an authenticated client."""
+    if not websocket_authenticated(websocket):
+        await websocket.close(code=4401)
+        return
+
+    raw_events = websocket.query_params.get("events")
+    events: Optional[frozenset[str]] = None
+    if raw_events is not None:
+        names = tuple(name.strip() for name in raw_events.split(",") if name.strip())
+        if not names or len(names) > 32 or any(len(name) > 80 for name in names):
+            await websocket.close(code=4400)
+            return
+        events = frozenset(names)
+    raw_after_id = websocket.query_params.get("after_id")
+    try:
+        after_id = int(raw_after_id) if raw_after_id is not None else None
+    except ValueError:
+        await websocket.close(code=4400)
+        return
+    if after_id is not None and after_id < 0:
+        await websocket.close(code=4400)
+        return
+
+    await websocket.accept()
+    subscription = runtime_event_bus.subscribe(
+        asyncio.get_running_loop(),
+        events=events,
+        after_id=after_id,
+    )
+    sender = asyncio.create_task(_send_runtime_events(websocket, subscription))
+    receiver = asyncio.create_task(
+        _receive_runtime_event_commands(websocket, subscription)
+    )
+    try:
+        done, pending = await asyncio.wait(
+            {sender, receiver},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for task in pending:
+            task.cancel()
+        for task in done:
+            with contextlib.suppress(asyncio.CancelledError, RuntimeError):
+                await task
+    finally:
+        runtime_event_bus.unsubscribe(subscription)
+        if websocket.client_state.name != "DISCONNECTED":
+            with contextlib.suppress(RuntimeError):
+                await websocket.close()
+
+
+async def _send_runtime_events(
+    websocket: WebSocket,
+    subscription: EventSubscription,
+) -> None:
+    """Send subscribed runtime events until the client disconnects."""
+    try:
+        while True:
+            event = await subscription.next_event()
+            await websocket.send_json(event.to_dict())
+    except (WebSocketDisconnect, RuntimeError):
+        return
+
+
+async def _receive_runtime_event_commands(
+    websocket: WebSocket,
+    subscription: EventSubscription,
+) -> None:
+    """Handle subscription filters and liveness pings for the event socket."""
+    try:
+        while True:
+            payload = await websocket.receive_json()
+            if not isinstance(payload, dict):
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "message": string("api.events_invalid_command"),
+                    }
+                )
+                continue
+            command = payload.get("type")
+            if command == "ping":
+                await websocket.send_json({"type": "pong"})
+            elif command == "subscribe":
+                names = payload.get("events")
+                if names is None:
+                    subscription.set_events(None)
+                elif (
+                    isinstance(names, list)
+                    and 0 < len(names) <= 32
+                    and all(
+                        isinstance(name, str) and 0 < len(name) <= 80 for name in names
+                    )
+                ):
+                    subscription.set_events(frozenset(names))
+                else:
+                    await websocket.send_json(
+                        {
+                            "type": "error",
+                            "message": string("api.events_invalid_filter"),
+                        }
+                    )
+            else:
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "message": string("api.events_unknown_command"),
+                    }
+                )
+    except (WebSocketDisconnect, RuntimeError):
+        return
+
+
 @api.get("/favicon.ico", include_in_schema=False)
 def favicon() -> FileResponse:
     """Favicon endpoint.
@@ -805,7 +922,7 @@ def favicon() -> FileResponse:
     """
 
     return FileResponse(
-        project_root() / "resources" / "celune.ico",
+        runtime_root() / "resources" / "celune.ico",
         media_type="image/x-icon",
     )
 
@@ -889,10 +1006,10 @@ def _openai_model_documents(celune: Optional[Celune]) -> list[dict[str, object]]
             persona_ready = celune.persona_ready and celune.vision is not None
         if persona_ready:
             model_ids.extend(("celune-current", persona_model_id(celune.config)))
-            if not webui_vc_mode_active(celune):
+            if not voice_conversion_mode_active(celune):
                 from .registry.asr import (
-                    DEFAULT_PERSONA_SPEECH_MODEL_ID,
                     WHISPER_TINY_MODEL_ID,
+                    DEFAULT_PERSONA_SPEECH_MODEL_ID,
                 )
 
                 speech_model_id = persona_config(celune.config).get("speech_model_id")
@@ -1004,15 +1121,17 @@ def webui_submit_model_consent(body: ModelConsentRequest) -> dict[str, object]:
 
 @api.post("/v1/speak", response_model=None)
 def speak(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
-    """Queue speech and stream generated audio chunks back to the caller.
+    """Queue speech and stream audio, or accept a non-blocking job request.
 
     Args:
         body: A speech request body.
 
     Returns:
-        Union[StreamingResponse, JSONResponse]: The corresponding audio stream, or a JSON error payload if generation
-        failed.
+        Union[StreamingResponse, JSONResponse]: Audio chunks or the accepted job result.
     """
+    if body.non_blocking:
+        return _enqueue_speech_request(body)
+
     celune = require_celune()
     if getattr(getattr(celune, "backend", None), "singing", False):
         return JSONResponse(
@@ -1036,7 +1155,7 @@ def speak(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
 
     return StreamingResponse(
         audio_bytes(chunks, output_format=body.response_format),
-        media_type=webui.audio_media_type(body.response_format),
+        media_type=audio_media_type(body.response_format),
         headers=stream_headers(output_format=body.response_format),
     )
 
@@ -1081,7 +1200,7 @@ def _openai_persona_mode_enabled(celune: Celune) -> bool:
 def _openai_asr_model_id(celune: Celune, requested_model: str) -> Optional[str]:
     """Resolve supported OpenAI Whisper labels to Celune's reviewed ASR models."""
     from .persona.impl import persona_config
-    from .registry.asr import DEFAULT_PERSONA_SPEECH_MODEL_ID, WHISPER_TINY_MODEL_ID
+    from .registry.asr import WHISPER_TINY_MODEL_ID, DEFAULT_PERSONA_SPEECH_MODEL_ID
 
     configured = persona_config(celune.config).get("speech_model_id")
     configured_model = (
@@ -1235,7 +1354,7 @@ async def openai_speech(
 
     return StreamingResponse(
         audio_bytes(chunks, output_format=body.response_format),
-        media_type=webui.audio_media_type(body.response_format),
+        media_type=audio_media_type(body.response_format),
         headers=stream_headers(output_format=body.response_format),
     )
 
@@ -1251,7 +1370,7 @@ async def openai_transcriptions(
 ) -> Union[dict[str, object], Response, JSONResponse]:
     """Transcribe an audio upload with the active Persona Whisper service."""
     celune = require_celune()
-    if not _openai_persona_mode_enabled(celune) or webui_vc_mode_active(celune):
+    if not _openai_persona_mode_enabled(celune) or voice_conversion_mode_active(celune):
         return _openai_error_response(
             409,
             string("api.persona_mode_unavailable"),
@@ -1294,6 +1413,13 @@ async def openai_transcriptions(
 
     try:
         audio, sample_rate = await run_in_threadpool(decode_uploaded_audio, data)
+    except AudioUploadLimitError:
+        return _openai_error_response(
+            413,
+            string("api.transcription_too_large"),
+            code="request_too_large",
+            param="file",
+        )
     except (RuntimeError, ValueError):
         return _openai_error_response(
             400,
@@ -1438,7 +1564,7 @@ def openai_chat_completions(
             code="not_ready",
         )
 
-    from .persona.conversation import build_persona_request, extract_persona_text
+    from .persona.conversation import extract_persona_text, build_persona_request
 
     try:
         persona_payload = build_persona_request(celune, user_messages[-1])
@@ -1589,7 +1715,7 @@ def speak_stream(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
         )
 
     return StreamingResponse(
-        webui.flac_stream_parts(
+        flac_stream_parts(
             chunks,
             AUDIO_STREAM_BOUNDARY,
             on_disconnect=lambda: force_stop_streamed_speech(celune),
@@ -1683,6 +1809,7 @@ def _fail_queued_speech_job(
         if job is None or job.status != "queued":
             return
         job.status = "failed"
+        job.updated_at = time.time()
         job.error = message
         event = TaskEvent(
             task_id=job_id,
@@ -1694,6 +1821,7 @@ def _fail_queued_speech_job(
         subscriptions = tuple(job.subscriptions)
         if session.active_speech_task_id == job_id:
             session.active_speech_task_id = None
+    server_jobs.publish_runtime_task_event(event)
     for subscription in subscriptions:
         subscription.put(event)
 
@@ -1706,6 +1834,8 @@ def _dispatch_speech_jobs(session: ServerSession) -> None:
                 session.speech_job_worker = None
                 return
             job_id, content, save, output_format = session.speech_job_queue[0]
+            job = session.speech_jobs.get(job_id)
+            cancel_event = job.cancel_event if job is not None else None
 
         if server_jobs.task_status(job_id, session) != "queued":
             _remove_queued_speech_job(job_id, session)
@@ -1721,7 +1851,12 @@ def _dispatch_speech_jobs(session: ServerSession) -> None:
             continue
 
         try:
-            chunks = celune.say_stream(content, save=save)
+            chunks = celune.say_stream(
+                content,
+                save=save,
+                request_id=job_id,
+                cancel_event=cancel_event,
+            )
         except Exception as error:
             _fail_queued_speech_job(job_id, error, session)
             _remove_queued_speech_job(job_id, session)
@@ -1747,6 +1882,7 @@ def _dispatch_speech_jobs(session: ServerSession) -> None:
                 ):
                     session.speech_job_queue.popleft()
                 job.status = "running"
+                job.updated_at = time.time()
                 session.active_speech_task_id = job_id
                 event = TaskEvent(
                     task_id=job_id,
@@ -1757,12 +1893,12 @@ def _dispatch_speech_jobs(session: ServerSession) -> None:
                 subscriptions = tuple(job.subscriptions)
 
         if not accepted:
-            celune.force_stop_speech()
             collect_speech_job(job_id, chunks, session, output_format)
             _remove_queued_speech_job(job_id, session)
             continue
 
         if event is not None:
+            server_jobs.publish_runtime_task_event(event)
             for subscription in subscriptions:
                 subscription.put(event)
         collect_speech_job(job_id, chunks, session, output_format)
@@ -1805,19 +1941,8 @@ def _enqueue_speech_job(
     return True
 
 
-@api.post("/v1/speak/async", response_model=None)
-def speak_async(body: SpeakRequest) -> JSONResponse:
-    """Queue speech, return immediately, and expose the eventual result as a job.
-
-    Args:
-        body: A speech request body.
-
-    Returns:
-        JSONResponse: A 202 response with the created job ID, or an error payload.
-
-    Raises:
-        Exception: If speech-job setup or queueing fails unexpectedly.
-    """
+def _enqueue_speech_request(body: SpeakRequest) -> JSONResponse:
+    """Accept speech as a bounded task and return its polling location."""
     celune = require_celune()
     if getattr(getattr(celune, "backend", None), "singing", False):
         return JSONResponse(
@@ -1827,7 +1952,6 @@ def speak_async(body: SpeakRequest) -> JSONResponse:
                 "message": string("api.singing_backend_use_sing_endpoint"),
             },
         )
-
     if celune.input_mode != "text_to_speech":
         return JSONResponse(
             status_code=409,
@@ -1837,7 +1961,7 @@ def speak_async(body: SpeakRequest) -> JSONResponse:
             },
         )
 
-    api_log("SPEAK(ASYNC)", body.content)
+    api_log("SPEAK(NON_BLOCKING)", body.content)
     job_id = uuid.uuid4().hex
     location = f"/v1/speak/jobs/{job_id}"
     if not _enqueue_speech_job(
@@ -1853,12 +1977,27 @@ def speak_async(body: SpeakRequest) -> JSONResponse:
                 "message": string("webui.busy_try_again"),
             },
         )
-
     return JSONResponse(
         status_code=202,
         content={"status": "accepted", "job_id": job_id, "location": location},
         headers={"Location": location},
     )
+
+
+@api.post("/v1/speak/async", response_model=None)
+def speak_async(body: SpeakRequest) -> JSONResponse:
+    """Queue speech, return immediately, and expose the eventual result as a job.
+
+    Args:
+        body: A speech request body.
+
+    Returns:
+        JSONResponse: A 202 response with the created job ID, or an error payload.
+
+    Raises:
+        Exception: If speech-job setup or queueing fails unexpectedly.
+    """
+    return _enqueue_speech_request(body)
 
 
 @api.post("/v1/think", response_model=None)
@@ -1929,7 +2068,7 @@ def speak_job(job_id: str) -> Union[Response, JSONResponse]:
 
     return Response(
         content=job.audio
-        or webui.audio_payload(
+        or audio_payload(
             np.empty((0, 2), dtype=np.float32),
             job.audio_format,
         ),
@@ -2049,6 +2188,14 @@ async def sfx(
     try:
         audio, sr = decode_uploaded_audio(data)
         audio = resample_audio(audio, sr)
+    except AudioUploadLimitError:
+        return JSONResponse(
+            status_code=413,
+            content={
+                "error": "request_too_large",
+                "message": string("api.sound_too_large"),
+            },
+        )
     except Exception as error:
         celune.log(
             format_error_message(
@@ -2103,7 +2250,7 @@ async def convert_audio(
         failed.
     """
     celune = require_celune()
-    if not webui_vc_mode_active(celune):
+    if not voice_conversion_mode_active(celune):
         return voice_conversion_unavailable_response()
 
     filename = file.filename or f"convert_{uuid.uuid4()}"
@@ -2122,6 +2269,14 @@ async def convert_audio(
     # noinspection PyBroadException
     try:
         audio, sample_rate = decode_uploaded_audio(data)
+    except AudioUploadLimitError:
+        return JSONResponse(
+            status_code=413,
+            content={
+                "error": "request_too_large",
+                "message": string("api.source_audio_too_large"),
+            },
+        )
     except Exception as error:
         celune.log(
             format_error_message(

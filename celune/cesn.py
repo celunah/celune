@@ -37,6 +37,25 @@ class CESNTuplet(NamedTuple):
     normal_count: int
 
 
+class CESNTimeSignature(NamedTuple):
+    """A time signature with denominator unit and units per measure."""
+
+    unit: int
+    measure: int
+
+    @property
+    def measure_duration_beats(self) -> Fraction:
+        """Return the exact measure length in quarter-note beats."""
+        return Fraction(self.measure * 4, self.unit)
+
+    def duration_units(self, duration_beats: Fraction) -> Fraction:
+        """Convert quarter-note beats to the signature's note-value units."""
+        return duration_beats * self.unit / 4
+
+
+_DEFAULT_TIME_SIGNATURE = CESNTimeSignature(4, 4)
+
+
 class CESNVibrato(NamedTuple):
     """One note-local vibrato depth, speed, and note-value delay."""
 
@@ -91,6 +110,17 @@ class CESNNotePair(NamedTuple):
     slur_from_previous: bool = False
 
 
+class CESNEventTiming(NamedTuple):
+    """Exact timeline position and meter-relative location of one event."""
+
+    event: Union[CESNNotePair, CESNRestEvent]
+    start_beats: Fraction
+    duration_beats: Fraction
+    time_signature: CESNTimeSignature
+    measure_index: int
+    beat_offset: Fraction
+
+
 class CESNSinger(NamedTuple):
     """A resolved CECHAR v5 pack selected by its character name."""
 
@@ -111,6 +141,7 @@ class CESNBlock:
     _source_ipa_spans: tuple[Optional[tuple[int, int]], ...] = field(
         default=(), compare=False, repr=False
     )
+    time_signature: CESNTimeSignature = field(default=_DEFAULT_TIME_SIGNATURE)
 
     @property
     def pairs(self) -> tuple[CESNNotePair, ...]:
@@ -118,13 +149,36 @@ class CESNBlock:
         return tuple(event for event in self.events if isinstance(event, CESNNotePair))
 
     @property
-    def source_note_spans(self):
-        """Property for CESN source note spans."""
+    def duration_beats(self) -> Fraction:
+        """Return this block's exact total duration in quarter-note beats."""
+        return sum(
+            (
+                event.duration_beats
+                if isinstance(event, CESNRestEvent)
+                else event.event.duration_beats
+                for event in self.events
+            ),
+            Fraction(0),
+        )
+
+    @property
+    def duration_units(self) -> Fraction:
+        """Return this block's duration in the active signature's note units."""
+        return self.time_signature.duration_units(self.duration_beats)
+
+    @property
+    def duration_measures(self) -> Fraction:
+        """Return this block's exact duration as a fraction of a measure."""
+        return self.duration_units / self.time_signature.measure
+
+    @property
+    def source_note_spans(self) -> tuple[Optional[tuple[int, int]], ...]:
+        """Return source spans for each event that came from a note list."""
         return self._source_note_spans
 
     @property
-    def source_ipa_spans(self):
-        """Property for CESN source IPA spans."""
+    def source_ipa_spans(self) -> tuple[Optional[tuple[int, int]], ...]:
+        """Return source spans for each event's aligned pronunciation."""
         return self._source_ipa_spans
 
 
@@ -138,6 +192,49 @@ class CESNSection:
     language: str
     singer: Optional[CESNSinger]
     blocks: tuple[CESNBlock, ...]
+
+    @property
+    def event_timings(self) -> tuple[CESNEventTiming, ...]:
+        """Return exact event offsets and measure positions within this section."""
+        timings: list[CESNEventTiming] = []
+        start_beats = Fraction(0)
+        meter_start_beats = Fraction(0)
+        measure_base = 0
+        active_signature: Optional[CESNTimeSignature] = None
+
+        for block in self.blocks:
+            signature = block.time_signature
+            if active_signature != signature:
+                if active_signature is not None:
+                    elapsed_units = active_signature.duration_units(
+                        start_beats - meter_start_beats
+                    )
+                    measure_base += math.ceil(elapsed_units / active_signature.measure)
+                active_signature = signature
+                meter_start_beats = start_beats
+
+            for event in block.events:
+                duration_beats = (
+                    event.duration_beats
+                    if isinstance(event, CESNRestEvent)
+                    else event.event.duration_beats
+                )
+                elapsed_units = signature.duration_units(
+                    start_beats - meter_start_beats
+                )
+                measure_index = measure_base + elapsed_units // signature.measure
+                timings.append(
+                    CESNEventTiming(
+                        event=event,
+                        start_beats=start_beats,
+                        duration_beats=duration_beats,
+                        time_signature=signature,
+                        measure_index=measure_index,
+                        beat_offset=elapsed_units % signature.measure,
+                    )
+                )
+                start_beats += duration_beats
+        return tuple(timings)
 
 
 class _CESNJoinMarker(NamedTuple):
@@ -190,6 +287,7 @@ def _parse_cesn(
     """Parse CESN directives, align pronunciation, and return fixed-state sections.
 
     Each section begins when its singer, language, BPM, key, or scale changes.
+    Time-signature changes annotate following blocks without splitting sections.
     Every pitched note requires one dot-separated pronunciation syllable. Raw
     IPA is retained and marked X-SAMPA is converted to IPA. The original lyrics
     remain intact on each block. No spelling-based syllabification is performed.
@@ -235,6 +333,7 @@ def _parse_cesn(
     resolved_singers: dict[str, CESNSinger] = {}
     active_tuplet: Optional[CESNTuplet] = None
     tuplet_remaining = 0
+    time_signature = _DEFAULT_TIME_SIGNATURE
 
     def close_section() -> None:
         nonlocal section_state, section_blocks
@@ -422,6 +521,7 @@ def _parse_cesn(
             CESNBlock(
                 lyrics=lyrics,
                 events=tuple(event_items),
+                time_signature=time_signature,
                 _source_note_spans=tuple(source_note_spans),
                 _source_ipa_spans=tuple(source_ipa_spans),
             ),
@@ -439,7 +539,14 @@ def _parse_cesn(
                 CESNRestEvent,
                 apply_tuplet((CESNRestEvent(note_type, False),))[0],
             )
-            append_block(CESNBlock(lyrics="", events=(rest,)), pending_state)
+            append_block(
+                CESNBlock(
+                    lyrics="",
+                    events=(rest,),
+                    time_signature=time_signature,
+                ),
+                pending_state,
+            )
         pending_events = None
         pending_event_spans = ()
         pending_lyrics = []
@@ -503,7 +610,7 @@ def _parse_cesn(
         if (
             pending_has_no_lyrics
             and pending_has_pitched_notes
-            and directive in {"bpm", "lang", "singer", "slur"}
+            and directive in {"bpm", "lang", "singer", "slur", "u"}
         ):
             raise CESNValidationError(
                 "CESN settings and feature tags must precede the note list"
@@ -658,6 +765,14 @@ def _parse_cesn(
             active_tuplet = _parse_tuplet(argument)
             tuplet_remaining = active_tuplet.actual_count
             active_tuplet_span = (start, end)
+            continue
+
+        if directive == "u":
+            if not separator:
+                raise CESNValidationError(
+                    "CESN time signature requires unit and measure fields"
+                )
+            time_signature = _parse_time_signature(tag)
             continue
 
         if directive == "slide":
@@ -827,9 +942,9 @@ def parse_cesn(
 def render_cesn(sections: tuple[CESNSection, ...]) -> str:
     """Render parsed sections as one canonical, section-marked CESN string.
 
-    Each block keeps its original lyric text and groups its notes with their
-    explicitly segmented IPA syllables. Slurs, explicit rests, and automatic
-    punctuation rests retain their event order.
+    Each block keeps its original lyric text, active time signature, and notes
+    with explicitly segmented IPA syllables. Slurs, explicit rests, and
+    automatic punctuation rests retain their event order.
 
     Args:
         sections: Parsed CESN sections in inference order.
@@ -838,6 +953,7 @@ def render_cesn(sections: tuple[CESNSection, ...]) -> str:
         str: Canonical notation with repeated settings at every section boundary.
     """
     rendered: list[str] = []
+    time_signature = _DEFAULT_TIME_SIGNATURE
     for section in sections:
         rendered.append(
             f"[bpm:{section.bpm},key:{section.key},scale:{section.scale}]"
@@ -846,6 +962,11 @@ def render_cesn(sections: tuple[CESNSection, ...]) -> str:
         if section.singer is not None:
             rendered.append(f"[singer:{section.singer.name}]")
         for block in section.blocks:
+            if block.time_signature != time_signature:
+                rendered.append(
+                    f"[u:{block.time_signature.unit},m:{block.time_signature.measure}]"
+                )
+                time_signature = block.time_signature
             items = block.events
             if not items:
                 rendered.append(block.lyrics)
@@ -1014,6 +1135,35 @@ def _parse_tuplet(value: str) -> CESNTuplet:
             "CESN tuplet counts must be positive and actual must exceed one"
         )
     return CESNTuplet(actual_count, normal_count)
+
+
+def _parse_time_signature(tag: str) -> CESNTimeSignature:
+    """Validate a time signature tag containing ``u`` and ``m`` fields."""
+    fields: dict[str, str] = {}
+    for field_text in tag.strip().strip("[]").split(","):
+        name, separator, value = field_text.partition(":")
+        name = name.strip().casefold()
+        value = value.strip()
+        if not separator or name not in {"u", "m"} or name in fields:
+            raise CESNValidationError(
+                "CESN time signature must contain unique u and m fields"
+            )
+        fields[name] = value
+    if set(fields) != {"u", "m"} or any(
+        re.fullmatch(r"[0-9]+", value) is None for value in fields.values()
+    ):
+        raise CESNValidationError(
+            "CESN time signature must contain positive integer unit and measure values"
+        )
+    unit = int(fields["u"])
+    measure = int(fields["m"])
+    if unit not in {1, 2, 4, 8, 16, 32}:
+        raise CESNValidationError(
+            "CESN time signature unit must be 1, 2, 4, 8, 16, or 32"
+        )
+    if measure < 1:
+        raise CESNValidationError("CESN time signature measure must be positive")
+    return CESNTimeSignature(unit, measure)
 
 
 def _event_duration_beats(

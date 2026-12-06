@@ -1,9 +1,9 @@
 # Extensions
 
-Extensions are Python modules or Lua scripts loaded from the repository's
-`extensions/` directory. They run inside the Celune process and use the same
-core engine. They are not isolated backend workers. Treat third-party
-extensions as trusted code.
+Extensions are Python modules or Lua scripts loaded from Celune's data
+`extensions/` directory. In portable mode this is `data/extensions/` beside the
+runtime. They run inside the Celune process and use the same core engine. They
+are not isolated backend workers. Treat third-party extensions as trusted code.
 
 ## Minimal extension
 
@@ -58,8 +58,10 @@ def after_generation(event) -> None:
 ```
 
 The manager supports `register`, `unregister`, `invoke`, `list_extensions`,
-and automatic loading of `.py` and `.lua` files from `extensions`. Python and
-Lua examples can live in the directory together. `/invoke NAME [ARGS...]`
+and automatic loading of `.py` and `.lua` files from the data `extensions/`
+directory. Python and Lua examples can live in the directory together.
+`extensions/test.py` and `extensions/test.lua` in the source tree are examples,
+not automatically loaded. `/invoke NAME [ARGS...]`
 calls an extension by name and `/extensions` lists what loaded successfully.
 
 ## Lua extensions

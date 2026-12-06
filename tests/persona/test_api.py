@@ -104,6 +104,7 @@ class _FakeGenerativeModel:
 
     def __init__(self) -> None:
         self.device = "cpu"
+        self.generation_config: Optional[runtime.GenerationConfig] = None
         self.calls: list[dict[str, RecordedKwargValue]] = []
 
     def generate(self, **kwargs) -> runtime.torch.Tensor:
@@ -223,6 +224,145 @@ class TestPersonaApi:
                 "model_loader": model_loader,
                 "tokenizer_loader": tokenizer_loader,
             }
+
+    def test_raon_loads_as_text_only_auto_model(self) -> None:
+        """Load the pinned Raon architecture without a vision processor."""
+        model = _FakeModel()
+        tokenizer = _FakeTokenizer()
+        backend = runtime.PersonaBackend()
+        metadata = get_model_metadata("KRAFTON/Raon-1-nano")
+        assert metadata is not None
+        with (
+            mock.patch(
+                "celune.persona.runtime.require_model_consent",
+                return_value=metadata,
+            ),
+            mock.patch(
+                "celune.persona.runtime.AutoConfig.from_pretrained",
+                return_value=SimpleNamespace(model_type="raon1_nano"),
+            ),
+            mock.patch(
+                "celune.persona.runtime.AutoModelForCausalLM.from_pretrained",
+                return_value=model,
+            ) as model_loader,
+            mock.patch(
+                "celune.persona.runtime.AutoTokenizer.from_pretrained",
+                return_value=tokenizer,
+            ) as tokenizer_loader,
+            mock.patch(
+                "celune.persona.runtime.AutoProcessor.from_pretrained"
+            ) as processor_loader,
+        ):
+            backend.load("KRAFTON/Raon-1-nano", "none")
+
+        assert backend.model is model
+        assert backend.tokenizer is tokenizer
+        assert backend.processor is None
+        assert backend.model_type == "raon1_nano"
+        assert not backend.supports_vision
+        model_loader.assert_called_once_with(
+            "KRAFTON/Raon-1-nano",
+            trust_remote_code=True,
+            revision=metadata.revision,
+            device_map="auto",
+            dtype=runtime.torch.bfloat16,
+        )
+        tokenizer_loader.assert_called_once_with(
+            "KRAFTON/Raon-1-nano",
+            trust_remote_code=True,
+            revision=metadata.revision,
+        )
+        processor_loader.assert_not_called()
+
+    def test_custom_persona_model_does_not_enable_remote_code(self) -> None:
+        """Load custom model IDs without executing repository Python code."""
+        metadata = SimpleNamespace(
+            model_id="custom/model",
+            revision="c" * 40,
+        )
+        backend = runtime.PersonaBackend()
+        model = _FakeModel()
+        processor = _FakeProcessor()
+        with (
+            mock.patch(
+                "celune.persona.runtime.require_model_consent",
+                return_value=metadata,
+            ),
+            self._mock_qwen_vl_load(
+                processor=processor,
+                model=model,
+            ) as loaders,
+        ):
+            backend.load("custom/model", "none")
+
+        assert loaders["config_loader"].call_args.kwargs["trust_remote_code"] is False
+        assert loaders["model_loader"].call_args.kwargs["trust_remote_code"] is False
+        assert (
+            loaders["processor_loader"].call_args.kwargs["trust_remote_code"] is False
+        )
+
+    def test_raon_quantized_load_compresses_the_per_layer_table(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Apply the custom table quantizer silently alongside BitsAndBytes."""
+        caplog.set_level("INFO", logger="celune.persona.runtime")
+        metadata = get_model_metadata("KRAFTON/Raon-1-nano")
+        assert metadata is not None
+        model = _FakeModel()
+        backend = runtime.PersonaBackend()
+        with (
+            mock.patch(
+                "celune.persona.runtime.require_model_consent",
+                return_value=metadata,
+            ),
+            mock.patch(
+                "celune.persona.runtime.torch.cuda.is_available", return_value=True
+            ),
+            mock.patch(
+                "celune.persona.runtime.AutoConfig.from_pretrained",
+                return_value=SimpleNamespace(model_type="raon1_nano"),
+            ),
+            mock.patch(
+                "celune.persona.runtime.AutoModelForCausalLM.from_pretrained",
+                return_value=model,
+            ),
+            mock.patch(
+                "celune.persona.runtime.AutoTokenizer.from_pretrained",
+                return_value=_FakeTokenizer(),
+            ),
+            mock.patch(
+                "celune.persona.runtime.quantize_raon_per_layer_table",
+                return_value=1024,
+            ) as quantize_table,
+        ):
+            backend.load("KRAFTON/Raon-1-nano", "4bit")
+
+        quantize_table.assert_called_once_with(model, 4)
+        assert backend.model is model
+        assert backend.quantization == "4bit"
+        assert "Quantized Raon PLE table" not in caplog.text
+
+    def test_raon_generation_uses_its_stateful_cache_and_presence_penalty(
+        self,
+    ) -> None:
+        """Preserve Raon's custom cache and recommended repetition penalty."""
+        backend = runtime.PersonaBackend()
+        backend.tokenizer = cast(runtime.PersonaTokenizer, _FakeTokenizer())
+        model = _FakeGenerativeModel()
+        backend.model = cast(runtime.PersonaModel, model)
+        backend.model_id = "KRAFTON/Raon-1-nano"
+        backend.model_type = "raon1_nano"
+        with mock.patch.object(
+            backend,
+            "_build_inputs",
+            return_value={"input_ids": runtime.torch.tensor([[1, 2]])},
+        ):
+            backend.generate(runtime.GenerateRequest(user="hello"))
+
+        kwargs = model.calls[0]
+        assert kwargs["presence_penalty"] == 1.5
+        assert "cache_implementation" not in kwargs
+        assert "past_key_values" not in kwargs
 
     def test_runtime_clamps_quantization_and_rejects_disabled_persona(self) -> None:
         """Verify VRAM presets constrain direct Persona runtime usage."""
@@ -352,13 +492,20 @@ class TestPersonaApi:
 
     def test_persona_registry_derives_supported_variants_and_tiers(self) -> None:
         """Verify every Persona catalog entry has a pinned revision and tier."""
-        assert len(LLM_MODELS) == 14
+        assert len(LLM_MODELS) == 15
 
         for metadata in LLM_MODELS:
             assert (remote_code_model_revision(metadata.model_id)) == (
                 metadata.revision
             )
             assert (persona_model_tier(metadata.model_id)) == (metadata.tier)
+            expected_vision = metadata.model_id != "KRAFTON/Raon-1-nano"
+            assert metadata.supports_vision is expected_vision
+
+        raon = get_model_metadata("KRAFTON/Raon-1-nano")
+        assert raon is not None
+        assert raon.supports_vision is False
+        assert raon.to_dict()["supports_vision"] is False
 
     def test_load_requires_consent_for_unknown_models_before_loading(self) -> None:
         """Verify unregistered Persona repositories stop before model loading."""
@@ -548,6 +695,63 @@ class TestPersonaApi:
         assert model.calls[0]["max_new_tokens"] == 4
         assert response.prompt_tokens == 12
         assert response.completion_tokens == 4
+
+    def test_generation_uses_a_copy_of_the_model_generation_config(self) -> None:
+        """Pass request generation controls through a copied GenerationConfig."""
+        backend = runtime.PersonaBackend()
+        backend.processor = cast(runtime.PersonaProcessor, _FakeProcessor())
+        backend.tokenizer = cast(runtime.PersonaTokenizer, _FakeTokenizer())
+        model = _FakeGenerativeModel()
+        original_config = runtime.GenerationConfig(
+            max_new_tokens=11,
+            do_sample=True,
+            temperature=0.8,
+            top_p=0.95,
+            repetition_penalty=1.1,
+            pad_token_id=3,
+        )
+        model.generation_config = original_config
+        backend.model = cast(runtime.PersonaModel, model)
+        backend.model_id = "fixture/model"
+        backend.quantization = "4bit"
+
+        with mock.patch.object(
+            backend,
+            "_build_inputs",
+            return_value={"input_ids": runtime.torch.tensor([[1, 2]])},
+        ):
+            backend.generate(
+                runtime.GenerateRequest(
+                    user="hello",
+                    context_space=16,
+                    max_new_tokens=4,
+                    temperature=0.6,
+                    top_p=0.7,
+                    repetition_penalty=1.3,
+                )
+            )
+
+        kwargs = model.calls[0]
+        generation_config = kwargs["generation_config"]
+        assert isinstance(generation_config, runtime.GenerationConfig)
+        assert generation_config is not original_config
+        assert generation_config.max_new_tokens == 4
+        assert generation_config.do_sample is True
+        assert generation_config.temperature == 0.6
+        assert generation_config.top_p == 0.7
+        assert generation_config.repetition_penalty == 1.3
+        assert generation_config.pad_token_id == 7
+        assert original_config.max_new_tokens == 11
+        assert original_config.temperature == 0.8
+        assert original_config.pad_token_id == 3
+        assert not {
+            "max_new_tokens",
+            "do_sample",
+            "temperature",
+            "top_p",
+            "repetition_penalty",
+            "pad_token_id",
+        }.intersection(kwargs)
 
     def test_persona_client_response_keeps_local_token_usage(self) -> None:
         """Keep exact generation usage available to Celune's local agent bridge."""

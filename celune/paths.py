@@ -13,9 +13,9 @@ import sysconfig
 import threading
 import contextlib
 import contextvars
+from typing import Union, Literal, Optional, NamedTuple, cast
 from pathlib import Path
 from collections.abc import Callable, Generator
-from typing import Union, Literal, Optional, cast, NamedTuple
 
 from .constants import APP_NAME, APP_SLUG
 
@@ -422,10 +422,10 @@ def _looks_like_repo_root(path: Path) -> bool:
 
 
 def _compiled_project_root() -> Path:
-    """Resolve the repository root for compiled launches started from bin/."""
+    """Resolve the packaged distribution root for compiled launches."""
     executable_dir = Path(sys.argv[0]).resolve().parent
 
-    for candidate in (executable_dir, executable_dir.parent):
+    for candidate in (executable_dir, *executable_dir.parents[:3]):
         if _looks_like_repo_root(candidate):
             return candidate
 
@@ -433,15 +433,22 @@ def _compiled_project_root() -> Path:
 
 
 def app_data_dir(create: bool = False) -> Path:
-    """Return Celune's user data directory.
+    """Return Celune's portable or user-local data directory.
 
     Args:
         create: Whether this directory should be created before being returned.
 
     Returns:
-        Path: Celune's user data directory.
+        Path: Celune's active data directory.
     """
-    path = Path(user_data_dir(APP_NAME, appauthor=False))
+    portable_root = runtime_root()
+    portable_mode = (portable_root / "celune.portable").is_file() or os.getenv(
+        "CELUNE_PORTABLE", ""
+    ).strip().lower() in {"1", "true", "yes", "on", "enabled"}
+    if portable_mode:
+        path = portable_root / "data"
+    else:
+        path = Path(user_data_dir(APP_NAME, appauthor=False))
     if create:
         path.mkdir(parents=True, exist_ok=True)
     return path
@@ -644,6 +651,21 @@ def configure_temp_environment() -> None:
     tempfile.tempdir = environment["TMPDIR"]
 
 
+def extensions_data_dir(create: bool = False) -> Path:
+    """Return the directory containing user-installed extensions.
+
+    Args:
+        create: Whether this directory should be created before being returned.
+
+    Returns:
+        Path: Celune's extensions directory inside the active data folder.
+    """
+    path = app_data_dir(create=create) / "extensions"
+    if create:
+        path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def voices_data_dir(create: bool = False) -> Path:
     """Return the user-local directory containing installed voice packs.
 
@@ -772,7 +794,7 @@ def main_window_log_path(create_parent: bool = False) -> Path:
 
 
 def outputs_dir(create: bool = False) -> Path:
-    """Return the repository-local generated outputs directory.
+    """Return the generated outputs directory in Celune's data directory.
 
     Args:
         create: Whether the directory should be created before being returned.
@@ -780,17 +802,32 @@ def outputs_dir(create: bool = False) -> Path:
     Returns:
         Path: Celune's generated outputs directory.
     """
-    path = project_root() / "outputs"
+    path = app_data_dir(create=create) / "outputs"
     if create:
         path.mkdir(parents=True, exist_ok=True)
     return path
 
 
-def project_root() -> Path:
-    """Return the repository root containing Celune's bundled defaults.
+def runtime_root() -> Path:
+    """Return the directory containing the running Celune distribution.
+
+    Source launches resolve to the checkout root. Compiled launches resolve to
+    the bundled distribution root, independently of Git metadata.
 
     Returns:
-        Path: Celune's repository root directory.
+        Path: The installed runtime directory.
+    """
+    if running_compiled():
+        return _compiled_project_root()
+
+    return Path(__file__).resolve().parent.parent
+
+
+def project_root() -> Path:
+    """Return the source or distribution root used by Git-based operations.
+
+    Returns:
+        Path: Celune's source checkout or packaged distribution root.
     """
     if running_compiled():
         return _compiled_project_root()
@@ -803,7 +840,7 @@ def core_python_executable() -> Path:
     if running_compiled():
         interpreter_name = "python.exe" if os.name == "nt" else "python"
         return (
-            project_root()
+            runtime_root()
             / ".venv"
             / ("Scripts" if os.name == "nt" else "bin")
             / interpreter_name
@@ -832,16 +869,16 @@ def default_config_path() -> Path:
     Returns:
         Path: Celune's default configuration file path.
     """
-    return project_root() / "default_config.yaml"
+    return runtime_root() / "default_config.yaml"
 
 
 def legacy_config_path() -> Path:
-    """Return the historical repo-root config file path.
+    """Return the historical root-level config file path.
 
     Returns:
         Path: Celune's legacy configuration file path.
     """
-    return project_root() / "config.yaml"
+    return runtime_root() / "config.yaml"
 
 
 def ensure_config_path(

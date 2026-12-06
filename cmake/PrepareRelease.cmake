@@ -11,16 +11,6 @@ if(NOT _revision_result EQUAL 0)
     message(FATAL_ERROR "A valid Git revision is required to build a release: ${_revision_error}")
 endif()
 
-execute_process(
-    COMMAND "${PYTHON_EXECUTABLE}" "${REPO_ROOT}/scripts/root.py"
-    WORKING_DIRECTORY "${REPO_ROOT}"
-    RESULT_VARIABLE _root_result
-    ERROR_VARIABLE _root_error
-)
-if(NOT _root_result EQUAL 0)
-    message(FATAL_ERROR "Failed to update .celune-root: ${_root_error}")
-endif()
-
 if(WIN32)
     execute_process(COMMAND taskkill /IM celune.exe /F OUTPUT_QUIET ERROR_QUIET)
     execute_process(COMMAND taskkill /IM celune-bin.exe /F OUTPUT_QUIET ERROR_QUIET)
@@ -36,7 +26,7 @@ else()
 endif()
 
 file(MAKE_DIRECTORY "${OUTPUT_DIR}")
-file(REMOVE "${OUTPUT_DIR}/celune" "${OUTPUT_DIR}/celune.exe")
+file(REMOVE "${OUTPUT_DIR}/bin/celune" "${OUTPUT_DIR}/celune.exe")
 file(REMOVE_RECURSE
     "${ARCHIVE_PATH}"
     "${OUTPUT_DIR}/celune.AppImage"
@@ -49,3 +39,14 @@ file(REMOVE_RECURSE
     "${OUTPUT_DIR}/vcruntime140.dll"
     "${OUTPUT_DIR}/celune-bin.cmd"
 )
+
+execute_process(
+    COMMAND "${PYTHON_EXECUTABLE}" "${REPO_ROOT}/scripts/root.py"
+        --output "${OUTPUT_DIR}/.celune-root"
+    WORKING_DIRECTORY "${REPO_ROOT}"
+    RESULT_VARIABLE _root_result
+    ERROR_VARIABLE _root_error
+)
+if(NOT _root_result EQUAL 0)
+    message(FATAL_ERROR "Failed to generate release .celune-root: ${_root_error}")
+endif()

@@ -2,9 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 set -euo pipefail
 
-appimage_path="${APPIMAGE:-$0}"
-appimage_dir="$(cd "$(dirname "$(readlink -f "$appimage_path")")" && pwd)"
-launcher="$appimage_dir/celune"
+appimage_dir="${APPDIR:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)}"
+launcher="$appimage_dir/usr/bin/celune"
 
 if [[ ! -x "$launcher" ]]; then
     echo "Celune launcher not found beside AppImage: $launcher" >&2

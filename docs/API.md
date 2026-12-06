@@ -1,6 +1,7 @@
 # REST API
 
-Celune can expose a local REST API for speech, singing, sound effects, and voice control.
+Celune can expose a local REST API for speech, singing, sound effects, and voice
+control.
 The API is enabled by default in `default_config.yaml`:
 
 ```yaml
@@ -11,6 +12,9 @@ api:
   token: null
   rate_limit_per_minute: 60
 ```
+
+Audio upload endpoints accept files up to 25 MiB and cap decoded audio at
+16,777,216 sample values across all channels. Oversized uploads return `413`.
 
 ## Access and authentication
 
@@ -70,7 +74,8 @@ from celune.api import generate_api_key
 new_key = generate_api_key()
 ```
 
-`celune.api.get_or_create_api_key(configured_key: Optional[str] = None, path: Optional[Path] = None) -> str`
+`celune.api.get_or_create_api_key(configured_key: Optional[str] = None, path:
+Optional[Path] = None) -> str`
 uses a configured key first, then `CELUNE_API_TOKEN`, and otherwise loads or
 creates the persisted generated key. Its optional `path` argument selects a
 different key file:
@@ -103,7 +108,7 @@ api_key = key_file.read_text(encoding="utf-8").strip()
 | `GET` | `/ui/key` | Show the API-key prompt when authentication is enabled. |
 | `POST` | `/ui/key` | Exchange the API key for a browser WebUI session. |
 | `POST` | `/v1/think` | Ask Celune to think through Persona and reply asynchronously through the application's normal speech pipeline. |
-| `POST` | `/v1/speak` | Queue speech and return one complete FLAC or WAV response. |
+| `POST` | `/v1/speak` | Stream audio by default, or accept a job with `non_blocking: true`. |
 | `POST` | `/v1/audio/speech` | Accept the OpenAI audio speech request shape and return MP3, FLAC, or WAV. |
 | `POST` | `/v1/audio/transcriptions` | Transcribe an uploaded audio file with the current Persona Whisper model. |
 | `POST` | `/v1/chat/completions` | Generate a text completion with the current Persona LLM. |
@@ -112,6 +117,7 @@ api_key = key_file.read_text(encoding="utf-8").strip()
 | `POST` | `/v1/speak/async` | Add speech to the bounded FIFO and return `202 Accepted` with a job ID. |
 | `GET` | `/v1/speak/jobs/{job_id}` | Poll an async speech job. Returns `202` while pending and its selected audio format when complete. |
 | `POST` | `/v1/speak/jobs/{job_id}/cancel` | Cancel a queued job or stop an active async speech job. |
+| `WebSocket` | `/events` | Subscribe to Celune's unified runtime event stream. |
 | `WebSocket` | `/v1/ws/tasks/{job_id}` | Replay and stream typed lifecycle events for an async speech job. |
 | `POST` | `/v1/voice` | Change the active voice. |
 | `POST` | `/v1/sfx` | Upload and play a sound effect. |
@@ -146,8 +152,9 @@ consent modal with license details, restriction flags, and the source link.
 
 `GET /v1/models` lists the built-in catalog, including model ID, display name,
 category, pinned revision, license and license URL, non-commercial and
-research-only flags, consent state, whether commercial mode is enabled, and
-whether each model's reviewed terms confirm commercial use. Custom model
+research-only flags, optional `supports_vision` capability, consent state,
+whether commercial mode is enabled, and whether each model's reviewed terms
+confirm commercial use. Custom model
 metadata is included in a `428 Precondition Required` response when an
 operation first needs consent. When commercial mode blocks a model operation,
 Celune returns `403 Forbidden` with the model metadata and a localized reason.
@@ -170,14 +177,17 @@ The JSON models are intentionally small:
 {"content":"Hello from Celune.","save":true}
 ```
 
-`SpeakRequest.content` is a non-empty string, `save` defaults to `true`, and
-`response_format` defaults to `flac`. The supported formats are `flac` and
-`wav`. `ThinkRequest` has `content`. `VoiceRequest` has `voice_name`.
+`SpeakRequest.content` is a non-empty string, `save` defaults to `true`,
+`response_format` defaults to `flac`, and `non_blocking` defaults to `false`.
+The supported formats are `flac` and `wav`. `ThinkRequest` has `content`.
+`VoiceRequest` has `voice_name`.
 
 Synchronous speech returns `audio/flac` or `audio/wav` according to
-`response_format`. Audio is encoded as signed 24-bit PCM at 48 kHz. Async
-speech returns a task object with `status`, `job_id`, and `location`. Polling
-returns JSON while queued or running and the selected format when complete.
+`response_format`. Audio is encoded as signed 24-bit PCM at 48 kHz. Set
+`non_blocking` to `true` on `/v1/speak` to accept a queued job and return
+`202 Accepted` with `status`, `job_id`, and `location`. This is the same job
+contract as the compatible `/v1/speak/async` route. Polling returns JSON while
+queued or running and the selected format when complete.
 Task event objects contain `task_id`, `event`, `status`, optional `message`,
 `severity`, `current`, `total`, `location`, and `error`. WebSocket commands
 currently accept:
@@ -200,7 +210,11 @@ operation mode enables Persona and its model is ready.
 
 `POST /v1/audio/speech` accepts the OpenAI audio speech request fields `model`,
 `input`, `voice`, `response_format`, `speed`, `instructions`, and
-`stream_format`. Celune uses its currently selected TTS backend. The `model`
+`stream_format`. Text inputs to `/v1/audio/speech`, `/v1/speak`, `/v1/sing`, and
+`/v1/think` are limited to 65,536 characters. Chat completions accept at most 64
+messages with up to 16,384 characters per message. Oversized fields or message
+lists return FastAPI's standard `422` validation response. Celune uses its
+currently selected TTS backend. The `model`
 field is required for client compatibility and does not switch the backend.
 `voice` must match one of Celune's configured voice names. Selecting a
 different voice makes it the active Celune voice, as with `POST /v1/voice`.
@@ -210,7 +224,7 @@ Celune returns MP3 by default, using the standard `audio/mpeg` media type. Set
 `speed` accepts values from `0.25` to `4.0` and uses Rubber Band when it is
 available. If Rubber Band is unavailable, Celune uses normal speed.
 `instructions` are added to the active voice prompt when the backend supports
-voice prompts. `stream_format` supports `audio`; SSE is not supported.
+voice prompts. `stream_format` supports `audio`, SSE is not supported.
 `response_format` supports `mp3`, `flac`, and `wav`. Requests use the usual
 bearer API key when authentication is enabled. Speech responses are returned to
 the requesting client without being sent to the host playback mixer. Speech
@@ -246,7 +260,8 @@ response.write_to_file("celune.wav")
 ```
 
 The route supports Celune TTS with `mp3`, `flac`, and `wav` responses. Other
-OpenAI audio encodings are not supported. Celune-specific operations such as CESN
+OpenAI audio encodings are not supported. Celune-specific operations such as
+CESN
 singing, voice conversion, Persona, and sound effects remain available through
 their `/v1` endpoints.
 
@@ -257,14 +272,14 @@ their `/v1` endpoints.
 speech model, which defaults to `openai/whisper-large-v3-turbo`. The
 `whisper-tiny` alias selects `openai/whisper-tiny`. The exact configured model
 ID is also accepted. Files must be readable by Celune's SoundFile decoder and
-must not exceed 25 MB.
+satisfy the shared audio upload limits above.
 
 `response_format` supports `json` (the default), `text`, `verbose_json`, `srt`,
 and `vtt`. When `language` is omitted, Celune uses the configured Persona speech
 language or automatic detection. Transcription is available when Persona is
 enabled and ready, except while voice-conversion input mode is active. The
 Whisper model is loaded for the request and unloaded afterward. A busy ASR
-component returns `409 Conflict`; pending model consent returns `428`.
+component returns `409 Conflict`, pending model consent returns `428`.
 
 ```python
 with open("input.wav", "rb") as audio_file:
@@ -282,7 +297,8 @@ print(transcript.text)
 and `assistant` messages. Use `celune-current` or the active Persona model ID
 for `model`. Celune applies the active character's Persona prompt and the
 messages supplied by the client. The request does not speak the response or
-change Celune's stored conversation history.
+change Celune's stored conversation history. Requests are limited to 64 text
+messages, each at most 16,384 characters.
 
 The route supports one choice and the `max_tokens` or `max_completion_tokens`,
 `temperature`, and `top_p` parameters. Streaming, tool calls, and multimodal
@@ -308,8 +324,10 @@ requirements are met.
 
 ## Think
 
-Use `/v1/think` when the client wants Celune to respond through Persona instead of speaking the provided text literally.
-The endpoint returns as soon as Celune accepts the request. The spoken reply is produced later through Celune's normal playback pipeline.
+Use `/v1/think` when the client wants Celune to respond through Persona instead
+of speaking the provided text literally.
+The endpoint returns as soon as Celune accepts the request. The spoken reply is
+produced later through Celune's normal playback pipeline.
 
 Linux, macOS, or Git Bash:
 
@@ -335,7 +353,8 @@ curl.exe -i -X POST http://127.0.0.1:2060/v1/think ^
 
 Response:
 
-- `202 application/json` with `{"status":"accepted"}` when Celune accepts the Persona request.
+- `202 application/json` with `{"status":"accepted"}` when Celune accepts the
+  Persona request.
 - `409 application/json` when Celune is busy or the Persona input queue is full.
 - `503 application/json` when Celune is unavailable.
 
@@ -388,7 +407,8 @@ client can consume multipart responses and wants
 audio before the full utterance has finished. Each part is an independent,
 complete PCM24 FLAC or WAV file at 48 kHz stereo. Set `response_format` to
 `wav` to receive WAV parts. The response uses
-`multipart/mixed; boundary=celune-audio`. Clients decode each part and append its
+`multipart/mixed; boundary=celune-audio`. Clients decode each part and append
+its
 frames in order. A disconnected client stops the active request. A slow client
 applies backpressure to audio delivery.
 
@@ -460,16 +480,19 @@ curl http://127.0.0.1:2060/v1/speak/jobs/6f98c8f3a4a94a049d84dd9fce8a63c5 \
 
 Job responses:
 
-- `202 application/json` with `{"status":"queued"}` or `{"status":"running"}` while Celune is still working.
+- `202 application/json` with `{"status":"queued"}` or `{"status":"running"}`
+  while Celune is still working.
 - `200 audio/flac` by default, or `audio/wav` when WAV was selected.
 - `404 application/json` if the job ID is unknown.
 - `500 application/json` if the job failed.
 - `429 application/json` from submission when the waiting queue is full.
 
-Async jobs are kept in memory for 15 minutes and are not persisted across Celune restarts.
-Queued jobs wait until the shared speech pipeline is available, including while
-local speech is playing. Cancelling a queued job removes it from the FIFO.
-Cancelling a running job stops that job.
+Queued and running jobs remain available for their full duration. Terminal jobs
+are kept in memory for 15 minutes after their last status update and are not
+persisted across Celune restarts. Queued jobs wait until the shared speech
+pipeline is available, including while local speech is playing. Cancelling a
+queued job removes it from the FIFO. Cancelling a running job targets that
+request without stopping a replacement request.
 
 ## Request scheduling
 
@@ -481,8 +504,10 @@ ahead of speech that is ready to use the accelerator.
 ### Task WebSocket Events
 
 After receiving a job ID from `/v1/speak/async`, connect to
-`ws://127.0.0.1:2060/v1/ws/tasks/{job_id}`. The connection replays retained events
-so clients may connect after speech has already started, then streams live events:
+`ws://127.0.0.1:2060/v1/ws/tasks/{job_id}`. The connection replays retained
+events
+so clients may connect after speech has already started, then streams live
+events:
 
 ```json
 {"task_id":"...","event":"started","status":"running"}
@@ -491,11 +516,18 @@ so clients may connect after speech has already started, then streams live event
 {"task_id":"...","event":"completed","status":"completed","location":"/v1/speak/jobs/..."}
 ```
 
+Authenticated clients should send the API key in the `X-Celune-Token`
+handshake header. The optional `token` query parameter can expose credentials in
+URLs and access logs. Use it only when a client cannot set headers, over TLS,
+with access logs configured not to retain query strings.
+
 Every event includes its task ID. Terminal events are `completed`, `failed`, or
 `cancelled`. A disconnected WebSocket only removes that client subscription. It
 does not stop or alter the Celune task. Cancellation is explicit through
-`POST /v1/speak/jobs/{job_id}/cancel` or by sending this API-layer command through
-the WebSocket:
+`POST /v1/speak/jobs/{job_id}/cancel` or by sending this API-layer command
+through
+the WebSocket. Each job permits 16 concurrent subscribers. Slow subscribers have
+bounded event queues, which discard the oldest queued events when full.
 
 ```json
 {"command":"cancel"}
@@ -504,6 +536,42 @@ the WebSocket:
 The WebSocket layer never runs speech generation itself and does not expose
 internal exception details. Polling and synchronous speech endpoints remain
 available alongside the event stream.
+
+### Unified Runtime Events
+
+Connect to `ws://127.0.0.1:2060/events` to observe Celune's runtime-wide event
+bus. This includes typed core lifecycle events, runtime callback updates,
+`playback_start` and `playback_done`, API speech-task events, and CEDTS packet
+metadata. CEDTS event records contain packet direction, kind, operation,
+correlation IDs, field names, and payload counts. They do not expose audio or
+other binary payload contents.
+
+Authenticate with `X-Celune-Token` or `Authorization: Bearer ...`. Event
+filters may be supplied on connection with `?events=state_changed,playback_start`
+and changed later with a subscription message. `after_id` replays retained
+records after a numeric event ID. The server retains the most recent 512
+records. Each connection has a bounded queue and reports the number of dropped
+records in `dropped_before` on the next delivered event.
+
+An event envelope has a monotonic process-local `id`, event name, source,
+Unix timestamp, JSON-safe data, and overflow count:
+
+```json
+{"id":42,"event":"playback_start","source":"playback","timestamp":1796412345.5,"data":{"source_id":7,"kind":"speech"},"dropped_before":0}
+```
+
+Subscribe or change the event filter after connecting:
+
+```json
+{"type":"subscribe","events":["playback_start","playback_done"]}
+```
+
+Omit `events` to receive all event types. Send `{"type":"ping"}` for a
+`{"type":"pong"}` response. Runtime events may contain log text, captions,
+transcription text, and other local activity. Treat the stream as sensitive and
+protect the API key. Gradio's `/ui` transport remains owned by Gradio. The
+per-job `/v1/ws/tasks/{job_id}` socket remains available for compatibility and
+supports task cancellation.
 
 ## Voice
 
@@ -562,7 +630,8 @@ curl -X POST http://127.0.0.1:2060/v1/convert \
   --output converted.flac
 ```
 
-`file` is required. `f0_condition` is an optional boolean override. The endpoint returns `audio/flac`
+`file` is required. `f0_condition` is an optional boolean override. The endpoint
+returns `audio/flac`
 when conversion succeeds, `409` when VC mode is not active or the engine is
 busy, `400` for malformed audio/fields, `413` when the upload limit is
 exceeded, and `500` when the conversion backend raises an internal request
@@ -591,84 +660,33 @@ and conversion submissions consume the WebUI generation limit. Polling,
 page-load refreshes, voice and recording controls, and other Gradio transport
 requests do not consume it. Failed validation, busy-state, missing-job, and
 backend errors are returned as JSON with an HTTP status instead of exposing raw
-internal tracebacks. Async jobs are retained in memory for 15 minutes and are
-not persisted across a restart.
+internal tracebacks. Queued and running jobs remain available until they reach
+a terminal state. Terminal jobs are retained for 15 minutes after their last
+status update. Jobs are not persisted across a restart.
 
 ## WebUI behavior
 
-The WebUI is a Gradio application mounted at `/ui`. It uses the same engine,
-Persona/agent submission path, slash-command handler, voice state, VC state,
-speech lifecycle callbacks, and one-shot upload/microphone VC conversion. TUI
-timed state updates are delivered through the CEDTS frontend update channel.
-The browser keeps a polling fallback for reconnects and standalone API hosts.
-Browser playback is returned as 16-bit PCM. Celune's engine continues to use
-normalized float32 audio internally.
+The Gradio WebUI is mounted at `/ui` and uses the same Celune engine, voice
+state, and Persona and agent submission path as the other interfaces. It
+supports text input, voice selection, and `ALT+R` capture when the active
+mode supports recording. Touch and coarse-pointer layouts show a visible
+recording button as an alternative to the shortcut. The WebUI does not include
+the TUI settings editor.
 
-Celune links a standalone stylesheet that applies the active palette as CSS.
-The footer displays Celune's status without a second caption or progress line.
-Polling, page-load refreshes, and voice or recording controls use direct,
-unqueued requests that do not consume the generation limit. Speech and
-conversion submissions remain limited. Gradio's other UI transport requests
-do not consume that budget.
+When API authentication is enabled, `/ui` prompts for an API key. A valid key
+creates an opaque, signed `HttpOnly`, `SameSite=Strict` cookie scoped to `/ui`
+for 30 days with a sliding expiry. The cookie contains a random client ID and
+expiry, not the API key, and is invalidated when the configured key changes.
+The browser does not store the key in its URL or browser storage. The key
+exchange is rate-limited, and browser writes reject cross-origin requests.
+WebUI actions and WebSocket connections require a valid session and same-origin
+request. Setting `api.token: ""` disables the prompt and session requirement,
+as described under
+[Access and authentication](#access-and-authentication).
 
-The application serves its page scripts, styles, and bundled fonts under
-`/ui/assets/`.
-Gradio serves its own hashed JavaScript and CSS bundles from that same path
-through the mounted application. A reverse proxy or Cloudflare Tunnel must
-forward `/ui/assets/` requests to Celune without rewriting their paths.
-
-When an API key is configured, unauthenticated access to `/ui` redirects to
-`/ui/key`, which displays a blocking API-key prompt. Submitting the key sends it
-to `POST /ui/key` in a JSON `api_key` field. A valid key creates an opaque,
-`HttpOnly`, `SameSite=Strict` cookie scoped to `/ui` for 30 days, then the
-browser returns to `/ui/`. The non-slash `/ui` path redirects to the mounted
-`/ui/` path after authentication. The signed cookie carries a random browser
-client ID and expiry, not the API key, and remains valid across Celune restarts.
-Active sessions are extended as the browser uses the WebUI. Changing the API
-key invalidates existing sessions. Another browser without its own cookie still
-sees the key prompt. When authentication is disabled with `api.token: ""`,
-`/ui/` opens without a key prompt. The API key is not stored in the URL or
-browser storage. The API security middleware checks the session on WebUI HTTP
-actions and WebSocket connections. Requests without a valid API key or session
-receive `401`, even if the prompt is removed from the page with browser
-developer tools. API
-routes, including read-only status and version routes, also require the API
-key. The authentication request is rate limited, and browser writes and
-WebSocket connections must come from the same origin.
-
-The application also remembers a successful browser authentication for 30 days
-in its app-data directory. The record is a keyed fingerprint of the client's
-resolved address (Cloudflare's forwarded address when tunneled) and browser
-request headers. It does not contain the API key, address, or raw headers. This
-lets the same client pass the gate after a Quick Tunnel hostname changes and
-receive a fresh host-scoped cookie. A different address or browser signature
-still receives the key prompt. Changing networks or browser settings can change
-that signature and require the key again. Two clients behind one public address
-with identical browser headers cannot be distinguished by the server and share
-this remembered grant.
-
-The browser submits this body to `POST /ui/key`:
-
-```json
-{"api_key":"YOUR_API_KEY"}
-```
-
-`api_key` must contain 1 to 4096 characters. A valid key returns
-`{"authenticated":true}` with the session cookie. An invalid key returns
-`401`, a cross-origin request returns `403`, and an attempt over the configured
-request limit returns `429`. The prompt shows “Invalid API key” for `401`
-responses. Other HTTP or network errors show “An error occurred while
-authenticating.” The error message expands into view with a `max-height`
-transition when present and collapses to zero height when cleared.
-
-The WebUI exposes the active voice as a compact button beside the text input.
-Clicking it cycles through the available voices using the same Core switching
-path as the TUI. The voice and VC conversion buttons follow the active Celune
-palette, including their disabled, hover, and keyboard-focus states. The WebUI
-does not expose the TUI's settings editor. When live Persona or VC capture is
-available, press `ALT+R` to toggle recording. The same shortcut is shown in the
-bottom-right resource area. If the API extra is absent, the REST/WebUI surface
-cannot be started, but the core Python/TUI runtime remains separate.
+A reverse proxy or Cloudflare Tunnel must forward `/ui/assets/` to Celune
+without rewriting that path. A remembered browser may need to authenticate
+again after its network or browser request signature changes.
 
 ## Embedding the server
 
@@ -698,4 +716,5 @@ replace a handler only when they intentionally change the callback.
 ## See also
 
 - [Configuration](user-guide/configuration.md) for the API access setting.
-- [Validation](development/validation.md) for the repository verification commands.
+- [Validation](development/validation.md) for the repository verification
+  commands.

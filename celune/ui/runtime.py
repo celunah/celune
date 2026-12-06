@@ -89,6 +89,7 @@ __all__ = (
     "_update_status_label",
     "_write_terminal_escape",
     "_write_terminal_title",
+    "action_toggle_log_source",
     "advance_resources",
     "attach_celune",
     "compose",
@@ -369,12 +370,11 @@ def _chain_runtime_callback(
         setattr(self.celune, attribute, callback)
         return
     current = cast(Callable[..., None], current_value)
-    if current == callback:
-        return
     if attribute == "log_callback" and callback == getattr(
         self.celune, "_startup_log_sink", None
     ):
         return
+    same_callback = current == callback
     chained_callbacks = getattr(current, "_celune_callback_chain", ())
     if callback in chained_callbacks:
         return
@@ -431,8 +431,17 @@ def _chain_runtime_callback(
             target(*args, **kwargs)
 
     def chained(*args: object, **kwargs: object) -> None:
+        debug_trace = getattr(self, "_debug_call_trace", None)
+        record_invocation = getattr(
+            debug_trace,
+            "record_callback_invocation",
+            None,
+        )
+        if callable(record_invocation):
+            record_invocation(chained)
         invoke(callback, args, kwargs)
-        invoke(current, args, kwargs)
+        if not same_callback:
+            invoke(current, args, kwargs)
 
     chained._celune_callback_chain = (  # type: ignore[attr-defined]
         *chained_callbacks,
@@ -861,8 +870,12 @@ def _refresh_logs(self, *, recolor: bool = False) -> None:
     if self.logs is None:
         return
 
-    with self._log_history_lock:
-        history = tuple(self.log_history)
+    if self.log_source == "CEDTS":
+        with self._cedts_log_history_lock:
+            history = tuple(self.cedts_log_history)
+    else:
+        with self._log_history_lock:
+            history = tuple(self.log_history)
 
     if not recolor:
         if self._rendered_log_count > len(history):
@@ -909,6 +922,16 @@ def _refresh_logs(self, *, recolor: bool = False) -> None:
         force=True,
     )
     self._rendered_log_count = len(history)
+
+
+def action_toggle_log_source(self) -> None:
+    """Switch the live log widget between Celune and CEDTS worker traffic."""
+    self.log_source = "CEDTS" if self.log_source == "Celune" else "Celune"
+    self._rendered_log_count = 0
+    if self.logs is not None:
+        self.logs.clear()
+    self._refresh_logs()
+    self.update_resources()
 
 
 def _persist_log_entry(self, msg: str, severity: str) -> None:
@@ -1313,7 +1336,11 @@ def update_resources(self) -> None:
 
     def update() -> None:
         pages = resources.resource_pages(self.celune, self.active_theme_name)
-        text = pages[self._resource_page % len(pages)]
+        if self._resource_page < len(pages):
+            text = pages[self._resource_page]
+        else:
+            source = "CEDTS" if self.log_source == "Celune" else "Celune"
+            text = _app.string("ui.log_source_hint", source=source)
 
         self.resources.update(_app.indent(text, spaces=2, direction="right"))
 
@@ -1704,8 +1731,8 @@ def advance_resources(self) -> None:
     if resources is None or self.celune is None:
         return
 
-    self._resource_page = (self._resource_page + 1) % len(
-        resources.resource_pages(self.celune, self.active_theme_name)
+    self._resource_page = (self._resource_page + 1) % (
+        len(resources.resource_pages(self.celune, self.active_theme_name)) + 1
     )
     self.update_resources()
     self._publish_webui_timed_update()
@@ -2211,6 +2238,10 @@ class RuntimeHooks:
     ) -> None:
         """Delegate to the runtime implementation."""
         return _on_agent_task_state_changed(self, event)
+
+    def action_toggle_log_source(self) -> None:
+        """Delegate to the runtime implementation."""
+        return action_toggle_log_source(self)
 
     def _persist_log_entry(self, msg: str, severity: str) -> None:
         """Delegate to the runtime implementation."""

@@ -17,7 +17,7 @@ dependencies = [
     "huggingface-hub>=1.0.0,<3.0.0",
     "safetensors",
     "sentencepiece",
-    "transformers>=5.0.0,<6.0.0",
+    "transformers>=5.16.1,<6.0.0",
     # Audio processing
     "numpy",
     "scipy",
@@ -134,6 +134,10 @@ dev = [
     "pyrefly",
     # Test suite
     "pytest",
+    # Randomize test order and report a seed for reproducing failures.
+    "pytest-randomly>=5.1.0",
+    # Fail tests that exceed Celtest's per-test runtime limit.
+    "pytest-timeout>=2.4.0",
     # Installing these permits parallel test execution.
     # Parallel tests consume lots of memory. If your system is weaker, run the basic test suite instead.
     "pytest-testmon",
@@ -148,8 +152,9 @@ dev = [
     "loguru",
     # Coverage stats
     "coverage",
-    # This package is required to compile Celune into a properly packaged binary, bypassing the need to run Python.
-    "nuitka==4.4",
+    # Python compiler
+    # Makes her able to run without providing an additional Python.
+    "nuitka",
     # If not installed, type checkers may complain.
     "types-pyyaml",
     "types-psutil",
@@ -268,6 +273,10 @@ cu134 = [
 display_name = "Celune"
 
 [tool.pytest.ini_options]
+# Give each session a fresh order. pytest-randomly reports the seed for replay.
+addopts = ["--randomly-seed=default"]
+# A stalled test fails instead of blocking the suite indefinitely.
+timeout = 120.0
 markers = [
     "e2e: exercises a user-facing workflow across application layers",
 ]
@@ -370,16 +379,17 @@ test_changed = "pytest -v tests --testmon"
 types = "pyrefly check"
 ruff = "ruff check"
 format = "ruff format --check"
+semgrep = "python scripts/run_semgrep.py"
 lint = "pylint -j 4 celune tests main.py"
 lint_basic = "pylint -j 2 celune tests main.py"
 lines = "pygount --format=summary"
 
 [tool.poe.tasks.ci]
-sequence = ["ruff", "format", "lint", "types", "test_basic"]
+sequence = ["ruff", "format", "lint", "types", "semgrep", "test_basic"]
 ignore_fail = "return_non_zero"
 
 [tool.poe.tasks.ci_basic]
-sequence = ["ruff", "format", "lint_basic", "types", "test_basic"]
+sequence = ["ruff", "format", "lint_basic", "types", "semgrep", "test_basic"]
 ignore_fail = "return_non_zero"
 
 [tool.poe.tasks.build_configure]

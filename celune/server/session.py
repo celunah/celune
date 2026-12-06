@@ -35,6 +35,7 @@ class ServerSession:
     rate_limit_hits: defaultdict[str, deque[float]] = field(
         default_factory=lambda: defaultdict(deque)
     )
+    rate_limit_last_cleanup: float = 0.0
     webui_auth_clients_lock: threading.Lock = field(default_factory=threading.Lock)
     webui_auth_clients: Optional[dict[str, int]] = None
     max_sfx_upload_bytes: int = 25 * 1024 * 1024

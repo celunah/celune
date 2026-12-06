@@ -24,7 +24,8 @@ The project header is read from the active project's ``pyproject.toml``::
     display_name = "Example Project"
 
 ``tool.celtest.display_name`` is optional. ``project.name`` is used when it
-is absent. The plugin has no dependency on the host project's package.
+is absent. The plugin uses pytest-timeout for test deadlines and has no
+hard dependency on the host project's package.
 """
 
 from __future__ import annotations
@@ -35,12 +36,14 @@ import sys
 import time
 import tomllib
 import warnings
+import threading
 from pathlib import Path
-from dataclasses import field, dataclass
-from collections.abc import Mapping, Callable, Generator
+from dataclasses import dataclass, field
+from collections.abc import Callable, Generator, Mapping
 from typing import TypeVar, Optional, Protocol, ParamSpec, cast
 
 import pytest
+import pytest_timeout
 
 __version__ = "1.0.0"
 
@@ -51,12 +54,15 @@ _HINT_PROPERTY = "celtest_hint"
 _SKIP_PROPERTY = "celtest_known_skip"
 _PARALLEL_SETUP_LABEL = "setting up parallel test harness"
 _PARALLEL_SETUP_SOURCE = "bringing up nodes..."
+_PARALLEL_TIMEOUT_CONTROLLER_GRACE = 0.1
+_PARALLEL_TIMEOUT_WORKER_GRACE = 0.5
 _ERROR_SYMBOL = "E"
 _FAILURE_SYMBOL = "F"
 _NOT_RUN_SYMBOL = "N"
 _PASS_SYMBOL = "."
 _PROCESSING_SYMBOL = "?"
 _SKIP_SYMBOL = "S"
+_TIMEOUT_SYMBOL = "T"
 _WARNING_SYMBOL = "W"
 _ACRONYMS = {
     "ansi": "ANSI",
@@ -120,6 +126,13 @@ class _TerminalReporter(Protocol):
 
     def rewrite(self, line: str, **markup: bool) -> None:
         """Rewrite the current terminal line."""
+
+
+class _TimeoutSettings(Protocol):
+    """Timeout settings exposed by pytest-timeout."""
+
+    timeout: float
+    method: str
 
 
 @dataclass(frozen=True)
@@ -226,6 +239,10 @@ class _PluginState:
         default_factory=lambda: _ProjectMetadata("project", "unknown")
     )
     terminalreporter: Optional[_TerminalReporter] = None
+    session: Optional[pytest.Session] = None
+    timeout_seconds: Optional[float] = None
+    timeout_method: Optional[str] = None
+    timeout_timers: dict[str, threading.Timer] = field(default_factory=dict)
     is_controller: bool = True
     parallel: bool = False
     verbose: bool = False
@@ -474,6 +491,7 @@ def _compact_symbol(record: _TestRecord) -> str:
         "not_run": _NOT_RUN_SYMBOL,
         "passed": _PASS_SYMBOL,
         "skipped": _SKIP_SYMBOL,
+        "timeout": _TIMEOUT_SYMBOL,
         "warning": _WARNING_SYMBOL,
     }
     return symbols.get(record.status or "processing", _PROCESSING_SYMBOL)
@@ -489,6 +507,7 @@ def _compact_color(record: _TestRecord) -> Optional[str]:
         "not_run": "blue",
         "passed": "green",
         "skipped": "blue",
+        "timeout": "red",
         "warning": "yellow",
     }
     return colors.get(record.status)
@@ -527,6 +546,7 @@ def _write_compact_summary_details(
     """Write concise failures and warnings below the compact totals."""
     failures = [record for record in runnable if record.status == "failed"]
     errors = [record for record in runnable if record.status == "error"]
+    timeouts = [record for record in runnable if record.status == "timeout"]
     if failures:
         _write_line("")
         _write_line(f"{_FAILURE_SYMBOL} failures", color="red")
@@ -539,6 +559,13 @@ def _write_compact_summary_details(
         _write_line(f"{_ERROR_SYMBOL} errors", color="red")
         for record in errors:
             detail = record.hint or _failure_message(record.failure_report)
+            _write_line(f"{record.description}: {detail}")
+
+    if timeouts:
+        _write_line("")
+        _write_line(f"{_TIMEOUT_SYMBOL} timeouts", color="red")
+        for record in timeouts:
+            detail = _timeout_message(record)
             _write_line(f"{record.description}: {detail}")
 
     if _state.warning_lines:
@@ -600,6 +627,27 @@ def _is_assertion_failure(report: pytest.TestReport) -> bool:
     return message.startswith(("assert ", "AssertionError", "Failed"))
 
 
+def _is_timeout_failure(report: pytest.TestReport) -> bool:
+    """Return whether a failed test report represents a timeout."""
+    if not report.failed:
+        return False
+    longrepr = str(report.longrepr)
+    return (
+        "from pytest-timeout." in longrepr
+        or re.search(r"\b(?:TimeoutExpired|TimeoutError):", longrepr) is not None
+    )
+
+
+def _timeout_message(record: _TestRecord) -> str:
+    """Describe the configured deadline when a hard timeout has no report."""
+    if record.failure_report is not None:
+        return _failure_message(record.failure_report)
+    timeout = _state.timeout_seconds
+    if timeout is None:
+        return "The test exceeded its configured timeout."
+    return f"Exceeded the {timeout:g}-second test timeout."
+
+
 def _collection_name(nodeid: str) -> str:
     """Return the concise module name for a collection failure."""
     return re.split(r"[\\/]", nodeid.rsplit("::", 1)[0])[-1]
@@ -647,9 +695,12 @@ def _finish_record(record: _TestRecord) -> None:
     failures = [report for report in record.reports.values() if report.failed]
     if failures:
         record.failure_report = failures[0]
-        record.status = (
-            "failed" if _is_assertion_failure(record.failure_report) else "error"
-        )
+        if any(_is_timeout_failure(report) for report in failures):
+            record.status = "timeout"
+        else:
+            record.status = (
+                "failed" if _is_assertion_failure(record.failure_report) else "error"
+            )
     elif any(report.skipped for report in record.reports.values()):
         record.status = "skipped"
     elif not {"setup", "call", "teardown"}.issubset(record.reports):
@@ -675,6 +726,107 @@ def _finish_record(record: _TestRecord) -> None:
         _write_failure_traceback(record.failure_report)
 
 
+def _mark_timed_out(record: _TestRecord) -> None:
+    """Show a hard timeout before pytest-timeout terminates the process."""
+    if record.finished:
+        return
+    record.status = "timeout"
+    record.finished = True
+    if not _state.verbose:
+        _write_compact_result_icon(record)
+        return
+    _write_live_line(
+        f"{_TIMEOUT_SYMBOL} {record.description}",
+        replace=_state.replace_lines and record.processing_written,
+        color="red",
+    )
+
+
+def _terminate_thread_timeout(
+    item: pytest.Item,
+    settings: _TimeoutSettings,
+) -> None:
+    """Emit Celtest's timeout marker before pytest-timeout stops the process."""
+    record = _state.records.get(item.nodeid)
+    if record is not None:
+        _mark_timed_out(record)
+    pytest_timeout.timeout_timer(item, settings)
+
+
+def _mark_parallel_timeout(nodeid: str) -> None:
+    """Mark a remote test before its timed-out worker exits."""
+    record = _state.records.get(nodeid)
+    if record is not None:
+        _mark_timed_out(record)
+    session = _state.session
+    if session is not None:
+        timeout = _state.timeout_seconds or 0
+        session.shouldfail = f"test timed out after {timeout:g} seconds"
+
+
+def _start_parallel_timeout(nodeid: str, record: _TestRecord) -> None:
+    """Watch remote thread-timeout tests in the xdist controller."""
+    timeout = _state.timeout_seconds
+    if (
+        not _state.is_controller
+        or not _state.parallel
+        or _state.timeout_method != "thread"
+        or timeout is None
+        or timeout <= 0
+        or record.known_skipped
+    ):
+        return
+
+    timer = threading.Timer(
+        timeout + _PARALLEL_TIMEOUT_CONTROLLER_GRACE,
+        _mark_parallel_timeout,
+        args=(nodeid,),
+    )
+    timer.name = f"celtest controller timeout {nodeid}"
+    timer.daemon = True
+    _state.timeout_timers[nodeid] = timer
+    timer.start()
+
+
+def _cancel_parallel_timeout(nodeid: str) -> None:
+    """Cancel a controller watchdog after the remote test finishes."""
+    timer = _state.timeout_timers.pop(nodeid, None)
+    if timer is not None:
+        timer.cancel()
+        if timer is not threading.current_thread():
+            timer.join()
+
+
+@pytest.hookimpl(optionalhook=True, tryfirst=True)
+def pytest_timeout_set_timer(
+    item: pytest.Item,
+    settings: _TimeoutSettings,
+) -> Optional[bool]:
+    """Use Celtest's marker before pytest-timeout's hard thread exit."""
+    if settings.method != "thread":
+        return None
+
+    timeout = settings.timeout
+    if _state.parallel and not _state.is_controller:
+        timeout += _PARALLEL_TIMEOUT_WORKER_GRACE
+    timer = threading.Timer(
+        timeout,
+        _terminate_thread_timeout,
+        args=(item, settings),
+    )
+    timer.name = f"celtest timeout {item.nodeid}"
+
+    def cancel() -> None:
+        """Stop the test timer after pytest finishes the item."""
+        timer.cancel()
+        if timer is not threading.current_thread():
+            timer.join()
+
+    item.__dict__["cancel_timeout"] = cancel
+    timer.start()
+    return True
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config: pytest.Config) -> None:
     """Configure pytest to keep its internals while replacing terminal output."""
@@ -685,6 +837,9 @@ def pytest_configure(config: pytest.Config) -> None:
     _state.is_controller = not hasattr(config, "workerinput")
     _state.rootpath = config.rootpath
     _state.project_metadata = _project_metadata(config.rootpath)
+    timeout_settings = pytest_timeout.get_env_settings(config)
+    _state.timeout_seconds = timeout_settings.timeout
+    _state.timeout_method = timeout_settings.method
     _state.verbose = getattr(config.option, "verbose", 0) > 0
     worker_count = getattr(config.option, "numprocesses", 0)
     parallel = worker_count not in {0, 1, None, "0", "1"}
@@ -694,6 +849,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
 def pytest_sessionstart(session: pytest.Session) -> None:
     """Print the authoritative Celune application header before tests run."""
+    _state.session = session
     config = session.config
     config.option.no_header = True
     config.option.no_summary = True
@@ -716,6 +872,9 @@ def pytest_sessionstart(session: pytest.Session) -> None:
             continue
         versions.append(f"• {dist.project_name} {dist.version}")
         seen.add(key)
+    randomly_seed = config.getoption("randomly_seed", default=None)
+    if randomly_seed is not None:
+        versions.append(f"• pytest-randomly seed {randomly_seed}")
     _write_line(" ".join(versions))
 
     if (
@@ -776,9 +935,10 @@ def pytest_runtest_logstart(nodeid: str, location: tuple[str, int, str]) -> None
     del location
     if record is None:
         return
-    if not _state.verbose or not _state.is_controller:
-        return
     if record.known_skipped:
+        return
+    _start_parallel_timeout(nodeid, record)
+    if not _state.verbose or not _state.is_controller:
         return
     if not _terminal_supports_ansi():
         return
@@ -861,6 +1021,7 @@ def pytest_runtest_logfinish(
     """Finish controller records after a remote test protocol completes."""
     del location
     if _state.is_controller and _state.parallel:
+        _cancel_parallel_timeout(nodeid)
         _state.pending_records.add(nodeid)
 
 
@@ -1013,6 +1174,14 @@ def _render_summary(
         for warning_line in _state.warning_lines:
             _write_line(warning_line)
 
+    timeouts = [record for record in runnable if record.status == "timeout"]
+    if timeouts:
+        _write_line("")
+        _write_line(f"{_TIMEOUT_SYMBOL} timeouts", color="red")
+        for record in timeouts:
+            detail = _timeout_message(record)
+            _write_line(f"{record.description}: {detail}")
+
     failures = [record for record in runnable if record.status in {"failed", "error"}]
     if failures:
         _write_line("")
@@ -1029,6 +1198,8 @@ def pytest_sessionfinish(
 ) -> Generator[None, object, object]:
     """Suppress pytest's terminal summary and print Celtest's summary."""
     result = yield
+    for nodeid in tuple(_state.timeout_timers):
+        _cancel_parallel_timeout(nodeid)
     stop_reason = session.shouldstop or session.shouldfail
     fatal_hint = str(stop_reason) if stop_reason else None
     session.shouldfail = ""

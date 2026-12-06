@@ -27,7 +27,6 @@ before the interface opens. `celune config view` prints the active file and
 | `mode` | `performance` | `performance`, `converse`, or `agent`. The former `speak` name remains compatible. |
 | `vram` | `medium` | Model-size and memory preset: `low`, `medium`, `high`, or `xhigh`. Persona and standard agent models need `high`. Smart 8B-tier Persona models need `xhigh`. |
 | `headless` | `false` | Suppress the Textual interface. |
-| `headless_nocolor` | `false` | Suppress color in headless output. |
 | `theme` | `dark` | `dark` or `light`. A pack can supply its own accent colors. |
 | `use_normalizer` | `false` | Enable the optional text normalizer. |
 | `captions` | `false` | Enable IPA forced alignment for speech caption timing. |
@@ -64,7 +63,8 @@ current state. Caption text is sent to Discord only when
 `rpc.show_utterances` is enabled.
 Discord limits clients to five activity updates per 20 seconds, so Celune also
 rate-limits state changes and shutdown clears across the same rolling window
-([Discord Gateway documentation](https://github.com/discord/discord-api-docs/blob/main/developers/events/gateway-events.mdx)).
+([Discord Gateway
+documentation](https://github.com/discord/discord-api-docs/blob/main/developers/events/gateway-events.mdx)).
 Celune does not use a bot, OAuth authorization, or message, friend, guild, or
 voice APIs. Discord must be running and configured to display current activity.
 If the IPC connection is unavailable, Celune keeps running and retries. She
@@ -77,7 +77,8 @@ to keep caption text private while leaving state details enabled.
 Put backend-only constructor options under `backend_options` and the backend's
 registered name. The application passes only the selected backend's options to
 that backend's isolated worker. SoulX-Singer defaults to F0 melody-conditioning
-mode and full-section inference. Set `high_precision` to `false` for score conditioning
+mode and full-section inference. Set `high_precision` to `false` for score
+conditioning
 or `streaming` to `true` for shorter inference chunks:
 
 ```yaml
@@ -95,17 +96,29 @@ stability matters more than expressive conditioning.
 
 With `streaming: true`, Celune divides long singing sections into chunks of
 about 1.92 seconds, equal to three default TTS chunk lengths, at event
-boundaries. The backend keeps tied and slurred note chains together. Each chunk
-is a separate inference call, so playback can begin before the complete section
-is generated. The default `false` preserves full-section generation and phrasing.
+boundaries. The backend keeps tied and slurred note chains together. At a
+boundary between adjacent pitched events, it repeats the preceding event as
+context, trims that duplicate from the output, and crossfades 80 ms of the
+shared note. A boundary beside a rest is left untouched, preserving the written
+pause. If the new event repeats the same phones or continues the same vowel,
+the adapter treats that seam as a continuation rather than a fresh onset. Chunk
+lengths follow cumulative CESN frame positions to avoid per-call timing drift.
+Each chunk is a separate inference call, so playback can begin before the
+complete section is generated. The default `false` preserves full-section
+inference and phrasing. Long results are sent as bounded CEDTS frames only after
+the full inference completes, which does not make model generation stream.
 
 This mode downloads SoulX-Singer's pinned RMVPE F0 extractor checkpoint if it is
 not already cached. Celune measures the singer reference's F0, generates a
 score-conditioned teacher performance, extracts its natural pitch movement,
 re-centers each note on the written pitch, and then synthesizes a final
 melody-conditioned performance. This adds a second inference pass, so it takes
-longer than the default score mode. CESN still specifies note pitches. This
-option does not add explicit pitch bends or cents offsets to the notation.
+longer than the default score mode. RMVPE gaps up to 60 ms inside an event are
+bridged. For a single-vowel event, bounded gaps and leading or trailing gaps up
+to 800 ms are repaired. Note-edge gaps in consonant-bearing events and longer
+spans remain unchanged. An entirely missed note uses its written pitch. CESN
+still specifies note pitches. This option does not add explicit pitch bends or
+cents offsets to the notation.
 
 Set `commercial: true` when Celune is used commercially. Models marked
 non-commercial or research-only, models with unknown license restrictions, and
@@ -125,7 +138,8 @@ including the registered 8B-tier variants, require `xhigh`.
 Celune checks exact hardware and model profiles when one is available. A
 confirmed configuration that exceeds its preset budget or current headroom is
 rejected. An unprofiled configuration is allowed to continue and logs:
-`This configuration is unprofiled and may not work on your hardware configuration.`
+`This configuration is unprofiled and may not work on your hardware
+configuration.`
 It can still fail at load or inference time if the GPU runs out of memory.
 The `quantize_kv_cache` setting is part of this profile identity. Existing
 Qwen3 measurements cover native TTS caches, so quantized-cache configurations
@@ -133,24 +147,12 @@ remain unprofiled until measured separately.
 
 ### TTS quantization
 
-Set `quantize: true` (the default) to reduce supported TTS model VRAM use.
-Ming3 and supported audio.cpp TTS adapters select their Q8_0 GGUF package when
-enabled and BF16 when disabled. Celune selects TorchAO weight-only INT8 for Ampere devices before native FP8 support
-and FP8 for Ada-class (`sm89`) and newer devices. The model contracts identify the linear
-attention and feed-forward layers eligible for conversion. Embeddings, norms,
-output heads, speaker conditioning, and vocoders remain in BF16 or their
-backend-required dtype.
-
-For VoxCPM2, dots.tts, and FireRedTTS3, Celune quantizes the model on CPU
-before transferring it to CUDA. This prevents the full BF16 model and its
-quantized replacement from overlapping in VRAM during conversion. The lighter
-backends retain their existing loading path. For conversion, startup speech
-probing, or generation failures other than CUDA out-of-memory, Celune unloads
-the quantized model and retries in BF16. If that recovery also fails, startup
-enters the normal fatal state. A CUDA out-of-memory error does not retry with
-larger BF16 weights. Celune releases partial allocations, reports the failure,
-and returns speech generation to an idle state. Set `quantize: false` to opt
-out.
+Set `quantize: true` (the default) to reduce VRAM use for supported TTS
+models. Ming3 and supported audio.cpp backends use Q8_0 when enabled and BF16
+when disabled. Celune selects INT8 on Ampere GPUs and FP8 on Ada-class (`sm89`)
+and newer GPUs. If quantized loading or generation fails, Celune may retry in
+BF16. It does not retry CUDA out-of-memory failures with the larger BF16 model.
+Set `quantize: false` to opt out.
 
 `log_level` controls exception detail as well as ordinary diagnostics. `info`
 keeps handled failures concise, `verbose` appends the exception message, and
@@ -210,45 +212,14 @@ guide](https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide).
 
 ## Speech buffering and playback
 
-Smart buffering starts playback after a minimum amount of audio, adapts the
-playback speed while generation catches up, and protects already-buffered audio
-from aggressive changes. Playback also uses a persistent output writer and an
-adaptive reserve. Its target starts at 2 seconds and can grow to 30 seconds
-when Celune detects high system/process CPU usage, delayed scheduling, slow
-output writes, or a PortAudio underflow. Playback no longer waits up to 250 ms
-to build a startup reserve before dispatching the first ready block. The
-contention monitor can still delay output when it needs to rebuild reserve.
-Celune requests sounddevice's device low-latency setting for input and output
-streams. The actual latency depends on the device and host API. This reduces
-device buffering but leaves less margin for scheduling spikes. The adaptive
-reserve still reacts to observed contention and underflows.
-Live microphone voice conversion bypasses the adaptive reserve so its output
-does not wait for seconds of buffered audio.
+Smart buffering keeps playback smooth while speech is generated. An automatic
+reserve adapts to system load and audio-device underflows. Live microphone voice
+conversion bypasses this reserve to avoid extra latency. These behaviors are
+automatic and are not user-configurable. Integrations can read playback
+statistics through the [Python API](../reference/public-api.md).
 
-Playback contention is an engine-owned policy and is not user-configurable. A
-persistent queue reader and output writer keep queue waits and stream writes
-off the mixer polling path. The mixer yields briefly between blocks so the
-writer can continue draining during CPU spikes. Debug timing traces are
-sampled at a low rate instead of being written for every block.
-
-The `Celune.playback_buffer_seconds`, `Celune.playback_contention_level`, and
-`Celune.playback_underflows` properties expose live diagnostics for integrations
-and troubleshooting. Stage timing properties identify where contention is being
-felt: `playback_queue_wait_seconds` measures producer backpressure,
-`playback_generation_gap_seconds` measures per-source chunk gaps,
-`playback_writer_wait_seconds` measures application-side writer delay,
-`playback_writer_gap_seconds` measures gaps between output writes,
-`playback_writer_write_seconds` measures the stream call, and
-`playback_rebuffer_wait_seconds` measures cumulative reserve-gate waiting.
-Debug traces include these values as `queue_wait`, `generation_gap`,
-`rebuffer_wait`, `writer_wait`, `writer_gap`, and `writer_write` fields. A large
-queue or generation gap points upstream. A large writer wait or writer gap
-points to thread scheduling. A large writer-write value points to the audio
-device or driver.
-
-Runtime speech controls are also exposed as `/speed`, `/reverb`, `/seed`, and
-Python properties on `Celune`. The command values are deliberately narrower
-than the Python values. See [Text UI](../interfaces/tui.md).
+Use `/speed`, `/reverb`, and `/seed` to adjust speech. See the
+[Textual UI guide](../interfaces/tui.md) for command details.
 
 ## Speech captions
 
@@ -256,22 +227,9 @@ than the Python values. See [Text UI](../interfaces/tui.md).
 captions: true
 ```
 
-When enabled, Celune uses Sadda's `sadda-speech/wav2vec2-espeak-ctc` model to
-align generated speech words through eSpeak IPA phonemes. The acoustic model and
-GPU-enabled ONNX Runtime extra are optional. Celune prefers the CUDA execution
-provider and falls back to CPU if CUDA is unavailable or cannot initialize. On
-Windows, install the Python dependencies with:
-
-```powershell
-uv sync --dev --extra api --extra captions --extra cu132
-```
-
-Also install the `espeak-ng` executable and make it available on `PATH`. When
-captions are enabled, Celune prepares the Apache-2.0-licensed acoustic model in
-the background during startup without blocking startup. The first alignment can
-still wait if preparation is ongoing. See [speech](speech.md) for alignment and
-troubleshooting details. With `captions: false`, Celune does not load or download
-the alignment model.
+See [Speech](speech.md#long-form-speech) for caption requirements, setup, and
+fallback behavior. With `captions: false` (the default), Celune does not load or
+download the alignment model.
 
 ## Sleep and model lifecycle
 
@@ -341,32 +299,16 @@ persona:
     semantic_embedding_model: sentence-transformers/all-MiniLM-L6-v2
 ```
 
-Persona is available in `converse` and `agent` modes. It is not enabled or
-disabled through a Persona-local switch. `context_size` bounds each ordinary
-Persona request, and `max_turns: null` leaves the turn count unbounded unless
-the memory settings impose a shorter history. The shared `compact_at` setting
-controls compaction in both modes. It is measured against each mode's context
-size, capped at 2,048 tokens outside agent mode and 8,192 tokens in agent mode.
+Persona is available in `converse` and `agent` modes. `max_turns: null` leaves
+the turn count unbounded unless memory settings impose a shorter history.
+Context is capped at 2,048 tokens outside agent mode and 8,192 tokens in agent
+mode. The shared `compact_at` setting controls when older conversation history
+is summarized. Memory options are character-scoped. See [Persona](persona.md)
+for memory behavior and [Agent settings](#agent-settings) for context limits.
 
-Persona, Qwen3, FireRedTTS3, and VoxCPM2 use the configured
-`quantize_kv_cache` policy for supported CUDA caches. Older keys and values
-use INT8 on Ampere GPUs or FP8 on `sm89` and newer GPUs. Recent tokens remain
-in the model's compute dtype. Attention uses dequantized values, so model
-compute retains its normal dtype. Qwen3 keeps CUDA-graph decoding enabled and
-stores older graph-cache tokens in the selected quantized format. Unsupported
-cache layouts or unavailable quantized storage use the backend's native cache.
-Mini/Pocket TTS, dots.tts MeanFlow, and Ming3 do not use autoregressive KV
-caches. Whisper and Needle are not affected.
-`context_size` is an upper bound: input encoding is limited to that bound while
-leaving room for at least one response token, and generation is capped by the
-remaining space after the actual prompt tokens are counted. The dynamic cache
-grows with the encoded prompt and generated tokens. It does not reserve the
-configured maximum. Celune releases the request cache after each response.
-
-The default Whisper model is pinned to a specific Hugging Face commit so its
-memory profile stays tied to the measured weights. A custom `speech_model_id`
-continues to use that repository's current revision and has no confirmed VRAM
-profile unless it is measured separately.
+The default Whisper model is pinned to a measured revision. A custom
+`speech_model_id` uses the repository's current revision and has no confirmed
+VRAM profile unless measured separately.
 
 ## Agent settings
 
@@ -378,28 +320,12 @@ agent:
   context_size: 8192
 ```
 
-`fs_tools` enables the local filesystem and process tool catalog. Agent task
-limits are applied when Celune creates a task. `null` for `max_tokens` means
-that generation is bounded only by the model and context limits. Agent context
-is capped at 8,192 tokens. Routing and classification requests use the same
-ceiling to limit transient KV-cache allocation. Routing prompts contain only
-the current input and active task
-metadata. They do not retain conversational history. Persona generation
-requests use the configured KV-cache policy and release unused CUDA allocator
-blocks after each response. In agent mode, Celune records the actual prompt and
-completion token counts. The shared `persona.compact_at` setting triggers
-compaction of older Persona history according to the memory settings. In agent
-mode, its percentage is applied to the agent's configured context size. Celune
-updates the task's history snapshot and uses a new request-scoped cache for the
-next generation, releasing the previous generation's cache and pruned history
-references. Compaction is a soft threshold. `context_size` remains the hard
-maximum for the prompt and its response.
-
-Persona is independent of TTS backend selection. The model registry in
-`celune.constants` pins allowed remote-code revisions. Changing a model ID does
-not grant arbitrary remote code. Memory records are character-scoped and are
-stored under the Persona data directory. Explicit memory requests are favored.
-The classifier is optional and confidence-gated.
+`fs_tools` enables local filesystem and process tools. `null` for `max_tokens`
+uses the model and context limits. Agent context is capped at 8,192 tokens, and
+`persona.compact_at` controls when older conversation history is summarized.
+Persona model selection is independent of TTS backend selection. Model IDs use
+reviewed remote-code revisions. See [Agent mode](agent.md) for tool permissions
+and [Persona](persona.md) for memory behavior.
 
 Persona and standard agent models require at least the `high` preset. Smart
 8B-tier Persona models require `xhigh`. Selecting an incompatible preset

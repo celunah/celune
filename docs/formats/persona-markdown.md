@@ -66,4 +66,5 @@ the pack itself.
 The Markdown loader does not treat Markdown as a plugin mechanism. It rejects
 path traversal, unsupported filenames, malformed text types, and unsupported
 declarations. Do not use Persona Markdown as a way to grant an agent new
-tools. Tool availability is defined by the typed agent catalog and configuration.
+tools. Tool availability is defined by the typed agent catalog and
+configuration.

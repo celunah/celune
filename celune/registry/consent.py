@@ -135,6 +135,12 @@ def _catalog_model(model_id: str) -> Optional[ModelMetadata]:
     return get_model_metadata(model_id)
 
 
+def is_pinned_model_revision(model_id: str, revision: str) -> bool:
+    """Return whether a built-in model uses its catalog-pinned revision."""
+    metadata = _catalog_model(model_id)
+    return metadata is not None and metadata.revision == revision
+
+
 def set_commercial_mode(enabled: bool) -> None:
     """Set whether runtime model access must be cleared for commercial use."""
     global _COMMERCIAL_MODE

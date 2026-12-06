@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for Celune core behavior without real models or GPU work."""
 
+import asyncio
 import weakref
 import threading
 import contextlib
@@ -14,8 +15,8 @@ import pytest
 from transformers.modeling_utils import PreTrainedModel
 from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
-from celune.utils import discard
 from celune.celune import Celune
+from celune.utils import discard
 from celune.core import sleep as core_sleep
 from celune.core import voice as core_voice
 from celune.core import reload as core_reload
@@ -171,6 +172,8 @@ class TestCeluneReload(CeluneCoreTestSupport):
             supports_audio_cpp = True
 
         celune = self._make_celune(request, {"inference_mode": "gguf"})
+        log_callback = mock.Mock()
+        celune.log_callback = log_callback
         reload_kwargs = core_reload._backend_reload_kwargs(celune, FakeBackend)
         assert reload_kwargs["inference_mode"] == "gguf"
         unsupported = FakeBackend(log=mock.Mock())
@@ -186,6 +189,13 @@ class TestCeluneReload(CeluneCoreTestSupport):
             )
         assert unsupported.requested_inference_mode == "gguf"
         assert unsupported.effective_inference_mode == "native"
+        fallback_logs = [
+            call
+            for call in log_callback.call_args_list
+            if "audio.cpp adapter" in call.args[0]
+        ]
+        assert len(fallback_logs) == 1
+        assert fallback_logs[0].args[1] == "info"
 
         supported = AudioCppFakeBackend(log=mock.Mock())
         with mock.patch(
@@ -279,6 +289,34 @@ class TestCeluneReload(CeluneCoreTestSupport):
         assert celune._reload_pending
         assert not celune._model_ready.is_set()
         thread_cls.return_value.start.assert_called_once_with()
+
+    def test_set_voice_async_prepares_voice_with_the_core_helper(
+        self,
+        request: pytest.FixtureRequest,
+    ) -> None:
+        """Run async voice preparation through its module-level core helper."""
+        celune = self._make_celune(request, {})
+        celune.loaded = True
+        celune.current_voice = "balanced"
+        celune.voices = ("balanced", "bold")
+
+        def set_active_voice(name: str) -> None:
+            """Make the fake reload publish its selected voice."""
+            celune.current_voice = name
+            celune.loaded = True
+
+        with (
+            mock.patch.object(
+                core_voice,
+                "_prepare_voice_change",
+                return_value=True,
+            ) as prepare_voice,
+            mock.patch.object(celune, "change_voice", side_effect=set_active_voice),
+        ):
+            assert asyncio.run(celune.set_voice_async("bold"))
+
+        prepare_voice.assert_called_once_with(celune, "bold")
+        assert celune.current_voice == "bold"
 
     def test_set_voice_locks_voice_controls_during_reload(
         self, request: pytest.FixtureRequest

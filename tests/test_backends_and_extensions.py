@@ -453,6 +453,18 @@ class TestBackend:
         with pytest.raises(TypeError, match="backend_name"):
             resolve_backend(123)  # type: ignore[arg-type]
 
+    def test_fireredtts3_source_archive_is_pinned_to_an_immutable_revision(
+        self,
+    ) -> None:
+        """Avoid downloading executable source from the mutable main branch."""
+        assert (
+            re.search(
+                r"/archive/[0-9a-f]{40}\.zip$",
+                FireRedTTS3._source_archive_url,
+            )
+            is not None
+        )
+
     def test_fireredtts3_normalizes_supported_language_tags(self) -> None:
         """Verify Celune language identifiers become FireRedTTS3 language tags."""
         backend = object.__new__(FireRedTTS3)
@@ -1341,7 +1353,11 @@ class TestBackend:
                 "celune.backends.tts.voxcpm2.AutoTokenizer.from_pretrained",
                 return_value=tokenizer,
             ) as from_pretrained:
-                voxcpm2_cls._install_checkpoint_tokenizer(model, "snapshot")
+                voxcpm2_cls._install_checkpoint_tokenizer(
+                    model,
+                    "snapshot",
+                    trust_remote_code=True,
+                )
 
             tokenizer.encode.return_value = [11]
             assert model.tts_model.text_tokenizer("hello") == [11]

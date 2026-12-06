@@ -16,6 +16,7 @@ import mcp.types as mcp_types
 import mcp.server.mcpserver.exceptions as mcp_exceptions
 
 from celune import api, mcp
+from celune.event_bus import runtime_event_bus
 from celune.typing.pipeline import SpeechStreamQueue
 
 AudioContent = mcp_types.AudioContent
@@ -26,19 +27,32 @@ ToolError = mcp_exceptions.ToolError
 class TestMcpServer:
     """Verify the registered MCP tools share the Celune runtime."""
 
-    def test_server_registers_the_seven_core_tools(self) -> None:
-        """Expose lifecycle, speech, singing, Persona, voice, and backend tools."""
+    def test_server_registers_the_nine_core_tools(self) -> None:
+        """Expose lifecycle, event waiting, speech, Persona, voice, and backend tools."""
         tools = asyncio.run(mcp.mcp_server.list_tools())
 
         assert [tool.name for tool in tools] == [
             "status",
+            "wait_for",
             "wake",
             "speak",
             "sing",
+            "get_speech_task",
             "run_persona",
             "change_voice",
             "change_backend",
         ]
+
+    def test_runtime_lookup_uses_server_runtime_helper(self) -> None:
+        """Resolve Celune without routing MCP lookup through WebUI helpers."""
+        engine = SimpleNamespace()
+        with mock.patch(
+            "celune.server.runtime.require_celune",
+            return_value=engine,
+        ) as require_celune:
+            assert mcp._require_celune() is engine
+
+        require_celune.assert_called_once_with()
 
     def test_status_reports_sleep_and_readiness(self) -> None:
         """Report current runtime readiness without waking a sleeping engine."""
@@ -62,6 +76,33 @@ class TestMcpServer:
             "sleeping": True,
             "locked": False,
             "ready": False,
+        }
+
+    def test_wait_for_returns_the_matching_runtime_event(self) -> None:
+        """Wait asynchronously for a matching event and return its safe envelope."""
+
+        async def receive_event():
+            waiter = asyncio.create_task(mcp.wait_for("test.mcp_wait_for", timeout=1.0))
+            await asyncio.sleep(0.01)
+            runtime_event_bus.publish(
+                "test.mcp_wait_for",
+                {"source_id": 9},
+                source="test",
+            )
+            return await waiter
+
+        result = asyncio.run(receive_event())
+        assert result["matched"] is True
+        assert result["event"] == "test.mcp_wait_for"
+        assert result["data"] == {"source_id": 9}
+
+    def test_wait_for_returns_a_timeout_result(self) -> None:
+        """Return a structured timeout without blocking the MCP event loop."""
+        result = asyncio.run(mcp.wait_for("test.mcp_timeout", timeout=0.01))
+        assert result == {
+            "matched": False,
+            "event": "test.mcp_timeout",
+            "timeout": 0.01,
         }
 
     def test_wake_waits_for_core_wake_and_reports_resulting_status(self) -> None:
@@ -130,7 +171,11 @@ class TestMcpServer:
                 asyncio.run(
                     mcp.mcp_server.call_tool(
                         "speak",
-                        {"content": "hello", "save": False},
+                        {
+                            "content": "hello",
+                            "save": False,
+                            "wait_for_completion": True,
+                        },
                     )
                 ),
             )
@@ -138,7 +183,76 @@ class TestMcpServer:
         assert isinstance(result.content[0], AudioContent)
         assert result.content[0].mime_type == "audio/flac"
         assert base64.b64decode(result.content[0].data)[:4] == b"fLaC"
-        engine.say_stream_async.assert_awaited_once_with("hello", save=False)
+        engine.say_stream_async.assert_awaited_once_with(
+            "hello",
+            save=False,
+            host_playback=False,
+        )
+
+    def test_speak_returns_a_task_id_before_audio_is_ready(self) -> None:
+        """Return promptly and let callers poll for the completed audio result."""
+        gate = asyncio.Event()
+        audio = mcp.Audio(data=b"fLaC", format="flac")
+
+        async def generate_audio(
+            _content: str,
+            _save: bool,
+            _return_utterance: bool,
+            *,
+            singing: bool,
+            concurrent: bool = False,
+        ) -> mcp.Audio:
+            del concurrent, singing
+            await gate.wait()
+            return audio
+
+        async def start_and_collect() -> mcp.Audio:
+            started = await mcp.speak("hello")
+            assert isinstance(started, str)
+            task_id = started.split()[-2]
+            status = await mcp.get_speech_task(task_id)
+            assert status == mcp.string("mcp.speech_task_working", task_id=task_id)
+            gate.set()
+            await asyncio.sleep(0)
+            result = await mcp.get_speech_task(task_id)
+            assert isinstance(result, mcp.Audio)
+            return result
+
+        with mock.patch.object(mcp, "_generate_audio", side_effect=generate_audio):
+            result = asyncio.run(start_and_collect())
+
+        assert result is audio
+
+    def test_speak_can_play_audio_on_the_host_without_returning_it(self) -> None:
+        """Play generated speech locally and return only a textual acknowledgment."""
+        chunks: SpeechStreamQueue = queue.Queue()
+        chunks.put(np.zeros((2, 8), dtype=np.float32))
+        chunks.put(None)
+        engine = SimpleNamespace(
+            backend=SimpleNamespace(singing=False),
+            say_stream_async=mock.AsyncMock(return_value=chunks),
+            playback_done=mock.Mock(wait=mock.Mock(return_value=True)),
+        )
+
+        with mock.patch.object(mcp, "_require_celune", return_value=engine):
+            result = asyncio.run(
+                mcp.speak(
+                    "hello",
+                    save=False,
+                    return_utterance=False,
+                    wait_for_completion=True,
+                )
+            )
+
+        assert isinstance(result, str)
+        assert "Playing" in result
+        engine.say_stream_async.assert_awaited_once_with(
+            "hello",
+            save=False,
+            host_playback=True,
+        )
+        assert engine.playback_done.wait.call_count == 2
+        engine.playback_done.wait.assert_called_with()
 
     def test_sing_returns_flac_audio_content_after_validation(self) -> None:
         """Parse CESN before queueing and return the normal FLAC payload."""
@@ -159,7 +273,11 @@ class TestMcpServer:
                 asyncio.run(
                     mcp.mcp_server.call_tool(
                         "sing",
-                        {"content": "[c4:4][a] Ah", "save": False},
+                        {
+                            "content": "[c4:4][a] Ah",
+                            "save": False,
+                            "wait_for_completion": True,
+                        },
                     )
                 ),
             )
@@ -167,7 +285,11 @@ class TestMcpServer:
         assert isinstance(result.content[0], AudioContent)
         assert result.content[0].mime_type == "audio/flac"
         assert base64.b64decode(result.content[0].data)[:4] == b"fLaC"
-        engine.say_stream_async.assert_awaited_once_with("[c4:4][a] Ah", save=False)
+        engine.say_stream_async.assert_awaited_once_with(
+            "[c4:4][a] Ah",
+            save=False,
+            host_playback=False,
+        )
 
     def test_empty_audio_is_returned_as_a_tool_error(self) -> None:
         """Report a missing generated payload as a readable tool failure."""
@@ -185,7 +307,11 @@ class TestMcpServer:
             asyncio.run(
                 mcp.mcp_server.call_tool(
                     "speak",
-                    {"content": "hello", "save": False},
+                    {
+                        "content": "hello",
+                        "save": False,
+                        "wait_for_completion": True,
+                    },
                 )
             )
 

@@ -5,8 +5,10 @@ import os
 import re
 import stat
 from pathlib import Path
+from collections import deque
 
 from celune.config import config_api_settings
+from celune.server import auth as server_auth
 from celune.server.session import server_session
 from celune.server.auth import (
     generate_api_key,
@@ -61,6 +63,32 @@ def test_get_or_create_api_key_uses_environment_key(
 
     assert get_or_create_api_key(path=key_file) == "environment-key"
     assert not key_file.exists()
+
+
+def test_rate_limit_state_has_a_fixed_client_bound(monkeypatch) -> None:
+    """Keep distinct client addresses from growing limiter state indefinitely."""
+    previous_limit = server_session.rate_limit_per_minute
+    previous_hits = {
+        key: deque(hits) for key, hits in server_session.rate_limit_hits.items()
+    }
+    previous_cleanup = server_session.rate_limit_last_cleanup
+    monkeypatch.setattr(server_auth, "MAX_RATE_LIMIT_CLIENTS", 2)
+    server_session.rate_limit_per_minute = 10
+    server_session.rate_limit_hits.clear()
+    server_session.rate_limit_last_cleanup = 0.0
+    try:
+        assert not server_auth._rate_limited_client("client-a")
+        assert not server_auth._rate_limited_client("client-b")
+        assert not server_auth._rate_limited_client("client-c")
+        assert len(server_session.rate_limit_hits) == 3
+        assert "__rate_limit_overflow__" in server_session.rate_limit_hits
+        assert not server_auth._rate_limited_client("client-d")
+        assert len(server_session.rate_limit_hits) == 3
+    finally:
+        server_session.rate_limit_per_minute = previous_limit
+        server_session.rate_limit_hits.clear()
+        server_session.rate_limit_hits.update(previous_hits)
+        server_session.rate_limit_last_cleanup = previous_cleanup
 
 
 def test_config_api_settings_empty_token_disables_authentication(

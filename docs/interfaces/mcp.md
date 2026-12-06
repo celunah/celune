@@ -1,10 +1,13 @@
 # MCP server
 
-The MCP server lets MCP-compatible clients call Celune's live runtime. It shares the REST API process, authentication, and request limits, so tools act on the same active backend and voice pack as the app.
+The MCP server lets MCP-compatible clients call Celune's live runtime. It shares
+the REST API process, authentication, and request limits, so tools act on the
+same active backend and voice pack as the app.
 
 ## Connect
 
-The server uses Streamable HTTP at `/mcp`. With the default API port, connect to:
+The server uses Streamable HTTP at `/mcp`. With the default API port, connect
+to:
 
 ```text
 http://127.0.0.1:2060/mcp
@@ -16,7 +19,11 @@ Send the Celune API key in the `Authorization` header:
 Authorization: Bearer YOUR_API_KEY
 ```
 
-The API key is the configured `api.token`, `CELUNE_API_TOKEN`, or generated key stored in the app-data `api.key` file. The endpoint uses the same authentication and per-client request limit as REST routes. For network access, use the machine address accepted by the API listener. MCP validates the Host against loopback and the machine's active network interfaces.
+The API key is the configured `api.token`, `CELUNE_API_TOKEN`, or generated key
+stored in the app-data `api.key` file. The endpoint uses the same authentication
+and per-client request limit as REST routes. For network access, use the machine
+address accepted by the API listener. MCP validates the Host against loopback
+and the machine's active network interfaces.
 
 Install the optional API dependencies with `uv sync --extra api --extra cu132`,
 or select another CUDA extra. The MCP endpoint starts with the API and shuts
@@ -27,16 +34,22 @@ down with it. It does not start a second Celune process.
 | Tool | Arguments | Result |
 | --- | --- | --- |
 | `status` | None | Runtime state, loaded/sleeping/locked flags, and a `ready` flag. |
+| `wait_for` | `event: str`, `timeout: float = 30` | Wait asynchronously for one future runtime event, or return a timeout result. |
 | `wake` | None | Runtime status after the engine finishes waking, with an `awake` flag. |
-| `speak` | `content: str`, `save: bool = true` | FLAC audio after the runtime finishes playing it. Requires a speaking backend. |
-| `sing` | `content: str`, `save: bool = true` | FLAC audio after the runtime finishes playing it. Requires a singing backend and valid CESN. |
+| `speak` | `content: str`, `save: bool = true`, `return_utterance: bool = true`, `wait_for_completion: bool = false`, `concurrent: bool = false` | FLAC audio, a playback acknowledgment, or a task ID. Requires a speaking backend. |
+| `sing` | `content: str`, `save: bool = true`, `return_utterance: bool = true`, `wait_for_completion: bool = false`, `concurrent: bool = false` | FLAC audio, a playback acknowledgment, or a task ID. Requires a singing backend and valid CESN. |
 | `run_persona` | `content: str` | Text confirming that Persona accepted the request. |
 | `change_voice` | Exactly one of `voice_name: str` or `pack_name: str` | Text confirming the selected voice or pack. |
 | `change_backend` | `backend_name: str` | Text confirming the selected installed TTS or VC backend. |
 
-`status` returns `engine_state`, `loaded`, `sleeping`, `locked`, and `ready`. `ready` is true when the runtime is loaded, awake, unlocked, and its model-ready signal is set. Call `wake` when `sleeping` is true. It waits for the normal reload and warmup path before returning. `wake` is safe to call while the runtime is already awake. Check `ready` before starting other actions.
+`status` returns `engine_state`, `loaded`, `sleeping`, `locked`, and `ready`.
+`ready` is true when the runtime is loaded, awake, unlocked, and its model-ready
+signal is set. Call `wake` when `sleeping` is true. It waits for the normal
+reload and warmup path before returning. `wake` is safe to call while the
+runtime is already awake. Check `ready` before starting other actions.
 
-For example, an MCP client can inspect the runtime, wake it if needed, then verify readiness:
+For example, an MCP client can inspect the runtime, wake it if needed, then
+verify readiness:
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"status","arguments":{}}}
@@ -46,15 +59,42 @@ For example, an MCP client can inspect the runtime, wake it if needed, then veri
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wake","arguments":{}}}
 ```
 
-Both tools take an empty argument object. Call `status` again after `wake` when the returned `ready` flag is false.
+Both tools take an empty argument object. Call `status` again after `wake` when
+the returned `ready` flag is false.
 
-Speech and singing tools return an MCP audio content block with MIME type `audio/flac`. Each call stays pending until the runtime finishes playing the audio through its normal playback path. This makes the tool response a safe point for a client to issue a backend or voice change. `save` defaults to `true`, matching `/v1/speak` and `/v1/sing`.
+Speech and singing tools start work without blocking by default and return a
+task ID. Use `get_speech_task` to check for completion. Set
+`wait_for_completion=true` when the client should wait for the FLAC result or
+host playback to finish. When `return_utterance=false` sends speech to the host,
+`concurrent=false` waits for existing playback to end before starting. Set
+`concurrent=true` to mix it over other sounds or utterances. `save` defaults to
+`true`, matching `/v1/speak` and `/v1/sing`.
 
-The TUI and WebUI disable their controls while Celune wakes, reloads a voice or backend, generates speech, or plays audio. `speak` and `sing` keep those controls disabled until playback finishes. The same runtime callbacks apply when these actions start from the REST API, WebUI, or TUI. `run_persona` reports when a request is accepted. Persona processing continues in the background and the interface remains available for follow-up input.
+`wait_for` listens to the same event bus exposed by Celune's `/events`
+WebSocket endpoint. Use `wss://` when the endpoint is served over TLS. It
+accepts an event name such as `playback_start` or `playback_done` and a
+timeout from greater than zero through 300 seconds. It starts listening when
+the tool is called, returns the matching event envelope, and always removes its
+subscription on match, timeout, or cancellation. It does not block the MCP event
+loop. Use `/events` for continuous observation or `wait_for` when the MCP client
+cannot open a WebSocket.
 
-`change_voice` accepts either voice name from the active pack, or an installed voice pack's filename or stem. A voice name must exist in the active pack and is subject to Celune's normal reload rules. Voice selection remains locked while a singing backend is active. A pack change on a singing backend succeeds only when the selected pack contains a singing entry.
+The TUI and WebUI disable their controls while Celune wakes, reloads a voice or
+backend, generates speech, or plays audio. `speak` and `sing` keep those
+controls disabled until playback finishes. The same runtime callbacks apply when
+these actions start from the REST API, WebUI, or TUI. `run_persona` reports when
+a request is accepted. Persona processing continues in the background and the
+interface remains available for follow-up input.
 
-`change_backend` accepts the canonical installed backend names, including TTS and voice-conversion backends. A failed reload is returned as a tool error from the normal Celune control path.
+`change_voice` accepts either voice name from the active pack, or an installed
+voice pack's filename or stem. A voice name must exist in the active pack and is
+subject to Celune's normal reload rules. Voice selection remains locked while a
+singing backend is active. A pack change on a singing backend succeeds only when
+the selected pack contains a singing entry.
+
+`change_backend` accepts the canonical installed backend names, including TTS
+and voice-conversion backends. A failed reload is returned as a tool error from
+the normal Celune control path.
 
 With a singing backend active, `speak` and `run_persona` return tool errors.
 Use `sing` with CESN notation for generated audio. `change_backend` rejects a
@@ -62,13 +102,26 @@ singing backend before reload when the active pack has no singing voice.
 
 ## Runtime logs
 
-MCP SDK log records are tagged `[MCP]` and emitted at Celune's debug log level. They appear only when `log_level: debug` or `--debug` is active. The SDK's `Terminating session` record remains unchanged. A matching Windows Proactor pipe teardown is reported once as `[MCP] Session <ID> was terminated` at info severity. An uncorrelated teardown callback is shown as `[MCP] Connection lost` at warning severity. Other asyncio errors keep their error severity.
+MCP SDK log records are tagged `[MCP]` and emitted at Celune's debug log level.
+They appear only when `log_level: debug` or `--debug` is active. The SDK's
+`Terminating session` record remains unchanged. A matching Windows Proactor pipe
+teardown is reported once as `[MCP] Session <ID> was terminated` at info
+severity. An uncorrelated teardown callback is shown as `[MCP] Connection lost`
+at warning severity. Other asyncio errors keep their error severity.
 
 ## Errors and compatibility
 
-`sing` checks the active backend and parses CESN before queueing. Missing notation or parse failures return a tool error. CESN parse diagnostics include the source line and column. REST clients receive `409 Conflict` when singing is unavailable or the request cannot be queued, and `422 Unprocessable Content` for invalid notation.
+`sing` checks the active backend and parses CESN before queueing. Missing
+notation or parse failures return a tool error. CESN parse diagnostics include
+the source line and column. REST clients receive `409 Conflict` when singing is
+unavailable or the request cannot be queued, and `422 Unprocessable Content` for
+invalid notation.
 
-If Celune cannot reload or warm up, `wake` returns `awake: false` with the current runtime state. Call `status` to inspect that state before retrying. The MCP endpoint is available only when the optional API dependencies are installed. Local and LAN MCP clients must send the API key. See [REST API](../API.md) for API access settings and [CESN](../formats/cesn.md) for score syntax.
+If Celune cannot reload or warm up, `wake` returns `awake: false` with the
+current runtime state. Call `status` to inspect that state before retrying. The
+MCP endpoint is available only when the optional API dependencies are installed.
+Local and LAN MCP clients must send the API key. See [REST API](../API.md) for
+API access settings and [CESN](../formats/cesn.md) for score syntax.
 
 ## See also
 

@@ -6,6 +6,9 @@ from celune.ui.headless import CeluneHeadlessUI
 
 
 def reset_ui_singletons() -> None:
-    """Reset UI application singletons between frontend test cases."""
+    """Reset UI application singletons and consent state between frontend tests."""
+    from celune.registry.consent import set_model_consent_handler
+
     CeluneUI._instance = None
     CeluneHeadlessUI._instance = None
+    set_model_consent_handler(None)
