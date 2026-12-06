@@ -628,8 +628,14 @@ def _is_assertion_failure(report: pytest.TestReport) -> bool:
 
 
 def _is_timeout_failure(report: pytest.TestReport) -> bool:
-    """Return whether pytest-timeout generated a failed test report."""
-    return report.failed and "from pytest-timeout." in str(report.longrepr)
+    """Return whether a failed test report represents a timeout."""
+    if not report.failed:
+        return False
+    longrepr = str(report.longrepr)
+    return (
+        "from pytest-timeout." in longrepr
+        or re.search(r"\b(?:TimeoutExpired|TimeoutError):", longrepr) is not None
+    )
 
 
 def _timeout_message(record: _TestRecord) -> str:

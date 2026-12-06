@@ -289,6 +289,56 @@ version = "4.5.6"
         assert "T timeouts" in output
         assert "Timeout (>0.05s) from pytest-timeout." in output
 
+    def test_celtest_classifies_subprocess_timeout_as_timeout(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Verify subprocess timeout exceptions use the T result marker."""
+        test_file = tmp_path / "test_subprocess_timeout.py"
+        test_file.write_text(
+            """
+import subprocess
+from tests.celtest import celtest
+
+@celtest("stalled subprocess")
+def test_stalled_subprocess():
+    raise subprocess.TimeoutExpired(["backend-server"], 0.05)
+""",
+            encoding="utf-8",
+        )
+        project_root = str(Path(__file__).resolve().parents[1])
+        environment = os.environ.copy()
+        environment.pop("PYTEST_ADDOPTS", None)
+        environment["PYTHONPATH"] = project_root
+        environment["PYTHONIOENCODING"] = "utf-8"
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-p",
+                "tests.celtest",
+                "-v",
+                "--randomly-dont-reorganize",
+                str(test_file),
+            ],
+            cwd=project_root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+            env=environment,
+            timeout=15,
+        )
+        output = result.stdout + result.stderr
+
+        assert result.returncode == 1
+        assert "T stalled subprocess" in output
+        assert "T timeouts" in output
+        assert "timed out after 0.05 seconds" in output
+        assert "E stalled subprocess" not in output
+        assert "F stalled subprocess" not in output
+
     def test_celtest_marks_thread_timeout_before_pytest_exits(
         self,
         tmp_path: Path,
