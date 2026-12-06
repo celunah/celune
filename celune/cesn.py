@@ -110,6 +110,17 @@ class CESNNotePair(NamedTuple):
     slur_from_previous: bool = False
 
 
+class CESNEventTiming(NamedTuple):
+    """Exact timeline position and meter-relative location of one event."""
+
+    event: Union[CESNNotePair, CESNRestEvent]
+    start_beats: Fraction
+    duration_beats: Fraction
+    time_signature: CESNTimeSignature
+    measure_index: int
+    beat_offset: Fraction
+
+
 class CESNSinger(NamedTuple):
     """A resolved CECHAR v5 pack selected by its character name."""
 
@@ -181,6 +192,49 @@ class CESNSection:
     language: str
     singer: Optional[CESNSinger]
     blocks: tuple[CESNBlock, ...]
+
+    @property
+    def event_timings(self) -> tuple[CESNEventTiming, ...]:
+        """Return exact event offsets and measure positions within this section."""
+        timings: list[CESNEventTiming] = []
+        start_beats = Fraction(0)
+        meter_start_beats = Fraction(0)
+        measure_base = 0
+        active_signature: Optional[CESNTimeSignature] = None
+
+        for block in self.blocks:
+            signature = block.time_signature
+            if active_signature != signature:
+                if active_signature is not None:
+                    elapsed_units = active_signature.duration_units(
+                        start_beats - meter_start_beats
+                    )
+                    measure_base += math.ceil(elapsed_units / active_signature.measure)
+                active_signature = signature
+                meter_start_beats = start_beats
+
+            for event in block.events:
+                duration_beats = (
+                    event.duration_beats
+                    if isinstance(event, CESNRestEvent)
+                    else event.event.duration_beats
+                )
+                elapsed_units = signature.duration_units(
+                    start_beats - meter_start_beats
+                )
+                measure_index = measure_base + elapsed_units // signature.measure
+                timings.append(
+                    CESNEventTiming(
+                        event=event,
+                        start_beats=start_beats,
+                        duration_beats=duration_beats,
+                        time_signature=signature,
+                        measure_index=measure_index,
+                        beat_offset=elapsed_units % signature.measure,
+                    )
+                )
+                start_beats += duration_beats
+        return tuple(timings)
 
 
 class _CESNJoinMarker(NamedTuple):

@@ -76,6 +76,29 @@ def test_time_signature_changes_align_events_without_splitting_sections() -> Non
     assert blocks[0].duration_units == 6
     assert blocks[0].duration_measures == 1
     assert blocks[1].duration_measures == Fraction(1, 4)
+    timings = sections[0].event_timings
+    assert tuple(timing.start_beats for timing in timings) == (
+        Fraction(0),
+        Fraction(1, 2),
+        Fraction(1),
+        Fraction(3, 2),
+        Fraction(2),
+        Fraction(5, 2),
+        Fraction(3),
+    )
+    assert tuple(timing.beat_offset for timing in timings[:6]) == tuple(
+        Fraction(index) for index in range(6)
+    )
+    assert tuple(timing.measure_index for timing in timings) == (
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+    )
+    assert timings[-1].beat_offset == 0
     rendered = render_cesn(sections)
     assert "[u:8,m:6]" in rendered
     assert "[u:4,m:4]" in rendered
@@ -88,6 +111,30 @@ def test_time_signature_allows_incomplete_measures() -> None:
 
     assert block.duration_units == 2
     assert block.duration_measures == Fraction(1, 3)
+
+
+def test_event_timeline_preserves_tuplet_positions_without_quantizing() -> None:
+    """Keep exact fractional event offsets from tuplets in meter units."""
+    section = parse_cesn(
+        "[lang:en][u:8,m:6][tuplet:3,2][c3:8,d3:8,e3:8][ɑ.ɑ.ɑ]Triplet"
+    )[0]
+    timings = section.event_timings
+
+    assert tuple(timing.start_beats for timing in timings) == (
+        Fraction(0),
+        Fraction(1, 3),
+        Fraction(2, 3),
+    )
+    assert tuple(timing.beat_offset for timing in timings) == (
+        Fraction(0),
+        Fraction(2, 3),
+        Fraction(4, 3),
+    )
+    assert tuple(timing.duration_beats for timing in timings) == (
+        Fraction(1, 3),
+        Fraction(1, 3),
+        Fraction(1, 3),
+    )
 
 
 @pytest.mark.parametrize(

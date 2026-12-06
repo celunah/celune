@@ -488,11 +488,13 @@ active singer when the notation does not name one.
 
 Each `CESNSection` has one singer, language, BPM, key, and scale. A change to
 any of those values begins a new section. Time signatures belong to parsed
-blocks and do not split sections. Each event retains its exact quarter-note
-beat duration, which can be converted to the active signature's note units for
-bar alignment. A singing backend must reset its inference state at each section
-boundary and process the section metadata. SoulX-Singer emits each generated
-section as a separate audio chunk and includes
+blocks and do not split sections. `CESNSection.event_timings` supplies each
+event's exact section-relative quarter-note start, duration, measure index, and
+meter-unit beat offset. Tuplets retain rational positions. The SoulX-Singer
+score payload carries these positions per event alongside the meter and
+quarter-note duration. A singing backend must reset its inference state at each
+section boundary and process the section metadata. SoulX-Singer emits each
+generated section as a separate audio chunk and includes
 `section_caption` and `section_final` in the chunk timing metadata. The core
 uses the queued frame span to switch the caption when playback reaches that
 section. A backend that combines multiple sections into one chunk cannot provide

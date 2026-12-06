@@ -188,8 +188,13 @@ Each `CESNBlock` contains the original lyric text, its active
 signature reports `measure_duration_beats` and converts quarter-note beats to
 exact denominator-note units with `duration_units()`. A block reports its exact
 `duration_beats`, `duration_units`, and fractional `duration_measures`.
-Incomplete measures are valid. Pitched entries are `CESNNotePair(event, ipa,
-slur_from_previous=False)` values. The `ipa` field contains the canonical
+Incomplete measures are valid. `CESNSection.event_timings` returns every event
+with its exact `start_beats` offset from the section start, `duration_beats`,
+zero-based `measure_index`, and zero-based `beat_offset` in the active signature
+unit. Tuplets retain fractional beat positions without quantization. A meter
+change starts a new measure at that exact timeline position, closing any
+unfinished measure without padding it. Pitched entries are
+`CESNNotePair` values with `ipa` and slur state. The `ipa` field contains the canonical
 Unicode IPA syllable, converted from X-SAMPA when that input form was used.
 `slur_from_previous` marks a note that continues a slur from the previous note.
 `CESNNoteEvent.tie_from_previous` marks a same-pitch tie from the preceding

@@ -4,6 +4,7 @@
 import json
 from pathlib import Path
 from unittest import mock
+from fractions import Fraction
 from types import SimpleNamespace
 from typing import Optional, cast
 
@@ -370,8 +371,12 @@ def test_slurred_cesn_keeps_distinct_syllables_as_note_events() -> None:
     legacy_payload["sections"][0].pop("display_text")
     for raw_event in legacy_payload["sections"][0]["events"]:
         raw_event.pop("slur_from_previous")
+        raw_event.pop("start_beats")
+        raw_event.pop("measure_index")
+        raw_event.pop("beat_offset")
     legacy_section = decode_score(json.dumps(legacy_payload))[0]
     assert not any(event.slur_from_previous for event in legacy_section.events)
+    assert all(event.start_beats is None for event in legacy_section.events)
     assert legacy_section.display_text == ""
 
 
@@ -393,6 +398,15 @@ def test_time_signature_survives_backend_score_serialization() -> None:
         CESNTimeSignature(8, 6),
         CESNTimeSignature(8, 6),
     )
+    assert tuple(event.start_beats for event in section.events) == (
+        Fraction(0),
+        Fraction(1, 2),
+    )
+    assert tuple(event.measure_index for event in section.events) == (0, 0)
+    assert tuple(event.beat_offset for event in section.events) == (
+        Fraction(0),
+        Fraction(1),
+    )
     assert tuple(
         event.duration_numerator / event.duration_denominator
         for event in section.events
@@ -404,6 +418,23 @@ def test_time_signature_survives_backend_score_serialization() -> None:
         (8, 6),
         (8, 6),
     )
+    assert tuple(tuple(event["start_beats"]) for event in raw_events) == (
+        (0, 1),
+        (1, 2),
+    )
+    assert tuple(event["measure_index"] for event in raw_events) == (0, 0)
+    assert tuple(tuple(event["beat_offset"]) for event in raw_events) == (
+        (0, 1),
+        (1, 1),
+    )
+
+    invalid_payload = json.loads(score_text)
+    invalid_payload["sections"][0]["events"][1]["start_beats"] = [1, 1]
+    with pytest.raises(
+        CESNBackendFormatError,
+        match="discontinuous event position",
+    ):
+        decode_score(json.dumps(invalid_payload))
 
 
 def test_vibrato_survives_backend_score_serialization() -> None:

@@ -404,9 +404,14 @@ carries its `CESNTimeSignature(unit, measure)`, defaulting to 4/4. A signature
 converts quarter-note beats into exact note units and measure lengths. Blocks
 expose exact `duration_beats`, `duration_units`, and fractional
 `duration_measures`, so incomplete measures remain representable. Meter changes
-do not split sections. A block keeps `CESNNotePair` entries and
-`CESNRestEvent` values in event order. Each
-note pair stores its IPA syllable and slur state. Rests consume no syllable.
+do not split sections. `CESNSection.event_timings` returns ordered
+`CESNEventTiming` records with exact quarter-note `start_beats` from the section
+start, `duration_beats`, zero-based `measure_index`, and zero-based meter-unit
+`beat_offset`. Tuplet positions remain fractional and are not quantized. A meter
+change begins a measure at its exact timeline position without padding the
+previous measure. A block keeps `CESNNotePair` entries and `CESNRestEvent`
+values in event order. Each note pair stores its IPA syllable and slur state.
+Rests consume no syllable.
 Every group follows `[extra tags][notes][raw dot-separated IPA] lyrics`, with
 one IPA syllable per pitched note. `render_cesn(sections:
 tuple[CESNSection, ...]) -> str`

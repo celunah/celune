@@ -14,6 +14,7 @@ import importlib
 import unicodedata
 from pathlib import Path
 from types import ModuleType
+from fractions import Fraction
 from dataclasses import field, replace, dataclass
 from collections.abc import Mapping, Callable, Iterator
 from typing import Union, NoReturn, Optional, Protocol, cast
@@ -31,6 +32,7 @@ from ...paths import (
 )
 from ...cesn import (
     CESNSection,
+    CESNEventTiming,
     CESNTimeSignature,
     CESNVibrato,
     CESNNotePair,
@@ -228,6 +230,9 @@ class _ScoreEvent:
     tie_from_previous: bool = False
     vibrato: Optional[CESNVibrato] = None
     time_signature: CESNTimeSignature = _DEFAULT_TIME_SIGNATURE
+    start_beats: Optional[Fraction] = None
+    measure_index: Optional[int] = None
+    beat_offset: Optional[Fraction] = None
     note_source_start: Optional[int] = None
     note_source_end: Optional[int] = None
     ipa_source_start: Optional[int] = None
@@ -380,6 +385,7 @@ def _score_event(
     event: Union[CESNNotePair, CESNRestEvent],
     *,
     time_signature: CESNTimeSignature = _DEFAULT_TIME_SIGNATURE,
+    timing: Optional[CESNEventTiming] = None,
     note_source_span: Optional[tuple[int, int]] = None,
     ipa_source_span: Optional[tuple[int, int]] = None,
 ) -> _ScoreEvent:
@@ -392,6 +398,9 @@ def _score_event(
             duration_denominator=duration.denominator,
             rest=True,
             time_signature=time_signature,
+            start_beats=timing.start_beats if timing else None,
+            measure_index=timing.measure_index if timing else None,
+            beat_offset=timing.beat_offset if timing else None,
         )
     if isinstance(event, CESNNotePair):
         duration = event.event.duration_beats
@@ -401,6 +410,9 @@ def _score_event(
             duration_denominator=duration.denominator,
             rest=False,
             time_signature=time_signature,
+            start_beats=timing.start_beats if timing else None,
+            measure_index=timing.measure_index if timing else None,
+            beat_offset=timing.beat_offset if timing else None,
             ipa=event.ipa,
             slur_from_previous=event.slur_from_previous,
             tie_from_previous=event.event.tie_from_previous,
@@ -417,6 +429,7 @@ def _serialize_section(section: CESNSection) -> _ScoreSection:
     """Convert one CESN section while retaining its exact beat fractions."""
     singer = section.singer or resolve_active_singer()
     events_list: list[_ScoreEvent] = []
+    event_timings = iter(section.event_timings)
     for block in section.blocks:
         for index, event in enumerate(block.events):
             note_spans = block.source_note_spans
@@ -426,6 +439,7 @@ def _serialize_section(section: CESNSection) -> _ScoreSection:
             score_event = _score_event(
                 event,
                 time_signature=block.time_signature,
+                timing=next(event_timings),
                 note_source_span=note_span,
                 ipa_source_span=ipa_span,
             )
@@ -487,6 +501,23 @@ def _score_to_dict(section: _ScoreSection) -> dict[str, object]:
                     event.time_signature.unit,
                     event.time_signature.measure,
                 ],
+                **(
+                    {
+                        "start_beats": [
+                            event.start_beats.numerator,
+                            event.start_beats.denominator,
+                        ],
+                        "measure_index": event.measure_index,
+                        "beat_offset": [
+                            event.beat_offset.numerator,
+                            event.beat_offset.denominator,
+                        ],
+                    }
+                    if event.start_beats is not None
+                    and event.measure_index is not None
+                    and event.beat_offset is not None
+                    else {}
+                ),
                 **({"ipa": event.ipa} if event.ipa is not None else {}),
                 "slur_from_previous": event.slur_from_previous,
                 "tie_from_previous": event.tie_from_previous,
@@ -516,6 +547,67 @@ def _score_to_dict(section: _ScoreSection) -> dict[str, object]:
             for event in section.events
         ],
     }
+
+
+def _decode_fraction_pair(value: object, field_name: str) -> Optional[Fraction]:
+    """Decode a non-negative fraction from the internal score payload."""
+    if value is None:
+        return None
+    if (
+        not isinstance(value, list)
+        or len(value) != 2
+        or not all(
+            isinstance(part, int) and not isinstance(part, bool) for part in value
+        )
+        or value[0] < 0
+        or value[1] < 1
+    ):
+        raise CESNBackendFormatError(
+            f"prepared CESN event has an invalid {field_name} fraction"
+        )
+    return Fraction(value[0], value[1])
+
+
+def _validate_score_timeline(events: tuple[_ScoreEvent, ...]) -> None:
+    """Validate exact, contiguous event positions against the meter sequence."""
+    if not events or all(event.start_beats is None for event in events):
+        return
+
+    cursor = Fraction(0)
+    meter_start = Fraction(0)
+    measure_base = 0
+    active_signature: Optional[CESNTimeSignature] = None
+    for event in events:
+        if (
+            event.start_beats is None
+            or event.measure_index is None
+            or event.beat_offset is None
+        ):
+            raise CESNBackendFormatError(
+                "prepared CESN timeline is missing event positions"
+            )
+        if event.start_beats != cursor:
+            raise CESNBackendFormatError(
+                "prepared CESN timeline has a discontinuous event position"
+            )
+        signature = event.time_signature
+        if active_signature != signature:
+            if active_signature is not None:
+                elapsed_units = active_signature.duration_units(cursor - meter_start)
+                measure_base += math.ceil(elapsed_units / active_signature.measure)
+            active_signature = signature
+            meter_start = cursor
+        elapsed_units = signature.duration_units(cursor - meter_start)
+        expected_measure = measure_base + elapsed_units // signature.measure
+        expected_beat = elapsed_units % signature.measure
+        if (
+            event.measure_index != expected_measure
+            or event.beat_offset != expected_beat
+        ):
+            raise CESNBackendFormatError(
+                "prepared CESN timeline does not match its time signature"
+            )
+        cursor += Fraction(event.duration_numerator, event.duration_denominator)
 
 
 def decode_score(text: str) -> tuple[_ScoreSection, ...]:
@@ -602,6 +694,31 @@ def decode_score(text: str) -> tuple[_ScoreSection, ...]:
                 raw_time_signature[0],
                 raw_time_signature[1],
             )
+            start_beats = _decode_fraction_pair(
+                raw_event.get("start_beats"),
+                "start beat",
+            )
+            beat_offset = _decode_fraction_pair(
+                raw_event.get("beat_offset"),
+                "meter beat offset",
+            )
+            measure_index = raw_event.get("measure_index")
+            has_timing = (
+                start_beats is not None
+                or beat_offset is not None
+                or measure_index is not None
+            )
+            if has_timing and (
+                start_beats is None
+                or beat_offset is None
+                or not isinstance(measure_index, int)
+                or isinstance(measure_index, bool)
+                or measure_index < 0
+                or beat_offset >= time_signature.measure
+            ):
+                raise CESNBackendFormatError(
+                    "prepared CESN event has invalid or incomplete timeline data"
+                )
             vibrato: Optional[CESNVibrato] = None
             if raw_vibrato is not None:
                 if not isinstance(raw_vibrato, dict):
@@ -712,6 +829,9 @@ def decode_score(text: str) -> tuple[_ScoreSection, ...]:
                     duration_denominator=duration[1],
                     rest=rest,
                     time_signature=time_signature,
+                    start_beats=start_beats,
+                    measure_index=(cast(int, measure_index) if has_timing else None),
+                    beat_offset=beat_offset,
                     ipa=ipa,
                     slur_from_previous=slur_from_previous,
                     tie_from_previous=tie_from_previous,
@@ -730,6 +850,7 @@ def decode_score(text: str) -> tuple[_ScoreSection, ...]:
                     ),
                 )
             )
+        _validate_score_timeline(tuple(events))
         sections.append(
             _ScoreSection(
                 bpm=bpm,
