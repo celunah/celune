@@ -487,9 +487,12 @@ backend hook before the pipeline chunks the request. A backend resolves its
 active singer when the notation does not name one.
 
 Each `CESNSection` has one singer, language, BPM, key, and scale. A change to
-any of those values begins a new section. A singing backend must reset its
-inference state at each section boundary and process the section metadata.
-SoulX-Singer emits each generated section as a separate audio chunk and includes
+any of those values begins a new section. Time signatures belong to parsed
+blocks and do not split sections. Each event retains its exact quarter-note
+beat duration, which can be converted to the active signature's note units for
+bar alignment. A singing backend must reset its inference state at each section
+boundary and process the section metadata. SoulX-Singer emits each generated
+section as a separate audio chunk and includes
 `section_caption` and `section_final` in the chunk timing metadata. The core
 uses the queued frame span to switch the caption when playback reaches that
 section. A backend that combines multiple sections into one chunk cannot provide

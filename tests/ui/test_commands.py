@@ -13,23 +13,22 @@ import numpy as np
 from textual import events
 from textual.widgets import TextArea
 
-from celune.i18n import string
-from celune.celune import Celune
-from celune.constants import APP_NAME
-from celune.agent import AgentTaskState
-from celune.typing.modes import OperationState
-from celune.ui.commands import process_command, attachment_source
 from celune.ui.app import (
     CeluneUI,
     VoiceButton,
     ButtonActions,
 )
+from celune.i18n import string
+from celune.celune import Celune
 from celune.typing.locks import (
     ComponentLockName,
     ComponentLockOwner,
     ComponentBusyResult,
 )
-
+from celune.agent import AgentTaskState
+from celune.constants import APP_NAME
+from celune.typing.modes import OperationState
+from celune.ui.commands import process_command, attachment_source
 from ..platform import WINDOWS_ONLY
 from ..support import FakeBackend, FakeVCBackend
 
@@ -97,6 +96,7 @@ class TestUICommand:
         messages = [message for message, _severity in self.logs]
         assert string("commands.help_cesn_header") in messages
         assert string("commands.help_cesn_order") in messages
+        assert string("commands.help_cesn_time") in messages
         assert string("commands.help_cesn_notes") in messages
         assert string("commands.help_cesn_ipa") in messages
         assert string("commands.help_cesn_slide") in messages

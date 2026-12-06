@@ -13,7 +13,7 @@ Adjacent note lists before pronunciation belong to the same event group. A
 rest-only group may contain a note list.
 
 ```text
-[bpm:120,key:c,scale:major][lang:en]
+[bpm:120,key:c,scale:major][lang:en][u:8,m:6]
 [#Opening phrase]
 [g3:4,r:1,a3:4][ˈmuːn.laɪt] Moonlight.
 [g3:4,a3:4][ˈkwaɪ.ət] Quiet.
@@ -68,6 +68,16 @@ tag updates them from that point forward, before the next note list. Supported
 scales are `major`, `minor` (also named `natural-minor` or `natural_minor`),
 `dorian`, `phrygian`, `lydian`, `mixolydian`, `locrian`, `harmonic-minor`, and
 `melodic-minor`. Keys use a note name with an optional sharp or flat.
+
+`[u:8,m:6]` sets a 6/8 time signature. `u` is the note-value denominator and
+must be `1`, `2`, `4`, `8`, `16`, or `32`. `m` is the positive number of those
+note units in a measure. Without a tag, the meter is 4/4. A tag may appear at
+the beginning or between note groups. A changed meter applies to following
+note groups and does not begin a new inference section.
+Note and rest durations remain exact quarter-note beats, so their ordered event
+timing is unchanged. `CESNBlock.duration_units` converts a block's total to the
+active meter unit and `duration_measures` reports its exact measure fraction.
+Scores may end with an incomplete measure, and Celune does not pad it.
 
 `[#Comment]` is ignored. Other settings and feature tags, including
 `[lang:...]`, `[singer:...]`, `[slur:...]`, `[tuplet:...]`, and `[v:...]`,
@@ -126,8 +136,8 @@ sends the complete notation to the singing backend.
 When captions are enabled during singing, the caption follows the currently
 playing CESN section and changes at its audio boundary. A section groups blocks
 with the same singer, language, BPM, key, and scale, so its caption may contain
-several lyric blocks. A score with only one section keeps the full lyric visible
-throughout.
+several lyric blocks. Time-signature changes do not split sections. A score with
+only one section keeps the full lyric visible throughout.
 
 SoulX-Singer converts explicit IPA into its English ARPAbet phone inventory. The
 following table shows the supported symbol mappings. A period separates
@@ -173,8 +183,12 @@ instances include zero-based `source_start` and `source_end` offsets for the
 source span the parser identified. Celune displays the start as a one-based line
 and column.
 
-Each `CESNBlock` contains the original lyric text and an ordered `events`
-sequence. Pitched entries are `CESNNotePair(event, ipa,
+Each `CESNBlock` contains the original lyric text, its active
+`CESNTimeSignature(unit, measure)`, and an ordered `events` sequence. The
+signature reports `measure_duration_beats` and converts quarter-note beats to
+exact denominator-note units with `duration_units()`. A block reports its exact
+`duration_beats`, `duration_units`, and fractional `duration_measures`.
+Incomplete measures are valid. Pitched entries are `CESNNotePair(event, ipa,
 slur_from_previous=False)` values. The `ipa` field contains the canonical
 Unicode IPA syllable, converted from X-SAMPA when that input form was used.
 `slur_from_previous` marks a note that continues a slur from the previous note.

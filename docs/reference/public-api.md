@@ -399,8 +399,13 @@ remove_cevoice_entries("my_pack.cevoice", ["identity.md"])
 `parse_cesn(text: str, *, supported_languages: Optional[tuple[str, ...]] =
 None) -> tuple[CESNSection, ...]` parses the section-based notation and aligns
 explicit IPA syllables with pitched notes. A `CESNSection` carries BPM, key,
-scale, explicit language, singer identity, and ordered note blocks. A block
-keeps `CESNNotePair` entries and `CESNRestEvent` values in event order. Each
+scale, explicit language, singer identity, and ordered note blocks. Each block
+carries its `CESNTimeSignature(unit, measure)`, defaulting to 4/4. A signature
+converts quarter-note beats into exact note units and measure lengths. Blocks
+expose exact `duration_beats`, `duration_units`, and fractional
+`duration_measures`, so incomplete measures remain representable. Meter changes
+do not split sections. A block keeps `CESNNotePair` entries and
+`CESNRestEvent` values in event order. Each
 note pair stores its IPA syllable and slur state. Rests consume no syllable.
 Every group follows `[extra tags][notes][raw dot-separated IPA] lyrics`, with
 one IPA syllable per pitched note. `render_cesn(sections:

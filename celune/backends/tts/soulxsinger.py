@@ -18,33 +18,26 @@ from dataclasses import field, replace, dataclass
 from collections.abc import Mapping, Callable, Iterator
 from typing import Union, NoReturn, Optional, Protocol, cast
 
+import torch
 import numpy as np
 import numpy.typing as npt
-import torch
 from huggingface_hub import snapshot_download
 
-from ...utils import discard
-from ...typing.common import JSON
-from ..environment import exclusive_lock
-from ...typing.aliases import AudioChunk
-from ...registry.consent import require_model_consent
-from ...registry.other import SOULX_SINGER_RMVPE_MODEL_ID
-from ...constants import DEFAULT_TARGET_CHUNK_LENGTH_SECONDS
-from .base import CeluneBackend, to_numpy_audio, cached_hf_snapshot_path
+from ...paths import (
+    temp_data_dir,
+    huggingface_progress,
+    backend_environments_dir,
+    huggingface_hub_cache_dir,
+)
 from ...cesn import (
     CESNSection,
+    CESNTimeSignature,
     CESNVibrato,
     CESNNotePair,
     CESNRestEvent,
     parse_cesn,
     resolve_active_singer,
     contains_cesn_note_event,
-)
-from ...paths import (
-    temp_data_dir,
-    huggingface_progress,
-    backend_environments_dir,
-    huggingface_hub_cache_dir,
 )
 from ...cevoice import (
     V5_VERSION,
@@ -71,6 +64,14 @@ from ...registry.tts import (
     SOULX_SINGER_CODE_REVISION,
     SOULX_SINGER_CODE_REPOSITORY,
 )
+from ...utils import discard
+from ...typing.common import JSON
+from ..environment import exclusive_lock
+from ...typing.aliases import AudioChunk
+from ...registry.consent import require_model_consent
+from ...registry.other import SOULX_SINGER_RMVPE_MODEL_ID
+from ...constants import DEFAULT_TARGET_CHUNK_LENGTH_SECONDS
+from .base import CeluneBackend, to_numpy_audio, cached_hf_snapshot_path
 
 __all__ = [
     "SoulXSinger",
@@ -79,6 +80,7 @@ __all__ = [
     "pitch_to_midi",
 ]
 
+_DEFAULT_TIME_SIGNATURE = CESNTimeSignature(4, 4)
 _MODEL_FILES = ["config.yaml", "model.pt"]
 _MODEL_LOAD_STEPS = 8
 _MODEL_ONSET_PREROLL_SECONDS = 2.0
@@ -225,6 +227,7 @@ class _ScoreEvent:
     slur_from_previous: bool = False
     tie_from_previous: bool = False
     vibrato: Optional[CESNVibrato] = None
+    time_signature: CESNTimeSignature = _DEFAULT_TIME_SIGNATURE
     note_source_start: Optional[int] = None
     note_source_end: Optional[int] = None
     ipa_source_start: Optional[int] = None
@@ -376,6 +379,7 @@ def _is_vowel_continuation(
 def _score_event(
     event: Union[CESNNotePair, CESNRestEvent],
     *,
+    time_signature: CESNTimeSignature = _DEFAULT_TIME_SIGNATURE,
     note_source_span: Optional[tuple[int, int]] = None,
     ipa_source_span: Optional[tuple[int, int]] = None,
 ) -> _ScoreEvent:
@@ -387,6 +391,7 @@ def _score_event(
             duration_numerator=duration.numerator,
             duration_denominator=duration.denominator,
             rest=True,
+            time_signature=time_signature,
         )
     if isinstance(event, CESNNotePair):
         duration = event.event.duration_beats
@@ -395,6 +400,7 @@ def _score_event(
             duration_numerator=duration.numerator,
             duration_denominator=duration.denominator,
             rest=False,
+            time_signature=time_signature,
             ipa=event.ipa,
             slur_from_previous=event.slur_from_previous,
             tie_from_previous=event.event.tie_from_previous,
@@ -419,6 +425,7 @@ def _serialize_section(section: CESNSection) -> _ScoreSection:
             ipa_span = ipa_spans[index] if index < len(ipa_spans) else None
             score_event = _score_event(
                 event,
+                time_signature=block.time_signature,
                 note_source_span=note_span,
                 ipa_source_span=ipa_span,
             )
@@ -476,6 +483,10 @@ def _score_to_dict(section: _ScoreSection) -> dict[str, object]:
                     event.duration_denominator,
                 ],
                 "rest": event.rest,
+                "time_signature": [
+                    event.time_signature.unit,
+                    event.time_signature.measure,
+                ],
                 **({"ipa": event.ipa} if event.ipa is not None else {}),
                 "slur_from_previous": event.slur_from_previous,
                 "tie_from_previous": event.tie_from_previous,
@@ -573,6 +584,24 @@ def decode_score(text: str) -> tuple[_ScoreSection, ...]:
             slur_from_previous = raw_event.get("slur_from_previous", False)
             tie_from_previous = raw_event.get("tie_from_previous", False)
             raw_vibrato = raw_event.get("vibrato")
+            raw_time_signature = raw_event.get("time_signature", [4, 4])
+            if (
+                not isinstance(raw_time_signature, list)
+                or len(raw_time_signature) != 2
+                or not all(
+                    isinstance(value, int) and not isinstance(value, bool)
+                    for value in raw_time_signature
+                )
+                or raw_time_signature[0] not in {1, 2, 4, 8, 16, 32}
+                or raw_time_signature[1] < 1
+            ):
+                raise CESNBackendFormatError(
+                    "prepared CESN event has an invalid time signature"
+                )
+            time_signature = CESNTimeSignature(
+                raw_time_signature[0],
+                raw_time_signature[1],
+            )
             vibrato: Optional[CESNVibrato] = None
             if raw_vibrato is not None:
                 if not isinstance(raw_vibrato, dict):
@@ -682,6 +711,7 @@ def decode_score(text: str) -> tuple[_ScoreSection, ...]:
                     duration_numerator=duration[0],
                     duration_denominator=duration[1],
                     rest=rest,
+                    time_signature=time_signature,
                     ipa=ipa,
                     slur_from_previous=slur_from_previous,
                     tie_from_previous=tie_from_previous,
