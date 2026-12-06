@@ -1,0 +1,79 @@
+[#While the Lights Were Still On, Op. 1]
+[#Celune. Nocturne in F-sharp minor. Adagio cantabile, dotted quarter = 70.]
+[#6/8. Dolce e misterioso. Morendo.]
+[bpm:105,key:f#,scale:harmonic-minor][lang:en][singer:Celune][u:8,m:6]
+[#Warm opening]
+[slide:u,f#3:4d,a3:4,g#3:8]Oo
+[f#3:2,r:4][x-sampa:u]Oo
+[slide:u,a3:4d,b3:4,c#4:8]Oo
+[a3:2,r:4][x-sampa:u]Oo
+[slide:u,f#3:4,g#3:8,a3:4d]Oo
+[slide:u,b3:4d,a3:8,g#3:4]Oo
+[slide:u,f#3:4d,c#4:4,b3:8]Oo
+[c#4:2,r:4][x-sampa:u]Oo
+[#Angelic]
+[slide:moU,f#4:4d,g#4:4,a4:8]Oh
+[g#4:2,f#4:8,r:8][x-sampa:oU.oU]Oh
+[slide:oU,f#4:4,a4:8,b4:4d]Oh
+[a4:2,g#4:8,r:8][x-sampa:oU.oU]Oh
+[slide:oU,f#4:4d,g#4:8,a4:4]Oh
+[slide:oU,b4:4,a4:8,g#4:4d]Oh
+[slide:oU,a4:4d,f#4:4d]Oh
+[f#4:2,r:4][x-sampa:oU]Oh
+[slide:oU,a4:4d,g#4:4,f#4:8]Oh
+[slide:oU,g#4:4d,b4:4,a4:8]Oh
+[slide:oU,g#4:4,f#4:8,a4:4d]Oh
+[b4:2,r:4][x-sampa:oU]Oh
+[slide:oU,a4:4,g#4:8,f#4:4d]Oh
+[slide:oU,g#4:4d,a4:4,g#4:8]Oh
+[slide:oU,f#4:4d,g#4:4,f#4:8]Oh
+[f#4:2,r:4][x-sampa:oU]Oh
+[#Warm return]
+[slide:u,c#4:4d,b3:4,a3:8]Oo
+[g#3:4d,f#3:4,r:8][x-sampa:u.u]Oo
+[slide:u,a3:4d,b3:4,c#4:8]Oo
+[d4:2,c#4:8,r:8][x-sampa:u.u]Oo
+[slide:u,b3:4,a3:8,f#3:4d]Oo
+[slide:u,g#3:4d,a3:4,b3:8]Oo
+[slide:u,c#4:4d,a3:4d]Oo
+[a3:2,r:4][x-sampa:u]Oo
+[slide:u,f#3:4d,a3:4,g#3:8]Oo
+[slide:u,f#3:4d,b3:4d]Oo
+[slide:u,a3:4d,g#3:4,a3:8]Oo
+[c#4:2,r:4][x-sampa:u]Oo
+[slide:u,b3:4,c#4:8,d4:4d]Oo
+[slide:u,c#4:4d,b3:4,a3:8]Oo
+[slide:u,a3:4d,b3:8,c#4:4]Oo
+[d4:2,r:4][x-sampa:u]Oo
+[#Operatic ascent]
+[slur:3][c#4:4,d4:8,f#4:4d][x-sampa:m@.moU.oU]Ah
+[slur:3][g#4:4,a4:8,b4:4d][x-sampa:oU.O.A]Ah
+[slide:A,c#5:4d,b4:4,a4:8]Ah
+[slur:3][g#4:4,a4:8,b4:4d][x-sampa:O.oU.oU]Ah
+[c#5:2,r:4][x-sampa:A]Ah
+[slide:A,b4:4,c#5:8,d5:4d]Ah
+[slide:A,c#5:4,d5:2]Ah
+[v:8,5.1,40][f5:2d][x-sampa:A]Ah
+[#Reflection]
+[r:2d]
+[r:2d]
+[r:2d]
+[r:2d]
+[#Descent]
+[slide:hoU,b4:2,a4:4]Oh
+[slide:oU,g#4:4d,a4:4,g#4:8]Oh
+[f#4:2,r:4][x-sampa:oU]Oh
+[slide:oU,a4:4,g#4:8,f#4:4d]Oh
+[slide:oU,g#4:4d,f#4:4d]Oh
+[f#4:2,r:4][x-sampa:oU]Oh
+[#Warm descent]
+[slide:u,d4:4d,c#4:4,b3:8]Oo
+[slide:u,c#4:4d,d4:8,c#4:4]Oo
+[slide:u,b3:4d,a3:4d]Oo
+[g#3:4d,a3:4,r:8][x-sampa:u.u]Oo
+[slide:u,a3:4,b3:8,c#4:4d]Oo
+[a3:2,r:4][x-sampa:u]Oo
+[#Morendo]
+[slide:u,a3:4d,g#3:4,f#3:8]Oo
+[slide:u,g#3:4,a3:8,g#3:4d]Oo
+[f#3:2d,j,f#3:2d][x-sampa:u]Oo

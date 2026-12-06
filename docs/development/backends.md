@@ -299,13 +299,21 @@ backend error before model inference. See the [CESN format](../formats/cesn.md)
 for the notation and conversion behavior.
 Changes in singer, tempo, key, or scale remain section boundaries. By default,
 the model synthesizes each section in one call and Celune concatenates the
-resulting audio. With `backend_options.soulxsinger.streaming: true`, Celune
+resulting audio. Long results are emitted as sub-megabyte CEDTS frames after
+inference, so `streaming: false` still waits for the full section before yielding
+audio. With `backend_options.soulxsinger.streaming: true`, Celune
 splits sections at event boundaries around 1.92 seconds (three default TTS
-chunk lengths), keeping ties and slurs intact, then yields each completed chunk
-for playback. Every chunk remains a complete SoulX inference call. Celune does
-not stream from inside the model's reverse-diffusion pass. This mode can reset
-expression at chunk boundaries and adds a model call plus onset context for
-each chunk, so it is opt-in. See
+chunk lengths), keeping ties and slurs intact, then yields each completed inference
+chunk for playback. At a boundary between adjacent pitched events, the next inference
+repeats the preceding event as context, trims that duplicate from its output,
+and crossfades 80 ms of the shared note. If the new event repeats the same
+phones or continues the same vowel, the adapter marks that internal seam as a
+continuation rather than a fresh onset. A boundary beside a rest is left
+untouched. Chunk lengths follow cumulative CESN frame positions, preventing
+per-call rounding from shortening a long score. Every chunk remains a complete
+SoulX inference call. Celune does not stream from inside the model's
+reverse-diffusion pass. Chunked inference can still reset expression and adds
+model calls plus onset and continuation context, so it remains opt-in. See
 [backend-specific
 options](../user-guide/configuration.md#backend-specific-options)
 for the configuration contract. By default, each section uses one
@@ -314,7 +322,12 @@ score-conditioned inference pass. With
 score-conditioned teacher pass, extracts its framewise F0 with RMVPE, recenters
 each note's median pitch on the written CESN pitch, then performs a second
 melody-conditioned pass. This keeps the score's note centers while retaining
-within-note pitch movement from the teacher performance. The singer reference
+within-note pitch movement from the teacher performance. Celune bridges RMVPE
+unvoiced gaps up to 60 ms inside a pitched event. For a single-vowel event, it
+bridges bounded gaps and fills leading or trailing gaps up to 800 ms by holding
+the nearest voiced frequency. It preserves note-edge gaps in consonant-bearing
+events and all gaps longer than those limits. Rests remain unvoiced, and a note
+with no detected F0 still falls back to its written pitch. The singer reference
 uses its measured F0 track, cached with its prompt tensors. High-precision mode
 therefore takes longer and uses more memory than the default score path.
 Each section is conditioned with a two-second leading rest so the first sung

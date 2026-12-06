@@ -96,18 +96,29 @@ stability matters more than expressive conditioning.
 
 With `streaming: true`, Celune divides long singing sections into chunks of
 about 1.92 seconds, equal to three default TTS chunk lengths, at event
-boundaries. The backend keeps tied and slurred note chains together. Each chunk
-is a separate inference call, so playback can begin before the complete section
-is generated. The default `false` preserves full-section generation and
-phrasing.
+boundaries. The backend keeps tied and slurred note chains together. At a
+boundary between adjacent pitched events, it repeats the preceding event as
+context, trims that duplicate from the output, and crossfades 80 ms of the
+shared note. A boundary beside a rest is left untouched, preserving the written
+pause. If the new event repeats the same phones or continues the same vowel,
+the adapter treats that seam as a continuation rather than a fresh onset. Chunk
+lengths follow cumulative CESN frame positions to avoid per-call timing drift.
+Each chunk is a separate inference call, so playback can begin before the
+complete section is generated. The default `false` preserves full-section
+inference and phrasing. Long results are sent as bounded CEDTS frames only after
+the full inference completes, which does not make model generation stream.
 
 This mode downloads SoulX-Singer's pinned RMVPE F0 extractor checkpoint if it is
 not already cached. Celune measures the singer reference's F0, generates a
 score-conditioned teacher performance, extracts its natural pitch movement,
 re-centers each note on the written pitch, and then synthesizes a final
 melody-conditioned performance. This adds a second inference pass, so it takes
-longer than the default score mode. CESN still specifies note pitches. This
-option does not add explicit pitch bends or cents offsets to the notation.
+longer than the default score mode. RMVPE gaps up to 60 ms inside an event are
+bridged. For a single-vowel event, bounded gaps and leading or trailing gaps up
+to 800 ms are repaired. Note-edge gaps in consonant-bearing events and longer
+spans remain unchanged. An entirely missed note uses its written pitch. CESN
+still specifies note pitches. This option does not add explicit pitch bends or
+cents offsets to the notation.
 
 Set `commercial: true` when Celune is used commercially. Models marked
 non-commercial or research-only, models with unknown license restrictions, and

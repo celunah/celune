@@ -2,22 +2,23 @@
 """Tests for explicit CESN IPA syllable alignment."""
 
 import json
+from types import SimpleNamespace
+from typing import Optional, cast
 from pathlib import Path
 from unittest import mock
 from fractions import Fraction
-from types import SimpleNamespace
-from typing import Optional, cast
 
-import pytest
 import numpy as np
+import pytest
 
 from celune.cesn import (
     CESNSinger,
-    CESNTimeSignature,
     CESNVibrato,
-    format_cesn_error,
+    CESNTimeSignature,
     parse_cesn,
+    format_cesn_error,
 )
+from celune.cevoice import CEVoiceLoader
 from celune.exceptions import (
     CESNIPAError,
     CESNRangeError,
@@ -25,14 +26,13 @@ from celune.exceptions import (
     CESNBackendFormatError,
 )
 from celune.typing.common import JSON
-from celune.cevoice import CEVoiceLoader
 from celune.backends.tts.soulxsinger import (
     SoulXSinger,
+    _score_event,
     decode_score,
     _SoulXRuntime,
-    _score_event,
-    _natural_f0_contour,
     pitch_to_midi,
+    _natural_f0_contour,
 )
 
 
@@ -206,8 +206,14 @@ def test_generate_stream_uses_or_rejects_explicit_ipa(
             assert "f0" not in target_metadata
 
 
-def test_generate_stream_emits_one_captioned_chunk_per_cesn_section() -> None:
-    """Preserve section lyrics and audio boundaries through generation."""
+def test_generate_stream_preserves_captions_across_bounded_audio_frames(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep one CESN caption span across multiple transport-sized audio frames."""
+    monkeypatch.setattr(
+        "celune.backends.tts.soulxsinger._SOULX_MAX_OUTPUT_CHUNK_BYTES",
+        96000,
+    )
     backend = object.__new__(SoulXSinger)
     backend.name = "soulxsinger"
     backend.high_precision = False
@@ -271,15 +277,19 @@ def test_generate_stream_emits_one_captioned_chunk_per_cesn_section() -> None:
             backend.generate_stream(cast(_SoulXRuntime, runtime), text=notation)
         )
 
-    assert len(chunks) == 2
+    assert len(chunks) == 3
     timings: list[JSON] = []
     for _audio, _sample_rate, timing in chunks:
         assert timing is not None
         timings.append(timing)
-    assert [timing["section_caption"] for timing in timings] == ["First", "Second."]
-    assert [timing["section_final"] for timing in timings] == [True, True]
-    assert [timing["is_final"] for timing in timings] == [False, True]
-    assert [chunk[0].shape for chunk in chunks] == [(48000,), (48000,)]
+    assert [timing["section_caption"] for timing in timings] == [
+        "First",
+        "Second.",
+        "Second.",
+    ]
+    assert [timing["section_final"] for timing in timings] == [True, False, True]
+    assert [timing["is_final"] for timing in timings] == [False, False, True]
+    assert [chunk[0].shape for chunk in chunks] == [(12000,), (24000,), (24000,)]
 
 
 def test_high_precision_prompt_metadata_contains_frame_aligned_f0(
