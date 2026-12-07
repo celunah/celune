@@ -71,7 +71,7 @@ def celune_metadata_payload(
         "display_text": display_text,
         "backend": _json_value(getattr(engine, "tts_backend", None)),
         "qwen3_x_vector_only": _json_value(
-            getattr(engine.backend, "x_vector_only", None)
+            getattr(engine.backend or engine.right_backend, "x_vector_only", None)
         ),
         "model_name": _json_value(getattr(engine, "model_name", "")),
         "voice": _json_value(getattr(engine, "current_voice", None)),
@@ -268,10 +268,12 @@ def write_celune_flac(
         words += "..."
 
     character = engine.current_character or APP_NAME
+    backend = engine.backend or engine.right_backend
+    backend_name = getattr(backend, "name", "unknown")
     tags: JSON = {
         "encoder": f"{APP_NAME} {__version__}",
         "artist": character,
-        "album": f"{character} via {engine.backend.name}",
+        "album": f"{character} via {backend_name}",
         "title": words,
         "comment": encoded,
         "created_at": created_at,

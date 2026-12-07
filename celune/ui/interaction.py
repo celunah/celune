@@ -1654,7 +1654,7 @@ def on_button_pressed(self, event: _app.Button.Pressed) -> None:
         self.change_voice_lock_state(locked=True)
         return
 
-    if not self.celune_ready and not celune.backend.is_fake:
+    if not self.celune_ready and not getattr(celune.backend, "is_fake", False):
         self.safe_log(_app.string("ui.core_engine_not_loaded"), "warning")
         self.change_voice_lock_state(locked=True)
         return

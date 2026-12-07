@@ -126,7 +126,7 @@ def _task_state(engine: Celune, task_id: Optional[str]) -> Optional[str]:
 
 def _start_agent_test_pipeline(engine: Celune) -> None:
     """Start the production speech workers for the CLI's fake backend."""
-    if not engine.backend.is_fake:
+    if not getattr(engine.backend, "is_fake", False):
         return
 
     playback_thread = engine.playback_thread

@@ -254,9 +254,38 @@ def recreate_tts_backend(self) -> bool:
         **self._backend_kwargs,
     )
     candidate_backend.bind_fatal(self.fatal)
-    close_backend(self.backend)
+    previous_backend = self.backend
+    if previous_backend is not None:
+        close_backend(previous_backend)
     self.backend = candidate_backend
     self.tts_backend = candidate_backend.name
+    slot = self.backend_pipe.left
+    if slot is not None and slot.kind == "tts":
+        self.backend_pipe.assign("left", "tts", candidate_backend)
+    return True
+
+
+def recreate_right_backend(self) -> bool:
+    """Rebuild the singing backend from its stored constructor recipe."""
+    if self._right_backend_spec is None:
+        return False
+    candidate_backend = resolve_tts_backend(
+        self,
+        self._right_backend_spec,
+        log=self.log_callback,
+        fatal=self.fatal,
+        **self._right_backend_kwargs,
+    )
+    if not candidate_backend.singing:
+        close_backend(candidate_backend)
+        raise BackendError("right slot accepts singing backends only")
+    candidate_backend.bind_fatal(self.fatal)
+    previous_backend = self.right_backend
+    if previous_backend is not None:
+        close_backend(previous_backend)
+    self.right_backend = candidate_backend
+    if self.backend_pipe.right is not None:
+        self.backend_pipe.assign("right", "singing", candidate_backend)
     return True
 
 
@@ -276,6 +305,9 @@ def recreate_vc_backend(self) -> bool:
         close_backend(previous_backend)
     self.vc_backend = candidate_backend
     self.voice_conversion_backend = candidate_backend.name
+    slot = self.backend_pipe.left
+    if slot is not None and slot.kind == "vc":
+        self.backend_pipe.assign("left", "vc", candidate_backend)
     return True
 
 
@@ -1192,6 +1224,8 @@ def reload_model_for_language(
         Exception: The backend fails while unloading or loading the model.
     """
     backend = engine.backend
+    if backend is None:
+        raise NotAvailableError("language reload requires a left TTS backend")
     should_reload = getattr(backend, "should_reload_for_language", None)
     if engine.model is None and not callable(should_reload):
         raise NotAvailableError("cannot generate without a model reference")

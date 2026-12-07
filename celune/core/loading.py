@@ -118,9 +118,15 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
     initialize_language_detector()
     from .callbacks import _emit_runtime_banner_line
 
+    runtime_backend = self.vc_backend or self.backend or self.right_backend
+    if runtime_backend is None:
+        self.fatal()
+        if raise_on_error:
+            raise NotAvailableError("no backend slot is available")
+        return False
     log_runtime_banner(
         partial(_emit_runtime_banner_line, self),
-        self.vc_backend or self.backend,
+        runtime_backend,
         self.backend_mode,
     )
     self._startup_banner_emitted = True
@@ -129,13 +135,16 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
     _flush_startup_logs(self)
     self.historical_generated_speech_seconds = saved_output_speech_seconds()
 
-    if self.backend_mode == "ui_test" and self.backend.is_fake:
+    active_fake_backend = self.backend or self.right_backend
+    if self.backend_mode == "ui_test" and getattr(
+        active_fake_backend, "is_fake", False
+    ):
         self.log(string("celune.test_mode_active", app_name=APP_NAME))
         return True
 
     from .voice import _reject_singing_backend
 
-    if _reject_singing_backend(self, self.backend):
+    if self.backend is not None and _reject_singing_backend(self, self.backend):
         self.fatal(semi_fatal=True)
         self.error_callback(string("celune.singing_capable_pack_required"))
         self.progress_callback(0, 1)
@@ -143,7 +152,7 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
             raise BackendError("the active character has no singing voice")
         return False
 
-    if self.backend.singing:
+    if self.backend is not None and self.backend.singing:
         try:
             self.backend.validate_refs()
         except InvalidCharacterError as error:
@@ -165,7 +174,33 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
                 ) from error
             return False
 
-    if not self.load_available_voices():
+    if self.right_backend is not None:
+        try:
+            if _reject_singing_backend(self, self.right_backend):
+                raise InvalidCharacterError(
+                    self.current_character or "active character"
+                )
+            validate_refs = getattr(self.right_backend, "validate_refs", None)
+            if callable(validate_refs):
+                validate_refs()
+        except (ModelConsentRequired, PermissionError):
+            raise
+        except Exception as error:
+            self.log(string("celune.singing_capable_pack_required"), "warning")
+            _discard_failed_singing_slot(self, error)
+            if self.backend is None and not (
+                self.is_voice_conversion_mode() and self.vc_backend is not None
+            ):
+                self.fatal(semi_fatal=True)
+                self.error_callback(string("celune.singing_capable_pack_required"))
+                self.progress_callback(0, 1)
+                if raise_on_error:
+                    raise BackendError(
+                        "the active character has no usable singing voice"
+                    ) from error
+                return False
+
+    if not self.load_available_voices() and not self.is_voice_conversion_mode():
         self.fatal(semi_fatal=True)
         self.log(string("celune.no_voices_loaded"), "error")
         self.error_callback(string("celune.no_voices_loaded_short"))
@@ -174,7 +209,8 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
             raise NotAvailableError("no voices are available")
         return False
 
-    if self.backend.uses_voice_bundles:
+    voice_backend = self.backend or self.right_backend
+    if voice_backend is not None and voice_backend.uses_voice_bundles:
         announced_character = announce_default_bundle(self.log)
         character = self.current_character or announced_character
         self.current_character = character
@@ -187,7 +223,7 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
     active_backend = (
         self.vc_backend
         if lifecycle.is_voice_conversion_mode(self) and self.vc_backend is not None
-        else self.backend
+        else self.backend or self.right_backend
     )
     if (
         not skip_runtime_check
@@ -273,72 +309,125 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
     )
 
     self.progress_callback(None, None)
-    if self.is_voice_conversion_mode():
-        if self.vc_backend is None:
-            self.fatal(semi_fatal=True)
-            self.log(string("celune.no_vc_backend"), "error")
-            self.error_callback(string("celune.no_valid_vc_backend"))
-            self.progress_callback(0, 1)
-            if raise_on_error:
-                raise NotAvailableError(
-                    "requested VC mode, but no VC backend was loaded"
-                )
-            return False
-
-        self.vc_backend.preload_models()
-        self.model = None
-        self.model_name = ""
-        self.log(string("celune.ready_for_vc"))
-    else:
+    voice_conversion_loaded = False
+    if self.is_voice_conversion_mode() and self.vc_backend is not None:
         try:
-            self.backend.preload_models()
+            self.vc_backend.preload_models()
         except (ModelConsentRequired, PermissionError):
             raise
         except Exception as error:
-            _report_tts_runtime_failure(self, error, raise_on_error)
-            return False
+            self.log(
+                format_error_message(
+                    string("celune.no_valid_vc_backend"), error, self.log_level
+                ),
+                "warning",
+            )
+            self.vc_backend = None
+            self.voice_conversion_backend = ""
+            self.input_mode = "text_to_speech"
+        else:
+            self.backend_pipe.assign("left", "vc", self.vc_backend)
+            voice_conversion_loaded = True
+            self.model = None
+            self.model_name = ""
+            self.log(string("celune.ready_for_vc"))
 
-        self.log(string("celune.all_voices_available"))
+    slot_failure: Optional[BaseException] = None
+    failed_slot_backend = "unknown"
+    left_model_loaded = False
+    if not voice_conversion_loaded and self.backend is not None:
         try:
+            self.backend.preload_models()
+            self.log(string("celune.all_voices_available"))
             self.model = self.backend.load_default_model()
             active_voice = self.current_voice or self.voices[0]
             self.model_name = self.backend.model_id_for_voice(active_voice)
-        except ModelConsentRequired:
+            left_model_loaded = True
+        except (ModelConsentRequired, PermissionError):
             raise
-        except PermissionError:
+        except Exception as error:
+            slot_failure = error
+            failed_slot_backend = self.backend.name
+            _discard_failed_tts_slot(self, error)
+
+    right_model_loaded = False
+    if self.right_backend is not None:
+        try:
+            self.right_backend.preload_models()
+            self.right_backend.load_default_model()
+            right_model_loaded = True
+        except (ModelConsentRequired, PermissionError):
             raise
-        except Exception as e:
-            _report_tts_runtime_failure(self, e, raise_on_error)
-            return False
+        except Exception as error:
+            slot_failure = error
+            failed_slot_backend = self.right_backend.name
+            _discard_failed_singing_slot(self, error)
+
+    if left_model_loaded:
+        if warmup(self, fatal_on_failure=False):
+            self.backend_pipe.assign("left", "tts", self.backend)
+            self.backend.bind_fatal(self.fatal)
+        else:
+            slot_failure = self._last_warmup_error or BackendError("TTS warmup failed")
+            failed_slot_backend = self.backend.name
+            _discard_failed_tts_slot(self, slot_failure)
+
+    if right_model_loaded:
+        right_backend = self.right_backend
+        if right_backend is not None and warmup(
+            self,
+            fatal_on_failure=False,
+            backend=right_backend,
+            model=cast(PreTrainedModel, right_backend.model),
+            voice=self.current_voice,
+        ):
+            self.backend_pipe.assign("right", "singing", right_backend)
+            right_backend.bind_fatal(self.fatal)
+        else:
+            slot_failure = self._last_warmup_error or BackendError(
+                "singing warmup failed"
+            )
+            failed_slot_backend = (
+                right_backend.name if right_backend is not None else "unknown"
+            )
+            _discard_failed_singing_slot(self, slot_failure)
+
+    if self.exit_requested:
+        return False
+
+    if not self.backend_pipe.safe:
+        self.fatal(semi_fatal=True)
+        failure_message = (
+            string(
+                "inference.tts_startup_failed",
+                backend=failed_slot_backend,
+                failure=str(slot_failure),
+            )
+            if slot_failure is not None
+            else string("runtime.no_supported_backend")
+        )
+        self.error_callback(failure_message)
+        self.progress_callback(0, 1)
+        if raise_on_error:
+            raise NotAvailableError("no backend slot could be loaded")
+        return False
 
     pipeline_thread = threading.Thread(target=self.run_pipeline_jobs, daemon=True)
     self._generation_thread = None
     self._playback_thread = pipeline_thread
     pipeline_thread.start()
 
-    warmup_ok = True
-    if not self.is_voice_conversion_mode():
-        warmup_ok = warmup(self)
-
     if self.exit_requested:
         return False
 
-    if warmup_ok:
-        self.loaded = True
-        self._model_ready.set()
-        self.release_pipeline()
-        self.glow.enter()  # Celune has entered your PC
-    else:
-        self.fatal()
-        self.log(tagged_string("celune.warmup_failed", "WARMUP"), "error")
-        lifecycle.stop_pipeline_jobs(self)
-        if raise_on_error:
-            raise BackendError("warmup failed")
-        return False
+    self.loaded = True
+    self._model_ready.set()
+    self.release_pipeline()
+    self.glow.enter()  # Celune has entered your PC
 
     lifecycle.start_persona_background_load(self)
 
-    if self.use_normalization:
+    if self.use_normalization and self.backend is not None:
         self.load_normalizer()
 
     if self.config.get("captions") is True:
@@ -398,7 +487,11 @@ def _play_readiness_signal(self) -> None:
     """Play the readiness cue and log a failure without blocking startup."""
     from .voice import try_play_signal
 
-    if self.backend_mode == "normal" and not try_play_signal(self, "readiness"):
+    if (
+        self.backend_mode == "normal"
+        and self.backend is not None
+        and not try_play_signal(self, "readiness")
+    ):
         self.log(
             string("celune.readiness_signal_failed"),
             "warning",
@@ -406,34 +499,49 @@ def _play_readiness_signal(self) -> None:
         )
 
 
-def _report_tts_runtime_failure(
+def _report_backend_slot_failure(
     self,
+    backend_name: str,
     error: BaseException,
-    raise_on_error: bool,
 ) -> None:
-    """Enter the recoverable startup error state when TTS cannot initialize."""
-    backend_name = self.backend.name
-    self.fatal(semi_fatal=True)
-    detail = format_error_message(
-        string(
-            "inference.tts_startup_failed", backend=backend_name, failure=str(error)
-        ),
-        error,
-        self.log_level,
+    """Log one isolated slot failure without making the engine unavailable."""
+    message = string(
+        "inference.tts_startup_failed",
+        backend=backend_name,
+        failure=str(error),
     )
-    self.log(detail, "error")
-    self.error_callback(
-        string(
-            "inference.tts_startup_failed",
-            backend=backend_name,
-            failure=str(error),
-        )
-    )
-    self.progress_callback(0, 1)
-    if raise_on_error:
-        raise BackendError(
-            f"runtime for backend '{backend_name}' failed to initialize"
-        ) from error
+    self.log(format_error_message(message, error, self.log_level), "warning")
+
+
+def _discard_failed_tts_slot(self, error: BaseException) -> None:
+    """Remove a failed left TTS runtime while preserving other loaded slots."""
+    from .reload import dispose_backend
+
+    backend = self.backend
+    backend_name = backend.name if backend is not None else "unknown"
+    self.backend = None
+    self.tts_backend = ""
+    self.model = None
+    self.model_name = ""
+    self.backend_pipe.clear("left")
+    if backend is not None:
+        with contextlib.suppress(Exception):
+            dispose_backend(backend)
+    _report_backend_slot_failure(self, backend_name, error)
+
+
+def _discard_failed_singing_slot(self, error: BaseException) -> None:
+    """Remove a failed right singing runtime while preserving other loaded slots."""
+    from .reload import dispose_backend
+
+    backend = self.right_backend
+    backend_name = backend.name if backend is not None else "unknown"
+    self.right_backend = None
+    self.backend_pipe.clear("right")
+    if backend is not None:
+        with contextlib.suppress(Exception):
+            dispose_backend(backend)
+    _report_backend_slot_failure(self, backend_name, error)
 
 
 def _start_configured_api(self) -> None:
@@ -600,6 +708,13 @@ def warmup(
     self.progress_callback(None, None)
     self._last_warmup_error = None
     active_backend = backend if backend is not None else self.backend
+    if active_backend is None:
+        error = NotAvailableError("warmup requires a loaded backend slot")
+        self._last_warmup_error = error
+        if fatal_on_failure:
+            self.fatal()
+            self.error_callback(string("celune.warmup_failed_app", app_name=APP_NAME))
+        return False
     active_model = model if model is not None else self.model
     active_voice = voice if voice is not None else self.current_voice
     warmup_text = "Hello. I am here, and I am listening carefully."
@@ -663,7 +778,6 @@ def warmup(
             return False
 
         warmup_error = error
-        quantization_recovery_failed = False
         if active_backend.quantization_active:
             try:
                 active_backend.disable_runtime_quantization()
@@ -686,7 +800,6 @@ def warmup(
                 return True
             except Exception as fallback_error:
                 warmup_error = fallback_error
-                quantization_recovery_failed = True
         self._last_warmup_error = warmup_error
         self.log(
             format_error_message(
@@ -697,7 +810,7 @@ def warmup(
             "error",
         )
         self.progress_callback(0, 1)
-        if fatal_on_failure or quantization_recovery_failed:
+        if fatal_on_failure:
             self.fatal()
             self.error_callback(string("celune.warmup_failed_app", app_name=APP_NAME))
         return False

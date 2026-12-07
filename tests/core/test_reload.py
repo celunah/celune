@@ -52,6 +52,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Rebuild the selected backend after its isolated worker exits."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         previous_backend = celune.backend
         celune.loaded = True
         celune.cur_state = "error"
@@ -84,6 +85,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Leave Celune recoverable and nonfatal when recovery cannot start."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.loaded = True
         celune.cur_state = "error"
         celune.model = {"model_id": "fake/balanced", "kwargs": {}}
@@ -121,6 +123,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Ask for a manual switch when reloading the failed worker raises."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         candidate_backend = FakeBackend()
         candidate_backend.load_model = mock.Mock(
             side_effect=RuntimeError("worker could not reload")
@@ -172,6 +175,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
             supports_audio_cpp = True
 
         celune = self._make_celune(request, {"inference_mode": "gguf"})
+        assert celune.backend is not None
         log_callback = mock.Mock()
         celune.log_callback = log_callback
         reload_kwargs = core_reload._backend_reload_kwargs(celune, FakeBackend)
@@ -232,6 +236,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
 
         toast_callback = mock.Mock()
         celune = self._make_celune(request, {}, toast_callback=toast_callback)
+        assert celune.backend is not None
         celune.loaded = True
         celune.cur_state = "idle"
         celune.model = {"model_id": "fake/balanced", "kwargs": {}}
@@ -264,6 +269,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify backend switching marks reload pending before the transition signal."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.cur_state = "idle"
         celune.loaded = True
         celune.change_input_state_callback = mock.Mock()
@@ -296,6 +302,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Run async voice preparation through its module-level core helper."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.loaded = True
         celune.current_voice = "balanced"
         celune.voices = ("balanced", "bold")
@@ -323,6 +330,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Lock voice selection for every caller while one voice is reloading."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.cur_state = "idle"
         celune.loaded = True
         celune.current_voice = "balanced"
@@ -347,6 +355,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
         """Warn in yellow and leave the active backend untouched without a singer."""
         toast_callback = mock.Mock()
         celune = self._make_celune(request, {}, toast_callback=toast_callback)
+        assert celune.backend is not None
         celune.cur_state = "idle"
         celune.loaded = True
         celune.current_character = "Nol"
@@ -391,6 +400,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Apply the singing-pack preflight to temporary backend overrides."""
         celune = self._make_celune(request, {"cache": {"enabled": False}})
+        assert celune.backend is not None
         celune.cur_state = "idle"
         celune.loaded = True
         celune.current_character = "Nol"
@@ -422,6 +432,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Keep direct voice-bundle selection from invalidating SoulX-Singer."""
         celune = self._make_celune(request, {"cache": {"enabled": False}})
+        assert celune.backend is not None
         celune.backend.singing = True
         celune.log_callback = mock.Mock()
         candidate = SimpleNamespace(
@@ -454,6 +465,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Reject an incompatible configured pack before backend model loading."""
         celune = self._make_celune(request, {"cache": {"enabled": False}})
+        assert celune.backend is not None
         celune.backend.singing = True
         celune.current_character = "Nol"
         celune.log_callback = mock.Mock()
@@ -494,6 +506,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
                 raise RuntimeError("boom")
 
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.loaded = True
         celune.cur_state = "idle"
         celune.model = {"model_id": "fake/balanced", "kwargs": {}}
@@ -522,6 +535,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify backend reload setup failures still release the waiting caller."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.loaded = True
         celune.cur_state = "idle"
         celune.model = {"model_id": "fake/balanced", "kwargs": {}}
@@ -554,6 +568,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify a second backend switch is refused while reloading is already active."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.cur_state = "reloading"
         celune.change_input_state_callback = mock.Mock()
         celune.change_voice_lock_state_callback = mock.Mock()
@@ -575,6 +590,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify direct backend switches wait indefinitely unless a timeout is supplied."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.loaded = True
         celune._model_ready.wait = mock.Mock(return_value=True)
         set_backend = patch_owner(request, core_voice, "set_backend", return_value=True)
@@ -635,6 +651,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
         ):
             celune = Celune(config={}, tts_backend=CountingBackend)
             request.addfinalizer(partial(self._close_celune, celune))
+            assert celune.backend is not None
 
             initial_backend = cast(CountingBackend, celune.backend)
             celune.loaded = True
@@ -727,6 +744,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
         """Verify unknown backend names do not trigger reload state or working signals."""
         toast_callback = mock.Mock()
         celune = self._make_celune(request, {}, toast_callback=toast_callback)
+        assert celune.backend is not None
         celune.cur_state = "idle"
         celune.loaded = True
         celune.change_input_state_callback = mock.Mock()
@@ -761,6 +779,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify invalid backend names leave the previously loaded backend fully usable."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.loaded = True
         celune.cur_state = "idle"
         celune.model = {"model_id": "fake/balanced", "kwargs": {}}
@@ -783,6 +802,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify a second character switch is refused while reloading is already active."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.cur_state = "reloading"
         celune.change_input_state_callback = mock.Mock()
         celune.change_voice_lock_state_callback = mock.Mock()
@@ -804,6 +824,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify direct character switches wait indefinitely unless a timeout is supplied."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         target_bundle = Path("celune.cevoice")
         celune.loaded = True
         celune._model_ready.wait = mock.Mock(return_value=True)
@@ -831,6 +852,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
         """Verify missing CEVOICE bundles do not start a reload or lock the UI."""
         toast_callback = mock.Mock()
         celune = self._make_celune(request, {}, toast_callback=toast_callback)
+        assert celune.backend is not None
         celune.change_input_state_callback = mock.Mock()
         celune.change_voice_lock_state_callback = mock.Mock()
         celune.log_callback = mock.Mock()
@@ -858,6 +880,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify candidate backend warmup runs before the live backend pointer is swapped."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.loaded = True
         celune.cur_state = "idle"
         celune.model = {"model_id": "fake/balanced", "kwargs": {}}
@@ -875,7 +898,9 @@ class TestCeluneReload(CeluneCoreTestSupport):
             default_voice = "storm"
 
             def generate_stream(self, model, **kwargs: JSONSerializable):
-                observed_backend_names.append(celune.backend.name)
+                active_backend = celune.backend
+                assert active_backend is not None
+                observed_backend_names.append(active_backend.name)
                 discard(model)
                 discard(kwargs)
                 raise RuntimeError("warmup blew up")
@@ -884,6 +909,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
             assert not core_reload.reload_backend(celune, FailingWarmupBackend, "storm")
 
         assert observed_backend_names == ["fake"]
+        assert celune.backend is not None
         assert celune.backend.name == "fake"
         assert celune.loaded
 
@@ -900,6 +926,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
             default_voice = "storm"
 
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.loaded = True
         celune.cur_state = "idle"
         celune.model = {"model_id": "fake/balanced", "kwargs": {}}
@@ -949,6 +976,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
             backend_ref = weakref.ref(original_backend)
             celune = Celune(config={}, tts_backend=original_backend)
             request.addfinalizer(partial(self._close_celune, celune))
+            assert celune.backend is not None
 
         celune.loaded = True
         celune.cur_state = "idle"
@@ -978,6 +1006,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
         """Verify failed CEVOICE reloads restore the previous bundle and voice state."""
         toast_callback = mock.Mock()
         celune = self._make_celune(request, {}, toast_callback=toast_callback)
+        assert celune.backend is not None
         celune.log_level = "verbose"
         celune.log_callback = mock.Mock()
         celune.backend.uses_voice_bundles = True
@@ -1062,6 +1091,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify CEVOICE reload setup failures still release the waiting caller."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.loaded = True
         celune.cur_state = "idle"
         celune.current_voice = "balanced"
@@ -1087,6 +1117,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify VC mode rejects text input instead of using the TTS backend."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.input_mode = "voice_conversion"
 
         with mock.patch(
@@ -1126,8 +1157,8 @@ class TestCeluneReload(CeluneCoreTestSupport):
         assert celune.vc_backend is not None
         assert celune.vc_backend.name == "fake-vc"
 
-    def test_constructor_rejects_unknown_vc_backend_cleanly(self) -> None:
-        """Verify unsupported VC backends surface a readable backend error."""
+    def test_constructor_falls_back_when_unknown_vc_backend_has_tts(self) -> None:
+        """Verify a usable TTS slot survives an unknown VC backend."""
         with (
             mock.patch("celune.core.lifecycle.AudioRGBGlow", FakeGlow),
             mock.patch("celune.core.lifecycle.default_loader", return_value=None),
@@ -1138,15 +1169,18 @@ class TestCeluneReload(CeluneCoreTestSupport):
                 "celune.core.reload.resolve_vc_backend",
                 side_effect=ValueError("unknown voice-conversion backend: 'missing'"),
             ) as resolve_vc,
-            pytest.raises(BackendError, match="unknown voice-conversion backend"),
         ):
-            Celune(
+            celune = Celune(
                 config={"mode": "voice_conversion"},
                 tts_backend=FakeBackend,
                 vc_backend="missing",
             )
 
         resolve_vc.assert_called_once()
+        assert celune.vc_backend is None
+        assert celune.input_mode == "text_to_speech"
+        assert celune.backend is not None
+        celune.close()
 
     def test_load_success_and_model_failure_paths_are_stubbed(
         self, request: pytest.FixtureRequest
@@ -1157,6 +1191,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
             AssertionError: Startup behavior changes unexpectedly.
         """
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.setup_extensions = mock.Mock()
         patch_owner(request, core_loading, "warmup", return_value=True)
         patch_owner(request, core_loading, "_start_configured_api")
@@ -1175,6 +1210,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
         celune.close()
 
         failing = self._make_celune(request, {})
+        assert failing.backend is not None
         failing.setup_extensions = mock.Mock()
         failing.backend.preload_models = mock.Mock()
         failing.backend.load_default_model = mock.Mock(side_effect=RuntimeError("boom"))
@@ -1190,13 +1226,14 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Avoid turning an interrupted startup warmup into a fatal error."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.setup_extensions = mock.Mock()
         celune.backend.preload_models = mock.Mock()
         celune.backend.load_default_model = mock.Mock(return_value={"model": "ok"})
         celune.backend.model_id_for_voice = mock.Mock(return_value="fake/balanced")
         celune.error_callback = mock.Mock()
 
-        def shutdown_during_warmup(engine: Celune) -> bool:
+        def shutdown_during_warmup(engine: Celune, **_kwargs) -> bool:
             """Mark shutdown before returning the warmup cancellation result."""
             engine._exit_requested = True
             return False
@@ -1224,6 +1261,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
             AssertionError: Unload behavior changes unexpectedly.
         """
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.model = cast(PreTrainedModel, mock.Mock(spec=PreTrainedModel))
         celune.llm = cast(PreTrainedModel, mock.Mock(spec=PreTrainedModel))
         celune.tokenizer = cast(
@@ -1245,6 +1283,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify TTS and normalizer teardown calls object-level release hooks."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         tts_model = SimpleNamespace(close=mock.Mock())
         llm = SimpleNamespace(close=mock.Mock())
         tokenizer = SimpleNamespace(close=mock.Mock())
@@ -1279,6 +1318,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
                 }
             },
         )
+        assert celune.backend is not None
         celune.locked = False
         celune.loaded = True
         celune.cur_state = "idle"
@@ -1310,6 +1350,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify a failed sleep unload does not strand readiness waiters."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.loaded = True
         celune.locked = False
         celune.cur_state = "idle"
@@ -1352,6 +1393,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify background normalizer loads cannot repopulate state after unload."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         ready = threading.Event()
         release = threading.Event()
         finished = threading.Event()
@@ -1409,6 +1451,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
                 "use_normalizer": True,
             },
         )
+        assert celune.backend is not None
         celune.locked = False
         celune.loaded = True
         celune.cur_state = "idle"
@@ -1535,6 +1578,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
                 vc_backend=CountingVCBackend,
             )
             request.addfinalizer(partial(self._close_celune, celune))
+            assert celune.backend is not None
 
         celune.locked = False
         celune.loaded = True
@@ -1617,6 +1661,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
             request,
             {"sleep": {"enabled": True, "unload": {"persona": True, "tts": False}}},
         )
+        assert celune.backend is not None
         celune.locked = False
         celune.loaded = True
         celune.cur_state = "idle"
@@ -1634,6 +1679,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
             request,
             {"sleep": {"enabled": True, "unload": {"persona": False, "tts": False}}},
         )
+        assert celune.backend is not None
         celune.locked = False
         celune.loaded = True
         celune.cur_state = "idle"
@@ -1655,6 +1701,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
             request,
             {"sleep": {"enabled": True, "unload": {"persona": False, "tts": False}}},
         )
+        assert celune.backend is not None
         celune.locked = False
         celune.loaded = True
         celune.cur_state = "idle"
@@ -1681,6 +1728,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
                 },
             },
         )
+        assert celune.backend is not None
         celune.sleeping = True
         celune.loaded = False
         celune.cur_state = "sleeping"
@@ -1713,6 +1761,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
                 },
             },
         )
+        assert celune.backend is not None
         celune.sleeping = True
         celune.loaded = False
         celune.cur_state = "sleeping"
@@ -1763,6 +1812,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify WarmupError keeps the underlying warmup failure as its cause."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         cause = RuntimeError("tensor mismatch")
         celune._last_warmup_error = cause
 
@@ -1776,6 +1826,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Give singing backends a CESN probe that follows the explicit IPA syntax."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.backend.singing = True
         celune.model = {"model_id": "fake/balanced", "kwargs": {}}
         celune.backend.model = celune.model
@@ -1797,6 +1848,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Verify rollback-scoped warmup failures stay non-fatal."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.cur_state = "reloading"
         celune.loaded = True
         celune.model = {"model_id": "fake/balanced", "kwargs": {}}
@@ -1820,6 +1872,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
     ) -> None:
         """Treat a warmup interrupted by shutdown as cancellation, not failure."""
         celune = self._make_celune(request, {})
+        assert celune.backend is not None
         celune.model = {"model_id": "fake/balanced", "kwargs": {}}
         celune.backend.model = celune.model
         celune.error_callback = mock.Mock()

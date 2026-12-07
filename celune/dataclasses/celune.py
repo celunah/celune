@@ -13,6 +13,7 @@ from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
 from ..config import Config
 from ..chroma import AudioRGBGlow
+from ..cedts.vpipe import VBackendPipe
 from .cevoice import CEVoicePersona
 from ..constants import PipelineStates
 from ..backends.tts import CeluneBackend
@@ -72,6 +73,10 @@ class CeluneBackendState:
     backend_kwargs: dict[str, JSONSerializable] = field(default_factory=dict)
     backend: Optional[CeluneBackend] = None
     tts_backend: str = ""
+    right_backend_spec: Optional[TTSBackendRecipe] = None
+    right_backend_kwargs: dict[str, JSONSerializable] = field(default_factory=dict)
+    right_backend: Optional[CeluneBackend] = None
+    backend_pipe: VBackendPipe = field(default_factory=VBackendPipe)
     vc_backend_spec: Optional[VCBackendRecipe] = None
     vc_backend: Optional[CeluneVCBackend] = None
     voice_conversion_backend: str = ""
@@ -274,6 +279,16 @@ CELUNE_FORWARDED_PROPERTIES = (
     ForwardedPropertySpec("_backend_kwargs", "_backend_state", "backend_kwargs"),
     ForwardedPropertySpec("backend", "_backend_state", "backend"),
     ForwardedPropertySpec("tts_backend", "_backend_state", "tts_backend"),
+    ForwardedPropertySpec(
+        "_right_backend_spec", "_backend_state", "right_backend_spec"
+    ),
+    ForwardedPropertySpec(
+        "_right_backend_kwargs", "_backend_state", "right_backend_kwargs"
+    ),
+    ForwardedPropertySpec("right_backend", "_backend_state", "right_backend"),
+    ForwardedPropertySpec(
+        "backend_pipe", "_backend_state", "backend_pipe", read_only=True
+    ),
     ForwardedPropertySpec("_vc_backend_spec", "_backend_state", "vc_backend_spec"),
     ForwardedPropertySpec("vc_backend", "_backend_state", "vc_backend"),
     ForwardedPropertySpec(

@@ -772,6 +772,11 @@ def _wait_for_model_ready(
 
 def _finish_speech_readiness(engine: Celune) -> bool:
     """Run the post-wait model checks shared by speech queueing paths."""
+    if engine.backend is None:
+        engine.log(string("pipeline.speech_unavailable"), "warning")
+        engine.error_callback(string("pipeline.speech_unavailable"))
+        engine.progress_callback(0, 1)
+        return False
     if not engine.loaded and not getattr(engine.backend, "is_fake", False):
         engine.log(string("ui.core_engine_not_loaded"), "warning")
         engine.error_callback(string("pipeline.not_ready_app", app_name=APP_NAME))
@@ -807,8 +812,14 @@ def _queue_speech_after_ready(
 
     if engine.exit_requested or (cancel_event is not None and cancel_event.is_set()):
         return False
+    backend = engine.backend
+    if backend is None:
+        engine.log(string("pipeline.speech_unavailable"), "warning")
+        engine.error_callback(string("pipeline.speech_unavailable"))
+        engine.progress_callback(0, 1)
+        return False
 
-    singing_backend = bool(getattr(engine.backend, "singing", False))
+    singing_backend = bool(getattr(backend, "singing", False))
     speech_text = (
         strip_reasoning_traces(text)
         if singing_backend
@@ -819,7 +830,7 @@ def _queue_speech_after_ready(
     )
     if singing_backend and contains_cesn_note_event(preserved_display_text):
         preserved_display_text = cesn_to_text(preserved_display_text)
-    supported_languages = list(engine.backend.supported_languages)
+    supported_languages = list(backend.supported_languages)
     requested_language = engine.language
     has_explicit_language = (
         isinstance(requested_language, str)
@@ -831,7 +842,7 @@ def _queue_speech_after_ready(
         if singing_backend or has_explicit_language
         else detect_language(speech_text, supported_languages)
     )
-    backend_name = str(getattr(engine.backend, "name", "")).strip().lower()
+    backend_name = str(getattr(backend, "name", "")).strip().lower()
     if (
         not isinstance(requested_language, str)
         or not requested_language.strip()
@@ -881,7 +892,7 @@ def _queue_speech_after_ready(
             replacements=["celine"],
         )
 
-    if not engine.loaded and not engine.backend.is_fake:
+    if not engine.loaded and not getattr(engine.backend, "is_fake", False):
         engine.log(string("ui.core_engine_not_loaded"), "warning")
         engine.error_callback(string("pipeline.not_ready_app", app_name=APP_NAME))
         engine.progress_callback(0, 1)

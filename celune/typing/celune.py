@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from ..constants import PipelineStates
     from ..backends.vc import CeluneVCBackend
     from ..backends.tts import BackendModel, CeluneBackend
+    from ..cedts.vpipe import VBackendPipe
     from ..persona.impl import PersonaClient
     from ..agent.routing import AgentInputRouter
     from ..agent.runtime import (
@@ -273,8 +274,12 @@ class CeluneStateAccessors:
     backend_mode: BackendMode
     _backend_spec: Optional[TTSBackendRecipe]
     _backend_kwargs: dict[str, JSONSerializable]
-    backend: CeluneBackend
+    backend: Optional[CeluneBackend]
     tts_backend: str
+    _right_backend_spec: Optional[TTSBackendRecipe]
+    _right_backend_kwargs: dict[str, JSONSerializable]
+    right_backend: Optional[CeluneBackend]
+    backend_pipe: VBackendPipe
     _vc_backend_spec: Optional[VCBackendRecipe]
     vc_backend: Optional[CeluneVCBackend]
     voice_conversion_backend: str

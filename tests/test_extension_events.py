@@ -294,6 +294,7 @@ class TestEngineEventIntegration:
         celune = self._make_celune(
             request,
         )
+        assert celune.backend is not None
         celune.current_voice = "balanced"
         celune.voices = ("balanced", "bold")
         celune.model_name = "shared-model"
@@ -317,6 +318,7 @@ class TestEngineEventIntegration:
         celune = self._make_celune(
             request,
         )
+        assert celune.backend is not None
         celune.backend.uses_voice_bundles = True
         loaded_events: list[CharacterLoadedEvent] = []
         unloaded_events: list[CharacterUnloadedEvent] = []

@@ -394,7 +394,11 @@ def _handle_help(ui: CeluneUI, _args: list[str]) -> None:
         for warning_key in definition.warning_keys:
             ui.safe_log(string(warning_key), "warning")
 
-    if getattr(ui.celune.backend, "singing", False):
+    if getattr(
+        getattr(ui.celune, "right_backend", None) or ui.celune.backend,
+        "singing",
+        False,
+    ):
         ui.safe_log(string("commands.help_cesn_header"))
         ui.safe_log(string("commands.help_cesn_order"))
         ui.safe_log(string("commands.help_cesn_language"))
@@ -966,7 +970,7 @@ def _handle_xvectoronly(ui: CeluneUI, args: list[str]) -> None:
     """Handle the /xvectoronly command."""
     backend = ui.celune.backend
     # uses the backend's name, preventing a core dependency on Qwen
-    if backend.name != "qwen3":
+    if backend is None or backend.name != "qwen3":
         ui.safe_log(string("commands.xvectoronly_qwen3_only"), "warning")
         return
 
@@ -1194,15 +1198,19 @@ def _handle_say(ui: CeluneUI, args: list[str]) -> None:
 @_register_command("seed", "commands.help_seed")
 def _handle_seed(ui: CeluneUI, args: list[str]) -> None:
     """Handle the /seed command."""
+    backend = ui.celune.backend or getattr(ui.celune, "right_backend", None)
+    if backend is None:
+        ui.safe_log(string("pipeline.speech_unavailable"), "warning")
+        return
     if not args:
-        ui.celune.backend.current_seed = None
-        ui.celune.backend.random_seed = True
+        backend.current_seed = None
+        backend.random_seed = True
         ui.safe_log(string("commands.custom_seed_removed"))
         return
 
     if args[0].lower() in ["random", "unset", "none", "off"]:
-        ui.celune.backend.current_seed = None
-        ui.celune.backend.random_seed = True
+        backend.current_seed = None
+        backend.random_seed = True
         ui.safe_log(string("commands.custom_seed_removed"))
         return
 
@@ -1216,8 +1224,8 @@ def _handle_seed(ui: CeluneUI, args: list[str]) -> None:
         ui.safe_log(string("commands.seed_range", max_value=2**32 - 1), "warning")
         return
 
-    ui.celune.backend.current_seed = value
-    ui.celune.backend.random_seed = False
+    backend.current_seed = value
+    backend.random_seed = False
     ui.safe_log(string("commands.seed_set", value=value))
     return
 
@@ -1225,7 +1233,11 @@ def _handle_seed(ui: CeluneUI, args: list[str]) -> None:
 @_register_command("tutorial", "commands.help_tutorial", app_name=APP_NAME)
 def _handle_tutorial(ui: CeluneUI, _args: list[str]) -> None:
     """Handle the /tutorial command."""
-    singing = getattr(ui.celune.backend, "singing", False)
+    singing = getattr(
+        getattr(ui.celune, "right_backend", None) or ui.celune.backend,
+        "singing",
+        False,
+    )
     if singing:
         ui.safe_log(string("commands.tutorial_unavailable_singing"))
         return

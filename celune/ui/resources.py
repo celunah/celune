@@ -202,7 +202,7 @@ def format_seed(celune: Celune) -> str:
     Returns:
         str: The formatted seed for UI displays.
     """
-    seed = getattr(celune.backend, "current_seed", None)
+    seed = getattr(celune.backend or celune.right_backend, "current_seed", None)
     return f"Seed: {seed}" if seed is not None else "Seed: N/A"
 
 
@@ -218,7 +218,7 @@ def resource_pages(celune: Celune, theme_name: Optional[str] = None) -> tuple[st
     """
     global _RESOURCE_PAGE_CACHE
 
-    backend = celune.backend
+    backend = celune.backend or celune.right_backend
     raw_current_seed = getattr(backend, "current_seed", None)
     current_seed = raw_current_seed if isinstance(raw_current_seed, int) else None
     raw_input_mode = getattr(celune, "input_mode", "text_to_speech")

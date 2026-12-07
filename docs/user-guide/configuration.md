@@ -13,7 +13,8 @@ before the interface opens. `celune config view` prints the active file and
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `backend` | `null` | TTS or VC backend name. `null` lets the application choose its normal backend. |
+| `backend` | `null` | TTS or VC backend name. `null` lets the application choose its normal backend. A singing backend selected here is moved to the singing slot. |
+| `right_backend` | `null` | Optional singing backend for the right V-pipe slot. |
 | `inference_mode` | `native` | Use native model libraries or GGUF runtimes where supported. Takes effect after restarting Celune. |
 | `backend_options` | `qwen3.x_vector_only: false`, `soulxsinger.high_precision: true` | Constructor options passed only to the named backend. |
 | `commercial` | `false` | Declare commercial use. Celune then allows only models whose reviewed terms confirm commercial use. |
@@ -35,9 +36,28 @@ before the interface opens. `celune config view` prints the active file and
 | `input_device` | `null` | Input device index/name. |
 | `output_device` | `null` | Output device index/name. |
 
-`backend`, `voice_bundle`, `mode`, and `inference_mode` are settings that most
-directly change runtime behavior. Backend-specific settings should stay in
-their documented namespace instead of being duplicated at the top level.
+`backend`, `right_backend`, `voice_bundle`, `mode`, and `inference_mode` are
+settings that most directly change runtime behavior. Backend-specific settings
+should stay in their documented namespace instead of being duplicated at the
+top level.
+
+### TTS, VC, and singing slots
+
+Celune uses a left runtime slot for TTS or voice conversion and an optional
+right slot for singing. Set `right_backend` to a registered singing backend,
+such as `soulxsinger`, to load both runtimes independently. Leave it `null` when
+singing is not needed. The left slot is never replaced by the singer.
+
+A VC runtime in the left slot temporarily makes the right singer unavailable,
+but Celune keeps the singer loaded. It becomes available again when VC no
+longer occupies the left slot. If left TTS fails during startup but the singer
+loads, Celune can still run for singing, while speech remains unavailable. If
+no runtime slot loads, startup fails.
+
+For older configurations that select a singing backend with `backend`, Celune
+moves that selection to the right slot and uses the preset's default TTS backend
+for the left slot. Do not select a singing backend in both `backend` and
+`right_backend`.
 
 `inference_mode` accepts `native` or `gguf`. In GGUF mode, Persona uses
 llama.cpp for the reviewed Qwen3-VL 4B package when available. Other Persona

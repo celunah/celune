@@ -117,6 +117,8 @@ def _recover_quantized_tts(engine: Celune, language: Optional[str]) -> None:
         BackendError: The active voice cannot be resolved or BF16 recovery fails.
     """
     backend = engine.backend
+    if backend is None:
+        raise NotAvailableError("quantized recovery requires a left TTS backend")
     try:
         backend.disable_runtime_quantization()
         backend.unload_model()
@@ -207,6 +209,22 @@ def _process_generation_request(
         release_pipeline(engine)
         return
 
+    backend = engine.backend
+    if backend is None:
+        message = string("pipeline.speech_unavailable")
+        error = NotAvailableError("speech is unavailable without a left TTS backend")
+        engine.log(message, "warning")
+        engine.error_callback(message)
+        if item.stream_queue is not None:
+            item.stream_queue.put(error)
+            item.stream_queue.put(None)
+        if item.audio_capture_queue is not None:
+            item.audio_capture_queue.put(error)
+        if item.playback_source_queue is not None:
+            item.playback_source_queue.put(error)
+        release_pipeline(engine)
+        return
+
     fatal_model_reload = False
     while True:
         source_id = next_playback_source_id(engine)
@@ -220,7 +238,7 @@ def _process_generation_request(
         try:
             engine.model_ready.wait()
 
-            if not engine.loaded and not engine.backend.is_fake:
+            if not engine.loaded and not backend.is_fake:
                 engine.log(string("ui.core_engine_not_loaded"), "warning")
                 engine.locked = False
                 if item.audio_capture_queue is not None:
@@ -238,7 +256,7 @@ def _process_generation_request(
             engine.log(
                 "[GEN] start "
                 f"generation={item.generation} text_chars={len(text)} "
-                f"backend={getattr(engine.backend, 'name', type(engine.backend).__name__)} "
+                f"backend={getattr(backend, 'name', type(backend).__name__)} "
                 f"model={getattr(engine, 'model_name', '')} language={request_language}",
                 loglevel="debug",
             )
@@ -279,9 +297,9 @@ def _process_generation_request(
             preparation_started_at = monotonic_time()
             if capture_tutorial_audio:
                 chunks = list(item.synthesis_sections)
-            elif getattr(
-                engine.backend, "singing", False
-            ) and not text.lstrip().startswith("["):
+            elif getattr(backend, "singing", False) and not text.lstrip().startswith(
+                "["
+            ):
                 message = string("cesn.no_notation_found")
                 engine.progress_callback(0, 1)
                 engine.log(message, "warning")
@@ -361,7 +379,7 @@ def _process_generation_request(
                 )
 
                 normalization_started_at = monotonic_time()
-                if item.normalize and not getattr(engine.backend, "singing", False):
+                if item.normalize and not getattr(backend, "singing", False):
                     engine.status_callback(string("status.normalizing"))
                     engine.progress_callback(None, None)
                     normalized = engine.normalize(chunk_text)
@@ -384,7 +402,7 @@ def _process_generation_request(
                         monotonic_time() - normalization_started_at
                     ) * 1000
 
-                if not getattr(engine.backend, "singing", False):
+                if not getattr(backend, "singing", False):
                     generated_text_parts.append(chunk_text)
                 is_first_chunk = chunk_index == 0
                 last_timing: Optional[dict] = None
@@ -400,7 +418,7 @@ def _process_generation_request(
                         ) * 1000
                     language_resolution_started_at = monotonic_time()
                     resolve_generation_language = getattr(
-                        engine.backend,
+                        backend,
                         "resolve_generation_language",
                         None,
                     )
@@ -434,7 +452,7 @@ def _process_generation_request(
                         audio_chunk,
                         sr,  # 24 kHz if Qwen3 or Celune Mini, 48 kHz if VoxCPM2
                         timing,
-                    ) in engine.backend.generate_stream(
+                    ) in backend.generate_stream(
                         engine.model,
                         text=chunk_text,
                         language=target_language,
@@ -762,13 +780,13 @@ def _process_generation_request(
             saved_path = None
             analysis_audio = None
             analysis_text = (
-                timing_text if not getattr(engine.backend, "singing", False) else None
+                timing_text if not getattr(backend, "singing", False) else None
             )
-            backend_name = getattr(engine.backend, "name", None)
+            backend_name = getattr(backend, "name", None)
             analysis_backend = (
                 backend_name
                 if isinstance(backend_name, str)
-                else type(engine.backend).__name__
+                else type(backend).__name__
             )
             analysis_language = caption_language
             analysis_latency_ms = speech_timing.ttfc_ms()
@@ -918,7 +936,7 @@ def _process_generation_request(
                         "%Y%m%d%H%M%S"
                     )
 
-                    singing_backend = bool(getattr(engine.backend, "singing", False))
+                    singing_backend = bool(getattr(backend, "singing", False))
                     first_words = _output_filename_fragment(
                         text,
                         singing_backend=singing_backend,
@@ -1065,7 +1083,7 @@ def _process_generation_request(
             if (
                 not cuda_oom
                 and not isinstance(original_error, CESNError)
-                and getattr(engine.backend, "quantization_active", False)
+                and getattr(backend, "quantization_active", False)
             ):
                 try:
                     _recover_quantized_tts(engine, request_language)

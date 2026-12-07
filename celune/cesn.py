@@ -1893,12 +1893,16 @@ def validate_singing_notation(engine: "Celune", text: str) -> Optional[str]:
     if not contains_cesn_note_event(text):
         return string("cesn.no_notation_found")
 
+    backend = getattr(engine, "right_backend", None) or engine.backend
+    if backend is None or not getattr(backend, "singing", False):
+        return string("cesn.singing_backend_unavailable")
+
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", CESNNotationWarning)
             parse_cesn(
                 text,
-                supported_languages=tuple(engine.backend.supported_languages),
+                supported_languages=tuple(backend.supported_languages),
             )
     except CESNError as error:
         return format_cesn_error(text, error)
@@ -1907,18 +1911,19 @@ def validate_singing_notation(engine: "Celune", text: str) -> Optional[str]:
 
 def _prepare_synthesis_text(engine: "Celune", text: str) -> str:
     """Convert CESN before Celune splits long requests into chunks."""
-    if not getattr(engine.backend, "singing", False):
+    backend = engine.backend
+    if backend is None or not getattr(backend, "singing", False):
         return text
     if "[" in text:
         with warnings.catch_warnings(record=True) as notation_warnings:
             warnings.simplefilter("always", CESNNotationWarning)
             parse_cesn(
                 text,
-                supported_languages=tuple(engine.backend.supported_languages),
+                supported_languages=tuple(backend.supported_languages),
             )
         for notation_warning in notation_warnings:
             engine.log(str(notation_warning.message), "warning")
-    return engine.backend.cesn_to_model(text)
+    return backend.cesn_to_model(text)
 
 
 def prepare_synthesis_chunks(
@@ -1928,6 +1933,7 @@ def prepare_synthesis_chunks(
 ) -> list[str]:
     """Convert CESN once and preserve complete scores as a single request."""
     prepared_text = _prepare_synthesis_text(engine, text)
-    if getattr(engine.backend, "singing", False):
+    backend = engine.backend
+    if backend is not None and getattr(backend, "singing", False):
         return [prepared_text]
     return splitter(engine, prepared_text)

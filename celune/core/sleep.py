@@ -6,8 +6,10 @@ from __future__ import annotations
 import gc
 import threading
 import contextlib
+from typing import cast
 
 import torch
+from transformers.modeling_utils import PreTrainedModel
 
 from ..constants import APP_NAME
 from . import voice as core_voice
@@ -216,18 +218,74 @@ def wake_from_sleep(self) -> bool:
                         self.log("[SLEEP] Recreated VC backend", loglevel="verbose")
                     self.vc_backend.preload_models()
                 else:
+                    from .loading import warmup
+
+                    if unload["tts"]:
+                        if self.backend is not None:
+                            try:
+                                if core_reload.recreate_tts_backend(self):
+                                    self.log(
+                                        "[SLEEP] Recreated TTS backend",
+                                        loglevel="verbose",
+                                    )
+                            except Exception as error:
+                                failed_backend = self.backend
+                                self.backend = None
+                                self.tts_backend = ""
+                                self.backend_pipe.clear("left")
+                                self.log(
+                                    format_error_message(
+                                        string(
+                                            "inference.tts_startup_failed",
+                                            backend=getattr(
+                                                failed_backend, "name", "unknown"
+                                            ),
+                                            failure=str(error),
+                                        ),
+                                        error,
+                                        self.log_level,
+                                    ),
+                                    "warning",
+                                )
+                        if self.right_backend is not None:
+                            try:
+                                core_reload.recreate_right_backend(self)
+                            except Exception as error:
+                                failed_backend = self.right_backend
+                                self.right_backend = None
+                                self.backend_pipe.clear("right")
+                                self.log(
+                                    format_error_message(
+                                        string(
+                                            "inference.tts_startup_failed",
+                                            backend=getattr(
+                                                failed_backend, "name", "unknown"
+                                            ),
+                                            failure=str(error),
+                                        ),
+                                        error,
+                                        self.log_level,
+                                    ),
+                                    "warning",
+                                )
+                    active_backend = self.backend or self.right_backend
+                    if active_backend is None:
+                        raise NotAvailableError(
+                            "cannot wake without an available backend slot"
+                        )
                     active_voice = self.current_voice or (
-                        self.voices[0] if self.voices else None
+                        self.voices[0] if self.voices else active_backend.default_voice
                     )
                     if active_voice is None:
                         raise NotAvailableError("cannot wake without an active voice")
 
-                    if unload["tts"] or self.model is None:
-                        if unload["tts"] and core_reload.recreate_tts_backend(self):
-                            self.log(
-                                "[SLEEP] Recreated TTS backend", loglevel="verbose"
-                            )
-                        model_id = self.backend.model_id_for_voice(active_voice)
+                    active_model = (
+                        self.model
+                        if active_backend is self.backend
+                        else active_backend.model
+                    )
+                    if unload["tts"] or active_model is None:
+                        model_id = active_backend.model_id_for_voice(active_voice)
                         self.log(
                             tagged_string(
                                 "celune.model_loading",
@@ -236,15 +294,47 @@ def wake_from_sleep(self) -> bool:
                             ),
                             loglevel="verbose",
                         )
-                        self.model = self.backend.load_model(model_id)
-                        self.model_name = model_id
-                        from .loading import warmup
-
-                        if not warmup(self):
+                        active_model = active_backend.load_model(model_id)
+                        active_backend.model = active_model
+                        if active_backend is self.backend:
+                            self.model = active_model
+                            self.model_name = model_id
+                        if active_backend is self.backend:
+                            warmup_ok = warmup(self)
+                        else:
+                            warmup_ok = warmup(
+                                self,
+                                backend=active_backend,
+                                model=active_model,
+                                voice=active_voice,
+                            )
+                        if not warmup_ok:
                             core_reload.raise_warmup_error(
                                 self,
                                 "warmup failed after sleep",
                             )
+                        if active_backend is self.backend:
+                            self.backend_pipe.assign("left", "tts", active_backend)
+                        else:
+                            self.backend_pipe.assign("right", "singing", active_backend)
+
+                    if (
+                        self.backend is not None
+                        and self.right_backend is not None
+                        and self.right_backend.model is None
+                    ):
+                        singer_model = self.right_backend.load_default_model()
+                        if not warmup(
+                            self,
+                            backend=self.right_backend,
+                            model=cast(PreTrainedModel, singer_model),
+                            voice=self.current_voice,
+                        ):
+                            core_reload.raise_warmup_error(
+                                self,
+                                "singing warmup failed after sleep",
+                            )
+                        self.backend_pipe.assign("right", "singing", self.right_backend)
 
                 is_voice_conversion = core_lifecycle.is_voice_conversion_mode(self)
                 if (
@@ -271,8 +361,10 @@ def wake_from_sleep(self) -> bool:
         except Exception as error:
             cuda_oom = is_cuda_out_of_memory(error)
             if cuda_oom:
-                with contextlib.suppress(Exception):
-                    self.backend.unload_model()
+                backend = self.backend or self.right_backend
+                if backend is not None:
+                    with contextlib.suppress(Exception):
+                        backend.unload_model()
                 self.model = None
                 self.model_name = ""
                 release_cuda_after_oom()
@@ -336,7 +428,11 @@ def _run_wake_background_jobs(self, unload: dict[str, bool]) -> None:
                         self.log("[SLEEP] Recreated VC backend", loglevel="verbose")
                     self.vc_backend.preload_models()
 
-            if unload["normalizer"] and self.use_normalization:
+            if (
+                unload["normalizer"]
+                and self.use_normalization
+                and self.backend is not None
+            ):
                 self.load_normalizer()
 
             if not unload["persona"] or not persona_enabled(self.config):

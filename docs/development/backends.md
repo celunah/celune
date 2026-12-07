@@ -96,6 +96,28 @@ Python 3.13, while 4.45.2 installed and completed inference with Celune's
 pinned adapter. Transformers emits an upstream attention API transition
 warning, but the tested score-generation path succeeds.
 
+## Runtime slots
+
+`CeluneBackendState` owns the left and right backend candidates and one
+`VBackendPipe` registry. The left slot accepts an initialized TTS or VC runtime.
+The right slot accepts an initialized singing TTS runtime only. Startup loads
+and warms each eligible runtime independently, then publishes it to the pipe.
+A failed slot is disposed without invalidating another loaded slot. Startup is
+fatal only when no supported runtime slot is available.
+
+VC occupies the left slot and masks, but does not erase, a singer assigned to
+the right. Clearing or replacing left VC can make that singer available again.
+An empty left slot with a loaded singer is a valid degraded runtime, but it does
+not provide speech. Consumers should check operation-specific pipe availability
+rather than infer it from the configured backend name.
+
+The `right_backend` config key selects the optional singing runtime. For
+compatibility, a singing backend selected through the legacy left `backend`
+setting is migrated to the right, with the VRAM preset's default TTS backend
+selected for the left. Selecting both forms is rejected as ambiguous. The
+configuration contract is documented in
+[Configuration](../user-guide/configuration.md#tts-vc-and-singing-slots).
+
 ## Backend behavior
 
 ### ZONOS3-Mini

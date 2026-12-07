@@ -1297,7 +1297,7 @@ def attach_celune(self, celune: _app.Celune) -> None:
         self.safe_log(_app.string("ui.invalid_theme_defaulting_dark"), "warning")
     self._refresh_theme_text()
     self.refresh_vc_controls()
-    if not self.celune.backend.is_fake or "pytest" in sys.modules:
+    if not getattr(self.celune.backend, "is_fake", False) or "pytest" in sys.modules:
         self._enable_runtime_log_capture()
     if ui_test_mode:
         self._enable_loading_ui_reveal()

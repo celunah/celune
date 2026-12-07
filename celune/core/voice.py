@@ -28,6 +28,7 @@ from ..cevoice import (
 )
 from .lifecycle import config_str
 from ..constants import APP_NAME
+from ..exceptions import NotAvailableError
 from .concurrency import run_in_daemon_thread
 from ..backends.vc import VC_BACKENDS, CeluneVCBackend
 from ..backends.tts import BACKENDS, CeluneBackend
@@ -70,7 +71,10 @@ def load_voice_bundle(self, bundle: Optional[Union[str, Path]] = None) -> bool:
     Returns:
         bool: ``True`` when a CEVOICE bundle was loaded, otherwise ``False``.
     """
-    if getattr(self.backend, "singing", False):
+    voice_backend = self.backend or self.right_backend
+    if voice_backend is None:
+        return False
+    if getattr(voice_backend, "singing", False):
         candidate_bundle = CEVoice.open(resolve_bundle_path(bundle))
         if candidate_bundle.singing_voice is None:
             character_name = (
@@ -94,11 +98,11 @@ def load_voice_bundle(self, bundle: Optional[Union[str, Path]] = None) -> bool:
         self.current_character_persona = None
         self.current_character = None
         self.voice_bundle_is_default = True
-        voices = tuple(self.backend.voices)
+        voices = tuple(voice_backend.voices)
         self.voices = voices
         self.current_voice = (
-            self.backend.default_voice
-            if self.backend.default_voice in voices
+            voice_backend.default_voice
+            if voice_backend.default_voice in voices
             else voices[0]
             if voices
             else None
@@ -126,7 +130,7 @@ def load_voice_bundle(self, bundle: Optional[Union[str, Path]] = None) -> bool:
     preferred_voice = (
         configured_default
         if isinstance(configured_default, str)
-        else self.backend.default_voice
+        else voice_backend.default_voice
     )
     self.voices = voices
     self.current_voice = (
@@ -154,16 +158,21 @@ def load_available_voices(self) -> bool:
     Returns:
         bool: ``True`` when at least one voice is available.
     """
-    if self.backend.uses_voice_bundles:
+    voice_backend = self.backend or self.right_backend
+    if voice_backend is None:
+        self.voices = ()
+        self.current_voice = None
+        return False
+    if voice_backend.uses_voice_bundles:
         return self.load_voice_bundle(
             config_str(config_value(self.config, "voice_bundle"))
         )
 
-    voices = tuple(self.backend.voices)
+    voices = tuple(voice_backend.voices)
     self.voices = voices
     self.current_voice = (
-        self.backend.default_voice
-        if self.backend.default_voice in voices
+        voice_backend.default_voice
+        if voice_backend.default_voice in voices
         else voices[0]
         if voices
         else None
@@ -193,7 +202,7 @@ def set_voice(self, name: str) -> bool:
 
 def _prepare_voice_change(self, name: str) -> bool:
     """Wait for speech to drain before preparing one voice switch."""
-    if getattr(self.backend, "singing", False):
+    if self.backend is None or getattr(self.backend, "singing", False):
         message = string("celune.singing_voice_change_unavailable")
         self.log(message, "warning")
         self.toast(message, severity="warning")
@@ -423,6 +432,11 @@ def _prepare_backend_reload(
         self.log(message, "warning")
         self.toast(message, severity="warning")
         return False
+    if self.backend is None:
+        message = string("pipeline.speech_unavailable")
+        self.log(message, "warning")
+        self.toast(message, severity="warning")
+        return False
 
     if isinstance(backend_spec, str):
         normalized_backend = backend_spec.strip().lower()
@@ -647,6 +661,9 @@ def _prepare_cevoice_reload(self, bundle: Optional[Union[str, Path]]) -> bool:
     if reload_already_pending:
         self.log(string("celune.reload_already_in_progress"), "warning")
         return False
+    if self.backend is None:
+        self.log(string("pipeline.speech_unavailable"), "warning")
+        return False
 
     self.change_input_state_callback(locked=True)
     self.change_voice_lock_state_callback(locked=True)
@@ -854,7 +871,7 @@ def voice_prompt_supported(self) -> bool:
         bool: Whether the currently loaded TTS model supports voice prompting.
     """
     backend = self.backend
-    return not (
+    return backend is not None and not (
         backend.name == "qwen3"
         and getattr(backend, "clone_model_id", None) == QWEN3_06B_MODEL_ID
     )
@@ -880,7 +897,7 @@ def change_voice(self, voice: str) -> None:
     Raises:
         WarmupError: The newly loaded voice fails warmup.
     """
-    if self._closed or self.exit_requested:
+    if self._closed or self.exit_requested or self.backend is None:
         return
 
     self.log(string("celune.reloading", app_name=APP_NAME))
@@ -896,6 +913,10 @@ def change_voice(self, voice: str) -> None:
                 self.current_voice = voice
                 self.loaded = True
             else:
+                if self.backend is None:
+                    raise NotAvailableError(
+                        "speech is unavailable without a left TTS backend"
+                    )
                 new_model_name = self.backend.model_id_for_voice(voice)
 
                 # VoxCPM2 uses the same model for all voices, so we don't have to reload every time

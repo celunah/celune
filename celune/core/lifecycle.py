@@ -49,7 +49,7 @@ from ..constants import (
     AGENT_CONTEXT_SPACE,
     DEFAULT_TARGET_CHUNK_LENGTH_SECONDS,
 )
-from ..exceptions import BackendError
+from ..exceptions import BackendError, ModelConsentRequired
 from .concurrency import ComponentLockLease
 from ..agent.tools import (
     agent_test_tools,
@@ -137,6 +137,7 @@ def initialize(
     backend_mode: BackendMode = "normal",
     startup_callback: Optional[Callable[[str], None]] = None,
     toast_callback: Optional[ToastCallback] = None,
+    right_backend: Optional[TTSBackendSpec] = None,
 ) -> None:
     """Create Celune and retain its startup progress callback.
 
@@ -266,6 +267,20 @@ def initialize(
     self.vc_f0_condition = False if vc_f0_condition is None else vc_f0_condition
     select_voice_bundle(config_str(config_value(config, "voice_bundle")))
     preset = resolve_vram_preset(config)
+    if right_backend is None:
+        configured_right_backend = config_value(config, "right_backend")
+        if configured_right_backend is not None:
+            if not isinstance(configured_right_backend, str):
+                raise BackendError("right_backend must name a singing backend")
+            right_backend = configured_right_backend.strip() or None
+
+    if tts_backend is not None and _is_singing_backend_spec(tts_backend):
+        if right_backend is not None:
+            raise BackendError(
+                "a singing backend cannot occupy the left slot when right_backend is set"
+            )
+        right_backend = cast(TTSBackendSpec, tts_backend)
+        tts_backend = preset.default_backend
 
     if tts_backend is None:
         tts_backend = preset.default_backend
@@ -355,51 +370,56 @@ def initialize(
     if self.glow.connect_failed:
         self.log(string("runtime.openrgb_unavailable"), "warning")
 
+    self._backend_spec = (
+        cast(Union[str, type[CeluneBackend]], tts_backend)
+        if not isinstance(tts_backend, CeluneBackend)
+        else type(tts_backend)
+    )
+    self._backend_kwargs = dict(backend_kwargs)
+    left_initialization_error: Optional[BaseException] = None
+    self.backend = None
+    self.tts_backend = ""
     try:
         resolved_tts_backend = cast(TTSBackendSpec, tts_backend)
-        if not isinstance(tts_backend, CeluneBackend):
-            self._backend_spec = cast(
-                Union[str, type[CeluneBackend]],
-                resolved_tts_backend,
-            )
-            self._backend_kwargs = dict(backend_kwargs)
         from .reload import resolve_tts_backend, validate_backend_against_preset
 
         self.backend = resolve_tts_backend(
             self,
             resolved_tts_backend,
             log=self.log_callback,
-            fatal=self.fatal,
+            fatal=None,
             **backend_kwargs,
         )
-        self.backend.bind_fatal(self.fatal)
         validate_backend_against_preset(self.backend, preset)
         self.tts_backend = self.backend.name
-    except ValueError as e:
-        raise BackendError(str(e)) from e
-    except TypeError as e:
-        raise BackendError(f"invalid backend specification: '{tts_backend}'") from e
-    except ModuleNotFoundError as e:
-        raise BackendError(
-            f"backend '{tts_backend}' has unmet dependencies: '{e.name}'"
-        ) from e
-    except FileNotFoundError as e:
-        raise BackendError(
-            "you must install at least one valid CEVOICE/CECHAR package"
-        ) from e
-    except Exception as e:
-        raise BackendError(
-            format_error_message(
-                "internal backend error",
-                e,
-                log_level,
-            )
-        ) from e
+    except (ModelConsentRequired, PermissionError):
+        raise
+    except Exception as error:
+        left_initialization_error = error
+        failure = _backend_initialization_error(tts_backend, error, log_level)
+        if right_backend is None and not (
+            self.input_mode == "voice_conversion" and vc_backend is not None
+        ):
+            self.fatal()
+            raise failure from error
+        self.log(
+            string(
+                "inference.tts_startup_failed",
+                backend=str(tts_backend),
+                failure=str(error),
+            ),
+            "warning",
+        )
+        self.backend = None
+        self.tts_backend = ""
 
     try:
         if vc_backend is not None:
             resolved_vc_backend = cast(VCBackendSpec, vc_backend)
-            if not isinstance(vc_backend, CeluneVCBackend):
+            if isinstance(vc_backend, CeluneVCBackend):
+                self._vc_backend_spec = type(vc_backend)
+                self.vc_backend = vc_backend
+            else:
                 self._vc_backend_spec = cast(
                     Union[str, type[CeluneVCBackend]],
                     resolved_vc_backend,
@@ -418,29 +438,116 @@ def initialize(
         else:
             self.vc_backend = None
             self.voice_conversion_backend = ""
-    except ValueError as e:
-        raise BackendError(str(e)) from e
-    except TypeError as e:
-        raise BackendError(
-            f"invalid voice-conversion backend specification: '{vc_backend}'"
-        ) from e
-    except ModuleNotFoundError as e:
-        raise BackendError(
-            f"voice-conversion backend '{vc_backend}' has unmet dependencies: '{e.name}'"
-        ) from e
-    except Exception as e:
-        raise BackendError(
-            format_error_message(
-                "internal voice-conversion backend error",
-                e,
-                log_level,
+    except (ModelConsentRequired, PermissionError):
+        raise
+    except Exception as error:
+        self.vc_backend = None
+        self._vc_backend_spec = None
+        self.voice_conversion_backend = ""
+        if self.backend is None and right_backend is None:
+            self.fatal()
+            raise BackendError(
+                format_error_message(
+                    "voice-conversion backend initialization failed",
+                    error,
+                    log_level,
+                )
+            ) from error
+        self.input_mode = "text_to_speech"
+        self.log(
+            string(
+                "inference.vc_startup_failed",
+                backend=str(vc_backend),
+                failure=str(error),
+            ),
+            "warning",
+        )
+
+    self._right_backend_spec = (
+        right_backend
+        if right_backend is not None and not isinstance(right_backend, CeluneBackend)
+        else type(right_backend)
+        if isinstance(right_backend, CeluneBackend)
+        else None
+    )
+    self.right_backend = None
+    self._right_backend_kwargs = {}
+    if right_backend is not None:
+        right_name = str(getattr(right_backend, "name", right_backend)).strip()
+        try:
+            if isinstance(right_backend, CeluneVCBackend) or (
+                isinstance(right_backend, type)
+                and issubclass(right_backend, CeluneVCBackend)
+            ):
+                raise BackendError("the right slot accepts singing backends only")
+            right_backend_name = (
+                right_backend.strip().lower()
+                if isinstance(right_backend, str)
+                else str(getattr(right_backend, "name", "")).strip().lower()
             )
-        ) from e
+            right_kwargs: dict[str, JSONSerializable] = {
+                "quantize": tts_quantization_enabled(config, right_backend),
+                "inference_mode": config_value(config, "inference_mode", "native"),
+            }
+            right_kwargs.update(config_backend_options(config, right_backend_name))
+            self._right_backend_kwargs = dict(right_kwargs)
+            from .reload import resolve_tts_backend
+
+            self.right_backend = resolve_tts_backend(
+                self,
+                right_backend,
+                log=self.log_callback,
+                fatal=None,
+                **right_kwargs,
+            )
+            if not self.right_backend.singing:
+                raise BackendError("the right slot accepts singing backends only")
+        except (ModelConsentRequired, PermissionError):
+            raise
+        except Exception as error:
+            if self.right_backend is not None:
+                from .reload import dispose_backend
+
+                dispose_backend(self.right_backend, release_cuda_cache=False)
+            self.right_backend = None
+            self.log(
+                string(
+                    "inference.tts_startup_failed",
+                    backend=right_name,
+                    failure=str(error),
+                ),
+                "warning",
+            )
+            if self.backend is None and not (
+                self.input_mode == "voice_conversion" and self.vc_backend is not None
+            ):
+                self.fatal()
+                failure = _backend_initialization_error(
+                    right_backend,
+                    error
+                    if left_initialization_error is None
+                    else left_initialization_error,
+                    log_level,
+                )
+                raise BackendError(
+                    f"no backend slot could be initialized: {failure}"
+                ) from error
+
+    if (
+        self.backend is None
+        and self.right_backend is None
+        and not (self.input_mode == "voice_conversion" and self.vc_backend is not None)
+    ):
+        self.fatal()
+        raise BackendError("no backend slot could be initialized")
 
     self._startup_environment_callback = None
 
+    chunk_backend = self.backend or self.right_backend
     if chunk_size:
         self.chunk_size = chunk_size
+    elif chunk_backend is None:
+        self.chunk_size = 1
     else:
         # chunk length must be evenly divisible by target backend's base chunk size
         # e.g. if chunk rate = 12.5, then chunk length must be evenly divisible by 0.08s
@@ -448,16 +555,16 @@ def initialize(
         # examples:
         # Qwen3 = length must be divisible by 0.08s (12.5 Hz)
         # VoxCPM2 = length must be divisible by 0.16s (6.25 Hz)
-        multiple = target_chunk_length * self.backend.chunk_rate
+        multiple = target_chunk_length * chunk_backend.chunk_rate
         nearest = round(multiple)
 
         if abs(multiple - nearest) > 1e-6:
             raise BackendError(
-                f"invalid chunk length: {target_chunk_length}s is not divisible by {1 / self.backend.chunk_rate}s"
+                f"invalid chunk length: {target_chunk_length}s is not divisible by {1 / chunk_backend.chunk_rate}s"
             )
 
         self.chunk_size = max(
-            1, round(target_chunk_length / (1 / self.backend.chunk_rate))
+            1, round(target_chunk_length / (1 / chunk_backend.chunk_rate))
         )
 
     self.language = language
@@ -865,6 +972,44 @@ def _resolve_input_mode(config: Config, requested_mode: Optional[str] = None) ->
     raise ValueError(f"unknown input mode: '{candidate}'")
 
 
+def _is_singing_backend_spec(backend_spec: CoreBackendSpec) -> bool:
+    """Return whether a backend specification identifies a singing runtime."""
+    if isinstance(backend_spec, CeluneVCBackend) or (
+        isinstance(backend_spec, type) and issubclass(backend_spec, CeluneVCBackend)
+    ):
+        return False
+    if isinstance(backend_spec, str):
+        return backend_spec.strip().lower().replace("-", "") == "soulxsinger"
+    if isinstance(backend_spec, CeluneBackend):
+        return backend_spec.singing
+    if isinstance(backend_spec, type) and issubclass(backend_spec, CeluneBackend):
+        return bool(getattr(backend_spec, "singing", False))
+    return False
+
+
+def _backend_initialization_error(
+    backend_spec: Optional[CoreBackendSpec],
+    error: BaseException,
+    log_level: LogLevel,
+) -> BackendError:
+    """Normalize one slot-construction failure without changing its cause."""
+    if isinstance(error, ValueError):
+        return BackendError(str(error))
+    if isinstance(error, TypeError):
+        return BackendError(f"invalid backend specification: '{backend_spec}'")
+    if isinstance(error, ModuleNotFoundError):
+        return BackendError(
+            f"backend '{backend_spec}' has unmet dependencies: '{error.name}'"
+        )
+    if isinstance(error, FileNotFoundError):
+        return BackendError(
+            "you must install at least one valid CEVOICE/CECHAR package"
+        )
+    return BackendError(
+        format_error_message("internal backend error", error, log_level)
+    )
+
+
 def _core_backend_target(
     backend_spec: CoreBackendSpec,
     log_callback: MessageCallback,
@@ -972,17 +1117,29 @@ def _wrap_fatal_glow(self) -> None:
 
 
 def is_voice_conversion_mode(self) -> bool:
-    """Return whether Celune is operating with a voice-conversion backend."""
-    return self.input_mode == "voice_conversion" or isinstance(
-        self.vc_backend, CeluneVCBackend
+    """Return whether the active left slot is a loaded voice-conversion runtime."""
+    backend_pipe = getattr(self, "backend_pipe", None)
+    slot = backend_pipe.left if backend_pipe is not None else None
+    if slot is not None:
+        return slot.kind == "vc"
+    return (
+        getattr(self, "input_mode", "text_to_speech") == "voice_conversion"
+        or getattr(self, "vc_backend", None) is not None
     )
 
 
 def active_runtime_backend_name(self) -> str:
-    """Return the backend name representing the active speech runtime."""
-    if is_voice_conversion_mode(self) and self.vc_backend is not None:
-        return self.vc_backend.name
-    return self.backend.name
+    """Return the backend name representing an available runtime slot."""
+    vc_backend = getattr(self, "vc_backend", None)
+    if is_voice_conversion_mode(self) and vc_backend is not None:
+        return getattr(vc_backend, "name", type(vc_backend).__name__)
+    backend = getattr(self, "backend", None)
+    if backend is not None:
+        return getattr(backend, "name", type(backend).__name__)
+    right_backend = getattr(self, "right_backend", None)
+    if right_backend is not None:
+        return getattr(right_backend, "name", type(right_backend).__name__)
+    return "unavailable"
 
 
 def api_settings(self) -> tuple[bool, str, int, Optional[str], int, str]:
@@ -1219,12 +1376,28 @@ def _unload_runtime_state_impl(
     from .reload import dispose_backend, shutdown_backend, unload_backend_model
 
     discard(self, "model")
-    if self.exit_requested:
-        shutdown_backend(self.backend, release_cuda_cache)
-    elif close_backends:
-        dispose_backend(self.backend, release_cuda_cache=release_cuda_cache)
-    else:
-        unload_backend_model(self.backend, release_cuda_cache)
+    if self.backend is not None:
+        if self.exit_requested:
+            shutdown_backend(self.backend, release_cuda_cache)
+        elif close_backends:
+            dispose_backend(self.backend, release_cuda_cache=release_cuda_cache)
+        else:
+            unload_backend_model(self.backend, release_cuda_cache)
+
+    if self.right_backend is not None and self.right_backend is not self.backend:
+        if self.exit_requested:
+            shutdown_backend(self.right_backend, release_cuda_cache)
+        elif close_backends:
+            dispose_backend(self.right_backend, release_cuda_cache=release_cuda_cache)
+        else:
+            unload_backend_model(self.right_backend, release_cuda_cache)
+
+    if close_backends or self.exit_requested:
+        left_slot = self.backend_pipe.left
+        if left_slot is not None and left_slot.kind == "tts":
+            self.backend_pipe.clear("left")
+        if self.backend_pipe.right is not None:
+            self.backend_pipe.clear("right")
 
     if include_vc and self.vc_backend is not None:
         if self.exit_requested:
@@ -1430,11 +1603,16 @@ async def _pipeline_jobs(self) -> None:
 def _abort_backend_operations(self, *, force_active: bool = False) -> None:
     """Cancel backend work, optionally terminating the active TTS worker."""
     seen: set[int] = set()
-    for backend in (self.backend, self.vc_backend, self._reload_backend):
+    for backend in (
+        self.backend,
+        self.vc_backend,
+        self.right_backend,
+        self._reload_backend,
+    ):
         if backend is None or id(backend) in seen:
             continue
         seen.add(id(backend))
-        if backend is self.backend and not force_active:
+        if backend is self.backend and backend is not None and not force_active:
             cancel = getattr(backend, "cancel_active_request", None)
             if callable(cancel):
                 with contextlib.suppress(Exception):

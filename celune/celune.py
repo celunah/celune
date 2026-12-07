@@ -38,6 +38,7 @@ from .typing.agent import (
 from .typing.celune import (
     CaptionCallback,
     CoreBackendSpec,
+    TTSBackendSpec,
     MessageCallback,
     ToastCallback,
     ProgressCallback,
@@ -211,6 +212,7 @@ class Celune(CeluneStateAccessors):
         backend_mode: BackendMode = "normal",
         startup_callback: Optional[Callable[[str], None]] = None,
         toast_callback: Optional[ToastCallback] = None,
+        right_backend: Optional[TTSBackendSpec] = None,
     ) -> None:
         """Create Celune and retain its startup progress callback.
 
@@ -244,6 +246,7 @@ class Celune(CeluneStateAccessors):
             backend_mode,
             startup_callback,
             toast_callback,
+            right_backend,
         )
 
     bind_forwarded_properties(locals(), CELUNE_FORWARDED_PROPERTIES)
