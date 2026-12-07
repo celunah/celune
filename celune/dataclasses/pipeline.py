@@ -7,14 +7,14 @@ import time
 import queue
 import threading
 from pathlib import Path
-from typing import Union, Optional
+from typing import Literal, Union, Optional
 from dataclasses import field, dataclass
 
 import numpy as np
 import numpy.typing as npt
 
 from ..constants import N_A_NUMERIC
-from ..typing.aliases import AudioChunk
+from ..typing.aliases import AudioChunk, AudioChunks
 
 
 @dataclass(frozen=True)
@@ -63,6 +63,9 @@ class SpeechRequest:
     submitted_at: float = field(default_factory=time.monotonic)
     request_id: Optional[str] = None
     cancel_event: Optional[threading.Event] = None
+    backend_slot: Literal["left", "right"] = "left"
+    sequence_id: Optional[int] = None
+    kept_sfx_audio: Optional[AudioChunks] = None
 
 
 @dataclass(frozen=True)

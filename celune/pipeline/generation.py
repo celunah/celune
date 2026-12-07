@@ -5,17 +5,20 @@ from __future__ import annotations
 
 import time
 import queue
+import asyncio
 import pathlib
 import datetime
 import collections.abc
+from collections.abc import Callable
 from dataclasses import replace
-from typing import TYPE_CHECKING, Optional, cast
+from typing import TYPE_CHECKING, Literal, Optional, cast
 
 import torch
 import numpy as np
 import pyrubberband as rb
 
 from ..paths import outputs_dir
+from ..backends.tts.base import CeluneBackend
 from .timing import monotonic_time
 from ..i18n import string, tagged_string
 from ..constants import BASE_SR, APP_NAME
@@ -23,7 +26,12 @@ from ..typing.common import JSONSerializable
 from ..typing.aliases import AudioChunk, AudioChunks
 from ..utils import format_number, format_error_message
 from ..persona.conversation import effective_voice_prompt
-from ..audio.dsp import soften, to_48khz, is_silent_utterance
+from ..audio.dsp import (
+    soften,
+    to_48khz,
+    is_silent_utterance,
+    StreamingPedalboardReverb,
+)
 from ..cesn import format_cesn_error, prepare_synthesis_chunks
 from ..dataclasses.pipeline import SpeechTiming, SpeechRequest
 from ..vram import is_cuda_out_of_memory, release_cuda_after_oom
@@ -106,7 +114,44 @@ def _is_short_input_generation_error(error: BaseException) -> bool:
 _MAX_SILENT_UTTERANCE_RETRIES = 3
 
 
-def _recover_quantized_tts(engine: Celune, language: Optional[str]) -> None:
+def _request_backend(
+    engine: Celune,
+    request: SpeechRequest,
+) -> Optional[CeluneBackend]:
+    """Resolve the committed runtime slot selected by one speech request."""
+    backend_pipe = getattr(engine, "backend_pipe", None)
+    if backend_pipe is not None:
+        operation = "sing" if request.backend_slot == "right" else "say"
+        slot = backend_pipe.resolve(operation, (2, 0))
+        if slot is None or slot.kind not in {"tts", "singing"}:
+            return None
+        return cast(CeluneBackend, slot.backend)
+    return (
+        getattr(engine, "right_backend", None)
+        if request.backend_slot == "right"
+        else engine.backend
+    )
+
+
+def _backend_chunk_size(engine: Celune, backend: CeluneBackend) -> int:
+    """Scale the configured chunk duration to the selected backend's rate."""
+    anchor = engine.backend or engine.right_backend
+    anchor_rate = getattr(anchor, "chunk_rate", 0.0)
+    backend_rate = getattr(backend, "chunk_rate", 0.0)
+    if not isinstance(anchor_rate, (int, float)) or anchor_rate <= 0.0:
+        return engine.chunk_size
+    if not isinstance(backend_rate, (int, float)) or backend_rate <= 0.0:
+        return engine.chunk_size
+    duration = engine.chunk_size / float(anchor_rate)
+    return max(1, round(duration * float(backend_rate)))
+
+
+def _recover_quantized_tts(
+    engine: Celune,
+    language: Optional[str],
+    backend: CeluneBackend,
+    backend_slot: Literal["left", "right"],
+) -> None:
     """Reload a failed quantized TTS runtime in BF16.
 
     Args:
@@ -116,9 +161,8 @@ def _recover_quantized_tts(engine: Celune, language: Optional[str]) -> None:
     Raises:
         BackendError: The active voice cannot be resolved or BF16 recovery fails.
     """
-    backend = engine.backend
     if backend is None:
-        raise NotAvailableError("quantized recovery requires a left TTS backend")
+        raise NotAvailableError("quantized recovery requires a loaded TTS backend")
     try:
         backend.disable_runtime_quantization()
         backend.unload_model()
@@ -131,10 +175,12 @@ def _recover_quantized_tts(engine: Celune, language: Optional[str]) -> None:
         model_id = backend.model_id_for_voice(active_voice)
         model = backend.load_model(model_id, lang=language)
         backend.model = model
-        engine.model = model
-        engine.model_name = model_id
+        if backend_slot == "left":
+            engine.model = model
+            engine.model_name = model_id
     except Exception as error:
-        engine.fatal()
+        if backend_slot == "left":
+            engine.fatal()
         if isinstance(error, BackendError):
             raise
         raise BackendError(
@@ -142,6 +188,15 @@ def _recover_quantized_tts(engine: Celune, language: Optional[str]) -> None:
             error_code="tts_quantization_recovery_failed",
             error_type=type(error).__name__,
         ) from error
+
+
+def _is_active_generation_request(engine: Celune, request: SpeechRequest) -> bool:
+    """Return whether this request owns the shared host-visible status turn."""
+    if request.sequence_id is None:
+        return True
+    from .sequencing import get_speech_sequencer
+
+    return get_speech_sequencer(engine).active_sequence == request.sequence_id
 
 
 def _speech_request_cancelled(engine: Celune, request: SpeechRequest) -> bool:
@@ -195,8 +250,7 @@ def _process_generation_request(
     save_output = item.save
     stream_queue = item.stream_queue
     capture_tutorial_audio = item.audio_capture_queue is not None
-    kept_sfx_audio = engine.kept_sfx_audio
-    engine.kept_sfx_audio = None
+    kept_sfx_audio = item.kept_sfx_audio
 
     if engine.exit_requested:
         if stream_queue is not None:
@@ -209,10 +263,10 @@ def _process_generation_request(
         release_pipeline(engine)
         return
 
-    backend = engine.backend
+    backend = _request_backend(engine, item)
     if backend is None:
         message = string("pipeline.speech_unavailable")
-        error = NotAvailableError("speech is unavailable without a left TTS backend")
+        error = NotAvailableError(f"{item.backend_slot} speech runtime is unavailable")
         engine.log(message, "warning")
         engine.error_callback(message)
         if item.stream_queue is not None:
@@ -225,6 +279,9 @@ def _process_generation_request(
         release_pipeline(engine)
         return
 
+    request_reverb = StreamingPedalboardReverb()
+    configured_reverb = getattr(engine, "reverb", None)
+    request_reverb.strength = float(getattr(configured_reverb, "strength", 0.0))
     fatal_model_reload = False
     while True:
         source_id = next_playback_source_id(engine)
@@ -238,7 +295,7 @@ def _process_generation_request(
         try:
             engine.model_ready.wait()
 
-            if not engine.loaded and not backend.is_fake:
+            if not engine.loaded and not getattr(backend, "is_fake", False):
                 engine.log(string("ui.core_engine_not_loaded"), "warning")
                 engine.locked = False
                 if item.audio_capture_queue is not None:
@@ -253,11 +310,16 @@ def _process_generation_request(
 
             generation_start_time = monotonic_time()
             engine.log(f"[GEN] {display_text}")
+            model_id = (
+                getattr(engine, "model_name", "")
+                if item.backend_slot == "left"
+                else getattr(backend.model, "model_id", "")
+            )
             engine.log(
                 "[GEN] start "
                 f"generation={item.generation} text_chars={len(text)} "
                 f"backend={getattr(backend, 'name', type(backend).__name__)} "
-                f"model={getattr(engine, 'model_name', '')} language={request_language}",
+                f"model={model_id} language={request_language}",
                 loglevel="debug",
             )
             speech_len = 0.0
@@ -266,6 +328,7 @@ def _process_generation_request(
                 engine,
                 0.0,
                 0.0,
+                item.backend_slot,
             )
             engine.smart_buffer_target_seconds = buffer_target_seconds
             speech_timing = SpeechTiming(item.submitted_at)
@@ -313,7 +376,12 @@ def _process_generation_request(
                 engine.change_voice_lock_state_callback(locked=len(engine.voices) < 2)
                 break
             else:
-                chunks = prepare_synthesis_chunks(engine, text, split_text)
+                chunks = prepare_synthesis_chunks(
+                    engine,
+                    text,
+                    split_text,
+                    backend=backend,
+                )
             speech_timing.preparation_duration_ms = (
                 monotonic_time() - preparation_started_at
             ) * 1000
@@ -358,6 +426,7 @@ def _process_generation_request(
                         caption_word_total if caption_alignment_enabled else 0
                     ),
                     track_caption_sections=singing_caption_enabled,
+                    sequence_id=item.sequence_id,
                 )
             caption_word_ranges = caption_chunk_word_ranges(display_text, chunks)
 
@@ -380,8 +449,9 @@ def _process_generation_request(
 
                 normalization_started_at = monotonic_time()
                 if item.normalize and not getattr(backend, "singing", False):
-                    engine.status_callback(string("status.normalizing"))
-                    engine.progress_callback(None, None)
+                    if _is_active_generation_request(engine, item):
+                        engine.status_callback(string("status.normalizing"))
+                        engine.progress_callback(None, None)
                     normalized = engine.normalize(chunk_text)
                     if normalized is not None:
                         if normalized == chunk_text:
@@ -408,24 +478,23 @@ def _process_generation_request(
                 last_timing: Optional[dict] = None
 
                 inference_wait_started_at = monotonic_time()
-                with (
-                    engine.model_lock,
-                    engine.inference_scheduler.inference(InferencePriority.SPEECH),
+                with engine.inference_scheduler.inference(
+                    InferencePriority.SPEECH,
+                    lane=item.backend_slot,
                 ):
                     if chunk_index == 0:
                         speech_timing.inference_wait_duration_ms = (
                             monotonic_time() - inference_wait_started_at
                         ) * 1000
                     language_resolution_started_at = monotonic_time()
-                    resolve_generation_language = getattr(
-                        backend,
-                        "resolve_generation_language",
-                        None,
+                    language_resolver = cast(
+                        Optional[Callable[[Optional[str]], Optional[str]]],
+                        getattr(backend, "resolve_generation_language", None),
                     )
-                    if callable(resolve_generation_language):
-                        target_language = resolve_generation_language(request_language)
-                    else:
+                    if language_resolver is None:
                         target_language = request_language
+                    else:
+                        target_language = language_resolver(request_language)
                     if chunk_index == 0:
                         speech_timing.language_resolution_duration_ms = (
                             monotonic_time() - language_resolution_started_at
@@ -436,9 +505,22 @@ def _process_generation_request(
 
                     language_reload_started_at = monotonic_time()
                     try:
-                        reload_language_model(caption_language)
+                        if item.backend_slot == "right":
+                            from ..core.reload import reload_model_for_language
+
+                            reload_model_for_language(
+                                engine,
+                                caption_language,
+                                backend_slot="right",
+                            )
+                        else:
+                            reload_language_model(caption_language)
                     except Exception:
-                        fatal_model_reload = engine.model is None
+                        fatal_model_reload = (
+                            engine.model
+                            if item.backend_slot == "left"
+                            else backend.model
+                        ) is None
                         raise
                     finally:
                         if chunk_index == 0:
@@ -446,6 +528,13 @@ def _process_generation_request(
                                 monotonic_time() - language_reload_started_at
                             ) * 1000
 
+                    model = (
+                        engine.model if item.backend_slot == "left" else backend.model
+                    )
+                    if model is None:
+                        raise NotAvailableError(
+                            f"{item.backend_slot} backend has no loaded model"
+                        )
                     if chunk_index == 0:
                         speech_timing.backend_started_time = monotonic_time()
                     for (
@@ -453,10 +542,10 @@ def _process_generation_request(
                         sr,  # 24 kHz if Qwen3 or Celune Mini, 48 kHz if VoxCPM2
                         timing,
                     ) in backend.generate_stream(
-                        engine.model,
+                        model,
                         text=chunk_text,
                         language=target_language,
-                        chunk_size=engine.chunk_size,
+                        chunk_size=_backend_chunk_size(engine, backend),
                         instruct=voice_prompt,
                         voice=engine.current_voice,
                         temperature=generation_params["temperature"],
@@ -524,8 +613,8 @@ def _process_generation_request(
                                 engine.can_use_rubberband = False
                             else:
                                 audio_chunk = np.asarray(audio_chunk, dtype=np.float32)
-                        if engine.reverb.strength > 0.0:
-                            audio_chunk = engine.reverb.process(audio_chunk, BASE_SR)
+                        if request_reverb.strength > 0.0:
+                            audio_chunk = request_reverb.process(audio_chunk, BASE_SR)
                             audio_chunk = np.asarray(audio_chunk, dtype=np.float32)
 
                         if is_first_chunk:
@@ -564,6 +653,7 @@ def _process_generation_request(
                             engine,
                             speech_len,
                             generation_elapsed,
+                            item.backend_slot,
                         )
                         engine.smart_buffer_target_seconds = buffer_target_seconds
 
@@ -597,12 +687,12 @@ def _process_generation_request(
                         )
 
                 if capture_tutorial_audio:
-                    if engine.reverb.strength > 0.0:
-                        tail = engine.reverb.flush()
+                    if request_reverb.strength > 0.0:
+                        tail = request_reverb.flush()
                         if len(tail) > 0:
                             buffer.append(np.asarray(tail, dtype=np.float32))
                             full_audio.append(np.asarray(tail, dtype=np.float32))
-                        engine.reverb.reset()
+                        request_reverb.reset()
                     prepared_sections.append(
                         np.concatenate(buffer).astype(np.float32, copy=False)
                         if buffer
@@ -614,6 +704,7 @@ def _process_generation_request(
                         and not _speech_request_cancelled(engine, item)
                         and request_generation
                         == getattr(engine, "_speech_generation", request_generation)
+                        and _is_active_generation_request(engine, item)
                     ):
                         engine.progress_callback(chunk_index + 1, len(chunks))
                 elif (
@@ -745,7 +836,7 @@ def _process_generation_request(
                     )
                 elif stream_queue is not None:
                     stream_queue.put(None)
-                engine.reverb.reset()
+                request_reverb.reset()
                 break
 
             generation_speed = speech_len / generation_time
@@ -755,11 +846,16 @@ def _process_generation_request(
                 f"{format_number(generation_speed, 2)}x",
                 loglevel="debug",
             )
-            remember_smart_buffer_speed(engine, generation_speed)
+            remember_smart_buffer_speed(
+                engine,
+                generation_speed,
+                item.backend_slot,
+            )
             engine.smart_buffer_target_seconds = smart_buffer_target_seconds(
                 engine,
                 speech_len,
                 generation_time,
+                item.backend_slot,
             )
             engine.log(f"TTFC {format_number(speech_timing.ttfc_ms(), 1)}ms")
 
@@ -812,8 +908,8 @@ def _process_generation_request(
                 break
 
             if not engine.exit_requested:
-                if engine.reverb.strength > 0.0:
-                    tail = engine.reverb.flush()
+                if request_reverb.strength > 0.0:
+                    tail = request_reverb.flush()
                     if len(tail) > 0:
                         if caption_alignment_enabled and caption_worker is not None:
                             buffer.append(np.asarray(tail, dtype=np.float32))
@@ -846,7 +942,7 @@ def _process_generation_request(
                                 buffer.append(tail)
                                 full_audio.append(tail)
 
-                engine.reverb.reset()
+                request_reverb.reset()
                 is_silent = False
                 silence_tier = 0
                 full_audio_array = np.concatenate(full_audio) if full_audio else None
@@ -925,7 +1021,8 @@ def _process_generation_request(
                         alignment_sections,
                     )
 
-                engine.total_generated_speech_seconds += speech_len
+                with engine.say_lock:
+                    engine.total_generated_speech_seconds += speech_len
 
                 if save_output and full_audio_array is not None:
                     wav = full_audio_array
@@ -961,7 +1058,7 @@ def _process_generation_request(
                             )
 
                     if output_dir.exists():
-                        file_name = f"{filename_prefix}_{timestamp}_{first_words}.flac"
+                        file_name = f"{filename_prefix}_{timestamp}_{first_words}_{source_id}.flac"
                         saved_path = str(pathlib.Path("outputs") / file_name)
                         actual_saved_path = str(output_dir / file_name)
                         sample_rate = BASE_SR
@@ -1056,7 +1153,7 @@ def _process_generation_request(
 
             if item.cancel_event is not None and item.cancel_event.is_set():
                 _finish_cancelled_speech_request(engine, item)
-                engine.reverb.reset()
+                request_reverb.reset()
                 engine.cur_state = "idle"
                 release_pipeline(engine)
                 if not item.play_audio:
@@ -1086,7 +1183,12 @@ def _process_generation_request(
                 and getattr(backend, "quantization_active", False)
             ):
                 try:
-                    _recover_quantized_tts(engine, request_language)
+                    _recover_quantized_tts(
+                        engine,
+                        request_language,
+                        backend,
+                        item.backend_slot,
+                    )
                 except Exception as caught_recovery_error:
                     recovery_error = caught_recovery_error
 
@@ -1133,7 +1235,7 @@ def _process_generation_request(
             release_pipeline(engine)
             if cesn_error:
                 engine.status_callback(string("status.idle"))
-            if fatal_model_reload:
+            if fatal_model_reload and item.backend_slot == "left":
                 engine.fatal()
             engine.progress_callback(0, 1)
             if short_input_error:
@@ -1148,27 +1250,125 @@ def _process_generation_request(
             break
 
 
+def _process_generation_request_in_slot(
+    engine: Celune,
+    request: SpeechRequest,
+    caption_worker: Optional[CaptionAlignmentWorker],
+    reload_language_model: collections.abc.Callable[[Optional[str]], None],
+) -> None:
+    """Serialize synthesis within one backend while allowing slot overlap."""
+    locks = engine.backend_generation_locks
+    with locks[request.backend_slot]:
+        _process_generation_request(
+            engine,
+            request,
+            caption_worker,
+            reload_language_model,
+        )
+
+
+async def _run_generation_request(
+    engine: Celune,
+    request: SpeechRequest,
+    caption_worker: Optional[CaptionAlignmentWorker],
+    reload_language_model: collections.abc.Callable[[Optional[str]], None],
+) -> None:
+    """Run one request independently and retire it without releasing other work."""
+    from .sequencing import get_speech_sequencer, speech_request_context
+
+    sequence_id = request.sequence_id
+    if sequence_id is None:
+        return
+    sequencer = get_speech_sequencer(engine)
+    with engine.say_lock:
+        engine.active_speech_requests[sequence_id] = request
+        engine._active_speech_generation = request.generation
+        engine._active_speech_request_id = request.request_id
+        if engine.cur_state not in {"speaking", "error"}:
+            engine.cur_state = "generating"
+
+    try:
+        with speech_request_context(engine, sequence_id):
+            await run_in_daemon_thread(
+                lambda: _process_generation_request_in_slot(
+                    engine,
+                    request,
+                    caption_worker,
+                    reload_language_model,
+                )
+            )
+    except Exception as error:
+        if request.stream_queue is not None:
+            request.stream_queue.put(error)
+            request.stream_queue.put(None)
+        if request.audio_capture_queue is not None:
+            request.audio_capture_queue.put(error)
+        if request.playback_source_queue is not None:
+            request.playback_source_queue.put(error)
+        engine.log(
+            format_error_message(
+                tagged_string("pipeline.gen_error", "GEN ERROR"),
+                error,
+                engine.log_level,
+            ),
+            "error",
+        )
+    finally:
+        with engine.say_lock:
+            engine.active_speech_requests.pop(sequence_id, None)
+            active_requests = tuple(engine.active_speech_requests.values())
+            latest = active_requests[-1] if active_requests else None
+            engine._active_speech_generation = (
+                None if latest is None else latest.generation
+            )
+            engine._active_speech_request_id = (
+                None if latest is None else latest.request_id
+            )
+            if active_requests and engine.cur_state != "reloading":
+                from .captions import playback_source_statuses
+
+                engine.cur_state = (
+                    "speaking" if playback_source_statuses(engine) else "generating"
+                )
+        sequencer.generation_finished(engine, sequence_id)
+
+    backend = _request_backend(engine, request)
+    if getattr(backend, "worker_running", None) is False:
+        from ..core.voice import recover_failed_backend
+
+        if request.backend_slot == "left":
+            recover_failed_backend(engine)
+        else:
+            recover_failed_backend(engine, backend_slot="right")
+
+
 async def generation_worker_job(
     engine: Celune,
     reload_language_model: collections.abc.Callable[[Optional[str]], None],
 ) -> None:
-    """Generate audio tokens and send them to the audio pipeline as an async job.
+    """Dispatch speech requests concurrently and preserve ordered playback.
 
     Args:
         engine: Runtime that owns the generation queue and playback state.
-        reload_language_model: Whether the worker has to reload a model before generating.
+        reload_language_model: Callback for reloading the left model by language.
     """
+    from .sequencing import get_speech_sequencer
+
     caption_worker = None
     if engine.config.get("captions") is True:
         from .captions import CaptionAlignmentWorker
 
         caption_worker = CaptionAlignmentWorker(engine.log, engine.log_level)
 
+    sequencer = get_speech_sequencer(engine)
+    active_tasks: set[asyncio.Task[None]] = set()
     while True:
         item = await run_in_daemon_thread(engine.text_queue.get)
         engine.regenerate = False
 
         if item is engine.sentinel:
+            if active_tasks:
+                await asyncio.gather(*tuple(active_tasks))
             if caption_worker is not None:
                 await run_in_daemon_thread(
                     lambda: caption_worker.close(
@@ -1184,9 +1384,13 @@ async def generation_worker_job(
                     )
             break
 
-        request = cast(SpeechRequest, item)
+        request = sequencer.register_request(cast(SpeechRequest, item))
+        sequence_id = request.sequence_id
+        if sequence_id is None:
+            continue
         if request.cancel_event is not None and request.cancel_event.is_set():
             _finish_cancelled_speech_request(engine, request)
+            sequencer.generation_finished(engine, sequence_id)
             continue
         if request.generation != getattr(
             engine, "_speech_generation", request.generation
@@ -1201,11 +1405,11 @@ async def generation_worker_job(
                 request.playback_source_queue.put(
                     NotAvailableError("prepared playback was superseded")
                 )
+            sequencer.generation_finished(engine, sequence_id)
             continue
 
-        pipeline_acquired = request.pipeline_reserved
-        if not request.pipeline_reserved:
-            pipeline_acquired = await run_in_daemon_thread(
+        if not sequencer.pipeline_owned:
+            pipeline_acquired = request.pipeline_reserved or await run_in_daemon_thread(
                 lambda _request=request: _acquire_queued_speech_pipeline(
                     engine,
                     _request,
@@ -1229,37 +1433,28 @@ async def generation_worker_job(
                                 "speech request was cancelled before playback"
                             )
                         )
+                sequencer.generation_finished(engine, sequence_id)
                 continue
+            sequencer.claim_pipeline()
 
         with engine.say_lock:
             cancelled_before_start = (
                 request.cancel_event is not None and request.cancel_event.is_set()
             )
             if not cancelled_before_start:
-                engine.cur_state = "generating"
                 engine.utterance_force_stop.clear()
-                engine._active_speech_generation = request.generation
-                engine._active_speech_request_id = request.request_id
         if cancelled_before_start:
-            if pipeline_acquired:
-                release_pipeline(engine)
             _finish_cancelled_speech_request(engine, request)
+            sequencer.generation_finished(engine, sequence_id)
             continue
-        try:
-            await run_in_daemon_thread(
-                lambda _request=request: _process_generation_request(
-                    engine,
-                    _request,
-                    caption_worker,
-                    reload_language_model,
-                )
-            )
-        finally:
-            with engine.say_lock:
-                engine._active_speech_generation = None
-                if engine._active_speech_request_id == request.request_id:
-                    engine._active_speech_request_id = None
-        if getattr(engine.backend, "worker_running", None) is False:
-            from ..core.voice import recover_failed_backend
 
-            recover_failed_backend(engine)
+        task = asyncio.create_task(
+            _run_generation_request(
+                engine,
+                request,
+                caption_worker,
+                reload_language_model,
+            )
+        )
+        active_tasks.add(task)
+        task.add_done_callback(active_tasks.discard)

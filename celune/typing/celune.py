@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from ..persona.memory import PersonaMemoryStore
     from ..persona.emotion import PersonaEmotionAnalyzer
     from ..core.concurrency import ComponentLockManager, PriorityInferenceScheduler
+    from ..pipeline.sequencing import SpeechPipelineSequencer
     from ..rpc import DiscordPresence
     from ..extensions.events import EventDispatcher
     from ..dataclasses.celune import (
@@ -54,7 +55,7 @@ if TYPE_CHECKING:
     )
     from ..extensions.manager import CeluneExtensionManager
     from ..dataclasses.cevoice import CEVoicePersona
-    from ..dataclasses.pipeline import CaptionPlaybackState
+    from ..dataclasses.pipeline import CaptionPlaybackState, SpeechRequest
 
 
 type GenerationKwarg = Union[torch.Tensor, int, bool, None]
@@ -317,6 +318,9 @@ class CeluneStateAccessors:
     _queue_lock: threading.Lock
     _utterance_force_stop: threading.Event
     _speech_generation: int
+    speech_sequencer: SpeechPipelineSequencer
+    backend_generation_locks: dict[str, threading.Lock]
+    active_speech_requests: dict[int, SpeechRequest]
     _active_speech_request_id: Optional[str]
     _playback_generation: int
     _next_playback_source_id: int
@@ -348,6 +352,7 @@ class CeluneStateAccessors:
     can_use_rubberband: bool
     speed: float
     smart_buffer_generation_speed: Optional[float]
+    smart_buffer_generation_speeds: dict[str, float]
     smart_buffer_target_seconds: float
     playback_buffer_seconds: float
     playback_contention_level: float

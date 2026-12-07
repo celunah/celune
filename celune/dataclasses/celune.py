@@ -18,8 +18,9 @@ from .cevoice import CEVoicePersona
 from ..constants import PipelineStates
 from ..backends.tts import CeluneBackend
 from ..persona.impl import PersonaClient
+from ..pipeline.sequencing import SpeechPipelineSequencer
 from ..backends.vc import CeluneVCBackend
-from .pipeline import CaptionPlaybackState
+from .pipeline import CaptionPlaybackState, SpeechRequest
 from ..typing.backends import BackendModel
 from ..audio.dsp import StreamingPedalboardReverb
 from ..typing.common import JSON, JSONSerializable
@@ -131,6 +132,16 @@ class CelunePipelineState:
     queue_lock: threading.Lock = field(default_factory=threading.Lock)
     utterance_force_stop: threading.Event = field(default_factory=threading.Event)
     speech_generation: int = 0
+    speech_sequencer: SpeechPipelineSequencer = field(
+        default_factory=SpeechPipelineSequencer
+    )
+    backend_generation_locks: dict[str, threading.Lock] = field(
+        default_factory=lambda: {
+            "left": threading.Lock(),
+            "right": threading.Lock(),
+        }
+    )
+    active_speech_requests: dict[int, SpeechRequest] = field(default_factory=dict)
     playback_generation: int = 0
     next_playback_source_id: int = 0
     playback_source_statuses: dict[int, str] = field(default_factory=dict)
@@ -172,6 +183,7 @@ class CeluneAudioState:
     can_use_rubberband: bool = True
     speed: float = 1.0
     smart_buffer_generation_speed: Optional[float] = None
+    smart_buffer_generation_speeds: dict[str, float] = field(default_factory=dict)
     smart_buffer_target_seconds: float = 0.0
     playback_buffer_seconds: float = 0.0
     playback_contention_level: float = 0.0
@@ -358,6 +370,17 @@ CELUNE_FORWARDED_PROPERTIES = (
         "utterance_force_stop",
     ),
     ForwardedPropertySpec("_speech_generation", "_pipeline_state", "speech_generation"),
+    ForwardedPropertySpec("speech_sequencer", "_pipeline_state", "speech_sequencer"),
+    ForwardedPropertySpec(
+        "backend_generation_locks",
+        "_pipeline_state",
+        "backend_generation_locks",
+    ),
+    ForwardedPropertySpec(
+        "active_speech_requests",
+        "_pipeline_state",
+        "active_speech_requests",
+    ),
     ForwardedPropertySpec(
         "_active_speech_request_id",
         "_pipeline_state",
@@ -440,6 +463,11 @@ CELUNE_FORWARDED_PROPERTIES = (
         "smart_buffer_generation_speed",
         "_audio_state",
         "smart_buffer_generation_speed",
+    ),
+    ForwardedPropertySpec(
+        "smart_buffer_generation_speeds",
+        "_audio_state",
+        "smart_buffer_generation_speeds",
     ),
     ForwardedPropertySpec(
         "smart_buffer_target_seconds",

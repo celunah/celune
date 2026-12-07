@@ -43,6 +43,7 @@ from .timing import (
 )
 from .captions import (
     playback_source_meta,
+    publish_source_caption,
     set_playback_source_status,
 )
 from ..constants import BASE_SR, APP_NAME, PipelineStates
@@ -238,6 +239,11 @@ def release_pipeline(engine: Celune, playback_idle: bool = True) -> None:
         engine: The Celune engine that owns the playback pipeline.
         playback_idle: Whether playback should be marked fully idle now.
     """
+    from .sequencing import get_speech_sequencer
+
+    sequencer = get_speech_sequencer(engine)
+    if sequencer.should_defer_pipeline_release(engine):
+        return
     state_event: Optional[StateChangedEvent] = None
     with engine.say_lock:
         manager = getattr(engine, "component_locks", None)
@@ -246,6 +252,7 @@ def release_pipeline(engine: Celune, playback_idle: bool = True) -> None:
             manager.release(owner)
         engine._pipeline_lock_owner = None
         engine.locked = False
+        sequencer.pipeline_released()
         if playback_idle:
             engine.playback_done.set()
             if engine.cur_state not in {"error", "stopped"} and not getattr(
@@ -309,8 +316,27 @@ def queue_playback_chunk(
     sample_rate: int,
     timing: Optional[SpeechTiming] = None,
     generation: Optional[int] = None,
+    _from_sequencer: bool = False,
 ) -> bool:
     """Queue one chunk for the shared DSP playback mixer."""
+    if not _from_sequencer:
+        from .sequencing import get_speech_sequencer
+
+        staged = get_speech_sequencer(engine).route_chunk(
+            engine,
+            source_id,
+            lambda: queue_playback_chunk(
+                engine,
+                source_id,
+                audio,
+                sample_rate,
+                timing,
+                generation,
+                _from_sequencer=True,
+            ),
+        )
+        if staged is not None:
+            return staged
     with engine.queue_lock:
         if engine.exit_requested:
             return False
@@ -458,8 +484,38 @@ def queue_playback_done(
     analysis_latency_ms: Optional[float] = None,
     analysis_realtime_speed: Optional[float] = None,
     generation: Optional[int] = None,
+    _from_sequencer: bool = False,
 ) -> bool:
     """Queue a completion marker for one playback source."""
+    if not _from_sequencer:
+        from .sequencing import get_speech_sequencer
+
+        source_meta = playback_source_meta(engine).get(source_id)
+        managed = isinstance(source_meta, dict) and isinstance(
+            source_meta.get("sequence_id"), float
+        )
+        if managed:
+            release_pipeline_when_finished = False
+        staged = get_speech_sequencer(engine).route_done(
+            source_id,
+            lambda: queue_playback_done(
+                engine,
+                source_id,
+                release_pipeline_when_finished=release_pipeline_when_finished,
+                notify_idle_when_finished=notify_idle_when_finished,
+                saved_path=saved_path,
+                analysis_audio=analysis_audio,
+                analysis_text=analysis_text,
+                analysis_language=analysis_language,
+                analysis_backend=analysis_backend,
+                analysis_latency_ms=analysis_latency_ms,
+                analysis_realtime_speed=analysis_realtime_speed,
+                generation=generation,
+                _from_sequencer=True,
+            ),
+        )
+        if staged is not None:
+            return staged
     with engine.queue_lock:
         if engine.exit_requested:
             return False
@@ -558,13 +614,25 @@ def flush_buffered_speech_chunks(
 
     buffer.clear()
     if not pushed_audio:
+        source_meta = playback_source_meta(engine).get(source_id)
+        sequenced = isinstance(source_meta, dict) and isinstance(
+            source_meta.get("sequence_id"), float
+        )
         if play_audio:
             if caption_text is not None:
-                engine._caption_source_id = source_id
-                publish_caption_update(engine, caption_text)
-            set_playback_source_status(engine, source_id, string("status.speaking"))
-            engine.cur_state = "speaking"
-            engine.queue_avail_callback()
+                if sequenced:
+                    publish_source_caption(engine, source_id, caption_text)
+                else:
+                    engine._caption_source_id = source_id
+                    publish_caption_update(engine, caption_text)
+            if not sequenced:
+                set_playback_source_status(
+                    engine,
+                    source_id,
+                    string("status.speaking"),
+                )
+                engine.cur_state = "speaking"
+                engine.queue_avail_callback()
         return True
 
     return pushed_audio
@@ -676,12 +744,17 @@ def _smart_buffer_speed_estimate(
     speech_len: float,
     generation_elapsed: float,
     min_speed_sample_seconds: float,
+    backend_slot: str,
 ) -> Optional[float]:
     """Estimate current generation speed in audio-seconds per wall-second."""
     if generation_elapsed > 0.0 and speech_len >= min_speed_sample_seconds:
         return speech_len / generation_elapsed
 
-    previous = getattr(engine, "smart_buffer_generation_speed", None)
+    with engine.say_lock:
+        speeds = getattr(engine, "smart_buffer_generation_speeds", {})
+        previous = speeds.get(backend_slot) if isinstance(speeds, dict) else None
+        if previous is None and backend_slot == "left":
+            previous = getattr(engine, "smart_buffer_generation_speed", None)
     if isinstance(previous, (int, float)) and previous > 0.0:
         return float(previous)
     return None
@@ -691,6 +764,7 @@ def smart_buffer_target_seconds(
     engine: Celune,
     speech_len: float,
     generation_elapsed: float,
+    backend_slot: str = "left",
 ) -> float:
     """Return the current adaptive pre-playback buffer target in seconds."""
     (
@@ -711,6 +785,7 @@ def smart_buffer_target_seconds(
         speech_len,
         generation_elapsed,
         min_speed_sample_seconds,
+        backend_slot,
     )
     if speed_estimate is None:
         return min(max_seconds, max(1.0, minimum_seconds))
@@ -726,17 +801,30 @@ def smart_buffer_target_seconds(
     return min(max_seconds, max(minimum_seconds, target_seconds))
 
 
-def remember_smart_buffer_speed(engine: Celune, generation_speed: float) -> None:
-    """Update the engine's rolling generation-speed estimate."""
+def remember_smart_buffer_speed(
+    engine: Celune,
+    generation_speed: float,
+    backend_slot: str = "left",
+) -> None:
+    """Update one backend slot's rolling generation-speed estimate."""
     if generation_speed <= 0.0:
         return
 
-    previous = getattr(engine, "smart_buffer_generation_speed", None)
-    if isinstance(previous, (int, float)) and previous > 0.0:
-        generation_speed = (float(previous) * (1.0 - SMART_BUFFER_SMOOTHING)) + (
-            generation_speed * SMART_BUFFER_SMOOTHING
-        )
-    engine.smart_buffer_generation_speed = generation_speed
+    with engine.say_lock:
+        speeds = getattr(engine, "smart_buffer_generation_speeds", None)
+        if not isinstance(speeds, dict):
+            speeds = {}
+            engine.smart_buffer_generation_speeds = speeds
+        previous = speeds.get(backend_slot)
+        if previous is None and backend_slot == "left":
+            previous = getattr(engine, "smart_buffer_generation_speed", None)
+        if isinstance(previous, (int, float)) and previous > 0.0:
+            generation_speed = (float(previous) * (1.0 - SMART_BUFFER_SMOOTHING)) + (
+                generation_speed * SMART_BUFFER_SMOOTHING
+            )
+        speeds[backend_slot] = generation_speed
+        if backend_slot == "left":
+            engine.smart_buffer_generation_speed = generation_speed
 
 
 class PlaybackContentionMonitor:

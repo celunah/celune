@@ -118,6 +118,29 @@ selected for the left. Selecting both forms is rejected as ambiguous. The
 configuration contract is documented in
 [Configuration](../user-guide/configuration.md#tts-vc-and-singing-slots).
 
+### Concurrent synthesis and ordered playback
+
+Speech submissions receive a monotonically increasing sequence while they are
+inserted into the FIFO text queue. The generation worker dispatches requests
+independently and serializes model access within each backend slot. The shared
+inference scheduler permits the left and right speech lanes to overlap while
+keeping Persona inference exclusive. Request-local reverb and per-slot adaptive
+buffer estimates prevent mutable DSP and throughput state from crossing lanes.
+
+Host audio is staged until its utterance owns the playback turn. The turn passes
+only after the source's mixer buffers and pending writer audio drain, so later
+speech cannot overlap or overtake earlier speech even when synthesis completes
+out of order. Unrelated sources such as SFX may still mix with speech. Client
+stream delivery remains independent of host playback order. A shared speech
+pipeline lease stays held until all submitted host sources complete. Shutdown
+waits for generation tasks and caption alignment before forwarding the audio
+sentinel, including audio staged behind an earlier source.
+
+`tests/pipeline/test_sequencing.py` covers out-of-order staging, non-overlapping
+host output, cancellation, and independent backend dispatch. The existing
+mixed-source test in `tests/pipeline/test_basics.py` protects intentional SFX
+mixing.
+
 ## Backend behavior
 
 ### ZONOS3-Mini

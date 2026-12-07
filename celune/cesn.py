@@ -28,6 +28,7 @@ from .exceptions import (
 
 if TYPE_CHECKING:
     from .celune import Celune
+    from .backends.tts.base import CeluneBackend
 
 
 class CESNTuplet(NamedTuple):
@@ -1909,9 +1910,14 @@ def validate_singing_notation(engine: "Celune", text: str) -> Optional[str]:
     return None
 
 
-def _prepare_synthesis_text(engine: "Celune", text: str) -> str:
+def _prepare_synthesis_text(
+    engine: "Celune",
+    text: str,
+    backend: Optional["CeluneBackend"] = None,
+) -> str:
     """Convert CESN before Celune splits long requests into chunks."""
-    backend = engine.backend
+    if backend is None:
+        backend = engine.backend
     if backend is None or not getattr(backend, "singing", False):
         return text
     if "[" in text:
@@ -1930,10 +1936,12 @@ def prepare_synthesis_chunks(
     engine: "Celune",
     text: str,
     splitter: Callable[["Celune", str], list[str]],
+    backend: Optional["CeluneBackend"] = None,
 ) -> list[str]:
     """Convert CESN once and preserve complete scores as a single request."""
-    prepared_text = _prepare_synthesis_text(engine, text)
-    backend = engine.backend
+    if backend is None:
+        backend = engine.backend
+    prepared_text = _prepare_synthesis_text(engine, text, backend)
     if backend is not None and getattr(backend, "singing", False):
         return [prepared_text]
     return splitter(engine, prepared_text)

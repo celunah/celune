@@ -6,7 +6,7 @@ from __future__ import annotations
 import time
 import asyncio
 import threading
-from typing import Union, Optional
+from typing import Literal, Union, Optional
 from pathlib import Path
 
 from . import reload as core_reload
@@ -505,12 +505,31 @@ def set_backend_and_wait(
     return _backend_reload_succeeded(self, backend_spec)
 
 
-def recover_failed_backend(self) -> bool:
-    """Clear and reload the active backend after its CEDTS worker exits.
+def recover_failed_backend(
+    self,
+    backend_slot: Literal["left", "right"] = "left",
+) -> bool:
+    """Recover a backend after its CEDTS worker exits.
+
+    Args:
+        backend_slot: Runtime slot whose worker exited.
 
     Returns:
         bool: Whether a background reload was started.
     """
+    if backend_slot == "right":
+        backend = self.right_backend
+        if backend is None or getattr(backend, "worker_running", None) is not False:
+            return False
+        self.backend_pipe.clear("right")
+        self.right_backend = None
+        self.log(
+            string("status.backend_recovery_failed", app_name=APP_NAME),
+            "warning",
+        )
+        core_reload.close_backend(backend)
+        return False
+
     operation_state = getattr(
         getattr(self, "operation_state", None),
         "value",

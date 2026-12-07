@@ -9,7 +9,7 @@ import contextlib
 from pathlib import Path
 from dataclasses import dataclass
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Union, Optional, cast
+from typing import TYPE_CHECKING, Literal, Union, Optional, cast
 
 from transformers.modeling_utils import PreTrainedModel
 
@@ -633,14 +633,15 @@ def reload_backend(
             self.error_callback(failure_message)
         return False
     try:
-        if failure_message is None:
-            return _hot_reload_backend_impl(self, backend_spec, preferred_voice)
-        return _hot_reload_backend_impl(
-            self,
-            backend_spec,
-            preferred_voice,
-            failure_message,
-        )
+        with self.backend_generation_locks["left"]:
+            if failure_message is None:
+                return _hot_reload_backend_impl(self, backend_spec, preferred_voice)
+            return _hot_reload_backend_impl(
+                self,
+                backend_spec,
+                preferred_voice,
+                failure_message,
+            )
     finally:
         if component_lease is not None:
             component_lease.release()
@@ -951,7 +952,11 @@ def reload_cevoice(
         _release_unstarted_reload(self)
         return False
     try:
-        return _hot_reload_cevoice_impl(self, bundle, preferred_voice)
+        with (
+            self.backend_generation_locks["left"],
+            self.backend_generation_locks["right"],
+        ):
+            return _hot_reload_cevoice_impl(self, bundle, preferred_voice)
     finally:
         if component_lease is not None:
             component_lease.release()
@@ -1212,25 +1217,30 @@ def wait_until_idle(
 def reload_model_for_language(
     engine: Celune,
     target_language: Optional[str],
+    backend_slot: Literal["left", "right"] = "left",
 ) -> None:
     """Reload a backend model when the requested language needs a new variant.
 
     Args:
         engine: Runtime that owns the active model and backend.
         target_language: Language requested by the current speech operation.
+        backend_slot: Loaded runtime slot that owns the request.
 
     Raises:
         NotAvailableError: A required model reference or active voice is missing.
         Exception: The backend fails while unloading or loading the model.
     """
-    backend = engine.backend
+    backend = engine.backend if backend_slot == "left" else engine.right_backend
     if backend is None:
-        raise NotAvailableError("language reload requires a left TTS backend")
+        raise NotAvailableError(
+            f"language reload requires a {backend_slot} TTS backend"
+        )
+    model = engine.model if backend_slot == "left" else backend.model
     should_reload = getattr(backend, "should_reload_for_language", None)
-    if engine.model is None and not callable(should_reload):
+    if model is None and not callable(should_reload):
         raise NotAvailableError("cannot generate without a model reference")
     if not callable(should_reload) or (
-        engine.model is not None and not should_reload(target_language)
+        model is not None and not should_reload(target_language)
     ):
         return
 
@@ -1248,7 +1258,13 @@ def reload_model_for_language(
         ),
         loglevel="verbose",
     )
-    engine.model = None
+    if backend_slot == "left":
+        engine.model = None
+    else:
+        backend.model = None
     backend.unload_model()
-    engine.model = backend.load_model(model_id, lang=target_language)
-    engine.model_name = model_id
+    model = backend.load_model(model_id, lang=target_language)
+    backend.model = model
+    if backend_slot == "left":
+        engine.model = model
+        engine.model_name = model_id

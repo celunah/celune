@@ -36,39 +36,92 @@ class PriorityInferenceScheduler:
     def __init__(self) -> None:
         """Create an idle inference scheduler."""
         self._condition = threading.Condition()
-        self._waiters: list[tuple[int, int]] = []
+        self._waiters: list[tuple[int, int, Optional[str]]] = []
         self._tickets = itertools.count()
-        self._owner_thread: Optional[int] = None
-        self._owner_depth = 0
+        self._persona_owner: Optional[int] = None
+        self._persona_depth = 0
+        self._speech_lanes: dict[str, tuple[int, int]] = {}
 
     @contextlib.contextmanager
-    def inference(self, priority: InferencePriority) -> Generator[None, None, None]:
-        """Reserve the accelerator for one inference operation.
+    def inference(
+        self,
+        priority: InferencePriority,
+        lane: Optional[str] = None,
+    ) -> Generator[None, None, None]:
+        """Reserve inference, allowing independent speech lanes to overlap.
 
         Args:
             priority: Scheduling priority for the operation.
+            lane: Identity of one speech backend. Persona work remains exclusive.
         """
         thread_id = threading.get_ident()
+        lane_key = lane or "shared"
+        reentrant_persona = False
+        reentrant_speech = False
+        waiter: Optional[tuple[int, int, Optional[str]]] = None
         with self._condition:
-            if self._owner_thread == thread_id:
-                self._owner_depth += 1
+            if self._persona_owner == thread_id:
+                self._persona_depth += 1
+                reentrant_persona = True
+            elif (
+                priority is InferencePriority.SPEECH
+                and lane_key in self._speech_lanes
+                and self._speech_lanes[lane_key][0] == thread_id
+            ):
+                owner, depth = self._speech_lanes[lane_key]
+                self._speech_lanes[lane_key] = (owner, depth + 1)
+                reentrant_speech = True
             else:
-                waiter = (int(priority), next(self._tickets))
+                waiter = (int(priority), next(self._tickets), lane_key)
                 heapq.heappush(self._waiters, waiter)
-                while self._owner_thread is not None or self._waiters[0] != waiter:
+                while not self._can_acquire(waiter, priority, lane_key):
                     self._condition.wait()
                 heapq.heappop(self._waiters)
-                self._owner_thread = thread_id
-                self._owner_depth = 1
+                if priority is InferencePriority.PERSONA:
+                    self._persona_owner = thread_id
+                    self._persona_depth = 1
+                else:
+                    self._speech_lanes[lane_key] = (thread_id, 1)
 
         try:
             yield
         finally:
             with self._condition:
-                self._owner_depth -= 1
-                if self._owner_depth == 0:
-                    self._owner_thread = None
-                    self._condition.notify_all()
+                if reentrant_persona or priority is InferencePriority.PERSONA:
+                    self._persona_depth -= 1
+                    if self._persona_depth == 0:
+                        self._persona_owner = None
+                        self._condition.notify_all()
+                elif reentrant_speech or priority is InferencePriority.SPEECH:
+                    owner, depth = self._speech_lanes[lane_key]
+                    if depth == 1:
+                        del self._speech_lanes[lane_key]
+                        self._condition.notify_all()
+                    else:
+                        self._speech_lanes[lane_key] = (owner, depth - 1)
+
+    def _can_acquire(
+        self,
+        waiter: tuple[int, int, Optional[str]],
+        priority: InferencePriority,
+        lane: str,
+    ) -> bool:
+        """Return whether the head waiter can enter its inference class."""
+        if priority is InferencePriority.PERSONA:
+            return bool(
+                self._waiters
+                and self._waiters[0] == waiter
+                and self._persona_owner is None
+                and not self._speech_lanes
+            )
+        if self._persona_owner is not None or lane in self._speech_lanes:
+            return False
+        for queued in self._waiters:
+            if queued == waiter:
+                return True
+            if queued[0] == int(InferencePriority.SPEECH) and queued[2] == lane:
+                return False
+        return False
 
 
 class ComponentLockLease:

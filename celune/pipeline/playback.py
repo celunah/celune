@@ -33,6 +33,7 @@ from ..paths import outputs_dir
 from ..utils import discard, clear_queue, format_number, format_error_message
 from ..dataclasses.pipeline import SpeechTiming, PlaybackChunk, PlaybackSourceDone
 from ..audio.dsp import error_signal, working_signal, sleeping_signal, readiness_signal
+from .sequencing import get_speech_sequencer
 from .timing import (
     SFX_DUCK_GAIN,
     SFX_DUCK_FADE_SECONDS,
@@ -49,6 +50,7 @@ from .captions import (
     register_overlay_playback,
     clear_playback_source_status,
     notify_speech_playback_finished,
+    set_playback_source_status,
 )
 from .buffering import (
     PlaybackContentionMonitor,
@@ -404,7 +406,10 @@ class _PlaybackInputReader:
                 with contextlib.suppress(RuntimeError):
                     loop.call_soon_threadsafe(self._notify)
 
-            if any(pending is self._engine.sentinel for pending in pending_items):
+            if (
+                any(pending is self._engine.sentinel for pending in pending_items)
+                and not get_speech_sequencer(self._engine).has_pending
+            ):
                 return
 
     async def get(self) -> object:
@@ -659,9 +664,24 @@ def force_stop_speech(engine: Celune) -> bool:
 def force_stop_speech_request(engine: Celune, request_id: str) -> bool:
     """Cancel one active streamed request only while its identity still matches."""
     with engine.say_lock:
-        if engine._active_speech_request_id != request_id:
+        active_requests = getattr(engine, "active_speech_requests", {})
+        request = next(
+            (
+                active
+                for active in active_requests.values()
+                if active.request_id == request_id
+            ),
+            None,
+        )
+        if request is None and engine._active_speech_request_id != request_id:
             return False
-        cancel_active_request = getattr(engine.backend, "cancel_active_request", None)
+        slot = "left" if request is None else request.backend_slot
+        if request is not None:
+            if request.cancel_event is None:
+                request.cancel_event = threading.Event()
+            request.cancel_event.set()
+        backend = engine.backend if slot == "left" else engine.right_backend
+        cancel_active_request = getattr(backend, "cancel_active_request", None)
         if callable(cancel_active_request):
             with contextlib.suppress(Exception):
                 cancel_active_request(wait_for_ack=False)
@@ -680,6 +700,7 @@ def _force_stop_speech(engine: Celune, *, clear_persona_queue: bool) -> bool:
             return False
         is_active = (
             engine.locked
+            or get_speech_sequencer(engine).has_pending
             or engine.cur_state in {"generating", "speaking"}
             or not engine.playback_done.is_set()
             or bool(playback_source_meta(engine))
@@ -704,11 +725,24 @@ def invalidate_speech_work(
     """Invalidate queued and in-flight speech generations immediately."""
     engine.utterance_force_stop.set()
 
-    cancel_active_request = getattr(engine.backend, "cancel_active_request", None)
-    if callable(cancel_active_request):
-        with contextlib.suppress(Exception):
-            cancel_active_request(wait_for_ack=False)
+    active_slots = {
+        request.backend_slot
+        for request in getattr(engine, "active_speech_requests", {}).values()
+    }
+    if not active_slots:
+        active_slots.add("left")
+    seen_backends: set[int] = set()
+    for slot in active_slots:
+        backend = engine.backend if slot == "left" else engine.right_backend
+        if backend is None or id(backend) in seen_backends:
+            continue
+        seen_backends.add(id(backend))
+        cancel_active_request = getattr(backend, "cancel_active_request", None)
+        if callable(cancel_active_request):
+            with contextlib.suppress(Exception):
+                cancel_active_request(wait_for_ack=False)
 
+    get_speech_sequencer(engine).invalidate()
     with engine.queue_lock:
         engine._speech_generation = getattr(engine, "_speech_generation", 0) + 1
         engine._playback_generation = getattr(engine, "_playback_generation", 0) + 1
@@ -1073,6 +1107,16 @@ async def playback_worker_job(engine: Celune) -> None:
             started_sources.add(source_id)
         metadata = playback_source_meta(engine).get(source_id, {})
         kind = str(metadata.get("kind", "unknown"))
+        if (
+            not done
+            and kind == "speech"
+            and isinstance(metadata.get("sequence_id"), float)
+            and metadata.get("host_started") != 1.0
+        ):
+            metadata["host_started"] = 1.0
+            set_playback_source_status(engine, source_id, string("status.speaking"))
+            engine.cur_state = "speaking"
+            engine.queue_avail_callback()
         if not done:
             engine.log(
                 f"[PLAY] playback_start source={source_id} kind={kind}",
@@ -1111,6 +1155,7 @@ async def playback_worker_job(engine: Celune) -> None:
             not source_buffers
             and not source_done
             and not registered_sources
+            and not get_speech_sequencer(engine).has_pending
             and playback_queue_empty()
             and engine.text_queue.empty()
             and writer.pending_seconds <= 0.0
@@ -1416,13 +1461,24 @@ async def playback_worker_job(engine: Celune) -> None:
 
             writer.start()
 
-            ready_ids = [
-                source_id for source_id, blocks in source_buffers.items() if blocks
-            ]
+            active_sequence = get_speech_sequencer(engine).active_sequence
+            playback_meta = playback_source_meta(engine)
+            active_source_buffers = {
+                source_id: blocks
+                for source_id, blocks in source_buffers.items()
+                if blocks
+                and (
+                    not isinstance(playback_meta.get(source_id), dict)
+                    or not isinstance(
+                        playback_meta[source_id].get("sequence_id"), float
+                    )
+                    or int(playback_meta[source_id]["sequence_id"]) == active_sequence
+                )
+            }
+            ready_ids = list(active_source_buffers)
             if not ready_ids:
                 break
 
-            playback_meta = playback_source_meta(engine)
             speech_active = any(
                 playback_meta.get(source_id, {}).get("kind") == "speech"
                 for source_id in ready_ids
@@ -1483,7 +1539,7 @@ async def playback_worker_job(engine: Celune) -> None:
                 writer.submit(mixed, tuple(ready_ids), tuple(timings_to_log))
                 for source_id in ready_ids:
                     publish_source_event(source_id)
-                update_playback_progress(engine, source_buffers)
+                update_playback_progress(engine, active_source_buffers)
                 if yield_seconds > 0.0:
                     await asyncio.sleep(yield_seconds)
             except Exception as e:
@@ -1553,6 +1609,7 @@ async def playback_worker_job(engine: Celune) -> None:
         finish_rebuffer_wait()
         if (
             stop_requested
+            and not get_speech_sequencer(engine).has_pending
             and not source_buffers
             and not source_done
             and writer.pending_seconds <= 0.0

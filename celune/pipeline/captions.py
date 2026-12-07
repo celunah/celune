@@ -1110,7 +1110,7 @@ class CaptionAlignmentWorker:
         sample_rate: int,
         alignment_sections: tuple[CaptionAlignmentSection, ...],
     ) -> None:
-        from .buffering import publish_caption_update, flush_buffered_speech_chunks
+        from .buffering import flush_buffered_speech_chunks
 
         with self._state_lock:
             if source_id in self._cancelled_sources:
@@ -1138,7 +1138,7 @@ class CaptionAlignmentWorker:
             )
             if aligned_frames is None:
                 alignment_failed[0] = True
-                publish_caption_update(engine, None)
+                publish_source_caption(engine, source_id, None)
                 word_start_frames = ()
             else:
                 word_start_frames = aligned_frames
@@ -1194,8 +1194,6 @@ class CaptionAlignmentWorker:
         alignment_sections: tuple[CaptionAlignmentSection, ...],
     ) -> None:
         """Align already queued audio and attach its caption timings."""
-        from .buffering import publish_caption_update
-
         with self._state_lock:
             if source_id in self._cancelled_sources:
                 audio_chunks.clear()
@@ -1220,7 +1218,7 @@ class CaptionAlignmentWorker:
         )
         if word_start_frames is None:
             alignment_failed[0] = True
-            publish_caption_update(engine, None)
+            publish_source_caption(engine, source_id, None)
             audio_chunks.clear()
             return
 
@@ -1238,8 +1236,7 @@ class CaptionAlignmentWorker:
                 timing_words,
                 word_start_frames,
             )
-            engine._caption_source_id = source_id
-            publish_caption_update(engine, caption_text)
+            publish_source_caption(engine, source_id, caption_text)
         audio_chunks.clear()
 
     def _flush_audio(
@@ -1271,9 +1268,10 @@ class CaptionAlignmentWorker:
 
 def next_playback_source_id(engine: Celune) -> int:
     """Return the next monotonically increasing playback source id."""
-    source_id = getattr(engine, "next_playback_source_id", 0) + 1
-    engine.next_playback_source_id = source_id
-    return source_id
+    with engine.queue_lock:
+        source_id = getattr(engine, "next_playback_source_id", 0) + 1
+        engine.next_playback_source_id = source_id
+        return source_id
 
 
 def register_overlay_playback(
@@ -1443,6 +1441,7 @@ def register_playback_source(
     caption_word_total: int = 0,
     async_caption_audio: bool = False,
     track_caption_sections: bool = False,
+    sequence_id: Optional[int] = None,
 ) -> None:
     """Register one playback source for status and gain management."""
     clipped = float(np.clip(base_gain, 0.0, 1.0))
@@ -1457,6 +1456,11 @@ def register_playback_source(
         "low_latency": low_latency,
         "async_caption_audio": "true" if async_caption_audio else "",
     }
+    if sequence_id is not None:
+        playback_source_meta(engine)[source_id]["sequence_id"] = float(sequence_id)
+        from .sequencing import get_speech_sequencer
+
+        get_speech_sequencer(engine).register_source(sequence_id, source_id)
     if kind == "speech" and (caption_word_total > 0 or track_caption_sections):
         playback_caption_states(engine)[source_id] = CaptionPlaybackState(
             total_words=caption_word_total
@@ -1552,6 +1556,26 @@ def _append_caption_playback_section(
     state.section_segments.append(
         CaptionPlaybackSection(start_frame, end_frame, display_text)
     )
+
+
+def publish_source_caption(
+    engine: Celune,
+    source_id: int,
+    caption_text: Optional[str],
+    *,
+    include_text: bool = False,
+) -> None:
+    """Publish one source's caption only when its ordered playback is active."""
+    from .buffering import publish_caption_update
+    from .sequencing import get_speech_sequencer
+
+    def publish() -> bool:
+        engine._caption_source_id = source_id
+        publish_caption_update(engine, caption_text, include_text=include_text)
+        return True
+
+    if get_speech_sequencer(engine).route_action(source_id, publish) is None:
+        publish()
 
 
 def set_playback_source_status(engine: Celune, source_id: int, status: str) -> None:
@@ -1655,6 +1679,11 @@ def notify_speech_playback_finished(engine: Celune, source_id: int) -> None:
     source_meta = playback_source_meta(engine).get(source_id)
     if not isinstance(source_meta, dict) or source_meta.get("kind") != "speech":
         return
+    sequence_value = source_meta.get("sequence_id")
+    if isinstance(sequence_value, float):
+        from .sequencing import get_speech_sequencer
+
+        get_speech_sequencer(engine).source_finished(engine, source_id)
     caption_source_id = getattr(engine, "_caption_source_id", None)
     if caption_source_id is not None and caption_source_id != source_id:
         return
@@ -1692,7 +1721,12 @@ def update_playback_progress(
     if not active_ids:
         return
 
-    source_id = max(active_ids)
+    speech_ids = [
+        source_id
+        for source_id in active_ids
+        if meta.get(source_id, {}).get("kind") == "speech"
+    ]
+    source_id = max(speech_ids) if speech_ids else max(active_ids)
     source_meta = meta.get(source_id)
     if not isinstance(source_meta, dict):
         return
@@ -1713,11 +1747,6 @@ def update_playback_progress(
     engine._playback_progress_last_source_id = source_id
     engine.progress_callback(min(played_frames, total_frames), total_frames)
 
-    speech_ids = [
-        active_source_id
-        for active_source_id in active_ids
-        if meta.get(active_source_id, {}).get("kind") == "speech"
-    ]
     if not speech_ids:
         return
     caption_source_id = getattr(engine, "_caption_source_id", None)

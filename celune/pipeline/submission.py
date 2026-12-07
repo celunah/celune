@@ -67,6 +67,7 @@ from .captions import (
     clear_playback_source_status,
     register_overlay_playback_state,
 )
+from .sequencing import get_speech_sequencer
 
 if TYPE_CHECKING:
     from ..celune import Celune
@@ -905,36 +906,40 @@ def _queue_speech_after_ready(
             request_rejected = True
         else:
             announce_generating = not engine.locked and engine.text_queue.empty()
-            engine.text_queue.put(
-                SpeechRequest(
-                    speech_text,
-                    display_text=preserved_display_text,
-                    language=requested_language,
-                    save=save,
-                    stream_queue=stream_queue,
-                    pipeline_reserved=False,
-                    play_audio=play_audio,
-                    speed=speed,
-                    instructions=instructions,
-                    normalize=(
-                        engine.use_normalization if normalize is None else normalize
-                    ),
-                    generation=engine.speech_generation,
-                    request_id=request_id,
-                    cancel_event=cancel_event,
-                    synthesis_sections=tuple(
-                        strip_reasoning_traces(section)
-                        if singing_backend
-                        else normalize_special_characters(section, for_tts=True)
-                        for section in synthesis_sections
-                    ),
-                    audio_capture_queue=audio_capture_queue,
-                    prepared_audio=prepared_audio,
-                    playback_source_queue=playback_source_queue,
-                    caption_alignment_sections=caption_alignment_sections,
-                    restore_status=restore_status,
-                )
+            kept_sfx_audio = engine.kept_sfx_audio if prepared_audio is None else None
+            if prepared_audio is None:
+                engine.kept_sfx_audio = None
+            request = SpeechRequest(
+                speech_text,
+                display_text=preserved_display_text,
+                language=requested_language,
+                save=save,
+                stream_queue=stream_queue,
+                pipeline_reserved=False,
+                play_audio=play_audio,
+                speed=speed,
+                instructions=instructions,
+                normalize=(
+                    engine.use_normalization if normalize is None else normalize
+                ),
+                generation=engine.speech_generation,
+                request_id=request_id,
+                cancel_event=cancel_event,
+                synthesis_sections=tuple(
+                    strip_reasoning_traces(section)
+                    if singing_backend
+                    else normalize_special_characters(section, for_tts=True)
+                    for section in synthesis_sections
+                ),
+                audio_capture_queue=audio_capture_queue,
+                prepared_audio=prepared_audio,
+                playback_source_queue=playback_source_queue,
+                caption_alignment_sections=caption_alignment_sections,
+                restore_status=restore_status,
+                kept_sfx_audio=kept_sfx_audio,
             )
+            request = get_speech_sequencer(engine).register_request(request)
+            engine.text_queue.put(request)
             engine.log(
                 "[QUEUE] speech "
                 f"generation={engine.speech_generation} text_chars={len(speech_text)} "
@@ -1350,12 +1355,16 @@ def play_prepared_speech(
             kind="speech",
             async_caption_audio=caption_enabled,
             caption_word_total=len(words) if caption_enabled else 0,
+            sequence_id=item.sequence_id,
         )
         engine.log(f"[GEN] {item.display_text}")
         speech_timing = SpeechTiming(start_time=item.submitted_at)
         if caption_enabled and caption_worker is not None:
+            backend = (
+                engine.backend if item.backend_slot == "left" else engine.right_backend
+            )
             language_resolver = getattr(
-                engine.backend,
+                backend,
                 "resolve_generation_language",
                 None,
             )

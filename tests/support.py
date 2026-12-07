@@ -31,6 +31,7 @@ from celune.backends.vc.base import CeluneVCBackend
 from celune.core.concurrency import ComponentLockManager, PriorityInferenceScheduler
 from celune.backends.tts.base import CeluneBackend
 from celune.dataclasses.pipeline import AudioOutput, VoiceConversionRequest
+from celune.pipeline.sequencing import SpeechPipelineSequencer
 
 if TYPE_CHECKING:
     from celune.celune import Celune
@@ -313,6 +314,12 @@ def make_pipeline_engine() -> SimpleNamespace:
     engine.locked = False
     engine.component_locks = ComponentLockManager()
     engine._pipeline_lock_owner = None
+    engine.speech_sequencer = SpeechPipelineSequencer()
+    engine.backend_generation_locks = {
+        "left": threading.Lock(),
+        "right": threading.Lock(),
+    }
+    engine.active_speech_requests = {}
     engine._last_component_busy = None
     engine.cur_state = "idle"
     engine._discord_presence = None
@@ -331,6 +338,7 @@ def make_pipeline_engine() -> SimpleNamespace:
     engine.audio_unavailable = False
     engine._audio_unavailable = False
     engine.smart_buffer_generation_speed = None
+    engine.smart_buffer_generation_speeds = {}
     engine.smart_buffer_target_seconds = 0.0
     engine.playback_buffer_seconds = 0.0
     engine.playback_contention_level = 0.0

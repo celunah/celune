@@ -1353,13 +1353,19 @@ def unload_runtime_state(
     if not acquired:
         return
     try:
-        _unload_runtime_state_impl(
-            self,
-            include_normalizer=include_normalizer,
-            include_vc=include_vc,
-            close_backends=close_backends,
-            release_cuda_cache=release_cuda_cache,
-        )
+        with contextlib.ExitStack() as stack:
+            generation_locks = getattr(self, "backend_generation_locks", {})
+            for slot in ("left", "right"):
+                lock = generation_locks.get(slot)
+                if lock is not None:
+                    stack.enter_context(lock)
+            _unload_runtime_state_impl(
+                self,
+                include_normalizer=include_normalizer,
+                include_vc=include_vc,
+                close_backends=close_backends,
+                release_cuda_cache=release_cuda_cache,
+            )
     finally:
         if component_lease is not None:
             component_lease.release()
@@ -1532,7 +1538,8 @@ def _close_speech_pipeline(self) -> None:
     invalidate_speech_work(self)
     close_stream(self, abort=True)
     self.text_queue.put(self.sentinel)
-    self.audio_queue.put(self.sentinel)
+    if self.generation_thread is None:
+        self.audio_queue.put(self.sentinel)
 
     if self.generation_thread is not None:
         self.generation_thread.join(timeout=0.5)
@@ -1553,7 +1560,7 @@ def stop_pipeline_jobs(self) -> None:
     """Stop startup pipeline workers after an initialization failure."""
     with self.queue_lock:
         self.text_queue.put(self.sentinel)
-        if is_voice_conversion_mode(self):
+        if self.generation_thread is None:
             self.audio_queue.put(self.sentinel)
 
     if self.playback_thread is not None:
@@ -1587,7 +1594,10 @@ async def _pipeline_jobs(self) -> None:
     from ..pipeline.generation import generation_worker_job
 
     playback_task = asyncio.create_task(playback_worker_job(self))
-    if is_voice_conversion_mode(self):
+    has_generation_backend = (
+        self.backend_pipe.speech_available or self.backend_pipe.singing_available
+    ) or (self.backend_mode in {"ui_test", "agent_test"} and self.backend is not None)
+    if not has_generation_backend:
         await playback_task
         return
 
