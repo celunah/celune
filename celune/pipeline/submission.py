@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import os
 import re
+import math
 import time
 import queue
 import pathlib
 import threading
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Union, Optional, cast
+from numbers import Real
+from typing import TYPE_CHECKING, Literal, Union, Optional, cast
 
 import numpy as np
 import soundfile as sf
@@ -18,6 +20,7 @@ from iso639 import Lang
 from iso639.exceptions import InvalidLanguageValue, DeprecatedLanguageValue
 
 from ..cevoice import default_loader
+from ..cedts.protocol import CEDTS_VERSION
 from ..i18n import string, tagged_string
 from ..constants import BASE_SR, APP_NAME
 from ..exceptions import NotAvailableError
@@ -70,6 +73,7 @@ from .captions import (
 from .sequencing import get_speech_sequencer
 
 if TYPE_CHECKING:
+    from ..backends.tts.base import CeluneBackend
     from ..celune import Celune
     from .captions import CaptionAlignmentWorker
 
@@ -80,6 +84,7 @@ def say(
     save: bool = True,
     display_text: Optional[str] = None,
     maintain_status: bool = False,
+    pause: float = 0.0,
 ) -> bool:
     """Queue text for Celune to say.
 
@@ -117,6 +122,7 @@ def say(
             stream_queue=None,
             display_text=display_text,
             maintain_status=True,
+            pause=pause,
         )
     return queue_speech(
         engine,
@@ -124,6 +130,30 @@ def say(
         save=save,
         stream_queue=None,
         display_text=display_text,
+        pause=pause,
+    )
+
+
+def sing(
+    engine: Celune,
+    text: str,
+    save: bool = True,
+    display_text: Optional[str] = None,
+    maintain_status: bool = False,
+    pause: float = 0.0,
+) -> bool:
+    """Submit CESN text to the independently routed singing backend."""
+    if engine.exit_requested or getattr(engine, "test_finished", False):
+        return False
+    return queue_speech(
+        engine,
+        text,
+        save=save,
+        stream_queue=None,
+        display_text=display_text,
+        maintain_status=maintain_status,
+        backend_slot="right",
+        pause=pause,
     )
 
 
@@ -339,6 +369,7 @@ async def say_async(
     text: str,
     save: bool = True,
     display_text: Optional[str] = None,
+    pause: float = 0.0,
 ) -> bool:
     """Queue text for Celune to say without blocking an async caller.
 
@@ -365,6 +396,28 @@ async def say_async(
         save=save,
         stream_queue=None,
         display_text=display_text,
+        pause=pause,
+    )
+
+
+async def sing_async(
+    engine: Celune,
+    text: str,
+    save: bool = True,
+    display_text: Optional[str] = None,
+    pause: float = 0.0,
+) -> bool:
+    """Submit CESN text without blocking an async caller."""
+    if engine.exit_requested or getattr(engine, "test_finished", False):
+        return False
+    return await queue_speech_async(
+        engine,
+        text,
+        save=save,
+        stream_queue=None,
+        display_text=display_text,
+        backend_slot="right",
+        pause=pause,
     )
 
 
@@ -378,6 +431,7 @@ def say_stream(
     instructions: Optional[str] = None,
     request_id: Optional[str] = None,
     cancel_event: Optional[threading.Event] = None,
+    pause: float = 0.0,
 ) -> Optional[SpeechStreamQueue]:
     """Queue text and return generated chunks, optionally playing them locally."""
     if engine.exit_requested:
@@ -393,6 +447,40 @@ def say_stream(
         instructions=instructions,
         request_id=request_id,
         cancel_event=cancel_event,
+        pause=pause,
+    ):
+        return None
+    return stream_queue
+
+
+def sing_stream(
+    engine: Celune,
+    text: str,
+    save: bool = True,
+    *,
+    play_audio: bool = False,
+    speed: Optional[float] = None,
+    instructions: Optional[str] = None,
+    request_id: Optional[str] = None,
+    cancel_event: Optional[threading.Event] = None,
+    pause: float = 0.0,
+) -> Optional[SpeechStreamQueue]:
+    """Queue CESN singing and return its generated audio chunks."""
+    if engine.exit_requested:
+        return None
+    stream_queue: SpeechStreamQueue = queue.Queue(maxsize=2)
+    if not queue_speech(
+        engine,
+        text,
+        save=save,
+        stream_queue=stream_queue,
+        play_audio=play_audio,
+        speed=speed,
+        instructions=instructions,
+        request_id=request_id,
+        cancel_event=cancel_event,
+        backend_slot="right",
+        pause=pause,
     ):
         return None
     return stream_queue
@@ -406,6 +494,7 @@ async def say_stream_async(
     play_audio: bool = False,
     speed: Optional[float] = None,
     instructions: Optional[str] = None,
+    pause: float = 0.0,
 ) -> Optional[SpeechStreamQueue]:
     """Return generated chunks without blocking, optionally playing them locally."""
     if engine.exit_requested:
@@ -419,6 +508,36 @@ async def say_stream_async(
         play_audio=play_audio,
         speed=speed,
         instructions=instructions,
+        pause=pause,
+    ):
+        return None
+    return stream_queue
+
+
+async def sing_stream_async(
+    engine: Celune,
+    text: str,
+    save: bool = True,
+    *,
+    play_audio: bool = False,
+    speed: Optional[float] = None,
+    instructions: Optional[str] = None,
+    pause: float = 0.0,
+) -> Optional[SpeechStreamQueue]:
+    """Queue CESN singing and return chunks without blocking the caller."""
+    if engine.exit_requested:
+        return None
+    stream_queue: SpeechStreamQueue = queue.Queue(maxsize=2)
+    if not await queue_speech_async(
+        engine,
+        text,
+        save=save,
+        stream_queue=stream_queue,
+        play_audio=play_audio,
+        speed=speed,
+        instructions=instructions,
+        backend_slot="right",
+        pause=pause,
     ):
         return None
     return stream_queue
@@ -578,6 +697,8 @@ def queue_speech(
     instructions: Optional[str] = None,
     request_id: Optional[str] = None,
     cancel_event: Optional[threading.Event] = None,
+    backend_slot: Literal["left", "right"] = "left",
+    pause: float = 0.0,
 ) -> bool:
     """Queue text for Celune to say and optionally mirror audio chunks.
 
@@ -593,6 +714,8 @@ def queue_speech(
         instructions: Optional request-specific voice direction.
         request_id: Optional identity used for targeted cancellation.
         cancel_event: Optional event that cancels this request before or during generation.
+        backend_slot: Loaded V-pipe slot selected for this operation.
+        pause: Seconds to wait after this utterance before admitting later host audio.
 
     Returns:
         bool: ``True`` when the text was queued successfully, otherwise ``False``.
@@ -612,6 +735,8 @@ def queue_speech(
         instructions=instructions,
         request_id=request_id,
         cancel_event=cancel_event,
+        backend_slot=backend_slot,
+        pause=pause,
         allow_tutorial=False,
     )
 
@@ -631,6 +756,8 @@ def _queue_speech_request(
     normalize: Optional[bool] = None,
     request_id: Optional[str] = None,
     cancel_event: Optional[threading.Event] = None,
+    backend_slot: Literal["left", "right"] = "left",
+    pause: float = 0.0,
     synthesis_sections: tuple[str, ...] = (),
     audio_capture_queue: Optional[
         queue.Queue[Union[PreparedSpeechAudio, Exception]]
@@ -654,12 +781,8 @@ def _queue_speech_request(
     Returns:
         bool: ``True`` when the request was queued successfully.
     """
+    pause = _normalize_pause(pause)
     if cancel_event is not None and cancel_event.is_set():
-        return False
-    if getattr(engine.backend, "singing", False) and not contains_cesn_note_event(text):
-        message = string("celune.singing_backend_requires_cesn")
-        engine.log(message, "warning")
-        engine.toast(message, severity="warning")
         return False
 
     if engine.exit_requested or not _prepare_speech_readiness(
@@ -671,7 +794,13 @@ def _queue_speech_request(
 
     if not _wait_for_model_ready(engine, cancel_event) or engine.exit_requested:
         return False
-    if not _finish_speech_readiness(engine):
+    backend = _finish_speech_readiness(engine, backend_slot)
+    if backend is None:
+        return False
+    if getattr(backend, "singing", False) and not contains_cesn_note_event(text):
+        message = string("celune.singing_backend_requires_cesn")
+        engine.log(message, "warning")
+        engine.toast(message, severity="warning")
         return False
 
     return _queue_speech_after_ready(
@@ -692,6 +821,9 @@ def _queue_speech_request(
         caption_alignment_sections=caption_alignment_sections,
         request_id=request_id,
         cancel_event=cancel_event,
+        backend_slot=backend_slot,
+        backend=backend,
+        pause=pause,
     )
 
 
@@ -771,20 +903,65 @@ def _wait_for_model_ready(
             return False
 
 
-def _finish_speech_readiness(engine: Celune) -> bool:
-    """Run the post-wait model checks shared by speech queueing paths."""
-    if engine.backend is None:
-        engine.log(string("pipeline.speech_unavailable"), "warning")
-        engine.error_callback(string("pipeline.speech_unavailable"))
+def _normalize_pause(pause: float) -> float:
+    """Validate and normalize a finite, non-negative pause duration."""
+    if isinstance(pause, bool) or not isinstance(pause, Real):
+        raise TypeError("Error: pause must be a finite non-negative duration")
+    try:
+        duration = float(pause)
+    except (OverflowError, ValueError) as error:
+        raise ValueError(
+            "Error: pause must be a finite non-negative duration"
+        ) from error
+    if not math.isfinite(duration) or duration < 0.0:
+        raise ValueError("Error: pause must be a finite non-negative duration")
+    return duration
+
+
+def _resolve_submission_backend(
+    engine: Celune,
+    backend_slot: Literal["left", "right"],
+) -> Optional[CeluneBackend]:
+    """Resolve the committed runtime that owns the requested operation."""
+    pipe = getattr(engine, "backend_pipe", None)
+    if pipe is not None:
+        resolved = pipe.resolve(
+            "sing" if backend_slot == "right" else "say",
+            CEDTS_VERSION,
+        )
+        backend = None if resolved is None else resolved.backend
+    else:
+        attribute = "right_backend" if backend_slot == "right" else "backend"
+        backend = getattr(engine, attribute, None)
+    return backend
+
+
+def _finish_speech_readiness(
+    engine: Celune,
+    backend_slot: Literal["left", "right"],
+) -> Optional[CeluneBackend]:
+    """Resolve and validate the runtime selected for this speech operation."""
+    backend = _resolve_submission_backend(engine, backend_slot)
+    unavailable_key = (
+        "cesn.singing_backend_unavailable"
+        if backend_slot == "right"
+        else "pipeline.speech_unavailable"
+    )
+    if backend is None or (
+        backend_slot == "right" and not getattr(backend, "singing", False)
+    ):
+        message = string(unavailable_key)
+        engine.log(message, "warning")
+        engine.error_callback(message)
         engine.progress_callback(0, 1)
-        return False
-    if not engine.loaded and not getattr(engine.backend, "is_fake", False):
+        return None
+    if not engine.loaded and not getattr(backend, "is_fake", False):
         engine.log(string("ui.core_engine_not_loaded"), "warning")
         engine.error_callback(string("pipeline.not_ready_app", app_name=APP_NAME))
         engine.progress_callback(0, 1)
-        return False
+        return None
 
-    return True
+    return backend
 
 
 def _queue_speech_after_ready(
@@ -808,16 +985,13 @@ def _queue_speech_after_ready(
     caption_alignment_sections: tuple[CaptionAlignmentSection, ...] = (),
     request_id: Optional[str] = None,
     cancel_event: Optional[threading.Event] = None,
+    backend_slot: Literal["left", "right"],
+    backend: CeluneBackend,
+    pause: float,
 ) -> bool:
     """Queue one speech request after reload readiness is satisfied."""
 
     if engine.exit_requested or (cancel_event is not None and cancel_event.is_set()):
-        return False
-    backend = engine.backend
-    if backend is None:
-        engine.log(string("pipeline.speech_unavailable"), "warning")
-        engine.error_callback(string("pipeline.speech_unavailable"))
-        engine.progress_callback(0, 1)
         return False
 
     singing_backend = bool(getattr(backend, "singing", False))
@@ -893,7 +1067,7 @@ def _queue_speech_after_ready(
             replacements=["celine"],
         )
 
-    if not engine.loaded and not getattr(engine.backend, "is_fake", False):
+    if not engine.loaded and not getattr(backend, "is_fake", False):
         engine.log(string("ui.core_engine_not_loaded"), "warning")
         engine.error_callback(string("pipeline.not_ready_app", app_name=APP_NAME))
         engine.progress_callback(0, 1)
@@ -925,6 +1099,8 @@ def _queue_speech_after_ready(
                 generation=engine.speech_generation,
                 request_id=request_id,
                 cancel_event=cancel_event,
+                backend_slot=backend_slot,
+                pause=pause,
                 synthesis_sections=tuple(
                     strip_reasoning_traces(section)
                     if singing_backend
@@ -963,6 +1139,8 @@ async def queue_speech_async(
     play_audio: bool = True,
     speed: Optional[float] = None,
     instructions: Optional[str] = None,
+    backend_slot: Literal["left", "right"] = "left",
+    pause: float = 0.0,
 ) -> bool:
     """Queue text for Celune to say without blocking the caller's event loop.
 
@@ -979,6 +1157,7 @@ async def queue_speech_async(
     Returns:
         bool: ``True`` when the request was queued successfully, otherwise ``False``.
     """
+    pause = _normalize_pause(pause)
     if engine.exit_requested or not _prepare_speech_readiness(engine):
         return False
 
@@ -988,7 +1167,13 @@ async def queue_speech_async(
     ):
         return False
 
-    if not _finish_speech_readiness(engine):
+    backend = _finish_speech_readiness(engine, backend_slot)
+    if backend is None:
+        return False
+    if getattr(backend, "singing", False) and not contains_cesn_note_event(text):
+        message = string("celune.singing_backend_requires_cesn")
+        engine.log(message, "warning")
+        engine.toast(message, severity="warning")
         return False
 
     return _queue_speech_after_ready(
@@ -1000,6 +1185,9 @@ async def queue_speech_async(
         play_audio=play_audio,
         speed=speed,
         instructions=instructions,
+        backend_slot=backend_slot,
+        backend=backend,
+        pause=pause,
     )
 
 

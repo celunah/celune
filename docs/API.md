@@ -125,17 +125,16 @@ api_key = key_file.read_text(encoding="utf-8").strip()
 | `GET` | `/v1/models` | List OpenAI-compatible available models and Celune's consent catalog. |
 | `POST` | `/v1/models/consent` | Record consent for one exact model revision. |
 
-`/v1/sing` uses the same `content`, optional `save`, and `response_format`
-fields as `/v1/speak`. It requires a singing-capable backend and valid CESN
-notation. It returns
-`409 Conflict` when the backend is not ready for singing and `422 Unprocessable
-Content` with a line and column for malformed notation. The optional MCP server
-is available at `/mcp`. See [MCP server](interfaces/mcp.md).
-
-When a singing backend is active, `/v1/speak` and `/v1/speak/async` return
-`409 Conflict` with instructions to submit CESN to `/v1/sing`. The async route
-does not create a job. `/v1/think` also returns `409 Conflict` because Persona
-replies are spoken prose, not CESN scores.
+`/v1/sing` uses the same `content`, optional `save`, `response_format`, and
+`pause` fields as `/v1/speak`. It requires a loaded singing runtime and valid
+CESN notation. It returns `409 Conflict` when singing is unavailable or the
+request cannot be queued and `422 Unprocessable Content` with a line and column
+for malformed notation. `/v1/speak` targets the left TTS slot and `/v1/sing`
+targets the right singing slot. A loaded left VC backend masks the right slot.
+Both endpoints remain available when a slot is unavailable. A right-only
+runtime can sing but speech requests return `409 Conflict` because no TTS
+backend is loaded. The optional MCP server is available at `/mcp`. See
+[MCP server](interfaces/mcp.md).
 
 `/v1` and `/v1/version` are authenticated JSON endpoints. The root redirect is
 useful when a browser opens the API port. Programmatic clients should call the
@@ -178,9 +177,10 @@ The JSON models are intentionally small:
 ```
 
 `SpeakRequest.content` is a non-empty string, `save` defaults to `true`,
-`response_format` defaults to `flac`, and `non_blocking` defaults to `false`.
-The supported formats are `flac` and `wav`. `ThinkRequest` has `content`.
-`VoiceRequest` has `voice_name`.
+`response_format` defaults to `flac`, `non_blocking` defaults to `false`, and
+`pause` defaults to `0.0` seconds. `pause` must be a finite non-negative
+number, not a boolean. The supported formats are `flac` and `wav`.
+`ThinkRequest` has `content`. `VoiceRequest` has `voice_name`.
 
 Synchronous speech returns `audio/flac` or `audio/wav` according to
 `response_format`. Audio is encoded as signed 24-bit PCM at 48 kHz. Set
@@ -210,8 +210,9 @@ operation mode enables Persona and its model is ready.
 
 `POST /v1/audio/speech` accepts the OpenAI audio speech request fields `model`,
 `input`, `voice`, `response_format`, `speed`, `instructions`, and
-`stream_format`. Text inputs to `/v1/audio/speech`, `/v1/speak`, `/v1/sing`, and
-`/v1/think` are limited to 65,536 characters. Chat completions accept at most 64
+`stream_format`, plus Celune's optional `pause` duration in seconds. Text
+inputs to `/v1/audio/speech`, `/v1/speak`, `/v1/sing`, and `/v1/think` are
+limited to 65,536 characters. Chat completions accept at most 64
 messages with up to 16,384 characters per message. Oversized fields or message
 lists return FastAPI's standard `422` validation response. Celune uses its
 currently selected TTS backend. The `model`
@@ -224,7 +225,9 @@ Celune returns MP3 by default, using the standard `audio/mpeg` media type. Set
 `speed` accepts values from `0.25` to `4.0` and uses Rubber Band when it is
 available. If Rubber Band is unavailable, Celune uses normal speed.
 `instructions` are added to the active voice prompt when the backend supports
-voice prompts. `stream_format` supports `audio`, SSE is not supported.
+voice prompts. `pause` defaults to `0.0` and delays later host audio after this
+utterance completes, but the client audio stream is not delayed. `stream_format`
+supports `audio`, SSE is not supported.
 `response_format` supports `mp3`, `flac`, and `wav`. Requests use the usual
 bearer API key when authentication is enabled. Speech responses are returned to
 the requesting client without being sent to the host playback mixer. Speech

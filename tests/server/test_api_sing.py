@@ -12,8 +12,10 @@ import numpy as np
 from starlette.responses import Response
 
 from celune import api
+from celune.cedts.vpipe import VBackendPipe
 from celune.celune import Celune
 from celune.typing.pipeline import SpeechStreamQueue
+from ..support import FakeBackend
 
 
 class TestApiSing:
@@ -40,7 +42,7 @@ class TestApiSing:
         previous_celune = api.server_session.bound_celune
         engine = SimpleNamespace(
             backend=SimpleNamespace(singing=True),
-            say_stream=mock.Mock(),
+            sing_stream=mock.Mock(),
             dev=False,
         )
         api.server_session.bound_celune = cast(Celune, engine)
@@ -57,7 +59,44 @@ class TestApiSing:
 
         assert response.status_code == 422
         assert payload["error"] == "invalid_notation"
-        engine.say_stream.assert_not_called()
+        engine.sing_stream.assert_not_called()
+
+    def test_sing_uses_the_committed_right_slot_when_left_is_empty(self) -> None:
+        """Allow a right-only runtime to validate and stream singing."""
+        previous_celune = api.server_session.bound_celune
+        chunks: SpeechStreamQueue = queue.Queue()
+        chunks.put(np.zeros((2, 8), dtype=np.float32))
+        chunks.put(None)
+        singer = FakeBackend(singing=True)
+        pipe = VBackendPipe()
+        pipe.assign("right", "singing", singer)
+        engine = SimpleNamespace(
+            backend=None,
+            backend_pipe=pipe,
+            right_backend=singer,
+            sing_stream=mock.Mock(return_value=chunks),
+            dev=False,
+        )
+        api.server_session.bound_celune = cast(Celune, engine)
+        try:
+            with mock.patch.object(
+                api,
+                "validate_singing_notation",
+                return_value=None,
+            ) as validate:
+                response = api.sing(api.SpeakRequest(content="[c4:4][a] Ah"))
+            payload = asyncio.run(api_response_bytes(response))
+        finally:
+            api.server_session.bound_celune = previous_celune
+
+        assert response.status_code == 200
+        assert payload[:4] == b"fLaC"
+        validate.assert_called_once_with(engine, "[c4:4][a] Ah", singer)
+        engine.sing_stream.assert_called_once_with(
+            "[c4:4][a] Ah",
+            save=True,
+            pause=0.0,
+        )
 
     def test_sing_streams_flac_after_validating_notation(self) -> None:
         """Return normalized FLAC audio after valid CESN is accepted."""
@@ -67,14 +106,18 @@ class TestApiSing:
         chunks.put(None)
         engine = SimpleNamespace(
             backend=SimpleNamespace(singing=True),
-            say_stream=mock.Mock(return_value=chunks),
+            sing_stream=mock.Mock(return_value=chunks),
             dev=False,
         )
         api.server_session.bound_celune = cast(Celune, engine)
         try:
             with mock.patch.object(api, "validate_singing_notation", return_value=None):
                 response = api.sing(
-                    api.SpeakRequest(content="[c4:4][a] Ah", save=False)
+                    api.SpeakRequest(
+                        content="[c4:4][a] Ah",
+                        save=False,
+                        pause=0.2,
+                    )
                 )
             payload = asyncio.run(api_response_bytes(response))
         finally:
@@ -83,7 +126,11 @@ class TestApiSing:
         assert response.status_code == 200
         assert response.media_type == "audio/flac"
         assert payload[:4] == b"fLaC"
-        engine.say_stream.assert_called_once_with("[c4:4][a] Ah", save=False)
+        engine.sing_stream.assert_called_once_with(
+            "[c4:4][a] Ah",
+            save=False,
+            pause=0.2,
+        )
 
 
 async def api_response_bytes(response: Response) -> bytes:

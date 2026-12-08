@@ -1889,12 +1889,17 @@ def format_cesn_error(text: str, error: CESNError) -> str:
     return f"{header}\n\n{line}\n{marker} {error}"
 
 
-def validate_singing_notation(engine: "Celune", text: str) -> Optional[str]:
+def validate_singing_notation(
+    engine: "Celune",
+    text: str,
+    backend: Optional["CeluneBackend"] = None,
+) -> Optional[str]:
     """Return a user-readable error when input is not valid CESN notation."""
     if not contains_cesn_note_event(text):
         return string("cesn.no_notation_found")
 
-    backend = getattr(engine, "right_backend", None) or engine.backend
+    if backend is None:
+        backend = engine.backend
     if backend is None or not getattr(backend, "singing", False):
         return string("cesn.singing_backend_unavailable")
 

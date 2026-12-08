@@ -821,6 +821,7 @@ def setup_extensions(self) -> None:
     ctx = CeluneContext(
         log=self.log,
         say=self.say,
+        sing=self.sing,
         think=self.think,
         play=self.play,
         status=self.status_callback,

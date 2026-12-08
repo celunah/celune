@@ -2166,7 +2166,8 @@ class TestExtension:
                 (msg, severity)
             ),
             log_level="verbose",
-            say=lambda text, save=True, display_text=None: True,
+            say=lambda text, save=True, display_text=None, pause=0.0: True,
+            sing=lambda text, save=True, display_text=None, pause=0.0: True,
             think=lambda text: True,
             play=lambda sound_path, keep=False, volume=1.0: (
                 self.play_calls.append((sound_path, keep, volume)) or True
@@ -2193,6 +2194,15 @@ class TestExtension:
         extension.log("hello")
         assert self.logs[-1] == ("[Demo] hello", "info")
         assert extension.say("hello")
+        self.context.say = mock.Mock(return_value=True)
+        assert extension.say("hello", pause=0.2)
+        self.context.say.assert_called_once_with(
+            "hello",
+            save=True,
+            display_text=None,
+            pause=0.2,
+        )
+        assert extension.sing("[c4:4][a] Ah", pause=0.2)
         assert extension.think("hello")
         assert extension.play("tone.wav")
         assert self.play_calls[-1] == ("tone.wav", False, 1.0)

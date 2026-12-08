@@ -30,11 +30,13 @@ import numpy as np
 import gradio as gr
 import fastapi
 import uvicorn
-from pydantic import Field, BaseModel
+from pydantic import Field, BaseModel, field_validator
 from starlette import types, concurrency, datastructures
 from starlette.middleware import base as middleware_base
 
 from . import __version__
+from .backends.tts.base import CeluneBackend
+from .cedts.protocol import CEDTS_VERSION
 from .ui import resources as ui_resources
 from .mcp import (
     mcp_app,
@@ -568,12 +570,22 @@ class VersionResponse(BaseModel):
 
 
 class SpeakRequest(BaseModel):
-    """Request body for asking the app to speak."""
+    """Request body for asking the app to speak or sing."""
 
     content: str = Field(min_length=1, max_length=65_536)
     save: bool = True
     response_format: Literal["flac", "wav"] = "flac"
     non_blocking: bool = False
+    pause: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
+
+    @field_validator("pause", mode="before")
+    @classmethod
+    def reject_boolean_pause(
+        cls,
+        value: Union[bool, float, str],
+    ) -> Optional[Union[bool, float, str]]:
+        """Keep booleans from being coerced to numeric pause durations."""
+        return None if isinstance(value, bool) else value
 
 
 class OpenAISpeechRequest(BaseModel):
@@ -584,8 +596,53 @@ class OpenAISpeechRequest(BaseModel):
     voice: str = Field(min_length=1, max_length=128)
     response_format: Literal["mp3", "flac", "wav"] = "mp3"
     speed: float = Field(default=1.0, ge=0.25, le=4.0)
+    pause: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
     instructions: Optional[str] = Field(default=None, max_length=4096)
     stream_format: Literal["audio"] = "audio"
+
+    @field_validator("pause", mode="before")
+    @classmethod
+    def reject_boolean_pause(
+        cls,
+        value: Union[bool, float, str],
+    ) -> Optional[Union[bool, float, str]]:
+        """Keep booleans from being coerced to numeric pause durations."""
+        return None if isinstance(value, bool) else value
+
+
+def _speech_unavailable_message(celune: Celune) -> str:
+    """Return a helpful error for a missing TTS backend or a legacy singer."""
+    if getattr(celune, "backend_pipe", None) is None and getattr(
+        getattr(celune, "backend", None), "singing", False
+    ):
+        return string("api.singing_backend_use_sing_endpoint")
+    return string("pipeline.speech_unavailable")
+
+
+def _resolve_operation_backend(
+    celune: Celune,
+    operation: Literal["say", "sing"],
+) -> Optional[CeluneBackend]:
+    """Return the committed backend that can perform one speech operation."""
+    pipe = getattr(celune, "backend_pipe", None)
+    if pipe is not None:
+        resolved = pipe.resolve(operation, CEDTS_VERSION)
+        backend = None if resolved is None else resolved.backend
+    elif operation == "sing":
+        backend = getattr(celune, "right_backend", None)
+        if backend is None and getattr(
+            getattr(celune, "backend", None), "singing", False
+        ):
+            backend = celune.backend
+    else:
+        backend = getattr(celune, "backend", None)
+
+    if backend is None:
+        return None
+    is_singing = bool(getattr(backend, "singing", False))
+    if (operation == "sing") != is_singing:
+        return None
+    return cast(CeluneBackend, backend)
 
 
 class OpenAIChatMessage(BaseModel):
@@ -1133,17 +1190,17 @@ def speak(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
         return _enqueue_speech_request(body)
 
     celune = require_celune()
-    if getattr(getattr(celune, "backend", None), "singing", False):
+    if _resolve_operation_backend(celune, "say") is None:
         return JSONResponse(
             status_code=409,
             content={
                 "error": "unsupported_operation",
-                "message": string("api.singing_backend_use_sing_endpoint"),
+                "message": _speech_unavailable_message(celune),
             },
         )
 
     api_log("SPEAK(SYNC)", body.content)
-    chunks = celune.say_stream(body.content, save=body.save)
+    chunks = celune.say_stream(body.content, save=body.save, pause=body.pause)
     if chunks is None:
         return JSONResponse(
             status_code=409,
@@ -1309,10 +1366,10 @@ async def openai_speech(
 ) -> Union[StreamingResponse, JSONResponse]:
     """Generate audio through the OpenAI audio speech request shape."""
     celune = require_celune()
-    if getattr(getattr(celune, "backend", None), "singing", False):
+    if _resolve_operation_backend(celune, "say") is None:
         return _openai_error_response(
             409,
-            string("api.singing_backend_use_sing_endpoint"),
+            _speech_unavailable_message(celune),
             code="unsupported_operation",
         )
     if celune.input_mode != "text_to_speech":
@@ -1344,6 +1401,7 @@ async def openai_speech(
         save=False,
         speed=body.speed,
         instructions=body.instructions,
+        pause=body.pause,
     )
     if chunks is None:
         return _openai_error_response(
@@ -1694,17 +1752,17 @@ def openai_chat_completions(
 def speak_stream(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
     """Stream each generated speech chunk as a complete PCM24 FLAC or WAV part."""
     celune = require_celune()
-    if getattr(getattr(celune, "backend", None), "singing", False):
+    if _resolve_operation_backend(celune, "say") is None:
         return JSONResponse(
             status_code=409,
             content={
                 "error": "unsupported_operation",
-                "message": string("api.singing_backend_use_sing_endpoint"),
+                "message": _speech_unavailable_message(celune),
             },
         )
 
     api_log("SPEAK(STREAM)", body.content)
-    chunks = celune.say_stream(body.content, save=body.save)
+    chunks = celune.say_stream(body.content, save=body.save, pause=body.pause)
     if chunks is None:
         return JSONResponse(
             status_code=409,
@@ -1733,7 +1791,8 @@ def speak_stream(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
 def sing(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
     """Validate CESN, queue singing, and stream generated audio to the caller."""
     celune = require_celune()
-    if not getattr(getattr(celune, "backend", None), "singing", False):
+    backend = _resolve_operation_backend(celune, "sing")
+    if backend is None:
         return JSONResponse(
             status_code=409,
             content={
@@ -1742,7 +1801,7 @@ def sing(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
             },
         )
 
-    notation_error = validate_singing_notation(celune, body.content)
+    notation_error = validate_singing_notation(celune, body.content, backend)
     if notation_error is not None:
         return JSONResponse(
             status_code=422,
@@ -1750,7 +1809,7 @@ def sing(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
         )
 
     api_log("SING", body.content)
-    chunks = celune.say_stream(body.content, save=body.save)
+    chunks = celune.sing_stream(body.content, save=body.save, pause=body.pause)
     if chunks is None:
         return JSONResponse(
             status_code=409,
@@ -1836,6 +1895,7 @@ def _dispatch_speech_jobs(session: ServerSession) -> None:
             job_id, content, save, output_format = session.speech_job_queue[0]
             job = session.speech_jobs.get(job_id)
             cancel_event = job.cancel_event if job is not None else None
+            pause = job.pause if job is not None else 0.0
 
         if server_jobs.task_status(job_id, session) != "queued":
             _remove_queued_speech_job(job_id, session)
@@ -1856,6 +1916,7 @@ def _dispatch_speech_jobs(session: ServerSession) -> None:
                 save=save,
                 request_id=job_id,
                 cancel_event=cancel_event,
+                pause=pause,
             )
         except Exception as error:
             _fail_queued_speech_job(job_id, error, session)
@@ -1909,6 +1970,7 @@ def _enqueue_speech_job(
     content: str,
     save: bool,
     output_format: Literal["flac", "wav"],
+    pause: float = 0.0,
     session: ServerSession = server_session,
 ) -> bool:
     """Add one bounded API speech job and start the shared dispatcher."""
@@ -1920,6 +1982,7 @@ def _enqueue_speech_job(
             status="queued",
             created_at=time.time(),
             audio_format=output_format,
+            pause=pause,
         )
         session.speech_job_queue.append((job_id, content, save, output_format))
         worker = session.speech_job_worker
@@ -1944,12 +2007,12 @@ def _enqueue_speech_job(
 def _enqueue_speech_request(body: SpeakRequest) -> JSONResponse:
     """Accept speech as a bounded task and return its polling location."""
     celune = require_celune()
-    if getattr(getattr(celune, "backend", None), "singing", False):
+    if _resolve_operation_backend(celune, "say") is None:
         return JSONResponse(
             status_code=409,
             content={
                 "error": "unsupported_operation",
-                "message": string("api.singing_backend_use_sing_endpoint"),
+                "message": _speech_unavailable_message(celune),
             },
         )
     if celune.input_mode != "text_to_speech":
@@ -1969,6 +2032,7 @@ def _enqueue_speech_request(body: SpeakRequest) -> JSONResponse:
         body.content,
         body.save,
         body.response_format,
+        pause=body.pause,
     ):
         return JSONResponse(
             status_code=429,

@@ -71,6 +71,7 @@ class CeluneExtension(ABC):
         text: str,
         save: bool = True,
         display_text: Optional[str] = None,
+        pause: float = 0.0,
     ) -> bool:
         """Make Celune say something.
 
@@ -78,6 +79,7 @@ class CeluneExtension(ABC):
             text: The text to queue for speech synthesis.
             save: Whether to save generated output artifacts.
             display_text: Optional text to show in logs instead of the synthesis text.
+            pause: Seconds to wait after this utterance before later host audio.
 
         Returns:
             bool: ``True`` when the speech request was queued, otherwise ``False``.
@@ -85,7 +87,31 @@ class CeluneExtension(ABC):
         if not self.ctx.wait_until_ready():
             return False
 
-        return self.ctx.say(text, save=save, display_text=display_text)
+        if pause == 0.0:
+            return self.ctx.say(text, save=save, display_text=display_text)
+        return self.ctx.say(
+            text,
+            save=save,
+            display_text=display_text,
+            pause=pause,
+        )
+
+    def sing(
+        self,
+        text: str,
+        save: bool = True,
+        display_text: Optional[str] = None,
+        pause: float = 0.0,
+    ) -> bool:
+        """Queue CESN notation for the loaded singing backend."""
+        if not self.ctx.wait_until_ready():
+            return False
+        return self.ctx.sing(
+            text,
+            save=save,
+            display_text=display_text,
+            pause=pause,
+        )
 
     def think(self, text: str) -> bool:
         """Make Celune process a Persona request, saying it later.

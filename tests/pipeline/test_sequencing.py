@@ -82,6 +82,45 @@ def test_speech_sequencer_stages_later_audio_until_prior_source_finishes() -> No
     assert not sequencer.has_pending
 
 
+def test_pause_starts_after_source_completion_and_gates_later_host_audio() -> None:
+    """Pause delays the next host utterance after source-local completion."""
+    engine = cast(Celune, make_pipeline_engine())
+    sequencer = get_speech_sequencer(engine)
+    first = sequencer.register_request(
+        SpeechRequest("first", "first", pipeline_reserved=False, pause=0.1)
+    )
+    second = sequencer.register_request(
+        SpeechRequest("second", "second", pipeline_reserved=False)
+    )
+    assert first.sequence_id is not None
+    assert second.sequence_id is not None
+    register_playback_source(
+        engine,
+        1,
+        kind="speech",
+        sequence_id=first.sequence_id,
+    )
+    register_playback_source(
+        engine,
+        2,
+        kind="speech",
+        sequence_id=second.sequence_id,
+    )
+    engine.playback_source_meta[1]["total_frames"] = 2400
+    later_audio_started = threading.Event()
+    assert sequencer.route_chunk(
+        2,
+        lambda: later_audio_started.set() or True,
+    )
+
+    sequencer.generation_finished(engine, first.sequence_id)
+    sequencer.source_finished(engine, 1)
+    assert not later_audio_started.wait(timeout=0.03)
+    assert later_audio_started.wait(timeout=1.0)
+    assert sequencer.active_sequence == second.sequence_id
+    sequencer.invalidate()
+
+
 def test_speech_sequencer_drops_chunks_for_cancelled_staged_request() -> None:
     """Per-request cancellation cannot leak staged host audio into playback."""
     engine = cast(Celune, make_pipeline_engine())

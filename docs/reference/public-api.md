@@ -185,10 +185,14 @@ async form.
 
 | Call | Contract |
 | --- | --- |
-| `say(text, save=True, display_text=None, maintain_status=False) -> bool` | Queue literal text for TTS. `display_text` changes only logs/captions. When `maintain_status=True`, playback completion restores the status active when speech was queued. |
-| `say_async(text, save=True, display_text=None) -> bool` | Non-blocking async form of `say`. |
-| `say_stream(text, save=True, *, host_playback=False, speed=None, instructions=None, request_id=None, cancel_event=None) -> SpeechStreamQueue` | Queue speech and mirror generated audio chunks to a bounded queue. Optional request identity and cancellation event support targeted cancellation. |
-| `say_stream_async(text, save=True) -> SpeechStreamQueue` | Async form of streaming speech. |
+| `say(text, save=True, display_text=None, maintain_status=False, pause=0.0) -> bool` | Queue literal text for the left TTS slot. `display_text` changes only logs/captions. `pause` is seconds to wait after host playback before the next utterance. |
+| `say_async(text, save=True, display_text=None, pause=0.0) -> bool` | Non-blocking async form of `say`. |
+| `say_stream(text, save=True, *, host_playback=False, speed=None, instructions=None, request_id=None, cancel_event=None, pause=0.0) -> SpeechStreamQueue` | Queue speech and mirror generated audio chunks to a bounded queue. Optional request identity and cancellation event support targeted cancellation. |
+| `say_stream_async(text, save=True, *, host_playback=False, speed=None, instructions=None, pause=0.0) -> SpeechStreamQueue` | Async form of streaming speech. |
+| `sing(text, save=True, display_text=None, maintain_status=False, pause=0.0) -> bool` | Queue CESN notation for the right singing slot. |
+| `sing_async(text, save=True, display_text=None, pause=0.0) -> bool` | Non-blocking async form of `sing`. |
+| `sing_stream(text, save=True, *, host_playback=False, speed=None, instructions=None, request_id=None, cancel_event=None, pause=0.0) -> SpeechStreamQueue` | Queue CESN and mirror generated chunks to a bounded queue. |
+| `sing_stream_async(text, save=True, *, host_playback=False, speed=None, instructions=None, pause=0.0) -> SpeechStreamQueue` | Async form of streaming singing. |
 | `think(text) -> bool` | Route text through Persona and the shared speech pipeline. |
 | `think_async(text) -> bool` | Async Persona turn. |
 | `normalize(text) -> Optional[str]` | Apply the optional text normalizer. Returns `None` when unavailable/rejected. |
@@ -203,6 +207,15 @@ async form.
 | `agent_needle_ready`, `agent_needle_error` | Read agent selector availability/diagnostics. |
 | `run_agent_route(route: AgentClassificationResult) -> bool` | Execute one classified agent route through the shared runtime. |
 | `reset_persona_conversation() -> None` | Clear Persona history, summary, and pending attachments. |
+
+In CEDTS 2.0, `say()` selects the left TTS slot and `sing()` selects the right
+singing slot. A loaded left VC backend masks singing until it is unloaded or
+replaced. A right-only runtime can sing but cannot speak. The methods remain
+available when their selected slot is unavailable and return `False` when a
+request cannot be queued. `pause` is a finite, non-negative duration in
+seconds: `pause=0.2` means 200 ms. For host playback it starts after that
+utterance's source-local completion and delays later host audio. Streaming
+clients receive their audio terminal marker without waiting for the host pause.
 
 `say()` and `think()` use the same playback queue used by the UI/API. Do not
 call a backend's generator directly from application code.

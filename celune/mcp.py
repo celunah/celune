@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import math
 import time
 import uuid
 from pathlib import Path
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Union, Optional
+from typing import TYPE_CHECKING, Literal, Union, Optional
 
 import psutil
 import mcp.server as mcp_server
@@ -20,6 +21,7 @@ import mcp.server.transport_security as mcp_transport_security
 from starlette.responses import Response
 from starlette.types import Send, Scope, ASGIApp, Receive
 
+from .cedts.protocol import CEDTS_VERSION
 from .i18n import string
 from .typing.common import JSONSerializable
 from .event_bus import runtime_event_bus
@@ -32,6 +34,7 @@ from .cevoice import CEVoice, bundled_voices_dir
 from .core.concurrency import run_in_daemon_thread
 
 if TYPE_CHECKING:
+    from .backends.tts.base import CeluneBackend
     from .celune import Celune
 
 MCPServer = mcp_server.MCPServer
@@ -166,6 +169,43 @@ def _observe_speech_task(task: asyncio.Task[Union[Audio, str]]) -> None:
         task.exception()
 
 
+def _validate_pause(pause: float) -> float:
+    """Return a finite non-negative pause duration in seconds."""
+    if isinstance(pause, bool) or not isinstance(pause, (int, float)):
+        raise ToolError("pause must be a finite non-negative duration")
+    try:
+        duration = float(pause)
+    except (OverflowError, ValueError) as error:
+        raise ToolError("pause must be a finite non-negative duration") from error
+    if not math.isfinite(duration) or duration < 0.0:
+        raise ToolError("pause must be a finite non-negative duration")
+    return duration
+
+
+def _resolve_speech_backend(
+    engine: Celune,
+    *,
+    singing: bool,
+) -> Optional[CeluneBackend]:
+    """Return the committed backend selected for speech or CESN singing."""
+    operation: Literal["say", "sing"] = "sing" if singing else "say"
+    pipe = getattr(engine, "backend_pipe", None)
+    if pipe is not None:
+        resolved = pipe.resolve(operation, CEDTS_VERSION)
+        backend = None if resolved is None else resolved.backend
+    elif singing:
+        backend = getattr(engine, "right_backend", None)
+        if backend is None and getattr(
+            getattr(engine, "backend", None), "singing", False
+        ):
+            backend = engine.backend
+    else:
+        backend = getattr(engine, "backend", None)
+    if backend is None or bool(getattr(backend, "singing", False)) != singing:
+        return None
+    return backend
+
+
 async def _start_speech_task(
     content: str,
     save: bool,
@@ -173,21 +213,32 @@ async def _start_speech_task(
     *,
     singing: bool,
     concurrent: bool,
+    pause: float,
 ) -> str:
     """Queue speech generation and return an opaque task ID immediately."""
+    pause = _validate_pause(pause)
     _expire_speech_tasks()
     if len(_SPEECH_TASKS) >= _SPEECH_TASK_LIMIT:
         raise ToolError("too many pending speech tasks")
     task_id = uuid.uuid4().hex
-    task = asyncio.create_task(
-        _generate_audio(
+    if pause == 0.0:
+        generated = _generate_audio(
             content,
             save,
             return_utterance,
             singing=singing,
             concurrent=concurrent,
         )
-    )
+    else:
+        generated = _generate_audio(
+            content,
+            save,
+            return_utterance,
+            singing=singing,
+            concurrent=concurrent,
+            pause=pause,
+        )
+    task = asyncio.create_task(generated)
     task.add_done_callback(_observe_speech_task)
     _SPEECH_TASKS[task_id] = (time.monotonic(), task)
     return string("mcp.speech_task_started", task_id=task_id)
@@ -216,40 +267,51 @@ async def _generate_audio(
     *,
     singing: bool,
     concurrent: bool = False,
+    pause: float = 0.0,
 ) -> Union[Audio, str]:
     """Generate audio for MCP, optionally playing it on the Celune host."""
     engine = _require_celune()
-    backend_is_singing = bool(getattr(engine.backend, "singing", False))
-    if singing:
-        if not backend_is_singing:
+    pause = _validate_pause(pause)
+    backend = _resolve_speech_backend(engine, singing=singing)
+    if backend is None:
+        if singing:
             raise ToolError("an active singing backend is required")
-        notation_error = validate_singing_notation(engine, content)
+        raise ToolError("an active speech backend is required")
+    if singing:
+        notation_error = validate_singing_notation(engine, content, backend)
         if notation_error is not None:
             raise ToolError(notation_error)
-    elif backend_is_singing:
-        raise ToolError("a singing backend is active, use `sing` with CESN notation")
 
     if not concurrent and not return_utterance:
         await run_in_daemon_thread(engine.playback_done.wait)
 
-    chunks = await engine.say_stream_async(
-        content,
-        save=save,
-        host_playback=not return_utterance,
-    )
+    stream = engine.sing_stream_async if singing else engine.say_stream_async
+    if pause == 0.0:
+        chunks = await stream(
+            content,
+            save=save,
+            host_playback=not return_utterance,
+        )
+    else:
+        chunks = await stream(
+            content,
+            save=save,
+            host_playback=not return_utterance,
+            pause=pause,
+        )
     if chunks is None:
         raise ToolError("no chunks were returned")
     if return_utterance:
         audio_data = await run_in_daemon_thread(_audio_bytes, chunks)
         if not audio_data:
             raise ToolError("there was no audio data")
-        await run_in_daemon_thread(engine.playback_done.wait)
         return Audio(data=audio_data, format="flac")
 
     has_audio = await run_in_daemon_thread(_drain_audio, chunks)
     if not has_audio:
         raise ToolError("there was no audio data")
-    await run_in_daemon_thread(engine.playback_done.wait)
+    if not concurrent:
+        await run_in_daemon_thread(engine.playback_done.wait)
     return string("mcp.playing_on_host")
 
 
@@ -329,6 +391,7 @@ async def speak(
     return_utterance: bool = True,
     wait_for_completion: bool = False,
     concurrent: bool = False,
+    pause: float = 0.0,
 ) -> Union[Audio, str]:
     """Start speech generation or wait for its FLAC result.
 
@@ -342,6 +405,7 @@ async def speak(
             return_utterance,
             singing=False,
             concurrent=concurrent,
+            pause=pause,
         )
     return await _start_speech_task(
         content,
@@ -349,6 +413,7 @@ async def speak(
         return_utterance,
         singing=False,
         concurrent=concurrent,
+        pause=pause,
     )
 
 
@@ -358,6 +423,7 @@ async def sing(
     return_utterance: bool = True,
     wait_for_completion: bool = False,
     concurrent: bool = False,
+    pause: float = 0.0,
 ) -> Union[Audio, str]:
     """Start CESN singing or wait for its FLAC result.
 
@@ -371,6 +437,7 @@ async def sing(
             return_utterance,
             singing=True,
             concurrent=concurrent,
+            pause=pause,
         )
     return await _start_speech_task(
         content,
@@ -378,6 +445,7 @@ async def sing(
         return_utterance,
         singing=True,
         concurrent=concurrent,
+        pause=pause,
     )
 
 

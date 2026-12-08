@@ -1794,6 +1794,7 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
             save=True,
             stream_queue=None,
             display_text=None,
+            pause=0.0,
         )
 
     def test_close_cancels_active_agent_before_runtime_teardown(
@@ -2222,6 +2223,7 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
             save=True,
             stream_queue=None,
             display_text=None,
+            pause=0.0,
         )
 
     def test_submit_audio_routes_to_vc_backend_in_voice_conversion_mode(

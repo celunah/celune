@@ -48,7 +48,8 @@ class TestLuaExtension:
         )
         self.context = CeluneContext(
             log=capture_log,
-            say=lambda text, save=True, display_text=None: True,
+            say=lambda text, save=True, display_text=None, pause=0.0: True,
+            sing=lambda text, save=True, display_text=None, pause=0.0: True,
             think=lambda text: True,
             play=lambda sound_path, keep=False, volume=1.0: True,
             status=lambda msg, severity="info": None,

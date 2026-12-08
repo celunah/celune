@@ -36,8 +36,8 @@ down with it. It does not start a second Celune process.
 | `status` | None | Runtime state, loaded/sleeping/locked flags, and a `ready` flag. |
 | `wait_for` | `event: str`, `timeout: float = 30` | Wait asynchronously for one future runtime event, or return a timeout result. |
 | `wake` | None | Runtime status after the engine finishes waking, with an `awake` flag. |
-| `speak` | `content: str`, `save: bool = true`, `return_utterance: bool = true`, `wait_for_completion: bool = false`, `concurrent: bool = false` | FLAC audio, a playback acknowledgment, or a task ID. Requires a speaking backend. |
-| `sing` | `content: str`, `save: bool = true`, `return_utterance: bool = true`, `wait_for_completion: bool = false`, `concurrent: bool = false` | FLAC audio, a playback acknowledgment, or a task ID. Requires a singing backend and valid CESN. |
+| `speak` | `content: str`, `save: bool = true`, `return_utterance: bool = true`, `wait_for_completion: bool = false`, `concurrent: bool = false`, `pause: float = 0.0` | FLAC audio, a playback acknowledgment, or a task ID. Requires a loaded left TTS slot. |
+| `sing` | `content: str`, `save: bool = true`, `return_utterance: bool = true`, `wait_for_completion: bool = false`, `concurrent: bool = false`, `pause: float = 0.0` | FLAC audio, a playback acknowledgment, or a task ID. Requires a loaded right singing slot and valid CESN. |
 | `run_persona` | `content: str` | Text confirming that Persona accepted the request. |
 | `change_voice` | Exactly one of `voice_name: str` or `pack_name: str` | Text confirming the selected voice or pack. |
 | `change_backend` | `backend_name: str` | Text confirming the selected installed TTS or VC backend. |
@@ -67,8 +67,12 @@ task ID. Use `get_speech_task` to check for completion. Set
 `wait_for_completion=true` when the client should wait for the FLAC result or
 host playback to finish. When `return_utterance=false` sends speech to the host,
 `concurrent=false` waits for existing playback to end before starting. Set
-`concurrent=true` to mix it over other sounds or utterances. `save` defaults to
-`true`, matching `/v1/speak` and `/v1/sing`.
+`concurrent=true` to skip that initial wait. Celune still serializes submitted
+speech and singing utterances in order without overlap. `save` defaults to
+`true`, matching `/v1/speak` and `/v1/sing`. The optional `pause` is a
+finite non-negative number of seconds. For example, `pause: 0.2` means 200 ms.
+After host playback completes, it delays later host audio without delaying the
+client's streamed audio result.
 
 `wait_for` listens to the same event bus exposed by Celune's `/events`
 WebSocket endpoint. Use `wss://` when the endpoint is served over TLS. It
@@ -96,9 +100,10 @@ the selected pack contains a singing entry.
 and voice-conversion backends. A failed reload is returned as a tool error from
 the normal Celune control path.
 
-With a singing backend active, `speak` and `run_persona` return tool errors.
-Use `sing` with CESN notation for generated audio. `change_backend` rejects a
-singing backend before reload when the active pack has no singing voice.
+`speak` always targets the left TTS slot and `sing` the right singing slot. A
+loaded left VC backend masks the right slot. When only the right slot is loaded,
+`sing` remains available while `speak` returns a tool error. `run_persona` uses
+its own configured policy and does not become a singing operation.
 
 ## Runtime logs
 
@@ -111,11 +116,11 @@ at warning severity. Other asyncio errors keep their error severity.
 
 ## Errors and compatibility
 
-`sing` checks the active backend and parses CESN before queueing. Missing
-notation or parse failures return a tool error. CESN parse diagnostics include
-the source line and column. REST clients receive `409 Conflict` when singing is
-unavailable or the request cannot be queued, and `422 Unprocessable Content` for
-invalid notation.
+`sing` checks the committed singing slot and parses CESN before queueing.
+Missing notation or parse failures return a tool error. CESN parse diagnostics
+include the source line and column. REST clients receive `409 Conflict` when
+singing is unavailable or the request cannot be queued, and `422 Unprocessable
+Content` for invalid notation.
 
 If Celune cannot reload or warm up, `wake` returns `awake: false` with the
 current runtime state. Call `status` to inspect that state before retrying. The

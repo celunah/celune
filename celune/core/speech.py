@@ -31,11 +31,38 @@ def say(
     save: bool = True,
     display_text: Optional[str] = None,
     maintain_status: bool = False,
+    pause: float = 0.0,
 ) -> bool:
     """Submit text for ordinary buffered speech generation."""
     if maintain_status:
-        return submission.say(engine, text, save, display_text, maintain_status=True)
-    return submission.say(engine, text, save, display_text)
+        return submission.say(
+            engine,
+            text,
+            save,
+            display_text,
+            maintain_status=True,
+            pause=pause,
+        )
+    return submission.say(engine, text, save, display_text, pause=pause)
+
+
+def sing(
+    engine: Celune,
+    text: str,
+    save: bool = True,
+    display_text: Optional[str] = None,
+    maintain_status: bool = False,
+    pause: float = 0.0,
+) -> bool:
+    """Submit CESN text to the configured singing runtime."""
+    return submission.sing(
+        engine,
+        text,
+        save,
+        display_text,
+        maintain_status=maintain_status,
+        pause=pause,
+    )
 
 
 async def say_async(
@@ -43,9 +70,10 @@ async def say_async(
     text: str,
     save: bool = True,
     display_text: Optional[str] = None,
+    pause: float = 0.0,
 ) -> bool:
     """Submit text without blocking an async caller."""
-    return await submission.say_async(engine, text, save, display_text)
+    return await submission.say_async(engine, text, save, display_text, pause)
 
 
 def say_stream(
@@ -58,6 +86,7 @@ def say_stream(
     instructions: Optional[str] = None,
     request_id: Optional[str] = None,
     cancel_event: Optional[threading.Event] = None,
+    pause: float = 0.0,
 ) -> Optional[SpeechStreamQueue]:
     """Submit text and return its generated-chunk stream."""
     return submission.say_stream(
@@ -69,6 +98,7 @@ def say_stream(
         instructions=instructions,
         request_id=request_id,
         cancel_event=cancel_event,
+        pause=pause,
     )
 
 
@@ -80,6 +110,7 @@ async def say_stream_async(
     host_playback: bool = False,
     speed: Optional[float] = None,
     instructions: Optional[str] = None,
+    pause: float = 0.0,
 ) -> Optional[SpeechStreamQueue]:
     """Submit streaming text without blocking an async caller."""
     return await submission.say_stream_async(
@@ -89,6 +120,66 @@ async def say_stream_async(
         play_audio=host_playback,
         speed=speed,
         instructions=instructions,
+        pause=pause,
+    )
+
+
+async def sing_async(
+    engine: Celune,
+    text: str,
+    save: bool = True,
+    display_text: Optional[str] = None,
+    pause: float = 0.0,
+) -> bool:
+    """Submit CESN text without blocking an async caller."""
+    return await submission.sing_async(engine, text, save, display_text, pause)
+
+
+def sing_stream(
+    engine: Celune,
+    text: str,
+    save: bool = True,
+    *,
+    host_playback: bool = False,
+    speed: Optional[float] = None,
+    instructions: Optional[str] = None,
+    request_id: Optional[str] = None,
+    cancel_event: Optional[threading.Event] = None,
+    pause: float = 0.0,
+) -> Optional[SpeechStreamQueue]:
+    """Queue CESN singing and return its generated-chunk stream."""
+    return submission.sing_stream(
+        engine,
+        text,
+        save,
+        play_audio=host_playback,
+        speed=speed,
+        instructions=instructions,
+        request_id=request_id,
+        cancel_event=cancel_event,
+        pause=pause,
+    )
+
+
+async def sing_stream_async(
+    engine: Celune,
+    text: str,
+    save: bool = True,
+    *,
+    host_playback: bool = False,
+    speed: Optional[float] = None,
+    instructions: Optional[str] = None,
+    pause: float = 0.0,
+) -> Optional[SpeechStreamQueue]:
+    """Queue CESN singing and return chunks without blocking the caller."""
+    return await submission.sing_stream_async(
+        engine,
+        text,
+        save,
+        play_audio=host_playback,
+        speed=speed,
+        instructions=instructions,
+        pause=pause,
     )
 
 

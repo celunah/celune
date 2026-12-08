@@ -305,6 +305,83 @@ class TestWorkerProtocol:
         assert (singing_voice["cfg_scale"]) is None
         assert (singing_voice["persona"]) is None
 
+    def test_cedts_minor_versions_apply_versioned_schemas(self) -> None:
+        """Retain strict packet schemas across negotiated CEDTS minor versions."""
+        assert remote.CEDTS_VERSION == (2, 0)
+        error_data: dict[str, WorkerValue] = {
+            "ok": False,
+            "error": "invalid score",
+            "error_type": "CESNValidationError",
+        }
+        for version in ((1, 0), (1, 1)):
+            send_message(
+                io.BytesIO(),
+                build_packet(
+                    "error",
+                    "generate_stream",
+                    error_data,
+                    cedts_version=version,
+                ),
+            )
+            with pytest.raises(CEDTSError):
+                send_message(
+                    io.BytesIO(),
+                    build_packet(
+                        "error",
+                        "generate_stream",
+                        {
+                            **error_data,
+                            "source_start": 2,
+                            "source_end": 5,
+                        },
+                        cedts_version=version,
+                    ),
+                )
+
+        error_data.update({"source_start": 2, "source_end": 5})
+        send_message(
+            io.BytesIO(),
+            build_packet(
+                "error",
+                "generate_stream",
+                error_data,
+                cedts_version=(1, 2),
+            ),
+        )
+        metadata = {"model": "example/model", "type": "native", "quant": "full"}
+        with pytest.raises(CEDTSError):
+            send_message(
+                io.BytesIO(),
+                build_packet("event", "metadata", metadata, cedts_version=(1, 2)),
+            )
+        send_message(
+            io.BytesIO(),
+            build_packet("event", "metadata", metadata, cedts_version=(1, 3)),
+        )
+
+        send_message(
+            io.BytesIO(),
+            build_packet("ping", "protocol", cedts_version=(1, 4)),
+        )
+        with pytest.raises(CEDTSError):
+            send_message(
+                io.BytesIO(),
+                build_packet("ping", "heartbeat", cedts_version=(1, 4)),
+            )
+        with pytest.raises(CEDTSError):
+            send_message(
+                io.BytesIO(),
+                build_packet("ping", "protocol", cedts_version=(1, 5)),
+            )
+        send_message(
+            io.BytesIO(),
+            build_packet("ping", "heartbeat", cedts_version=(1, 5)),
+        )
+        send_message(
+            io.BytesIO(),
+            build_packet("ping", "heartbeat", cedts_version=(2, 0)),
+        )
+
     def test_worker_model_metadata_event_is_validated_and_transmitted(self) -> None:
         """Carry effective runtime metadata from workers to the core."""
         stream = io.BytesIO()

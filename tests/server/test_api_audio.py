@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse
 
 from celune import api
 from celune.server import jobs
+from celune.server.session import ServerSession
 from celune.celune import Celune
 from celune.typing.pipeline import SpeechStreamQueue
 
@@ -69,6 +70,7 @@ class TestApiAudio:
             api.server_session.bound_celune = cast(
                 Celune,
                 SimpleNamespace(
+                    backend=SimpleNamespace(singing=False),
                     input_mode="text_to_speech",
                     exit_requested=False,
                     model_ready=model_ready,
@@ -133,7 +135,7 @@ class TestApiAudio:
             ):
                 response = client.post(
                     "/v1/speak",
-                    json={"content": "hello", "non_blocking": True},
+                    json={"content": "hello", "non_blocking": True, "pause": 0.2},
                 )
         finally:
             api.server_session.bound_celune = previous_celune
@@ -144,6 +146,7 @@ class TestApiAudio:
         assert payload["status"] == "accepted"
         assert payload["location"].startswith("/v1/speak/jobs/")
         enqueue.assert_called_once()
+        assert enqueue.call_args.kwargs["pause"] == 0.2
 
     def test_speech_routes_reject_active_singing_backend_without_queueing(self) -> None:
         """Require CESN requests to use the dedicated singing endpoint."""
@@ -211,6 +214,10 @@ class TestApiAudio:
         """Reject oversized text and chat item collections during model validation."""
         with pytest.raises(ValueError):
             api.SpeakRequest(content="x" * 65_537)
+        for pause in (True, -0.1, float("nan"), float("inf")):
+            with pytest.raises(ValueError):
+                api.SpeakRequest(content="hello", pause=pause)
+        assert api.SpeakRequest(content="hello", pause=0.2).pause == 0.2
         with pytest.raises(ValueError):
             api.OpenAISpeechRequest(
                 model="celune",
@@ -224,6 +231,29 @@ class TestApiAudio:
                     api.OpenAIChatMessage(role="user", content="x") for _ in range(65)
                 ],
             )
+
+    def test_speech_job_queue_retains_pause_for_deferred_dispatch(self) -> None:
+        """Store the requested pause on the accepted job before dispatch."""
+        session = ServerSession()
+        thread = mock.Mock()
+        thread.is_alive.return_value = False
+        with (
+            mock.patch.object(api.server_jobs, "delete_expired_speech_jobs"),
+            mock.patch.object(api.threading, "Thread", return_value=thread) as factory,
+        ):
+            assert api._enqueue_speech_job(
+                "job-id",
+                "hello",
+                True,
+                "flac",
+                pause=0.2,
+                session=session,
+            )
+
+        assert session.speech_jobs["job-id"].pause == 0.2
+        assert session.speech_job_queue == deque([("job-id", "hello", True, "flac")])
+        factory.assert_called_once()
+        thread.start.assert_called_once()
 
     def test_speech_job_ttl_preserves_active_jobs_and_expires_terminal_jobs(
         self,

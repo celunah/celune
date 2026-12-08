@@ -66,6 +66,7 @@ class SpeechRequest:
     backend_slot: Literal["left", "right"] = "left"
     sequence_id: Optional[int] = None
     kept_sfx_audio: Optional[AudioChunks] = None
+    pause: float = 0.0
 
 
 @dataclass(frozen=True)

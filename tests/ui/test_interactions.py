@@ -89,6 +89,38 @@ class TestUIInteractions:
         change_voice_lock_state.assert_called_once_with(locked=True)
         assert ui.input_box.placeholder == string("ui.tutorial_placeholder")
 
+    def test_cesn_input_uses_the_singing_api_before_persona_routing(self) -> None:
+        """Route explicit notation to singing rather than TTS or Persona."""
+        celune = SimpleNamespace(
+            test_finished=False,
+            operation_state=OperationState.NORMAL,
+            cur_state="idle",
+            sleeping=False,
+            config={"ipa": True},
+            sing=mock.Mock(return_value=True),
+            say=mock.Mock(return_value=True),
+            think=mock.Mock(return_value=True),
+        )
+        input_box = SimpleNamespace(placeholder="", load_text=mock.Mock())
+        ui = cast(
+            CeluneUI,
+            SimpleNamespace(
+                celune=celune,
+                _is_ui_test_mode=mock.Mock(return_value=False),
+                _is_agent_test_mode=mock.Mock(return_value=False),
+                _cancel_sleep_timer=mock.Mock(),
+                style_button=SimpleNamespace(actions=None),
+                input_box=input_box,
+                update_resources=mock.Mock(),
+            ),
+        )
+
+        assert CeluneUI._submit_text(ui, "[c4:4][a] Ah")
+
+        celune.sing.assert_called_once_with("[c4:4][a] Ah")
+        celune.say.assert_not_called()
+        celune.think.assert_not_called()
+
     def test_tts_queue_status_keeps_active_agent_state_visible(self) -> None:
         """Keep the agent task state visible while an agent utterance plays."""
         active_task = SimpleNamespace(

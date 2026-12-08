@@ -72,6 +72,7 @@ class TestCeluneAsyncRuntime(CeluneCoreTestSupport):
             save=True,
             stream_queue=None,
             display_text=None,
+            pause=0.0,
         )
 
     def test_set_backend_stops_active_speech_before_starting_reload(

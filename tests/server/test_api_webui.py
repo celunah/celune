@@ -22,6 +22,7 @@ from starlette.responses import Response
 from starlette.types import Send, Scope, Message, Receive
 
 from celune import api
+from celune.cedts.vpipe import VBackendPipe
 from celune.i18n import string
 from celune.theme import colors
 from celune.celune import Celune
@@ -37,6 +38,7 @@ from celune.typing.celune import ChunkCaptionProgressCallback
 from celune.server.constants import WEBUI_CONVERT_API_NAME, WEBUI_SPEAK_INPUT_API_NAME
 
 from ..celtest import celtest
+from ..support import FakeBackend
 
 
 class TestApiWebUI:
@@ -1201,10 +1203,16 @@ class TestApiWebUI:
         notation = "[bpm:120,key:c,scale:major][lang:en][c4:4][a] Ah"
         think = mock.Mock(return_value=True)
         say_stream = mock.Mock(return_value=chunks)
+        sing_stream = mock.Mock(return_value=chunks)
+        singer = FakeBackend(singing=True)
+        pipe = VBackendPipe()
+        pipe.assign("right", "singing", singer)
         celune = cast(
             Celune,
             SimpleNamespace(
-                backend=SimpleNamespace(singing=True),
+                backend=None,
+                backend_pipe=pipe,
+                right_backend=singer,
                 config={},
                 current_voice="balanced",
                 voices=("balanced",),
@@ -1214,6 +1222,7 @@ class TestApiWebUI:
                 sleeping=False,
                 think=think,
                 say_stream=say_stream,
+                sing_stream=sing_stream,
             ),
         )
         api.server_session.bound_celune = celune
@@ -1230,7 +1239,8 @@ class TestApiWebUI:
             list(webui_actions.webui_speak(notation))
 
         think.assert_not_called()
-        say_stream.assert_called_once_with(notation, save=True)
+        say_stream.assert_not_called()
+        sing_stream.assert_called_once_with(notation, save=True)
 
     def test_webui_slash_command_uses_shared_handler_without_tui(self) -> None:
         """Verify slash commands do not require a mounted Textual singleton."""

@@ -109,3 +109,4 @@ class SpeechJob:
     subscriptions: list[TaskSubscription] = field(default_factory=list, repr=False)
     updated_at: Optional[float] = None
     cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
+    pause: float = 0.0

@@ -39,6 +39,8 @@ __all__ = [
     "HEARTBEAT_CHECK_INTERVAL_SECONDS",
     "HEARTBEAT_INTERVAL_SECONDS",
     "HEARTBEAT_TIMEOUT_SECONDS",
+    "LEGACY_CEDTS_VERSION",
+    "SUPPORTED_CEDTS_VERSIONS",
     "SUPPORTED_OPERATIONS",
     "WORKER_CAPABILITIES",
     "WORKER_TRACEBACK_MARKER",
@@ -99,7 +101,17 @@ _AUDIO_MEDIA_TYPES = frozenset(
 _CEDTS_AUDIO_PEAK = np.float32(0.95)
 _TENSOR_MEDIA_TYPES = frozenset({"application/x-tensor"})
 _VALID_DTYPES = frozenset({"bool", "float32", "float64", "int8", "int16", "uint8"})
-CEDTS_VERSION = (1, 5)
+CEDTS_VERSION = (2, 0)
+LEGACY_CEDTS_VERSION = (1, 5)
+SUPPORTED_CEDTS_VERSIONS = (
+    CEDTS_VERSION,
+    (1, 5),
+    (1, 4),
+    (1, 3),
+    (1, 2),
+    (1, 1),
+    (1, 0),
+)
 HEARTBEAT_INTERVAL_SECONDS = 5.0
 HEARTBEAT_TIMEOUT_SECONDS = 30.0
 HEARTBEAT_CHECK_INTERVAL_SECONDS = 1.0
@@ -299,6 +311,7 @@ def build_packet(
     *,
     reply_to: Optional[str] = None,
     message_id: Optional[str] = None,
+    cedts_version: tuple[int, int] = CEDTS_VERSION,
 ) -> WorkerMessage:
     """Build one CEDTS packet with a unique identity and correlation target."""
     if kind not in CONTROL_PACKET_KINDS:
@@ -309,7 +322,7 @@ def build_packet(
     if reply_to is not None and not isinstance(reply_to, str):
         raise _worker_protocol_error("backend_worker_packet_reply_target_is_invalid")
     return {
-        "cedts_version": cast(WorkerValue, list(CEDTS_VERSION)),
+        "cedts_version": cast(WorkerValue, list(cedts_version)),
         "kind": kind,
         "message_id": message_id or uuid4().hex,
         "reply_to": reply_to,
@@ -1235,12 +1248,12 @@ def _validate_packet(
     reply_to = packet.get("reply_to")
     operation = packet.get("operation")
     data = packet.get("data")
-    if not _is_current_version(version):
+    if not _is_supported_version(version):
         raise _worker_protocol_error(
             "backend_worker_packet_envelope_is_invalid",
             field="cedts_version",
             received=repr(version)[:48],
-            expected=repr(list(CEDTS_VERSION)),
+            expected=repr([list(item) for item in SUPPORTED_CEDTS_VERSIONS]),
         )
     if (
         not isinstance(kind, str)
@@ -1264,10 +1277,16 @@ def _validate_packet(
     validate_payload_descriptors(
         cast(list[WorkerPayloadDescriptor], descriptors), limits=limits
     )
-    _validate_packet_data(kind, operation, cast(JSON, data))
+    packet_version = cast(tuple[int, int], tuple(cast(list[int], version)))
+    _validate_packet_data(kind, operation, cast(JSON, data), packet_version)
 
 
-def _validate_packet_data(kind: str, operation: str, data: JSON) -> None:
+def _validate_packet_data(
+    kind: str,
+    operation: str,
+    data: JSON,
+    version: tuple[int, int],
+) -> None:
     """Validate the typed data object associated with one packet kind."""
     if kind == "hello":
         _validate_operation_match(operation, "handshake")
@@ -1276,6 +1295,8 @@ def _validate_packet_data(kind: str, operation: str, data: JSON) -> None:
         _validate_operation_match(operation, "handshake")
         _validate_exact_fields(data, {"cedts_version", "capabilities"})
         _validate_version(data["cedts_version"])
+        if tuple(cast(list[int], data["cedts_version"])) != version:
+            raise _worker_protocol_error("hello_ack_version_does_not_match_envelope")
         _validate_capabilities(data["capabilities"])
     elif kind == "ready":
         _validate_operation_match(operation, "ready")
@@ -1289,11 +1310,11 @@ def _validate_packet_data(kind: str, operation: str, data: JSON) -> None:
     elif kind == "response":
         if operation not in SUPPORTED_OPERATIONS:
             raise _worker_protocol_error("backend_worker_response_operation_is_invalid")
-        _validate_response_data(data)
+        _validate_response_data(data, version=version)
     elif kind == "event":
         if operation not in _EVENT_OPERATIONS:
             raise _worker_protocol_error("backend_worker_event_operation_is_invalid")
-        _validate_event_data(operation, data)
+        _validate_event_data(operation, data, version)
     elif kind == "callback":
         if operation not in _STATE_VALUES:
             raise _worker_protocol_error("backend_worker_callback_operation_is_invalid")
@@ -1317,9 +1338,12 @@ def _validate_packet_data(kind: str, operation: str, data: JSON) -> None:
     elif kind == "error":
         if operation not in _VALID_OPERATIONS:
             raise _worker_protocol_error("backend_worker_error_operation_is_invalid")
-        _validate_error_data(data)
+        _validate_error_data(data, version)
     elif kind in {"ping", "pong"}:
-        _validate_operation_match(operation, "heartbeat")
+        if version < (1, 4):
+            raise _worker_protocol_error("heartbeat_is_not_supported_by_cedts_version")
+        expected_operation = "protocol" if version == (1, 4) else "heartbeat"
+        _validate_operation_match(operation, expected_operation)
         _validate_exact_fields(data, set())
     elif kind == "shutdown":
         _validate_operation_match(operation, "shutdown")
@@ -1328,7 +1352,7 @@ def _validate_packet_data(kind: str, operation: str, data: JSON) -> None:
             raise _worker_protocol_error("shutdown_active_job_policy_is_invalid")
     elif kind == "shutdown_ack":
         _validate_operation_match(operation, "shutdown")
-        _validate_response_data(data, required={"ok", "value"})
+        _validate_response_data(data, required={"ok", "value"}, version=version)
 
 
 def _validate_operation_match(operation: str, expected: str) -> None:
@@ -1355,17 +1379,17 @@ def _validate_exact_fields(
 
 def _validate_version(value: JSONSerializable) -> None:
     """Validate one negotiated CEDTS version."""
-    if not _is_current_version(value):
+    if not _is_supported_version(value):
         raise _worker_protocol_error("backend_worker_cedts_version_is_invalid")
 
 
-def _is_current_version(value: JSONSerializable) -> bool:
-    """Return whether a JSON version pair matches the current CEDTS version."""
+def _is_supported_version(value: JSONSerializable) -> bool:
+    """Return whether a JSON version pair is implemented by this transport."""
     return (
         isinstance(value, list)
-        and len(value) == len(CEDTS_VERSION)
+        and len(value) == 2
         and all(isinstance(part, int) and not isinstance(part, bool) for part in value)
-        and tuple(value) == CEDTS_VERSION
+        and tuple(value) in SUPPORTED_CEDTS_VERSIONS
     )
 
 
@@ -1390,7 +1414,7 @@ def _validate_hello_data(data: JSON) -> None:
     if (
         not isinstance(versions, list)
         or not versions
-        or any(not _is_current_version(version) for version in versions)
+        or any(not _is_supported_version(version) for version in versions)
     ):
         raise _worker_protocol_error("cedts_hello_versions_are_invalid")
     _validate_capabilities(data["capabilities"])
@@ -1558,6 +1582,7 @@ def _validate_response_data(
     data: JSON,
     *,
     required: Optional[set[str]] = None,
+    version: tuple[int, int],
 ) -> None:
     """Validate response, stream-terminal, and shutdown acknowledgement data."""
     allowed = {
@@ -1565,12 +1590,12 @@ def _validate_response_data(
         "value",
         "error",
         "error_type",
-        "source_start",
-        "source_end",
         "stream",
         "done",
         "cancelled",
     }
+    if version >= (1, 2):
+        allowed.update({"source_start", "source_end"})
     required_fields = {"ok"} if required is None else required
     _validate_exact_fields(data, required_fields, allowed - required_fields)
     _validate_bool(data["ok"], "backend worker response status")
@@ -1582,15 +1607,17 @@ def _validate_response_data(
             raise _worker_protocol_error(
                 "response_field_is_invalid", field_name=field_name
             )
-    _validate_error_source_span(data)
+    if version >= (1, 2):
+        _validate_error_source_span(data)
 
 
-def _validate_error_data(data: JSON) -> None:
+def _validate_error_data(data: JSON, version: tuple[int, int]) -> None:
     """Validate a structured error packet."""
+    optional_fields = {"source_start", "source_end"} if version >= (1, 2) else set()
     _validate_exact_fields(
         data,
         {"ok", "error", "error_type"},
-        {"source_start", "source_end"},
+        optional_fields,
     )
     _validate_bool(data["ok"], "backend worker error status")
     if (
@@ -1599,7 +1626,8 @@ def _validate_error_data(data: JSON) -> None:
         or not isinstance(data["error_type"], str)
     ):
         raise _worker_protocol_error("backend_worker_error_data_is_invalid")
-    _validate_error_source_span(data)
+    if version >= (1, 2):
+        _validate_error_source_span(data)
 
 
 def _validate_error_source_span(data: JSON) -> None:
@@ -1629,7 +1657,11 @@ def _validate_state_data(data: JSON) -> None:
         raise _worker_protocol_error("backend_worker_callback_message_is_invalid")
 
 
-def _validate_event_data(operation: str, data: JSON) -> None:
+def _validate_event_data(
+    operation: str,
+    data: JSON,
+    version: tuple[int, int],
+) -> None:
     """Validate lifecycle, model metadata, and state event payloads."""
     if operation == "fatal":
         _validate_exact_fields(data, {"fatal"}, {"message", "error", "error_type"})
@@ -1641,6 +1673,10 @@ def _validate_event_data(operation: str, data: JSON) -> None:
                 )
         return
     if operation == "metadata":
+        if version < (1, 3):
+            raise _worker_protocol_error(
+                "metadata_event_is_not_supported_by_cedts_version"
+            )
         _validate_exact_fields(data, {"model", "type", "quant"})
         if not isinstance(data["model"], str) or not data["model"].strip():
             raise _worker_protocol_error("backend_worker_model_metadata_is_invalid")

@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Optional, cast
 from . import app as _app
 from .toast import CeluneToast
 from ..constants import SIGTSTP, APP_NAME
+from ..cesn import contains_cesn_note_event
 from ..typing.agent import AgentTaskState
 from ..typing.modes import OPERATION_MODES, OperationState
 
@@ -1269,7 +1270,9 @@ def _submit_text(self, text: str, process_commands: bool = True) -> bool:
         self.process_command(command, command_args)
         return True
 
-    if _app.persona_talkback_enabled(celune.config):
+    if contains_cesn_note_event(text):
+        handled = celune.sing(text)
+    elif _app.persona_talkback_enabled(celune.config):
         handled = celune.think(text)
     else:
         if celune.config.get("ipa") is False:

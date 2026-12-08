@@ -959,6 +959,7 @@ class Celune(CeluneStateAccessors):
         save: "bool" = True,
         display_text: "Optional[str]" = None,
         maintain_status: "bool" = False,
+        pause: "float" = 0.0,
     ) -> "bool":
         """
         Queue text for Celune to say.
@@ -976,14 +977,22 @@ class Celune(CeluneStateAccessors):
             Exception: Re-raised after releasing the pipeline if queueing fails.
         """
         if maintain_status:
-            return core_speech.say(self, text, save, display_text, maintain_status=True)
-        return core_speech.say(self, text, save, display_text)
+            return core_speech.say(
+                self,
+                text,
+                save,
+                display_text,
+                maintain_status=True,
+                pause=pause,
+            )
+        return core_speech.say(self, text, save, display_text, pause=pause)
 
     async def say_async(
         self,
         text: "str",
         save: "bool" = True,
         display_text: "Optional[str]" = None,
+        pause: "float" = 0.0,
     ) -> "bool":
         """
         Queue text for Celune to say without blocking an async caller.
@@ -996,7 +1005,41 @@ class Celune(CeluneStateAccessors):
         Returns:
             bool: ``True`` when the request was queued successfully, otherwise ``False``.
         """
-        return await core_speech.say_async(self, text, save, display_text)
+        return await core_speech.say_async(self, text, save, display_text, pause)
+
+    def sing(
+        self,
+        text: "str",
+        save: "bool" = True,
+        display_text: "Optional[str]" = None,
+        maintain_status: "bool" = False,
+        pause: "float" = 0.0,
+    ) -> "bool":
+        """Queue CESN notation for the loaded singing backend."""
+        return core_speech.sing(
+            self,
+            text,
+            save,
+            display_text,
+            maintain_status=maintain_status,
+            pause=pause,
+        )
+
+    async def sing_async(
+        self,
+        text: "str",
+        save: "bool" = True,
+        display_text: "Optional[str]" = None,
+        pause: "float" = 0.0,
+    ) -> "bool":
+        """Queue CESN notation without blocking an async caller."""
+        return await core_speech.sing_async(
+            self,
+            text,
+            save,
+            display_text,
+            pause,
+        )
 
     def say_stream(
         self,
@@ -1008,6 +1051,7 @@ class Celune(CeluneStateAccessors):
         instructions: "Optional[str]" = None,
         request_id: "Optional[str]" = None,
         cancel_event: "Optional[threading.Event]" = None,
+        pause: "float" = 0.0,
     ) -> "Optional[SpeechStreamQueue]":
         """Queue text and return its generated audio chunks.
 
@@ -1032,6 +1076,32 @@ class Celune(CeluneStateAccessors):
             instructions=instructions,
             request_id=request_id,
             cancel_event=cancel_event,
+            pause=pause,
+        )
+
+    def sing_stream(
+        self,
+        text: "str",
+        save: "bool" = True,
+        *,
+        host_playback: "bool" = False,
+        speed: "Optional[float]" = None,
+        instructions: "Optional[str]" = None,
+        request_id: "Optional[str]" = None,
+        cancel_event: "Optional[threading.Event]" = None,
+        pause: "float" = 0.0,
+    ) -> "Optional[SpeechStreamQueue]":
+        """Queue CESN notation and return generated audio chunks."""
+        return core_speech.sing_stream(
+            self,
+            text,
+            save,
+            host_playback=host_playback,
+            speed=speed,
+            instructions=instructions,
+            request_id=request_id,
+            cancel_event=cancel_event,
+            pause=pause,
         )
 
     async def say_stream_async(
@@ -1042,6 +1112,7 @@ class Celune(CeluneStateAccessors):
         host_playback: "bool" = False,
         speed: "Optional[float]" = None,
         instructions: "Optional[str]" = None,
+        pause: "float" = 0.0,
     ) -> "Optional[SpeechStreamQueue]":
         """
         Queue text and return chunks without blocking an async caller.
@@ -1053,6 +1124,28 @@ class Celune(CeluneStateAccessors):
             host_playback=host_playback,
             speed=speed,
             instructions=instructions,
+            pause=pause,
+        )
+
+    async def sing_stream_async(
+        self,
+        text: "str",
+        save: "bool" = True,
+        *,
+        host_playback: "bool" = False,
+        speed: "Optional[float]" = None,
+        instructions: "Optional[str]" = None,
+        pause: "float" = 0.0,
+    ) -> "Optional[SpeechStreamQueue]":
+        """Queue CESN notation and return chunks without blocking the caller."""
+        return await core_speech.sing_stream_async(
+            self,
+            text,
+            save,
+            host_playback=host_playback,
+            speed=speed,
+            instructions=instructions,
+            pause=pause,
         )
 
     def submit_audio(

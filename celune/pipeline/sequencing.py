@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextvars
 import threading
+import time
 from collections import OrderedDict, deque
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -32,6 +33,8 @@ class _SequenceEntry:
     source_ids: set[int] = field(default_factory=set)
     done_source_ids: set[int] = field(default_factory=set)
     staged_source_ids: set[int] = field(default_factory=set)
+    pause_elapsed: bool = False
+    pause_waiting: bool = False
     staged: deque[Callable[[], bool]] = field(default_factory=deque)
     flushing: bool = False
 
@@ -227,7 +230,7 @@ class SpeechPipelineSequencer:
                     playback_caption_states(engine).pop(source_id, None)
                     playback_source_statuses(engine).pop(source_id, None)
             if not entry.source_ids:
-                next_sequence, should_release = self._retire_ready_locked()
+                next_sequence, should_release = self._retire_ready_locked(engine)
         if missing_done:
             from .buffering import queue_playback_done
 
@@ -255,7 +258,7 @@ class SpeechPipelineSequencer:
                 return
             entry.source_ids.discard(source_id)
             if entry.generation_done and not entry.source_ids:
-                next_sequence, should_release = self._retire_ready_locked()
+                next_sequence, should_release = self._retire_ready_locked(engine)
         if next_sequence is not None:
             self._flush_active(next_sequence)
         if should_release:
@@ -282,20 +285,70 @@ class SpeechPipelineSequencer:
                 return sequence_id
         return None
 
-    def _retire_ready_locked(self) -> tuple[Optional[int], bool]:
-        ready = [
-            sequence_id
-            for sequence_id, entry in self._entries.items()
-            if entry.generation_done and not entry.source_ids
-        ]
-        for sequence_id in ready:
-            entry = self._entries.pop(sequence_id)
+    def _retire_ready_locked(self, engine: Celune) -> tuple[Optional[int], bool]:
+        retired = False
+        for sequence_id, entry in tuple(self._entries.items()):
+            if not entry.host_playback:
+                if entry.generation_done and not entry.source_ids:
+                    self._entries.pop(sequence_id)
+                    entry.staged.clear()
+                    retired = True
+                continue
+            if not entry.generation_done or entry.source_ids:
+                break
+            if entry.request.pause > 0.0 and not entry.pause_elapsed:
+                cancel_event = entry.request.cancel_event
+                if cancel_event is not None and cancel_event.is_set():
+                    entry.pause_elapsed = True
+                elif not entry.pause_waiting:
+                    entry.pause_waiting = True
+                    threading.Thread(
+                        target=self._wait_for_pause,
+                        args=(engine, sequence_id, entry.request.pause, cancel_event),
+                        daemon=True,
+                        name=f"celune-speech-pause-{sequence_id}",
+                    ).start()
+                    return None, False
+                else:
+                    return None, False
+            self._entries.pop(sequence_id)
             entry.staged.clear()
-        if not ready:
+            retired = True
+        if not retired:
             return None, False
         next_sequence = self._active_sequence_locked()
         should_release = not self._entries and self._pipeline_owned
         return next_sequence, should_release
+
+    def _wait_for_pause(
+        self,
+        engine: Celune,
+        sequence_id: int,
+        pause: float,
+        cancel_event: Optional[threading.Event],
+    ) -> None:
+        """Delay the next host utterance after source-local playback completion."""
+        if cancel_event is None:
+            time.sleep(pause)
+        else:
+            cancel_event.wait(pause)
+        next_sequence: Optional[int] = None
+        should_release = False
+        with engine.queue_lock, self._lock:
+            entry = self._entries.get(sequence_id)
+            if entry is None:
+                return
+            entry.pause_elapsed = True
+            entry.pause_waiting = False
+            next_sequence, should_release = self._retire_ready_locked(engine)
+        if next_sequence is not None:
+            self._flush_active(next_sequence)
+        if should_release:
+            from .buffering import release_pipeline
+
+            release_pipeline(engine)
+            if not engine.loaded and engine.cur_state == "error":
+                engine.locked = True
 
     def _flush_active(self, sequence_id: int) -> None:
         """Flush a promoted request's staged chunks in their original order."""

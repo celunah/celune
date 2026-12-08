@@ -175,6 +175,7 @@ class TestMcpServer:
                             "content": "hello",
                             "save": False,
                             "wait_for_completion": True,
+                            "pause": 0.2,
                         },
                     )
                 ),
@@ -187,7 +188,9 @@ class TestMcpServer:
             "hello",
             save=False,
             host_playback=False,
+            pause=0.2,
         )
+        engine.playback_done.wait.assert_not_called()
 
     def test_speak_returns_a_task_id_before_audio_is_ready(self) -> None:
         """Return promptly and let callers poll for the completed audio result."""
@@ -201,8 +204,9 @@ class TestMcpServer:
             *,
             singing: bool,
             concurrent: bool = False,
+            pause: float = 0.0,
         ) -> mcp.Audio:
-            del concurrent, singing
+            del concurrent, pause, singing
             await gate.wait()
             return audio
 
@@ -261,7 +265,7 @@ class TestMcpServer:
         chunks.put(None)
         engine = SimpleNamespace(
             backend=SimpleNamespace(singing=True),
-            say_stream_async=mock.AsyncMock(return_value=chunks),
+            sing_stream_async=mock.AsyncMock(return_value=chunks),
             playback_done=mock.Mock(wait=mock.Mock(return_value=True)),
         )
         with (
@@ -277,6 +281,7 @@ class TestMcpServer:
                             "content": "[c4:4][a] Ah",
                             "save": False,
                             "wait_for_completion": True,
+                            "pause": 0.2,
                         },
                     )
                 ),
@@ -285,10 +290,11 @@ class TestMcpServer:
         assert isinstance(result.content[0], AudioContent)
         assert result.content[0].mime_type == "audio/flac"
         assert base64.b64decode(result.content[0].data)[:4] == b"fLaC"
-        engine.say_stream_async.assert_awaited_once_with(
+        engine.sing_stream_async.assert_awaited_once_with(
             "[c4:4][a] Ah",
             save=False,
             host_playback=False,
+            pause=0.2,
         )
 
     def test_empty_audio_is_returned_as_a_tool_error(self) -> None:

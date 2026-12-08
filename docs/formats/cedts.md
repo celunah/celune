@@ -3,8 +3,9 @@
 CEDTS is Celune's private **C**elune **E**xtensible **D**ata **T**ransport
 **S**tandard for isolated backend workers and in-process frontend timed-update
 notifications. It is an implementation contract, not a public network API.
-The current protocol version is `(1, 5)`, written as `[1, 5]` in JSON. The
-pair is ordered as `(major, minor)`.
+The current protocol version is `(2, 0)`, written as `[2, 0]` in JSON. The
+pair is ordered as `(major, minor)`. Workers negotiate the highest mutually
+supported version. The core also supports legacy versions 1.0 through 1.5.
 
 The design keeps control frames and binary payloads separate, uses explicit
 lengths, and never relies on backend stdout for protocol data. Worker logs are
@@ -47,7 +48,7 @@ Control packets use these fields:
 
 | Field | Meaning |
 | --- | --- |
-| `cedts_version` | Two-element `[major, minor]` protocol version, currently `[1, 5]`. |
+| `cedts_version` | Two-element `[major, minor]` protocol version, negotiated per worker connection. |
 | `kind` | Packet kind. |
 | `message_id` | Unique ID for a request/event. |
 | `reply_to` | Message ID being answered, when applicable. |
@@ -102,21 +103,30 @@ not expose a second public socket or permit arbitrary frontend commands.
 
 ## Handshake
 
-The core sends `hello` with `versions: [[1, 5]]`, its supported operations,
-supported media types, a `describe` result, and capability flags. The worker
-replies with `hello_ack` containing the selected `[1, 5]` version and the
-negotiated capability intersection, then sends `ready` after backend setup.
-Limits are negotiated by taking the smaller peer limit. Current capability
-flags cover streaming, cancellation, and callbacks. The core callback
-capability is currently false. Version selection currently requires an exact
-major/minor pair match. Version 1.2 adds optional `source_start` and
-`source_end` integer fields to error response data. They are zero-based,
-half-open CESN source offsets and must appear together. Other error responses
-may omit them. Version 1.3 adds the worker-to-core `metadata` event. Version
-1.4 adds core-to-worker `ping` packets and correlated worker-to-core `pong`
-packets. Version 1.5 labels the `ping` and `pong` operations `heartbeat` rather
-than `protocol`. Since peers require an exact version match, peers on different
-minor versions cannot exchange packets.
+The core sends `hello` with an ordered list of supported versions, operations,
+media types, and capability flags. The worker chooses the highest version in
+common, returns it in both the `hello_ack` envelope and payload, and sends
+`ready` after backend setup. The selected version frames all later packets on
+that connection. The core validates the envelope/payload agreement and rejects
+versions that were not offered. Limits are negotiated by taking the smaller
+peer limit. Capability flags cover streaming, cancellation, and callbacks. The
+core callback capability is currently false.
+
+The proxy first offers CEDTS 2.0 and legacy 1.x versions in one 2.0-framed
+hello. A strict pre-2.0 worker can reject that envelope before acknowledging
+it. Only in that unacknowledged case, the proxy restarts the worker and retries
+with a 1.5-framed hello offering only 1.5. It does not downgrade after a
+successful acknowledgement or after ordinary backend errors. Handshake events
+sent between `hello_ack` and `ready` are forwarded without losing their order.
+
+Legacy minor versions retain their distinct schemas. Versions 1.0 and 1.1 do
+not carry CESN source offsets on errors. Version 1.2 adds optional paired
+`source_start` and `source_end` integers, which are zero-based, half-open CESN
+source offsets. Version 1.3 adds the worker-to-core `metadata` event. Version
+1.4 adds core-to-worker `ping` and correlated worker-to-core `pong` packets
+under operation `protocol`. Version 1.5 uses operation `heartbeat` instead.
+Versions before 1.4 do not use heartbeats. Version 2.0 uses the current
+heartbeat operation name `heartbeat`.
 
 Before reading the initial hello, the worker waits up to ten seconds for the
 complete control packet and its empty binary boundary. If no control bytes
@@ -137,21 +147,21 @@ Protocol-level operations include `cancel`, `fatal`, `handshake`, `heartbeat`,
 
 ## Heartbeats and worker failure
 
-After the worker sends `ready`, the core sends an empty `ping` packet with
-operation `heartbeat` every five seconds. The worker replies with an empty
-`pong` packet with operation `heartbeat` and `reply_to` set to the ping's
-`message_id`. The core packet reader consumes these pongs outside request
-response queues. Heartbeats use the same serialized control stream as other
-packets and do not carry binary payloads.
+For negotiated versions 1.4, 1.5, and 2.0, the core sends an empty `ping`
+packet every five seconds. Version 1.4 uses operation `protocol`; versions 1.5
+and 2.0 use `heartbeat`. The worker replies with a matching empty `pong`, and
+the core consumes these pongs outside request response queues. Versions 1.0
+through 1.3 do not run the heartbeat protocol.
 
-The worker tracks the most recent ping using a monotonic clock. If it receives
-no ping for 30 seconds, it logs the timeout and exits with status 1, even if a
-backend operation is still running. Process termination releases resources
-owned by the worker, including its GPU allocations. This forced exit skips
-Python backend unload hooks. A normal core process exit closes the worker's
-input stream, which makes the worker exit immediately without waiting for the
-heartbeat timeout. The worker disables the heartbeat watchdog when it receives
-a graceful shutdown packet so its shutdown cleanup can complete.
+For versions with heartbeats, the worker tracks the most recent ping using a
+monotonic clock. If it receives no ping for 30 seconds, it logs the timeout and
+exits with status 1, even if a backend operation is still running. Process
+termination releases resources owned by the worker, including its GPU
+allocations. This forced exit skips Python backend unload hooks. A normal core
+process exit closes the worker's input stream, which makes the worker exit
+immediately without waiting for the heartbeat timeout. The worker disables the
+heartbeat watchdog when it receives a graceful shutdown packet so its shutdown
+cleanup can complete.
 
 ## Media and typed values
 

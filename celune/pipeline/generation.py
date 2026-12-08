@@ -206,6 +206,16 @@ def _speech_request_cancelled(engine: Celune, request: SpeechRequest) -> bool:
     )
 
 
+def _wait_for_client_only_pause(engine: Celune, request: SpeechRequest) -> None:
+    """Wait after a client-only stream closes, unless its request is cancelled."""
+    deadline = time.monotonic() + request.pause
+    while not engine.exit_requested and not _speech_request_cancelled(engine, request):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.0:
+            return
+        time.sleep(min(remaining, 0.05))
+
+
 def _finish_cancelled_speech_request(
     engine: Celune,
     request: SpeechRequest,
@@ -1126,6 +1136,8 @@ def _process_generation_request(
                 else:
                     if stream_queue is not None:
                         stream_queue.put(None)
+                    if item.pause > 0.0:
+                        _wait_for_client_only_pause(engine, item)
                     release_pipeline(engine)
                     if engine.cur_state not in {"error", "stopped"} and not getattr(
                         engine, "test_finished", False

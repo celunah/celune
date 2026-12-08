@@ -16,6 +16,7 @@ import pytest
 import numpy as np
 
 from celune.celune import Celune
+from celune.cedts.vpipe import VBackendPipe
 
 from celune.typing.aliases import AudioChunk
 from celune.core import speech as core_speech
@@ -60,7 +61,13 @@ from .helpers import (
     wait_for_persona_worker,
     prepare_persona_conversation_engine,
 )
-from ..support import FakeStream, FakeVCBackend, make_voice_loader, make_pipeline_engine
+from ..support import (
+    FakeBackend,
+    FakeStream,
+    FakeVCBackend,
+    make_voice_loader,
+    make_pipeline_engine,
+)
 from ..platform import LINUX_ONLY, WINDOWS_ONLY
 
 
@@ -87,6 +94,24 @@ class TestPipeline:
             severity="warning",
         )
         assert engine.text_queue.empty()
+
+    def test_singing_submission_uses_the_right_slot_and_preserves_pause(self) -> None:
+        """Submit CESN through the committed singer with its pause duration."""
+        engine = make_pipeline_engine()
+        singer = FakeBackend(singing=True)
+        engine.backend_pipe = VBackendPipe()
+        engine.backend_pipe.assign("right", "singing", singer)
+
+        assert submission.sing(
+            cast(Celune, engine),
+            "[c4:4][a] Ah",
+            pause=0.2,
+        )
+
+        request = engine.text_queue.get_nowait()
+        assert request.backend_slot == "right"
+        assert request.pause == 0.2
+        assert request.text == "[c4:4][a] Ah"
 
     def test_tutorial_speech_rejection_emits_a_warning_toast(self) -> None:
         """Make tutorial input restrictions visible outside the log panel."""
@@ -887,8 +912,14 @@ class TestPipelineAsync:
                 "probabilities": {"en": 1.0},
             },
         ):
-            assert submission.queue_speech(celune_engine, "hello", display_text="shown")
+            assert submission.queue_speech(
+                celune_engine,
+                "hello",
+                display_text="shown",
+                pause=0.2,
+            )
         request = engine.text_queue.get_nowait()
+        assert request.pause == 0.2
         assert request.text == "hello"
         assert request.display_text == "shown"
         assert request.language == "en"

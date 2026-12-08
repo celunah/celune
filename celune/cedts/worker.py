@@ -25,6 +25,7 @@ from ..vram import is_cuda_out_of_memory, release_cuda_after_oom
 from ..backends.environment import BackendManifest, backend_manifest
 from .protocol import (
     CEDTS_VERSION,
+    SUPPORTED_CEDTS_VERSIONS,
     WORKER_CAPABILITIES,
     DEFAULT_CEDTS_LIMITS,
     HEARTBEAT_CHECK_INTERVAL_SECONDS,
@@ -453,6 +454,7 @@ def _error_response(
     error: Exception,
     *,
     limits: CEDTSLimits = DEFAULT_CEDTS_LIMITS,
+    cedts_version: tuple[int, int] = CEDTS_VERSION,
 ) -> WorkerResponse:
     """Build an error response, retaining traces for non-input failures."""
     is_cesn_input_error = _is_cesn_input_error(error)
@@ -480,7 +482,8 @@ def _error_response(
         "error_type": f"{error_type.__module__}.{error_type.__qualname__}",
     }
     if (
-        isinstance(error, CESNError)
+        cedts_version >= (1, 2)
+        and isinstance(error, CESNError)
         and error.source_start is not None
         and error.source_end is not None
     ):
@@ -706,6 +709,7 @@ def _run_request(
     cancellation_event: Optional[threading.Event] = None,
     send_lock: Optional[threading.Lock] = None,
     limits: CEDTSLimits = DEFAULT_CEDTS_LIMITS,
+    cedts_version: tuple[int, int] = CEDTS_VERSION,
 ) -> tuple[WorkerResponse, int]:
     """Run one backend request and return its response and next model ID."""
     if not isinstance(request, dict) or not set(request).issubset(_REQUEST_FIELDS):
@@ -771,13 +775,15 @@ def _run_request(
                 "type": metadata_type,
                 "quant": metadata_quant,
             }
-            _send_message(
-                protocol_stream,
-                binary_stream,
-                build_packet("event", "metadata", metadata),
-                send_lock or threading.Lock(),
-                limits=limits,
-            )
+            if cedts_version >= (1, 3):
+                _send_message(
+                    protocol_stream,
+                    binary_stream,
+                    build_packet("event", "metadata", metadata),
+                    send_lock or threading.Lock(),
+                    limits=limits,
+                    cedts_version=cedts_version,
+                )
         model_id = next_model_id
         models[model_id] = model
         return {"ok": True, "value": model_id}, next_model_id + 1
@@ -856,6 +862,7 @@ def _run_request(
                 ),
                 send_lock,
                 limits=limits,
+                cedts_version=cedts_version,
             )
         if cancellation_event is not None and cancellation_event.is_set():
             return {"ok": False, "cancelled": True, "done": True}, next_model_id
@@ -874,12 +881,18 @@ def _send_message(
     send_lock: Optional[threading.Lock] = None,
     *,
     limits: CEDTSLimits = DEFAULT_CEDTS_LIMITS,
+    cedts_version: tuple[int, int] = CEDTS_VERSION,
 ) -> None:
     """Encode and send one worker control message and its binary payloads."""
 
     def send() -> None:
         """Write one complete control-and-binary message."""
-        control, payloads = encode_message(message, limits=limits)
+        versioned_message = dict(message)
+        versioned_message["cedts_version"] = cast(
+            WorkerValue,
+            list(cedts_version),
+        )
+        control, payloads = encode_message(versioned_message, limits=limits)
         send_message(protocol_stream, control, limits=limits)
         if binary_stream is None:
             if payloads:
@@ -905,6 +918,7 @@ def _send_request_response(
     reply_to: str,
     send_lock: threading.Lock,
     limits: CEDTSLimits,
+    cedts_version: tuple[int, int] = CEDTS_VERSION,
 ) -> None:
     """Send a request result, converting invalid JSON responses into errors."""
     packet = build_packet(
@@ -920,6 +934,7 @@ def _send_request_response(
             packet,
             send_lock,
             limits=limits,
+            cedts_version=cedts_version,
         )
     except CEDTSProtocolError as error:
         if kind != "response":
@@ -929,7 +944,11 @@ def _send_request_response(
             operation,
             cast(
                 dict[str, WorkerValue],
-                _error_response(error, limits=limits),
+                _error_response(
+                    error,
+                    limits=limits,
+                    cedts_version=cedts_version,
+                ),
             ),
             reply_to=reply_to,
         )
@@ -939,6 +958,7 @@ def _send_request_response(
             error_packet,
             send_lock,
             limits=limits,
+            cedts_version=cedts_version,
         )
 
 
@@ -951,6 +971,7 @@ def _send_error(
     reply_to: Optional[str] = None,
     send_lock: Optional[threading.Lock] = None,
     limits: CEDTSLimits = DEFAULT_CEDTS_LIMITS,
+    cedts_version: tuple[int, int] = CEDTS_VERSION,
 ) -> None:
     """Send one structured CEDTS error packet."""
     _send_message(
@@ -959,19 +980,32 @@ def _send_error(
         build_packet(
             "error",
             operation,
-            cast(dict[str, WorkerValue], _error_response(error, limits=limits)),
+            cast(
+                dict[str, WorkerValue],
+                _error_response(error, limits=limits, cedts_version=cedts_version),
+            ),
             reply_to=reply_to,
         ),
         send_lock,
         limits=limits,
+        cedts_version=cedts_version,
     )
 
 
 def _negotiate_hello(
     control: WorkerMessage,
-) -> dict[str, JSONSerializable]:
-    """Validate a core hello and return the worker's negotiated capabilities."""
-    if control.get("cedts_version") != list(CEDTS_VERSION):
+) -> tuple[tuple[int, int], dict[str, JSONSerializable]]:
+    """Validate a core hello and return its selected version and capabilities."""
+    envelope_version = control.get("cedts_version")
+    if (
+        not isinstance(envelope_version, list)
+        or len(envelope_version) != 2
+        or any(
+            not isinstance(part, int) or isinstance(part, bool)
+            for part in envelope_version
+        )
+        or tuple(envelope_version) not in SUPPORTED_CEDTS_VERSIONS
+    ):
         raise _worker_protocol_error("unsupported_cedts_packet_version")
     if control.get("kind") != "hello" or control.get("operation") != "handshake":
         raise _worker_protocol_error("worker_expected_a_cedts_hello_packet")
@@ -979,7 +1013,18 @@ def _negotiate_hello(
     if not isinstance(data, dict):
         raise _worker_protocol_error("cedts_hello_data_is_invalid")
     versions = data.get("versions")
-    if not isinstance(versions, list) or list(CEDTS_VERSION) not in versions:
+    if not isinstance(versions, list) or any(
+        not isinstance(version, list)
+        or len(version) != 2
+        or any(not isinstance(part, int) or isinstance(part, bool) for part in version)
+        for version in versions
+    ):
+        raise _worker_protocol_error("no_compatible_cedts_version_was_offered")
+    selected_version = next(
+        (version for version in SUPPORTED_CEDTS_VERSIONS if list(version) in versions),
+        None,
+    )
+    if selected_version is None:
         raise _worker_protocol_error("no_compatible_cedts_version_was_offered")
     offered = data.get("capabilities")
     if not isinstance(offered, dict):
@@ -1004,7 +1049,12 @@ def _negotiate_hello(
     ):
         offered_limit = offered.get(name, getattr(DEFAULT_CEDTS_LIMITS, name))
         worker_limit = WORKER_CAPABILITIES[name]
-        if not isinstance(offered_limit, int) or not isinstance(worker_limit, int):
+        if (
+            not isinstance(offered_limit, int)
+            or isinstance(offered_limit, bool)
+            or not isinstance(worker_limit, int)
+            or isinstance(worker_limit, bool)
+        ):
             raise _worker_protocol_error("cedts_capability_is_invalid", name=name)
         negotiated[name] = min(offered_limit, worker_limit)
     for name in ("streaming", "cancellation", "callback"):
@@ -1019,7 +1069,7 @@ def _negotiate_hello(
     for name, value in required.items():
         if negotiated.get(name) != value:
             raise _worker_protocol_error("incompatible_cedts_capability", name=name)
-    return negotiated
+    return selected_version, negotiated
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -1049,6 +1099,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     backend_kwargs = cast(BackendArguments, json.loads(args.backend_kwargs))
     send_lock = threading.Lock()
     effective_limits = DEFAULT_CEDTS_LIMITS
+    negotiated_version = CEDTS_VERSION
 
     def _worker_fatal() -> None:
         """Notify the proxy that the backend entered its fatal state."""
@@ -1062,6 +1113,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             ),
             send_lock,
             limits=effective_limits,
+            cedts_version=negotiated_version,
         )
 
     def _receive_packet(
@@ -1094,7 +1146,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     handshake_input = _HandshakeInputStream(sys.stdin.buffer)
     handshake_results: queue.Queue[
         tuple[
-            Optional[tuple[str, dict[str, JSONSerializable]]],
+            Optional[tuple[str, tuple[int, int], dict[str, JSONSerializable]]],
             Optional[Exception],
         ]
     ] = queue.Queue(maxsize=1)
@@ -1109,11 +1161,13 @@ def main(argv: Optional[list[str]] = None) -> int:
             initial_hello_id = hello.get("message_id")
             if not isinstance(initial_hello_id, str):
                 raise CEDTSStreamError("invalid client")
-            negotiated = _negotiate_hello(hello)
+            negotiated_version, negotiated = _negotiate_hello(hello)
         except Exception as handshake_exception:
             handshake_results.put((None, handshake_exception))
         else:
-            handshake_results.put(((initial_hello_id, negotiated), None))
+            handshake_results.put(
+                ((initial_hello_id, negotiated_version, negotiated), None)
+            )
         finally:
             with contextlib.suppress(OSError, ValueError):
                 handshake_input.close()
@@ -1147,7 +1201,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     if initial_handshake is None:
         _report_initial_handshake_error("invalid client")
         return 1
-    hello_id, negotiated_capabilities = initial_handshake
+    hello_id, negotiated_version, negotiated_capabilities = initial_handshake
     effective_limits = limits_from_capabilities(negotiated_capabilities)
 
     _send_message(
@@ -1157,13 +1211,14 @@ def main(argv: Optional[list[str]] = None) -> int:
             "hello_ack",
             "handshake",
             {
-                "cedts_version": cast(WorkerValue, list(CEDTS_VERSION)),
+                "cedts_version": cast(WorkerValue, list(negotiated_version)),
                 "capabilities": negotiated_capabilities,
             },
             reply_to=hello_id,
         ),
         send_lock,
         limits=effective_limits,
+        cedts_version=negotiated_version,
     )
     try:
         configure_numba_cache()
@@ -1180,6 +1235,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             reply_to=hello_id,
             send_lock=send_lock,
             limits=effective_limits,
+            cedts_version=negotiated_version,
         )
         return 1
     _send_message(
@@ -1193,6 +1249,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         ),
         send_lock,
         limits=effective_limits,
+        cedts_version=negotiated_version,
     )
     models: dict[int, BackendModel] = {}
     next_model_id = 1
@@ -1222,11 +1279,12 @@ def main(argv: Optional[list[str]] = None) -> int:
                 )
                 os._exit(1)
 
-    threading.Thread(
-        target=_watch_heartbeat,
-        name="CEDTSHeartbeatWatchdog",
-        daemon=True,
-    ).start()
+    if negotiated_version >= (1, 4):
+        threading.Thread(
+            target=_watch_heartbeat,
+            name="CEDTSHeartbeatWatchdog",
+            daemon=True,
+        ).start()
 
     def _backend_progress(
         progress: Optional[float], total: Optional[float] = None
@@ -1280,6 +1338,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 ),
                 send_lock,
                 limits=effective_limits,
+                cedts_version=negotiated_version,
             )
 
     bind_progress = getattr(backend, "bind_progress", None)
@@ -1319,12 +1378,17 @@ def main(argv: Optional[list[str]] = None) -> int:
                 cancellation_event=request_cancel_event,
                 send_lock=send_lock,
                 limits=effective_limits,
+                cedts_version=negotiated_version,
             )
             next_model_id = updated_model_id
         except Exception as request_error:
             if is_cuda_out_of_memory(request_error):
                 release_cuda_after_oom()
-            response = _error_response(request_error, limits=effective_limits)
+            response = _error_response(
+                request_error,
+                limits=effective_limits,
+                cedts_version=negotiated_version,
+            )
             response_kind = "error"
             if not _is_cesn_input_error(request_error):
                 _worker_log(
@@ -1371,6 +1435,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 request_id,
                 send_lock,
                 effective_limits,
+                cedts_version=negotiated_version,
             )
         finally:
             with active_request_lock:
@@ -1393,7 +1458,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         packet_kind = control.get("kind")
         packet_operation = control.get("operation")
         packet_id = control.get("message_id")
-        if control.get("cedts_version") != list(CEDTS_VERSION):
+        if control.get("cedts_version") != list(negotiated_version):
             _send_error(
                 protocol_stream,
                 binary_output,
@@ -1402,6 +1467,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 reply_to=cast(Optional[str], packet_id),
                 send_lock=send_lock,
                 limits=effective_limits,
+                cedts_version=negotiated_version,
             )
             continue
         if not isinstance(packet_id, str) or not _remember_message_id(
@@ -1415,17 +1481,22 @@ def main(argv: Optional[list[str]] = None) -> int:
                 reply_to=cast(Optional[str], packet_id),
                 send_lock=send_lock,
                 limits=effective_limits,
+                cedts_version=negotiated_version,
             )
             continue
         if packet_kind == "ping":
             with heartbeat_lock:
                 last_heartbeat_at = time.monotonic()
+            heartbeat_operation = (
+                "protocol" if negotiated_version == (1, 4) else "heartbeat"
+            )
             _send_message(
                 protocol_stream,
                 binary_output,
-                build_packet("pong", "heartbeat", reply_to=packet_id),
+                build_packet("pong", heartbeat_operation, reply_to=packet_id),
                 send_lock,
                 limits=effective_limits,
+                cedts_version=negotiated_version,
             )
             continue
         if packet_kind == "cancel":
@@ -1460,6 +1531,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 ),
                 send_lock,
                 limits=effective_limits,
+                cedts_version=negotiated_version,
             )
             continue
         if packet_kind == "shutdown" or packet_operation == "shutdown":
@@ -1478,6 +1550,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                     reply_to=cast(Optional[str], packet_id),
                     send_lock=send_lock,
                     limits=effective_limits,
+                    cedts_version=negotiated_version,
                 )
                 continue
             heartbeat_stop.set()
@@ -1560,6 +1633,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                     ),
                     send_lock,
                     limits=effective_limits,
+                    cedts_version=negotiated_version,
                 )
             finally:
                 received_message_ids.clear()
@@ -1574,6 +1648,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 reply_to=cast(Optional[str], packet_id),
                 send_lock=send_lock,
                 limits=effective_limits,
+                cedts_version=negotiated_version,
             )
             continue
         data = decoded.get("data")
@@ -1591,6 +1666,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 reply_to=packet_id,
                 send_lock=send_lock,
                 limits=effective_limits,
+                cedts_version=negotiated_version,
             )
             continue
         request = cast(
@@ -1611,6 +1687,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 reply_to=packet_id,
                 send_lock=send_lock,
                 limits=effective_limits,
+                cedts_version=negotiated_version,
             )
             continue
         cancel_event = threading.Event()

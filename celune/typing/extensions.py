@@ -31,8 +31,24 @@ class SayCallable(Protocol):
         text: str,
         save: bool = True,
         display_text: Optional[str] = None,
+        pause: float = 0.0,
     ) -> bool:
         """Queue text for speech."""
+        raise IncompleteExtensionError("protocol not defined")
+
+
+@runtime_checkable
+class SingCallable(Protocol):
+    """Extension callable CESN singing annotation."""
+
+    def __call__(
+        self,
+        text: str,
+        save: bool = True,
+        display_text: Optional[str] = None,
+        pause: float = 0.0,
+    ) -> bool:
+        """Queue CESN notation for singing."""
         raise IncompleteExtensionError("protocol not defined")
 
 

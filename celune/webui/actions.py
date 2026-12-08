@@ -16,6 +16,7 @@ import soundfile as sf
 from fastapi.responses import JSONResponse
 
 from ..cesn import contains_cesn_note_event
+from ..cedts.protocol import CEDTS_VERSION
 from ..i18n import string, tagged_string
 from ..exceptions import AudioUploadLimitError
 from ..ui.app import CeluneUI
@@ -262,15 +263,33 @@ def webui_speak(
             yield snapshot[0], None, *snapshot[1:]
             return
 
-    singing_backend = bool(getattr(getattr(celune, "backend", None), "singing", False))
-    if persona_talkback_enabled(getattr(celune, "config", {})) and not singing_backend:
+    singing_input = contains_cesn_note_event(text)
+    pipe = getattr(celune, "backend_pipe", None)
+    if pipe is None:
+        primary = getattr(celune, "backend", None)
+        right = getattr(celune, "right_backend", None)
+        speech_available = primary is not None and not getattr(
+            primary, "singing", False
+        )
+        singing_available = bool(
+            getattr(right, "singing", False) or getattr(primary, "singing", False)
+        )
+    else:
+        speech_available = pipe.resolve("say", CEDTS_VERSION) is not None
+        singing_available = pipe.resolve("sing", CEDTS_VERSION) is not None
+    singing_only = singing_available and not speech_available
+    if (
+        persona_talkback_enabled(getattr(celune, "config", {}))
+        and not singing_only
+        and not singing_input
+    ):
         if not celune.think(text):
             append_webui_log(string("webui.busy_try_again"), "warning", session)
         snapshot = webui_submit_snapshot("", session)
         yield snapshot[0], None, *snapshot[1:]
         return
 
-    if singing_backend and not contains_cesn_note_event(text):
+    if singing_only and not singing_input:
         append_webui_log(
             string("celune.singing_backend_requires_cesn"), "warning", session
         )
@@ -278,7 +297,8 @@ def webui_speak(
         yield snapshot[0], None, *snapshot[1:]
         return
 
-    chunks = celune.say_stream(text, save=True)
+    stream = celune.sing_stream if singing_input else celune.say_stream
+    chunks = stream(text, save=True)
     if chunks is None:
         append_webui_log(string("webui.busy_try_again"), "warning", session)
         snapshot = webui_submit_snapshot(text, session)

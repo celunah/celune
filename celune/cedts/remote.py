@@ -29,6 +29,8 @@ from ..utils import format_error_message
 from ..cevoice import active_bundle_path
 from .protocol import (
     CEDTS_VERSION,
+    LEGACY_CEDTS_VERSION,
+    SUPPORTED_CEDTS_VERSIONS,
     CORE_CAPABILITIES,
     DEFAULT_CEDTS_LIMITS,
     WORKER_TRACEBACK_MARKER,
@@ -421,6 +423,8 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         ] = OrderedDict()
         self._received_message_ids: OrderedDict[str, None] = OrderedDict()
         self._negotiated_capabilities: dict[str, WorkerValue] = {}
+        self._cedts_version = CEDTS_VERSION
+        self._handshake_acknowledged = False
         self._cedts_limits = DEFAULT_CEDTS_LIMITS
         self._reader_stop = threading.Event()
         self._reader_thread: Optional[threading.Thread] = None
@@ -472,14 +476,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                     backend_kwargs["audio_cpp_shared_server_error"] = failure_reason
                     backend_kwargs["effective_inference_mode"] = "native"
             self._start_worker(environment, log, backend_kwargs)
-            try:
-                self._handshake()
-            except CEDTSError as error:
-                detailed_error = self._worker_exit_error(error)
-                self._report_transport_error("handshake", detailed_error)
-                if detailed_error is not error:
-                    raise detailed_error from error
-                raise
+            self._connect_with_legacy_fallback(environment, log, backend_kwargs)
             self._start_packet_reader()
             self._start_heartbeat()
             super().__init__(
@@ -823,6 +820,8 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
 
     def _start_heartbeat(self) -> None:
         """Send periodic CEDTS pings while the worker remains connected."""
+        if getattr(self, "_cedts_version", CEDTS_VERSION) < (1, 4):
+            return
         process = self._process
         if process is None or process.stdin is None:
             raise _worker_protocol_error("worker_streams_are_unavailable_for_heartbeat")
@@ -845,10 +844,12 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             with self._heartbeat_lock:
                 self._pending_heartbeat_ids.add(heartbeat_id)
             try:
+                version = getattr(self, "_cedts_version", CEDTS_VERSION)
+                operation = "protocol" if version == (1, 4) else "heartbeat"
                 self._send_packet(
                     process.stdin,
                     "ping",
-                    "heartbeat",
+                    operation,
                     message_id=heartbeat_id,
                 )
             except (BrokenPipeError, OSError, CEDTSError) as error:
@@ -1045,7 +1046,9 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
 
     def _dispatch_packet(self, packet: WorkerMessage) -> None:
         """Dispatch one validated worker packet to its event or response consumer."""
-        if packet.get("cedts_version") != list(CEDTS_VERSION):
+        if packet.get("cedts_version") != list(
+            getattr(self, "_cedts_version", CEDTS_VERSION)
+        ):
             raise _worker_protocol_error("worker_packet_version_is_unsupported")
         kind = packet.get("kind")
         _publish_cedts_packet("inbound", packet)
@@ -1467,7 +1470,9 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             except CEDTSError as error:
                 self._report_transport_error(packet_name or "worker response", error)
                 raise
-            if packet.get("cedts_version") != list(CEDTS_VERSION):
+            if packet.get("cedts_version") != list(
+                getattr(self, "_cedts_version", CEDTS_VERSION)
+            ):
                 raise _worker_protocol_error("worker_packet_version_is_unsupported")
             kind = packet.get("kind")
             packet_reply_to = packet.get("reply_to")
@@ -1488,11 +1493,75 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                 raise _worker_protocol_error("worker_response_correlation_is_invalid")
             return self._response_from_packet(packet)
 
-    def _handshake(self) -> None:
+    def _connect_with_legacy_fallback(
+        self,
+        environment: BackendEnvironment,
+        log: LogCallback,
+        backend_kwargs: BackendArguments,
+    ) -> None:
+        """Retry only an unacknowledged strict legacy-version rejection."""
+        try:
+            self._handshake()
+        except CEDTSError as error:
+            detailed_error = self._worker_exit_error(error)
+            if (
+                not self._handshake_acknowledged
+                and isinstance(detailed_error, CEDTSStreamError)
+                and str(detailed_error) == "invalid client"
+            ):
+                self._restart_worker_for_legacy_handshake(
+                    environment,
+                    log,
+                    backend_kwargs,
+                )
+                try:
+                    self._handshake(legacy_only=True)
+                except CEDTSError as legacy_error:
+                    detailed_legacy_error = self._worker_exit_error(legacy_error)
+                    self._report_transport_error("handshake", detailed_legacy_error)
+                    if detailed_legacy_error is not legacy_error:
+                        raise detailed_legacy_error from legacy_error
+                    raise
+            else:
+                self._report_transport_error("handshake", detailed_error)
+                if detailed_error is not error:
+                    raise detailed_error from error
+                raise
+
+    def _restart_worker_for_legacy_handshake(
+        self,
+        environment: BackendEnvironment,
+        log: LogCallback,
+        backend_kwargs: BackendArguments,
+    ) -> None:
+        """Restart a strict 1.5 peer after it rejects the 2.0 hello envelope."""
+        process = self._process
+        if process is not None and process.poll() is None:
+            self._terminate_process(process)
+        self._close_process_streams(process)
+        self._process = None
+        self._closing = False
+        self._closed = False
+        self._reader_stop.clear()
+        self._reader_error = None
+        self._clear_received_message_ids()
+        self._clear_runtime_state()
+        self._reader_error = None
+        with self._worker_stderr_lock:
+            self._worker_stderr.clear()
+        self._cedts_version = LEGACY_CEDTS_VERSION
+        self._handshake_acknowledged = False
+        self._start_worker(environment, log, backend_kwargs)
+
+    def _handshake(self, *, legacy_only: bool = False) -> None:
         """Negotiate CEDTS capabilities before using backend operations."""
         process = self._process
         if process is None or process.stdin is None or process.stdout is None:
             raise _worker_protocol_error("worker_streams_are_unavailable_for_handshake")
+        offered_versions = (
+            [LEGACY_CEDTS_VERSION] if legacy_only else list(SUPPORTED_CEDTS_VERSIONS)
+        )
+        hello_version = LEGACY_CEDTS_VERSION if legacy_only else CEDTS_VERSION
         hello_id = self._send_packet(
             process.stdin,
             "hello",
@@ -1500,7 +1569,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             cast(
                 dict[str, WorkerValue],
                 {
-                    "versions": [list(CEDTS_VERSION)],
+                    "versions": [list(version) for version in offered_versions],
                     "capabilities": CORE_CAPABILITIES,
                     "required_capabilities": {
                         "streaming": True,
@@ -1508,13 +1577,13 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                     },
                 },
             ),
+            cedts_version=hello_version,
         )
         hello_ack = self._receive_handshake_packet(process)
         self._raise_handshake_error(hello_ack, hello_id)
         if (
             hello_ack.get("kind") != "hello_ack"
             or hello_ack.get("reply_to") != hello_id
-            or hello_ack.get("cedts_version") != list(CEDTS_VERSION)
         ):
             raise _worker_protocol_error("worker_hello_acknowledgement_is_invalid")
         ack_data = hello_ack.get("data")
@@ -1522,10 +1591,21 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             raise _worker_protocol_error("worker_hello_acknowledgement_data_is_invalid")
         selected_version = ack_data.get("cedts_version")
         capabilities = ack_data.get("capabilities")
-        if selected_version != list(CEDTS_VERSION) or not isinstance(
-            capabilities, dict
+        if (
+            not isinstance(selected_version, list)
+            or len(selected_version) != 2
+            or any(
+                not isinstance(part, int) or isinstance(part, bool)
+                for part in selected_version
+            )
+            or tuple(selected_version) not in SUPPORTED_CEDTS_VERSIONS
+            or selected_version not in [list(version) for version in offered_versions]
+            or hello_ack.get("cedts_version") != selected_version
+            or not isinstance(capabilities, dict)
         ):
             raise _worker_protocol_error("worker_capabilities_are_incompatible")
+        self._cedts_version = cast(tuple[int, int], tuple(selected_version))
+        self._handshake_acknowledged = True
         if not capabilities.get("streaming"):
             raise _worker_protocol_error("worker_does_not_support_streaming")
         if not capabilities.get("cancellation"):
@@ -1545,7 +1625,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         if (
             ready.get("kind") != "ready"
             or ready.get("reply_to") != hello_id
-            or ready.get("cedts_version") != list(CEDTS_VERSION)
+            or ready.get("cedts_version") != list(self._cedts_version)
         ):
             raise _worker_protocol_error("worker_ready_packet_is_invalid")
         ready_data = ready.get("data")
@@ -1564,15 +1644,22 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         *,
         reply_to: Optional[str] = None,
         message_id: Optional[str] = None,
+        cedts_version: Optional[tuple[int, int]] = None,
     ) -> str:
         """Encode and send one CEDTS packet with its binary payloads."""
         limits: CEDTSLimits = getattr(self, "_cedts_limits", DEFAULT_CEDTS_LIMITS)
+        packet_version = cedts_version or getattr(
+            self,
+            "_cedts_version",
+            CEDTS_VERSION,
+        )
         packet = build_packet(
             kind,
             operation,
             data,
             reply_to=reply_to,
             message_id=message_id,
+            cedts_version=packet_version,
         )
         if kind in {"request", "shutdown"}:
             self._ensure_response_state()

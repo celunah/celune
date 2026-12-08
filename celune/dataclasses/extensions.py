@@ -13,6 +13,7 @@ from ..typing.common import JSONSerializable
 from ..typing.extensions import (
     LogCallable,
     SayCallable,
+    SingCallable,
     PlayCallable,
     ThinkCallable,
     StatusCallable,
@@ -33,6 +34,7 @@ class CeluneContext:
 
     log: LogCallable
     say: SayCallable
+    sing: SingCallable
     think: ThinkCallable
     play: PlayCallable
     status: StatusCallable

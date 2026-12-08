@@ -24,6 +24,7 @@ from celune.exceptions import (
     CEDTSEOFError,
     CEDTSTimeoutError,
     CEDTSProtocolError,
+    CEDTSStreamError,
 )
 from celune.typing.worker import (
     WorkerValue,
@@ -1523,24 +1524,41 @@ class TestBackendProxyLifecycle:
                 reader_thread.join(timeout=2)
 
     def test_worker_handshake_negotiates_the_cedts_capabilities(self) -> None:
-        """Verify the worker accepts a compatible hello and rejects requirements it lacks."""
-        assert remote.CEDTS_VERSION == (1, 5)
+        """Verify highest-common-version selection and required capabilities."""
+        assert remote.CEDTS_VERSION == (2, 0)
         hello = build_packet(
             "hello",
             "handshake",
             cast(
                 dict[str, WorkerValue],
                 {
-                    "versions": [[1, 5]],
+                    "versions": [[2, 0], [1, 5]],
                     "capabilities": remote.CORE_CAPABILITIES,
                     "required_capabilities": {"streaming": True},
                 },
             ),
+            cedts_version=remote.LEGACY_CEDTS_VERSION,
         )
-        assert (hello["cedts_version"]) == ([1, 5])
-        negotiated = worker._negotiate_hello(hello)
-        assert (negotiated["streaming"]) is True
-        assert (negotiated["cancellation"]) is True
+        selected_version, negotiated = worker._negotiate_hello(hello)
+        assert hello["cedts_version"] == [1, 5]
+        assert selected_version == (2, 0)
+        assert negotiated["streaming"] is True
+        assert negotiated["cancellation"] is True
+
+        legacy_hello = build_packet(
+            "hello",
+            "handshake",
+            cast(
+                dict[str, WorkerValue],
+                {
+                    "versions": [[1, 4]],
+                    "capabilities": remote.CORE_CAPABILITIES,
+                },
+            ),
+            cedts_version=(1, 4),
+        )
+        legacy_version, _ = worker._negotiate_hello(legacy_hello)
+        assert legacy_version == (1, 4)
 
         unsupported_version = build_packet(
             "hello",
@@ -1548,7 +1566,7 @@ class TestBackendProxyLifecycle:
             cast(
                 dict[str, WorkerValue],
                 {
-                    "versions": [[1, 4]],
+                    "versions": [[1, 6]],
                     "capabilities": remote.CORE_CAPABILITIES,
                     "required_capabilities": {"streaming": True},
                 },
@@ -1598,7 +1616,7 @@ class TestBackendProxyLifecycle:
             ),
         )
 
-        negotiated = worker._negotiate_hello(hello)
+        _, negotiated = worker._negotiate_hello(hello)
         limits = limits_from_capabilities(negotiated)
         assert limits == CEDTSLimits(
             max_control_frame_size=768,
@@ -1671,11 +1689,48 @@ class TestBackendProxyLifecycle:
                 "handshake",
                 CEDTSProtocolError("unsupported CEDTS version"),
                 reply_to="hello-id",
+                cedts_version=(1, 5),
             )
         error_stream.seek(0)
         error_packet = receive_message(error_stream)
         assert error_packet["kind"] == "error"
         assert error_packet["reply_to"] == "hello-id"
+
+    def test_legacy_handshake_fallback_is_narrowly_scoped(self) -> None:
+        """Retry strict 1.5 peers only when they reject the unacknowledged hello."""
+        proxy = object.__new__(remote.RemoteBackendProxy)
+        proxy._handshake_acknowledged = False
+        proxy._worker_exit_error = mock.Mock(
+            return_value=CEDTSStreamError("invalid client")
+        )
+        proxy._handshake = mock.Mock(
+            side_effect=[CEDTSProtocolError("unsupported version"), None]
+        )
+        proxy._restart_worker_for_legacy_handshake = mock.Mock()
+        proxy._report_transport_error = mock.Mock()
+        proxy._connect_with_legacy_fallback(
+            cast(BackendEnvironment, SimpleNamespace()),
+            mock.Mock(),
+            {},
+        )
+
+        proxy._restart_worker_for_legacy_handshake.assert_called_once()
+        assert proxy._handshake.call_args_list == [
+            mock.call(),
+            mock.call(legacy_only=True),
+        ]
+
+        proxy._handshake_acknowledged = True
+        proxy._handshake = mock.Mock(side_effect=CEDTSProtocolError("backend error"))
+        proxy._worker_exit_error = mock.Mock(side_effect=lambda error: error)
+        proxy._restart_worker_for_legacy_handshake.reset_mock()
+        with pytest.raises(CEDTSProtocolError):
+            proxy._connect_with_legacy_fallback(
+                cast(BackendEnvironment, SimpleNamespace()),
+                mock.Mock(),
+                {},
+            )
+        proxy._restart_worker_for_legacy_handshake.assert_not_called()
 
     def test_remote_proxy_requires_hello_ack_then_ready(self) -> None:
         """Verify core handshake packets are correlated before backend requests begin."""
@@ -1693,6 +1748,7 @@ class TestBackendProxyLifecycle:
                     },
                 ),
                 reply_to="hello-id",
+                cedts_version=(1, 5),
             ),
         )
         send_message(
@@ -1702,6 +1758,7 @@ class TestBackendProxyLifecycle:
                 "ready",
                 {"capabilities": remote.CORE_CAPABILITIES},
                 reply_to="hello-id",
+                cedts_version=(1, 5),
             ),
         )
         stream.seek(0)
@@ -1714,9 +1771,19 @@ class TestBackendProxyLifecycle:
         proxy._received_message_ids = OrderedDict()
         proxy._worker_stderr = deque()
         proxy._worker_stderr_lock = threading.Lock()
-        with mock.patch.object(proxy, "_send_packet", return_value="hello-id"):
+        with mock.patch.object(
+            proxy,
+            "_send_packet",
+            return_value="hello-id",
+        ) as send_packet:
             proxy._handshake()
-        assert (proxy._negotiated_capabilities["streaming"]) is True
+        hello_arguments = send_packet.call_args.args[3]
+        assert hello_arguments["versions"] == [
+            list(version) for version in remote.SUPPORTED_CEDTS_VERSIONS
+        ]
+        assert send_packet.call_args.kwargs["cedts_version"] == (2, 0)
+        assert proxy._cedts_version == (1, 5)
+        assert proxy._negotiated_capabilities["streaming"] is True
 
     def test_remote_proxy_forwards_fatal_events_during_handshake(self) -> None:
         """Verify fatal worker events remain out-of-band during capability negotiation."""
@@ -1733,13 +1800,15 @@ class TestBackendProxyLifecycle:
                     },
                 ),
                 reply_to="hello-id",
+                cedts_version=(1, 5),
             ),
-            build_packet("event", "fatal", {"fatal": True}),
+            build_packet("event", "fatal", {"fatal": True}, cedts_version=(1, 5)),
             build_packet(
                 "ready",
                 "ready",
                 {"capabilities": remote.CORE_CAPABILITIES},
                 reply_to="hello-id",
+                cedts_version=(1, 5),
             ),
         ):
             send_message(stream, packet)
@@ -1776,6 +1845,7 @@ class TestBackendProxyLifecycle:
                     "error_type": "ImportError",
                 },
                 reply_to="hello-id",
+                cedts_version=(1, 5),
             ),
         )
         stream.seek(0)
@@ -1840,6 +1910,7 @@ class TestBackendProxyLifecycle:
                     },
                 ),
                 reply_to="hello-id",
+                cedts_version=(1, 5),
             ),
         )
         send_message(
@@ -1853,6 +1924,7 @@ class TestBackendProxyLifecycle:
                     "error_type": "ImportError",
                 },
                 reply_to="hello-id",
+                cedts_version=(1, 5),
             ),
         )
         stream.seek(0)
@@ -1933,6 +2005,7 @@ class TestBackendProxyLifecycle:
                     },
                 ),
                 reply_to="hello-id",
+                cedts_version=(1, 5),
             ),
         )
         send_message(
@@ -1942,6 +2015,7 @@ class TestBackendProxyLifecycle:
                 "ready",
                 {"capabilities": small_capabilities},
                 reply_to="hello-id",
+                cedts_version=(1, 5),
             ),
         )
         stream.seek(0)

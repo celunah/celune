@@ -118,6 +118,13 @@ selected for the left. Selecting both forms is rejected as ambiguous. The
 configuration contract is documented in
 [Configuration](../user-guide/configuration.md#tts-vc-and-singing-slots).
 
+`VBackendPipe.resolve` enforces left-only access for 1.x callers. Current core
+surfaces use 2.0 routing: `say` selects left TTS and `sing` selects the right
+singer. Both public methods remain present when an operation is unavailable.
+See the [Python API](../reference/public-api.md#speech-and-persona) for call
+signatures and the [CEDTS transport contract](../formats/cedts.md) for
+per-worker version negotiation.
+
 ### Concurrent synthesis and ordered playback
 
 Speech submissions receive a monotonically increasing sequence while they are
