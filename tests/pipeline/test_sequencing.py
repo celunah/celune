@@ -485,6 +485,24 @@ def test_priority_scheduler_retains_blocked_persona_waiter() -> None:
     assert not persona.is_alive()
 
 
+def test_priority_scheduler_preserves_same_lane_ticket_order() -> None:
+    """Block a newer lane waiter even when the waitlist places it first."""
+    scheduler = PriorityInferenceScheduler()
+    earlier_left = (int(InferencePriority.SPEECH), 1, "left")
+    persona = (int(InferencePriority.PERSONA), 2, "shared")
+    earlier_right = (int(InferencePriority.SPEECH), 3, "right")
+    later_right = (int(InferencePriority.SPEECH), 4, "right")
+
+    with scheduler._condition:
+        # A heap can expose this valid backing-list order after a waiter is removed.
+        scheduler._waiters.extend((earlier_left, later_right, earlier_right, persona))
+
+        assert scheduler._can_acquire(earlier_right, InferencePriority.SPEECH, "right")
+        assert not scheduler._can_acquire(
+            later_right, InferencePriority.SPEECH, "right"
+        )
+
+
 def test_inference_scheduler_runs_distinct_speech_lanes_concurrently() -> None:
     """Independent backend lanes may overlap on the shared inference scheduler."""
     scheduler = PriorityInferenceScheduler()

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-import heapq
+import bisect
 import asyncio
 import itertools
 import threading
@@ -73,11 +73,10 @@ class PriorityInferenceScheduler:
                 reentrant_speech = True
             else:
                 waiter = (int(priority), next(self._tickets), lane_key)
-                heapq.heappush(self._waiters, waiter)
+                bisect.insort(self._waiters, waiter)
                 while not self._can_acquire(waiter, priority, lane_key):
                     self._condition.wait()
                 self._waiters.remove(waiter)
-                heapq.heapify(self._waiters)
                 if priority is InferencePriority.PERSONA:
                     self._persona_owner = thread_id
                     self._persona_depth = 1
@@ -107,7 +106,7 @@ class PriorityInferenceScheduler:
         priority: InferencePriority,
         lane: str,
     ) -> bool:
-        """Return whether the head waiter can enter its inference class."""
+        """Return whether a waiter may enter its inference class."""
         if priority is InferencePriority.PERSONA:
             return bool(
                 self._waiters
@@ -117,12 +116,14 @@ class PriorityInferenceScheduler:
             )
         if self._persona_owner is not None or lane in self._speech_lanes:
             return False
-        for queued in self._waiters:
-            if queued == waiter:
-                return True
-            if queued[0] == int(InferencePriority.SPEECH) and queued[2] == lane:
-                return False
-        return False
+        if waiter not in self._waiters:
+            return False
+        return not any(
+            queued[0] == int(InferencePriority.SPEECH)
+            and queued[2] == lane
+            and queued[1] < waiter[1]
+            for queued in self._waiters
+        )
 
 
 class ComponentLockLease:
