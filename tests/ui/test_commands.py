@@ -30,7 +30,7 @@ from celune.constants import APP_NAME
 from celune.typing.modes import OperationState
 from celune.ui.commands import process_command, attachment_source
 from ..platform import WINDOWS_ONLY
-from ..support import FakeBackend, FakeVCBackend
+from ..support import FakeBackend
 
 
 class TestUICommand:
@@ -304,42 +304,35 @@ class TestUICommand:
         self._process_command("reverb", ["150"])
         assert self.logs[-1][1] == "warning"
 
-    def test_backend_and_cevoice_commands_request_hot_reloads(self) -> None:
-        """Verify slash commands delegate backend and CEVOICE hot reloads into Celune."""
-        self.ui.celune.set_backend_async = mock.AsyncMock(return_value=True)
+    def test_backend_and_cevoice_commands_request_slot_and_pack_reloads(self) -> None:
+        """Verify slash commands target an explicit backend slot and CEVOICE pack."""
+        self.ui.celune.set_backend_slot_async = mock.AsyncMock(return_value=True)
         self.ui.celune.set_cevoice_async = mock.AsyncMock(return_value=True)
 
         with mock.patch(
             "celune.ui.commands.threading.Thread",
             side_effect=self._thread_runs_immediately,
         ):
-            self._process_command("backend", ["mini"])
+            self._process_command("backend", ["left", "mini"])
+            self._process_command("backend", ["right", "none"])
             self._process_command("cevoice", ["nova"])
 
-        self.ui.celune.set_backend_async.assert_awaited_once_with("mini")
+        self.ui.celune.set_backend_slot_async.assert_has_awaits(
+            [mock.call("left", "mini"), mock.call("right", "none")]
+        )
         self.ui.celune.set_cevoice_async.assert_awaited_once_with("nova")
-        assert self.logs[-2] == ("Switched to backend: mini", "info")
+        assert self.logs[-3] == (
+            "Loaded mini into the left slot.",
+            "info",
+        )
+        assert self.logs[-2] == ("Unloaded the right backend slot.", "info")
         assert self.logs[-1] == ("Character changed: nova", "info")
 
-    def test_backend_command_uses_active_vc_backend_name_for_duplicate_guard(
-        self,
-    ) -> None:
-        """Verify the backend slash command checks the active VC runtime name too."""
-        self.ui.celune.input_mode = "voice_conversion"
-        self.ui.celune.vc_backend = FakeVCBackend(
-            log=lambda _msg, _severity="info": None
-        )
-        self.ui.celune.set_backend_async = mock.AsyncMock(return_value=True)
+    def test_backend_command_requires_slot_and_backend_arguments(self) -> None:
+        """Show the new explicit slot syntax when the command is incomplete."""
+        self._process_command("backend", ["mini"])
 
-        with mock.patch(
-            "celune.ui.commands.active_runtime_backend_name",
-            return_value="fake-vc",
-        ) as active_backend_name:
-            self._process_command("backend", ["fake-vc"])
-
-        active_backend_name.assert_called_once_with(self.ui.celune)
-        self.ui.celune.set_backend_async.assert_not_called()
-        assert self.logs[-1][1] == "warning"
+        assert self.logs == [(string("commands.usage_backend"), "warning")]
 
     def test_voice_conversion_mode_command_updates_f0_conditioning(self) -> None:
         """Verify the VC mode command updates engine and backend state."""

@@ -1928,7 +1928,19 @@ class CeluneUI(
         if self.is_voice_conversion_mode():
             return string("ui.voice_changer_placeholder")
 
-        if getattr(getattr(self.celune, "backend", None), "singing", False):
+        backend_pipe = getattr(self.celune, "backend_pipe", None)
+        if backend_pipe is not None:
+            singer_only = (
+                backend_pipe.singing_available and not backend_pipe.speech_available
+            )
+        else:
+            active_backend = getattr(self.celune, "backend", None) or getattr(
+                self.celune,
+                "right_backend",
+                None,
+            )
+            singer_only = bool(getattr(active_backend, "singing", False))
+        if singer_only:
             return string("ui.cesn_input_placeholder")
 
         if (

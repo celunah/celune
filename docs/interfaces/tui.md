@@ -123,7 +123,7 @@ continues to validate its own arguments and report command-specific errors.
 | `/voiceprompt TEXT` | Set a backend voice prompt. Use `clear` to remove it. Unavailable on Mini. |
 | `/speed VALUE` | Set 80-120% playback speed. Rubber Band is required. |
 | `/reverb VALUE` | Set 0-100% reverb strength. |
-| `/backend NAME` | Switch TTS/VC backend and wait for the reload worker. |
+| `/backend SLOT NAME` | Load a backend into `left` or `right`, or unload that slot with `none`. |
 | <code>/cevoice NAME&#124;PATH</code> | Load a CEVOICE/CECHAR pack. |
 | `/settings` | Open the configuration manager in normal operation or after a recoverable configuration failure. During configuration recovery it is the only command available. ENTER saves nested YAML values and requests a silent launcher restart. ESC discards changes. |
 | `/vc FILE` | Submit a file for voice conversion. VC mode is required. |
@@ -138,6 +138,13 @@ continues to validate its own arguments and report command-specific errors.
 | `/stop` | Stop current speech. |
 | `/vram` | Report allocated, reserved, and peak memory for each active component. |
 | `/exit` | Exit the application. |
+
+`/backend left mini` loads a TTS or VC backend into the left slot. Use
+`/backend right soulxsinger` to load a singing backend into the right slot, and
+`/backend right none` to unload it. The right slot accepts singing backends only
+and requires a CECHAR pack with a `sing` voice. Unload the current right
+backend before selecting a replacement. Celune will not unload the last loaded
+slot. A left-side VC backend temporarily masks right-side singing.
 
 `/help` hides commands that the current backend cannot use, so the list is a
 capability report rather than a fixed promise. Unknown commands are logged as a

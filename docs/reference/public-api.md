@@ -166,6 +166,8 @@ optional duration. The Textual UI registers this callback automatically.
 | `set_backend(spec) -> bool` | Request a backend change. |
 | `set_backend_and_wait(spec, timeout=30.0) -> bool` | Change backend and wait for completion. |
 | `set_backend_async(spec, timeout=30.0) -> bool` | Async backend change. |
+| `set_backend_slot(slot, backend_name) -> bool` | Load a registered backend into one slot or unload it. |
+| `set_backend_slot_async(slot, backend_name) -> bool` | Async form of `set_backend_slot`. |
 | `set_cevoice(bundle) -> bool` | Request a CEVOICE/CECHAR change. |
 | `set_cevoice_and_wait(bundle, timeout=30.0) -> bool` | Change character pack and wait for completion. |
 | `set_cevoice_async(bundle, timeout=30.0) -> bool` | Async character-pack change. |
@@ -176,6 +178,25 @@ optional duration. The Textual UI registers this callback automatically.
 | `effective_voice_prompt` | Read the prompt after backend capability filtering. |
 | `voice_prompt` | Get/set the active voice prompt. |
 | `set_voice_prompt` through agent/API surfaces | Use the validated runtime property rather than mutating backend internals. |
+
+`set_backend_slot(slot: Literal["left", "right"], backend_name: Optional[str])
+-> bool` loads the registered backend into the
+selected slot. The left slot accepts TTS or VC backends, and the right slot
+accepts singing backends only. Pass `None` or `"none"` to unload that slot.
+Celune rejects an unload that would leave no backend slot available. The right
+slot also requires an active CECHAR pack with a `sing` voice. The method returns
+`True` when the change completes and `False` when it is rejected or fails. A
+successful change interrupts active speech while the slot reloads. Backend
+initialization may download the registered backend's models and dependencies.
+Failed candidates are discarded while an existing slot remains usable.
+`set_backend_slot_async()` has the same arguments and contract without blocking
+the caller's event loop. If a different singing backend already occupies the
+right slot, unload it before loading its replacement.
+
+```python
+await engine.set_backend_slot_async("right", "soulxsinger")
+engine.set_backend_slot("right", "none")
+```
 
 Reload calls coordinate with component locks and the CEDTS worker. A caller that
 needs to speak immediately after a change should await the `*_and_wait()` or

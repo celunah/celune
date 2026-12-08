@@ -30,6 +30,7 @@ from celune.ui.log import SelectableRichLog as RichLog
 from celune.i18n import string
 from celune.theme import colors
 from celune.celune import Celune
+from celune.cedts.vpipe import VBackendPipe
 from celune.config import Config
 from celune.utils import discard
 from celune.constants import APP_NAME
@@ -1554,6 +1555,7 @@ class TestUIInteractions:
 
         ui._persona_available = ui.persona_loaded()
         assert ui.normal_input_placeholder() == string("ui.input_placeholder")
+        assert string("ui.input_placeholder") == "Enter text or CESN notation here"
 
         ui.celune = cast(
             Celune,
@@ -1567,6 +1569,32 @@ class TestUIInteractions:
         )
         ui._persona_available = ui.persona_loaded()
         assert ui.normal_input_placeholder() == string("ui.say_placeholder")
+        assert string("ui.say_placeholder") == "Enter text or CESN notation here"
+
+    def test_placeholder_requests_cesn_for_a_right_only_singer(self) -> None:
+        """Require CESN when a singing backend is the only loaded text runtime."""
+        pipe = VBackendPipe()
+        singer = FakeBackend(singing=True)
+        pipe.assign("right", "singing", singer)
+        ui = CeluneUI()
+        ui.input_box = TextArea()
+        ui.style_button = VoiceButton(
+            "Voice",
+            actions=ButtonActions(press=False, hold=False),
+        )
+        ui.resources = cast(Label, None)
+        ui.celune = cast(
+            Celune,
+            SimpleNamespace(
+                config={},
+                backend=None,
+                backend_pipe=pipe,
+                right_backend=singer,
+                vision=None,
+            ),
+        )
+
+        assert ui.normal_input_placeholder() == string("ui.cesn_input_placeholder")
 
     def test_placeholder_uses_voice_changer_text_when_vc_backend_is_selected(
         self,

@@ -1111,7 +1111,19 @@ def get_webui_input_placeholder(
         return string("ui.wait_placeholder")
     if webui_vc_mode_active(celune):
         return string("ui.voice_changer_placeholder")
-    if getattr(getattr(celune, "backend", None), "singing", False):
+    backend_pipe = getattr(celune, "backend_pipe", None)
+    if backend_pipe is not None:
+        singer_only = (
+            backend_pipe.singing_available and not backend_pipe.speech_available
+        )
+    else:
+        active_backend = getattr(celune, "backend", None) or getattr(
+            celune,
+            "right_backend",
+            None,
+        )
+        singer_only = bool(getattr(active_backend, "singing", False))
+    if singer_only:
         return string("ui.cesn_input_placeholder")
     if _webui_persona_input_available(celune):
         return string("ui.say_placeholder")

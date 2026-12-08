@@ -2,7 +2,7 @@
 """Celune's public engine facade."""
 
 import threading
-from typing import Never, Union, ClassVar, Optional, final
+from typing import Never, Union, Literal, ClassVar, Optional, final
 from pathlib import Path
 from collections.abc import Mapping, Callable
 
@@ -638,6 +638,48 @@ class Celune(CeluneStateAccessors):
             timeout: Maximum time to wait for the reload.
         """
         return await core_voice.set_backend_async(self, backend_spec, timeout)
+
+    def set_backend_slot(
+        self,
+        slot: "Literal['left', 'right']",
+        backend_name: "Optional[str]",
+    ) -> "bool":
+        """
+        Load or unload one backend slot and wait for the operation to finish.
+
+        Args:
+            slot: Slot to update, either ``left`` or ``right``.
+            backend_name: Registered backend name, or ``None`` to unload it.
+
+        Returns:
+            bool: Whether the requested slot change completed successfully.
+        """
+        from .core import slots as core_slots
+
+        return core_slots.set_backend_slot(self, slot, backend_name)
+
+    async def set_backend_slot_async(
+        self,
+        slot: "Literal['left', 'right']",
+        backend_name: "Optional[str]",
+    ) -> "bool":
+        """
+        Load or unload one backend slot without blocking the event loop.
+
+        Args:
+            slot: Slot to update, either ``left`` or ``right``.
+            backend_name: Registered backend name, or ``None`` to unload it.
+
+        Returns:
+            bool: Whether the requested slot change completed successfully.
+        """
+        from .core import slots as core_slots
+
+        return await core_slots.set_backend_slot_async(
+            self,
+            slot,
+            backend_name,
+        )
 
     def set_cevoice(self, bundle: "Optional[Union[str, Path]]") -> "bool":
         """

@@ -1621,6 +1621,26 @@ class TestApiWebUI:
 
         assert placeholder == string("ui.say_placeholder")
 
+    def test_webui_placeholder_mentions_text_and_cesn(self) -> None:
+        """Expose both textbox routes in the browser's normal prompt."""
+        celune = cast(
+            Celune,
+            SimpleNamespace(
+                current_voice="balanced",
+                voices=("balanced",),
+                is_in_tutorial=False,
+                locked=False,
+                cur_state="idle",
+                persona_ready=False,
+                config={},
+                backend=SimpleNamespace(singing=False),
+            ),
+        )
+
+        placeholder = webui.get_webui_input_placeholder(celune, False, True)
+
+        assert placeholder == "Enter text or CESN notation here"
+
     def test_webui_singing_placeholder_requests_cesn(self) -> None:
         """Use the CESN prompt in the browser when its backend supports singing."""
         celune = cast(

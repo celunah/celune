@@ -708,6 +708,9 @@ class TestCeluneReload(CeluneCoreTestSupport):
             assert switched_vc_backend.preload_calls == 1  # pylint: disable=E1101
             assert celune.input_mode == "voice_conversion"
             assert core_lifecycle.active_runtime_backend_name(celune) == "counting-vc"
+            assert celune.backend_pipe.left is not None
+            assert celune.backend_pipe.left.kind == "vc"
+            assert celune.backend_pipe.left.backend is switched_vc_backend
             assert celune.model is None
             assert celune.model_name == ""
 
@@ -716,6 +719,9 @@ class TestCeluneReload(CeluneCoreTestSupport):
             assert switched_vc_backend.unload_calls == 1  # pylint: disable=E1101
             assert celune.input_mode == "text_to_speech"
             assert celune.vc_backend is None
+            assert celune.backend_pipe.left is not None
+            assert celune.backend_pipe.left.kind == "tts"
+            assert celune.backend_pipe.left.backend is celune.backend
             assert core_lifecycle.active_runtime_backend_name(celune) == "fake"
             assert celune.tts_backend == "fake"
             assert celune.model is not None

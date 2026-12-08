@@ -492,6 +492,12 @@ def _restore_reload_snapshot(self, snapshot: ReloadSnapshot) -> None:
     self.voice_bundle_is_default = snapshot.voice_bundle_is_default
     self.loaded = snapshot.loaded
     self.cur_state = snapshot.cur_state
+    if snapshot.input_mode == "voice_conversion" and snapshot.vc_backend is not None:
+        self.backend_pipe.assign("left", "vc", snapshot.vc_backend)
+    elif snapshot.backend is not None:
+        self.backend_pipe.assign("left", "tts", snapshot.backend)
+    else:
+        self.backend_pipe.clear("left")
 
 
 def _rebuild_reload_snapshot_runtime(self, snapshot: ReloadSnapshot) -> None:
@@ -710,6 +716,11 @@ def _hot_reload_backend_impl(
                 fatal=None,
                 **candidate_kwargs,
             )
+            self.backend_pipe.validate_assignment(
+                "left",
+                "tts",
+                candidate_backend,
+            )
             if not _track_reload_backend(self, candidate_backend):
                 close_backend(candidate_backend)
                 return False
@@ -770,11 +781,17 @@ def _hot_reload_backend_impl(
                 else type(candidate_backend)
             )
             self._backend_kwargs = dict(candidate_kwargs)
+            self.backend_pipe.assign("left", "tts", candidate_backend)
         else:
             candidate_vc_backend = resolve_vc_backend(
                 self,
                 cast(VCBackendSpec, normalized_backend_spec),
                 log=self.log_callback,
+            )
+            self.backend_pipe.validate_assignment(
+                "left",
+                "vc",
+                candidate_vc_backend,
             )
             if not _track_reload_backend(self, candidate_vc_backend):
                 close_backend(candidate_vc_backend)
@@ -803,6 +820,7 @@ def _hot_reload_backend_impl(
             self.input_mode = "voice_conversion"
             self.model = None
             self.model_name = ""
+            self.backend_pipe.assign("left", "vc", candidate_vc_backend)
 
         _release_reload_snapshot(self, snapshot)
         if backend_target == "tts" and self.use_normalization:
