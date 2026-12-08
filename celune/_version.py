@@ -15,7 +15,7 @@ from .vcs import (
 
 REVISION = _get_revision(Path(__file__).resolve().parent.parent)
 VERSION = "5.3.0"
-EXTRA_IDENTIFIER: str = ""
+EXTRA_IDENTIFIER: str = "vpipe.unified"
 
 
 def _is_annotated_release(path: Path, version: str) -> bool:
