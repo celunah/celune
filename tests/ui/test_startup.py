@@ -1346,6 +1346,12 @@ class TestUIStartup:
                 ),
                 mock.patch.object(ui, "query", return_value=[]),
                 mock.patch.object(ui, "set_interval"),
+                mock.patch.object(
+                    ui_app,
+                    "main_window_log_path",
+                    return_value=Path("celune.log"),
+                    create=True,
+                ),
                 mock.patch.object(ui, "set_focus") as set_focus,
                 mock.patch.object(ui, "call_after_refresh"),
                 mock.patch.object(ui, "safe_status"),
