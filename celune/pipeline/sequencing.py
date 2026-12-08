@@ -3,12 +3,12 @@
 
 from __future__ import annotations
 
-import threading
 import contextvars
-from dataclasses import dataclass, field, replace
-from collections import deque, OrderedDict
+import threading
+from collections import OrderedDict, deque
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Optional
 
 from ..dataclasses.pipeline import SpeechRequest
@@ -26,7 +26,6 @@ _current_speech_sequence: contextvars.ContextVar[Optional[tuple[int, int]]] = (
 class _SequenceEntry:
     """Mutable state for one submitted speech request."""
 
-    sequence_id: int
     host_playback: bool
     request: SpeechRequest
     generation_done: bool = False
@@ -60,7 +59,6 @@ class SpeechPipelineSequencer:
                 self._next_sequence_id = max(self._next_sequence_id, sequence_id)
             if sequence_id not in self._entries:
                 self._entries[sequence_id] = _SequenceEntry(
-                    sequence_id,
                     request.play_audio and request.audio_capture_queue is None,
                     request,
                 )
@@ -112,7 +110,6 @@ class SpeechPipelineSequencer:
 
     def route_chunk(
         self,
-        _engine: Celune,
         source_id: int,
         enqueue: Callable[[], bool],
     ) -> Optional[bool]:
@@ -237,7 +234,7 @@ class SpeechPipelineSequencer:
             for source_id in missing_done:
                 queue_playback_done(engine, source_id)
         if next_sequence is not None:
-            self._flush_active(engine, next_sequence)
+            self._flush_active(next_sequence)
         if should_release:
             from .buffering import release_pipeline
 
@@ -260,7 +257,7 @@ class SpeechPipelineSequencer:
             if entry.generation_done and not entry.source_ids:
                 next_sequence, should_release = self._retire_ready_locked()
         if next_sequence is not None:
-            self._flush_active(engine, next_sequence)
+            self._flush_active(next_sequence)
         if should_release:
             from .buffering import release_pipeline
 
@@ -300,7 +297,7 @@ class SpeechPipelineSequencer:
         should_release = not self._entries and self._pipeline_owned
         return next_sequence, should_release
 
-    def _flush_active(self, _engine: Celune, sequence_id: int) -> None:
+    def _flush_active(self, sequence_id: int) -> None:
         """Flush a promoted request's staged chunks in their original order."""
         with self._lock:
             entry = self._entries.get(sequence_id)
@@ -339,9 +336,5 @@ def speech_request_context(
 
 
 def get_speech_sequencer(engine: Celune) -> SpeechPipelineSequencer:
-    """Return the engine-owned speech sequencer, creating it for lightweight fakes."""
-    sequencer = getattr(engine, "speech_sequencer", None)
-    if not isinstance(sequencer, SpeechPipelineSequencer):
-        sequencer = SpeechPipelineSequencer()
-        engine.speech_sequencer = sequencer
-    return sequencer
+    """Return the engine-owned speech sequencer initialized with pipeline state."""
+    return engine.speech_sequencer

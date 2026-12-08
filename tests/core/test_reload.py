@@ -5,28 +5,28 @@ import asyncio
 import weakref
 import threading
 import contextlib
+from types import SimpleNamespace, MappingProxyType
+from typing import Optional, cast
 from pathlib import Path
 from unittest import mock
 from functools import partial
-from typing import Optional, cast
-from types import SimpleNamespace, MappingProxyType
 
 import pytest
 from transformers.modeling_utils import PreTrainedModel
 from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
-from celune.celune import Celune
-from celune.utils import discard
 from celune.core import sleep as core_sleep
 from celune.core import voice as core_voice
 from celune.core import reload as core_reload
 from celune.core import loading as core_loading
-from celune.typing.common import JSONSerializable
 from celune.core import lifecycle as core_lifecycle
+from celune.utils import discard
+from celune.celune import Celune
 from celune.exceptions import WarmupError, BackendError
+from celune.typing.common import JSONSerializable
 
-from .fixtures import CeluneCoreTestSupport
 from ..support import FakeGlow, FakeBackend, FakeVCBackend, patch_owner
+from .fixtures import CeluneCoreTestSupport
 
 
 class TestCeluneReload(CeluneCoreTestSupport):
@@ -1252,6 +1252,24 @@ class TestCeluneReload(CeluneCoreTestSupport):
         assert getattr(celune.glow, "fatal_called") is False  # noqa: B009
         celune.error_callback.assert_not_called()
 
+    def test_left_buffer_speed_alias_uses_the_per_slot_estimate(
+        self,
+        request: pytest.FixtureRequest,
+    ) -> None:
+        """Keep the legacy left-slot attribute backed by the per-slot map."""
+        celune = self._make_celune(request, {})
+
+        celune.smart_buffer_generation_speed = 1.2
+        assert celune.smart_buffer_generation_speeds["left"] == 1.2
+        celune.smart_buffer_generation_speeds["right"] = 0.8
+        celune.smart_buffer_generation_speed = 0.9
+        assert celune.smart_buffer_generation_speed == 0.9
+        assert celune.smart_buffer_generation_speeds["left"] == 0.9
+
+        celune.smart_buffer_generation_speed = None
+        assert "left" not in celune.smart_buffer_generation_speeds
+        assert celune.smart_buffer_generation_speeds["right"] == 0.8
+
     def test_unload_runtime_state_clears_models_without_cuda(
         self, request: pytest.FixtureRequest
     ) -> None:
@@ -1277,6 +1295,32 @@ class TestCeluneReload(CeluneCoreTestSupport):
         assert celune.llm is None
         assert celune.tokenizer is None
         assert celune.backend.model is None
+
+    def test_unload_runtime_state_uses_one_policy_for_each_backend_slot(
+        self,
+        request: pytest.FixtureRequest,
+    ) -> None:
+        """Apply identical model-unload policy to TTS, singing, and VC slots."""
+        celune = self._make_celune(request, {})
+        assert celune.backend is not None
+        right_backend = FakeBackend(singing=True)
+        vc_backend = FakeVCBackend(log=lambda _message, _severity="info": None)
+        celune.right_backend = right_backend
+        celune.vc_backend = vc_backend
+
+        with (
+            mock.patch.object(celune.backend, "unload_model") as left_unload,
+            mock.patch.object(right_backend, "unload_model") as right_unload,
+            mock.patch.object(vc_backend, "unload_model") as vc_unload,
+            mock.patch(
+                "celune.core.lifecycle.torch.cuda.is_available", return_value=False
+            ),
+        ):
+            celune.unload_runtime_state(release_cuda_cache=False)
+
+        left_unload.assert_called_once_with(release_cuda_cache=False)
+        right_unload.assert_called_once_with(release_cuda_cache=False)
+        vc_unload.assert_called_once_with(release_cuda_cache=False)
 
     def test_unload_runtime_state_runs_model_close_hooks(
         self, request: pytest.FixtureRequest

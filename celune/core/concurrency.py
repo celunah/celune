@@ -6,13 +6,13 @@ from __future__ import annotations
 import heapq
 import asyncio
 import itertools
-import contextlib
 import threading
+import contextlib
 import contextvars
 from enum import IntEnum
 from types import TracebackType
-from typing import Optional, Self
-from collections.abc import Callable, Generator, Sequence
+from typing import Self, Optional
+from collections.abc import Callable, Sequence, Generator
 
 from ..typing.locks import (
     ComponentLockName,
@@ -76,7 +76,8 @@ class PriorityInferenceScheduler:
                 heapq.heappush(self._waiters, waiter)
                 while not self._can_acquire(waiter, priority, lane_key):
                     self._condition.wait()
-                heapq.heappop(self._waiters)
+                self._waiters.remove(waiter)
+                heapq.heapify(self._waiters)
                 if priority is InferencePriority.PERSONA:
                     self._persona_owner = thread_id
                     self._persona_depth = 1

@@ -30,8 +30,8 @@ from celune.typing.aliases import AudioChunk
 from celune.backends.vc.base import CeluneVCBackend
 from celune.core.concurrency import ComponentLockManager, PriorityInferenceScheduler
 from celune.backends.tts.base import CeluneBackend
-from celune.dataclasses.pipeline import AudioOutput, VoiceConversionRequest
 from celune.pipeline.sequencing import SpeechPipelineSequencer
+from celune.dataclasses.pipeline import AudioOutput, VoiceConversionRequest
 
 if TYPE_CHECKING:
     from celune.celune import Celune
@@ -337,7 +337,6 @@ def make_pipeline_engine() -> SimpleNamespace:
     engine._current_sr = None
     engine.audio_unavailable = False
     engine._audio_unavailable = False
-    engine.smart_buffer_generation_speed = None
     engine.smart_buffer_generation_speeds = {}
     engine.smart_buffer_target_seconds = 0.0
     engine.playback_buffer_seconds = 0.0

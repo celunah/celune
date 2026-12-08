@@ -2,32 +2,25 @@
 """Celune's public engine facade."""
 
 import threading
+from typing import Never, Union, ClassVar, Optional, final
 from pathlib import Path
 from collections.abc import Mapping, Callable
-from typing import Never, Union, ClassVar, Optional, final
 
 import numpy as np
 
-from .config import Config
 from . import vc as core_vc
-from .typing.aliases import LogLevel
+from .rpc import DiscordPresence
 from .core import agent as core_agent
 from .core import sleep as core_sleep
 from .core import voice as core_voice
-from .typing.modes import BackendMode
 from .core import reload as core_reload
 from .core import speech as core_speech
 from .core import loading as core_loading
-from .agent.routing import AgentInputRouter
 from .core import callbacks as core_callbacks
 from .core import lifecycle as core_lifecycle
-from .typing.pipeline import SpeechStreamQueue
-from .dataclasses.events import StateChangedEvent
-from .typing.common import JSON, JSONSerializable
-from .typing.events import EventName, EventPayload
 from .core import conversation as core_conversation
+from .config import Config
 from .constants import DEFAULT_TARGET_CHUNK_LENGTH_SECONDS
-from .dataclasses.pipeline import AudioOutput, CaptionPlaybackState
 from .typing.agent import (
     AgentTool,
     AgentTaskConfig,
@@ -35,27 +28,34 @@ from .typing.agent import (
     AgentToolSelector,
     AgentClassificationResult,
 )
+from .typing.modes import BackendMode
+from .agent.routing import AgentInputRouter
 from .typing.celune import (
+    ToastCallback,
+    TTSBackendSpec,
     CaptionCallback,
     CoreBackendSpec,
-    TTSBackendSpec,
     MessageCallback,
-    ToastCallback,
     ProgressCallback,
     InputStateCallback,
     CeluneStateAccessors,
     VoiceLockStateCallback,
     CaptionProgressCallback,
 )
+from .typing.common import JSON, JSONSerializable
+from .typing.events import EventName, EventPayload
+from .typing.aliases import LogLevel
+from .typing.pipeline import SpeechStreamQueue
 from .dataclasses.celune import (
     CELUNE_CONSTANT_PROPERTIES,
     CELUNE_FORWARDED_PROPERTIES,
 )
+from .dataclasses.events import StateChangedEvent
+from .dataclasses.pipeline import AudioOutput, CaptionPlaybackState
 from .dataclasses.properties import (
     bind_constant_properties,
     bind_forwarded_properties,
 )
-from .rpc import DiscordPresence
 
 npt = np.typing
 
@@ -75,7 +75,7 @@ class Celune(CeluneStateAccessors):
     _normalizer_load_epoch: int
     _next_playback_source_id: int
     _playback_source_statuses: dict[int, str]
-    _playback_source_meta: dict[int, dict[str, Union[str, float]]]
+    _playback_source_meta: dict[int, dict[str, Union[str, int, float]]]
     _playback_caption_states: dict[int, CaptionPlaybackState]
     _discord_presence: Optional[DiscordPresence]
 
@@ -109,7 +109,7 @@ class Celune(CeluneStateAccessors):
         self._playback_source_statuses = value
 
     @property
-    def playback_source_meta(self) -> dict[int, dict[str, Union[str, float]]]:
+    def playback_source_meta(self) -> dict[int, dict[str, Union[str, int, float]]]:
         """Return metadata for queued playback sources."""
         metadata = getattr(self, "_playback_source_meta", None)
         if metadata is None:
@@ -120,7 +120,7 @@ class Celune(CeluneStateAccessors):
     @playback_source_meta.setter
     def playback_source_meta(
         self,
-        value: dict[int, dict[str, Union[str, float]]],
+        value: dict[int, dict[str, Union[str, int, float]]],
     ) -> None:
         """Replace the playback source metadata map."""
         self._playback_source_meta = value

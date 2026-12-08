@@ -9,40 +9,25 @@ import asyncio
 import pathlib
 import datetime
 import collections.abc
-from collections.abc import Callable
-from dataclasses import replace
 from typing import TYPE_CHECKING, Literal, Optional, cast
+from dataclasses import replace
+from collections.abc import Callable
 
-import torch
 import numpy as np
+import torch
 import pyrubberband as rb
 
-from ..paths import outputs_dir
-from ..backends.tts.base import CeluneBackend
-from .timing import monotonic_time
-from ..i18n import string, tagged_string
-from ..constants import BASE_SR, APP_NAME
-from ..typing.common import JSONSerializable
-from ..typing.aliases import AudioChunk, AudioChunks
-from ..utils import format_number, format_error_message
-from ..persona.conversation import effective_voice_prompt
-from ..audio.dsp import (
-    soften,
-    to_48khz,
-    is_silent_utterance,
-    StreamingPedalboardReverb,
-)
 from ..cesn import format_cesn_error, prepare_synthesis_chunks
-from ..dataclasses.pipeline import SpeechTiming, SpeechRequest
+from ..i18n import string, tagged_string
 from ..vram import is_cuda_out_of_memory, release_cuda_after_oom
-from ..metadata import write_celune_flac, celune_metadata_payload
-from ..exceptions import CESNError, BackendError, NotAvailableError
-from ..core.concurrency import InferencePriority, run_in_daemon_thread
+from ..paths import outputs_dir
+from ..utils import format_number, format_error_message
 from .output import (
     format_stat_duration,
     _output_filename_prefix,
     _output_filename_fragment,
 )
+from .timing import monotonic_time
 from .captions import (
     playback_source_meta,
     caption_tracking_modes,
@@ -55,6 +40,7 @@ from .captions import (
     build_caption_alignment_sections,
     record_caption_playback_audio_chunk,
 )
+from ..metadata import write_celune_flac, celune_metadata_payload
 from .buffering import (
     acquire_pipeline,
     release_pipeline,
@@ -64,11 +50,25 @@ from .buffering import (
     smart_buffer_target_seconds,
     flush_buffered_speech_chunks,
 )
+from ..audio.dsp import (
+    StreamingPedalboardReverb,
+    soften,
+    to_48khz,
+    is_silent_utterance,
+)
+from ..constants import BASE_SR, APP_NAME
 from .submission import (
     split_text,
     play_prepared_speech,
     finish_tutorial_audio_capture,
 )
+from ..exceptions import CESNError, BackendError, NotAvailableError
+from ..typing.common import JSONSerializable
+from ..typing.aliases import AudioChunk, AudioChunks
+from ..core.concurrency import InferencePriority, run_in_daemon_thread
+from ..backends.tts.base import CeluneBackend
+from ..dataclasses.pipeline import SpeechTiming, SpeechRequest
+from ..persona.conversation import effective_voice_prompt
 
 if TYPE_CHECKING:
     from ..celune import Celune
@@ -1273,30 +1273,27 @@ async def _run_generation_request(
     caption_worker: Optional[CaptionAlignmentWorker],
     reload_language_model: collections.abc.Callable[[Optional[str]], None],
 ) -> None:
-    """Run one request independently and retire it without releasing other work."""
+    """Run one slot-ordered request and retire it without releasing other work."""
     from .sequencing import get_speech_sequencer, speech_request_context
 
     sequence_id = request.sequence_id
     if sequence_id is None:
         return
     sequencer = get_speech_sequencer(engine)
-    with engine.say_lock:
-        engine.active_speech_requests[sequence_id] = request
-        engine._active_speech_generation = request.generation
-        engine._active_speech_request_id = request.request_id
-        if engine.cur_state not in {"speaking", "error"}:
-            engine.cur_state = "generating"
 
     try:
-        with speech_request_context(engine, sequence_id):
-            await run_in_daemon_thread(
-                lambda: _process_generation_request_in_slot(
-                    engine,
-                    request,
-                    caption_worker,
-                    reload_language_model,
+        if request.cancel_event is not None and request.cancel_event.is_set():
+            _finish_cancelled_speech_request(engine, request)
+        else:
+            with speech_request_context(engine, sequence_id):
+                await run_in_daemon_thread(
+                    lambda: _process_generation_request_in_slot(
+                        engine,
+                        request,
+                        caption_worker,
+                        reload_language_model,
+                    )
                 )
-            )
     except Exception as error:
         if request.stream_queue is not None:
             request.stream_queue.put(error)
@@ -1342,11 +1339,33 @@ async def _run_generation_request(
             recover_failed_backend(engine, backend_slot="right")
 
 
+async def _generation_slot_worker(
+    engine: Celune,
+    request_queue: asyncio.Queue[Optional[SpeechRequest]],
+    caption_worker: Optional[CaptionAlignmentWorker],
+    reload_language_model: collections.abc.Callable[[Optional[str]], None],
+) -> None:
+    """Drain one synthesis slot in FIFO order without queued request threads."""
+    while True:
+        request = await request_queue.get()
+        try:
+            if request is None:
+                return
+            await _run_generation_request(
+                engine,
+                request,
+                caption_worker,
+                reload_language_model,
+            )
+        finally:
+            request_queue.task_done()
+
+
 async def generation_worker_job(
     engine: Celune,
     reload_language_model: collections.abc.Callable[[Optional[str]], None],
 ) -> None:
-    """Dispatch speech requests concurrently and preserve ordered playback.
+    """Drain each synthesis slot FIFO and preserve ordered host playback.
 
     Args:
         engine: Runtime that owns the generation queue and playback state.
@@ -1361,14 +1380,30 @@ async def generation_worker_job(
         caption_worker = CaptionAlignmentWorker(engine.log, engine.log_level)
 
     sequencer = get_speech_sequencer(engine)
-    active_tasks: set[asyncio.Task[None]] = set()
+    slot_queues: dict[str, asyncio.Queue[Optional[SpeechRequest]]] = {
+        "left": asyncio.Queue(),
+        "right": asyncio.Queue(),
+    }
+    slot_workers = tuple(
+        asyncio.create_task(
+            _generation_slot_worker(
+                engine,
+                request_queue,
+                caption_worker,
+                reload_language_model,
+            ),
+            name=f"celune-generation-{backend_slot}",
+        )
+        for backend_slot, request_queue in slot_queues.items()
+    )
     while True:
         item = await run_in_daemon_thread(engine.text_queue.get)
         engine.regenerate = False
 
         if item is engine.sentinel:
-            if active_tasks:
-                await asyncio.gather(*tuple(active_tasks))
+            for request_queue in slot_queues.values():
+                request_queue.put_nowait(None)
+            await asyncio.gather(*slot_workers)
             if caption_worker is not None:
                 await run_in_daemon_thread(
                     lambda: caption_worker.close(
@@ -1448,13 +1483,10 @@ async def generation_worker_job(
             sequencer.generation_finished(engine, sequence_id)
             continue
 
-        task = asyncio.create_task(
-            _run_generation_request(
-                engine,
-                request,
-                caption_worker,
-                reload_language_model,
-            )
-        )
-        active_tasks.add(task)
-        task.add_done_callback(active_tasks.discard)
+        with engine.say_lock:
+            engine.active_speech_requests[sequence_id] = request
+            engine._active_speech_generation = request.generation
+            engine._active_speech_request_id = request.request_id
+            if engine.cur_state not in {"speaking", "error"}:
+                engine.cur_state = "generating"
+        slot_queues[request.backend_slot].put_nowait(request)

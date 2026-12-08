@@ -10,32 +10,25 @@ import sounddevice as sd
 from transformers.modeling_utils import PreTrainedModel
 from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
-
-from ..config import Config
 from ..chroma import AudioRGBGlow
-from ..cedts.vpipe import VBackendPipe
+from ..config import Config
 from .cevoice import CEVoicePersona
+from .pipeline import SpeechRequest, CaptionPlaybackState
+from ..audio.dsp import StreamingPedalboardReverb
 from ..constants import PipelineStates
+from .properties import ConstantPropertySpec, ForwardedPropertySpec
+from ..backends.vc import CeluneVCBackend
+from ..cedts.vpipe import VBackendPipe
 from ..backends.tts import CeluneBackend
 from ..persona.impl import PersonaClient
-from ..pipeline.sequencing import SpeechPipelineSequencer
-from ..backends.vc import CeluneVCBackend
-from .pipeline import CaptionPlaybackState, SpeechRequest
-from ..typing.backends import BackendModel
-from ..audio.dsp import StreamingPedalboardReverb
-from ..typing.common import JSON, JSONSerializable
-from ..typing.aliases import LogLevel, AudioChunks
-from ..typing.modes import BackendMode, OperationState
-from ..extensions.manager import CeluneExtensionManager
 from ..typing.locks import ComponentLockOwner, ComponentBusyResult
-from .properties import ConstantPropertySpec, ForwardedPropertySpec
-from ..core.concurrency import ComponentLockManager, PriorityInferenceScheduler
+from ..typing.modes import BackendMode, OperationState
 from ..typing.celune import (
     IdleCallback,
     ErrorCallback,
+    ToastCallback,
     CaptionCallback,
     MessageCallback,
-    ToastCallback,
     VCBackendRecipe,
     ProgressCallback,
     TTSBackendRecipe,
@@ -45,6 +38,12 @@ from ..typing.celune import (
     VoiceLockStateCallback,
     CaptionProgressCallback,
 )
+from ..typing.common import JSON, JSONSerializable
+from ..typing.aliases import LogLevel, AudioChunks
+from ..typing.backends import BackendModel
+from ..core.concurrency import ComponentLockManager, PriorityInferenceScheduler
+from ..extensions.manager import CeluneExtensionManager
+from ..pipeline.sequencing import SpeechPipelineSequencer
 
 
 @dataclass
@@ -145,7 +144,7 @@ class CelunePipelineState:
     playback_generation: int = 0
     next_playback_source_id: int = 0
     playback_source_statuses: dict[int, str] = field(default_factory=dict)
-    playback_source_meta: dict[int, dict[str, Union[str, float]]] = field(
+    playback_source_meta: dict[int, dict[str, Union[str, int, float]]] = field(
         default_factory=dict
     )
     playback_caption_states: dict[int, CaptionPlaybackState] = field(
@@ -182,7 +181,6 @@ class CeluneAudioState:
     audio_unavailable: bool = False
     can_use_rubberband: bool = True
     speed: float = 1.0
-    smart_buffer_generation_speed: Optional[float] = None
     smart_buffer_generation_speeds: dict[str, float] = field(default_factory=dict)
     smart_buffer_target_seconds: float = 0.0
     playback_buffer_seconds: float = 0.0
@@ -459,11 +457,6 @@ CELUNE_FORWARDED_PROPERTIES = (
     ForwardedPropertySpec("_audio_unavailable", "_audio_state", "audio_unavailable"),
     ForwardedPropertySpec("can_use_rubberband", "_audio_state", "can_use_rubberband"),
     ForwardedPropertySpec("speed", "_audio_state", "speed"),
-    ForwardedPropertySpec(
-        "smart_buffer_generation_speed",
-        "_audio_state",
-        "smart_buffer_generation_speed",
-    ),
     ForwardedPropertySpec(
         "smart_buffer_generation_speeds",
         "_audio_state",

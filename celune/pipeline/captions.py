@@ -1322,7 +1322,7 @@ def current_playback_status(engine: Celune) -> Optional[str]:
 
 def playback_source_meta(
     engine: Celune,
-) -> dict[int, dict[str, Union[str, float]]]:
+) -> dict[int, dict[str, Union[str, int, float]]]:
     """Return per-source mixer metadata such as kind, gain state, and progress."""
     meta = getattr(engine, "playback_source_meta", None)
     if isinstance(meta, dict):
@@ -1457,7 +1457,7 @@ def register_playback_source(
         "async_caption_audio": "true" if async_caption_audio else "",
     }
     if sequence_id is not None:
-        playback_source_meta(engine)[source_id]["sequence_id"] = float(sequence_id)
+        playback_source_meta(engine)[source_id]["sequence_id"] = sequence_id
         from .sequencing import get_speech_sequencer
 
         get_speech_sequencer(engine).register_source(sequence_id, source_id)
@@ -1680,7 +1680,7 @@ def notify_speech_playback_finished(engine: Celune, source_id: int) -> None:
     if not isinstance(source_meta, dict) or source_meta.get("kind") != "speech":
         return
     sequence_value = source_meta.get("sequence_id")
-    if isinstance(sequence_value, float):
+    if isinstance(sequence_value, int):
         from .sequencing import get_speech_sequencer
 
         get_speech_sequencer(engine).source_finished(engine, source_id)

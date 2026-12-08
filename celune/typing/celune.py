@@ -22,14 +22,15 @@ if TYPE_CHECKING:
     import sounddevice as sd
 
     from ..api import CloudflaredQuickTunnel
+    from ..rpc import DiscordPresence
     from .locks import ComponentLockOwner, ComponentBusyResult
     from ..chroma import AudioRGBGlow
     from .aliases import AudioChunks
     from ..audio.dsp import StreamingPedalboardReverb
     from ..constants import PipelineStates
     from ..backends.vc import CeluneVCBackend
-    from ..backends.tts import BackendModel, CeluneBackend
     from ..cedts.vpipe import VBackendPipe
+    from ..backends.tts import BackendModel, CeluneBackend
     from ..persona.impl import PersonaClient
     from ..agent.routing import AgentInputRouter
     from ..agent.runtime import (
@@ -41,8 +42,6 @@ if TYPE_CHECKING:
     from ..persona.memory import PersonaMemoryStore
     from ..persona.emotion import PersonaEmotionAnalyzer
     from ..core.concurrency import ComponentLockManager, PriorityInferenceScheduler
-    from ..pipeline.sequencing import SpeechPipelineSequencer
-    from ..rpc import DiscordPresence
     from ..extensions.events import EventDispatcher
     from ..dataclasses.celune import (
         CeluneAudioState,
@@ -55,7 +54,8 @@ if TYPE_CHECKING:
     )
     from ..extensions.manager import CeluneExtensionManager
     from ..dataclasses.cevoice import CEVoicePersona
-    from ..dataclasses.pipeline import CaptionPlaybackState, SpeechRequest
+    from ..pipeline.sequencing import SpeechPipelineSequencer
+    from ..dataclasses.pipeline import SpeechRequest, CaptionPlaybackState
 
 
 type GenerationKwarg = Union[torch.Tensor, int, bool, None]
@@ -327,7 +327,7 @@ class CeluneStateAccessors:
     _playback_source_statuses: dict[int, str]
     _speech_status_restore: dict[int, str]
     _maintain_status_after_playback: bool
-    _playback_source_meta: dict[int, dict[str, Union[str, float]]]
+    _playback_source_meta: dict[int, dict[str, Union[str, int, float]]]
     _playback_caption_states: dict[int, CaptionPlaybackState]
     _caption_source_id: Optional[int]
     _discord_presence: Optional[DiscordPresence]
@@ -351,7 +351,20 @@ class CeluneStateAccessors:
     _audio_unavailable: bool
     can_use_rubberband: bool
     speed: float
-    smart_buffer_generation_speed: Optional[float]
+
+    @property
+    def smart_buffer_generation_speed(self) -> Optional[float]:
+        """Return the legacy alias for the left-slot estimate."""
+        return self.smart_buffer_generation_speeds.get("left")
+
+    @smart_buffer_generation_speed.setter
+    def smart_buffer_generation_speed(self, value: Optional[float]) -> None:
+        """Update the left-slot estimate through its canonical per-slot map."""
+        if value is None:
+            self.smart_buffer_generation_speeds.pop("left", None)
+        else:
+            self.smart_buffer_generation_speeds["left"] = value
+
     smart_buffer_generation_speeds: dict[str, float]
     smart_buffer_target_seconds: float
     playback_buffer_seconds: float

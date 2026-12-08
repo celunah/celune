@@ -323,7 +323,6 @@ def queue_playback_chunk(
         from .sequencing import get_speech_sequencer
 
         staged = get_speech_sequencer(engine).route_chunk(
-            engine,
             source_id,
             lambda: queue_playback_chunk(
                 engine,
@@ -492,7 +491,7 @@ def queue_playback_done(
 
         source_meta = playback_source_meta(engine).get(source_id)
         managed = isinstance(source_meta, dict) and isinstance(
-            source_meta.get("sequence_id"), float
+            source_meta.get("sequence_id"), int
         )
         if managed:
             release_pipeline_when_finished = False
@@ -616,7 +615,7 @@ def flush_buffered_speech_chunks(
     if not pushed_audio:
         source_meta = playback_source_meta(engine).get(source_id)
         sequenced = isinstance(source_meta, dict) and isinstance(
-            source_meta.get("sequence_id"), float
+            source_meta.get("sequence_id"), int
         )
         if play_audio:
             if caption_text is not None:
@@ -753,8 +752,6 @@ def _smart_buffer_speed_estimate(
     with engine.say_lock:
         speeds = getattr(engine, "smart_buffer_generation_speeds", {})
         previous = speeds.get(backend_slot) if isinstance(speeds, dict) else None
-        if previous is None and backend_slot == "left":
-            previous = getattr(engine, "smart_buffer_generation_speed", None)
     if isinstance(previous, (int, float)) and previous > 0.0:
         return float(previous)
     return None
@@ -816,15 +813,11 @@ def remember_smart_buffer_speed(
             speeds = {}
             engine.smart_buffer_generation_speeds = speeds
         previous = speeds.get(backend_slot)
-        if previous is None and backend_slot == "left":
-            previous = getattr(engine, "smart_buffer_generation_speed", None)
         if isinstance(previous, (int, float)) and previous > 0.0:
             generation_speed = (float(previous) * (1.0 - SMART_BUFFER_SMOOTHING)) + (
                 generation_speed * SMART_BUFFER_SMOOTHING
             )
         speeds[backend_slot] = generation_speed
-        if backend_slot == "left":
-            engine.smart_buffer_generation_speed = generation_speed
 
 
 class PlaybackContentionMonitor:

@@ -1381,22 +1381,23 @@ def _unload_runtime_state_impl(
     """Unload models and optional normalization state to regain memory."""
     from .reload import dispose_backend, shutdown_backend, unload_backend_model
 
+    def teardown_backend(
+        backend: Union[CeluneBackend, CeluneVCBackend],
+    ) -> None:
+        """Apply the shared runtime teardown policy to one backend."""
+        if self.exit_requested:
+            shutdown_backend(backend, release_cuda_cache)
+        elif close_backends:
+            dispose_backend(backend, release_cuda_cache=release_cuda_cache)
+        else:
+            unload_backend_model(backend, release_cuda_cache)
+
     discard(self, "model")
     if self.backend is not None:
-        if self.exit_requested:
-            shutdown_backend(self.backend, release_cuda_cache)
-        elif close_backends:
-            dispose_backend(self.backend, release_cuda_cache=release_cuda_cache)
-        else:
-            unload_backend_model(self.backend, release_cuda_cache)
+        teardown_backend(self.backend)
 
     if self.right_backend is not None and self.right_backend is not self.backend:
-        if self.exit_requested:
-            shutdown_backend(self.right_backend, release_cuda_cache)
-        elif close_backends:
-            dispose_backend(self.right_backend, release_cuda_cache=release_cuda_cache)
-        else:
-            unload_backend_model(self.right_backend, release_cuda_cache)
+        teardown_backend(self.right_backend)
 
     if close_backends or self.exit_requested:
         left_slot = self.backend_pipe.left
@@ -1406,12 +1407,7 @@ def _unload_runtime_state_impl(
             self.backend_pipe.clear("right")
 
     if include_vc and self.vc_backend is not None:
-        if self.exit_requested:
-            shutdown_backend(self.vc_backend, release_cuda_cache)
-        elif close_backends:
-            dispose_backend(self.vc_backend, release_cuda_cache=release_cuda_cache)
-        else:
-            unload_backend_model(self.vc_backend, release_cuda_cache)
+        teardown_backend(self.vc_backend)
 
     if include_normalizer:
         unload_normalizer_components(self)

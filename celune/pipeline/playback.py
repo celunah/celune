@@ -13,33 +13,24 @@ import pathlib
 import threading
 import contextlib
 import collections.abc
+from typing import TYPE_CHECKING, Union, Optional, cast
 from collections import deque
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Union, Optional, cast
 
-import torch
 import numpy as np
+import torch
 import sounddevice as sd
 
 from ..i18n import string
-from ..event_bus import runtime_event_bus
-from ..typing.aliases import AudioChunk
-from ..config import resolve_audio_device
-from ..constants import BASE_SR, APP_NAME
-from ..exceptions import NotAvailableError
-from ..analysis import schedule_voice_analysis
-from ..core.concurrency import run_in_daemon_thread
 from ..paths import outputs_dir
 from ..utils import discard, clear_queue, format_number, format_error_message
-from ..dataclasses.pipeline import SpeechTiming, PlaybackChunk, PlaybackSourceDone
-from ..audio.dsp import error_signal, working_signal, sleeping_signal, readiness_signal
-from .sequencing import get_speech_sequencer
 from .timing import (
     SFX_DUCK_GAIN,
     SFX_DUCK_FADE_SECONDS,
     PIPELINE_CPU_YIELD_SECONDS,
     monotonic_time,
 )
+from ..config import resolve_audio_device
 from .captions import (
     playback_source_meta,
     next_playback_source_id,
@@ -48,10 +39,11 @@ from .captions import (
     register_playback_source,
     update_playback_progress,
     register_overlay_playback,
+    set_playback_source_status,
     clear_playback_source_status,
     notify_speech_playback_finished,
-    set_playback_source_status,
 )
+from ..analysis import schedule_voice_analysis
 from .buffering import (
     PlaybackContentionMonitor,
     acquire_pipeline,
@@ -62,6 +54,14 @@ from .buffering import (
     dequeue_playback_item,
     should_apply_contention_buffering,
 )
+from ..audio.dsp import error_signal, working_signal, sleeping_signal, readiness_signal
+from ..constants import BASE_SR, APP_NAME
+from ..event_bus import runtime_event_bus
+from .sequencing import get_speech_sequencer
+from ..exceptions import NotAvailableError
+from ..typing.aliases import AudioChunk
+from ..core.concurrency import run_in_daemon_thread
+from ..dataclasses.pipeline import SpeechTiming, PlaybackChunk, PlaybackSourceDone
 
 if TYPE_CHECKING:
     from ..celune import Celune
@@ -105,7 +105,7 @@ def apply_source_gain(
     speech_active: bool,
     block_seconds: float,
     engine: Celune,
-    source_meta: Optional[dict[str, Union[str, float]]] = None,
+    source_meta: Optional[dict[str, Union[str, int, float]]] = None,
 ) -> AudioChunk:
     """Apply ducking and smooth gain ramps for one mixer source block."""
     meta = (
@@ -1110,7 +1110,7 @@ async def playback_worker_job(engine: Celune) -> None:
         if (
             not done
             and kind == "speech"
-            and isinstance(metadata.get("sequence_id"), float)
+            and isinstance(metadata.get("sequence_id"), int)
             and metadata.get("host_started") != 1.0
         ):
             metadata["host_started"] = 1.0
@@ -1469,10 +1469,8 @@ async def playback_worker_job(engine: Celune) -> None:
                 if blocks
                 and (
                     not isinstance(playback_meta.get(source_id), dict)
-                    or not isinstance(
-                        playback_meta[source_id].get("sequence_id"), float
-                    )
-                    or int(playback_meta[source_id]["sequence_id"]) == active_sequence
+                    or not isinstance(playback_meta[source_id].get("sequence_id"), int)
+                    or playback_meta[source_id]["sequence_id"] == active_sequence
                 )
             }
             ready_ids = list(active_source_buffers)
