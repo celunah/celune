@@ -16,6 +16,7 @@ from celune.celune import Celune
 from celune.chroma import AudioRGBGlow
 from celune.pipeline import buffering, generation
 from celune.constants import BASE_SR, PipelineStates
+from celune.typing.pipeline import SpeechStreamQueue
 from celune.core.concurrency import InferencePriority, PriorityInferenceScheduler
 from celune.pipeline.captions import (
     CaptionAlignmentWorker,
@@ -119,6 +120,80 @@ def test_pause_starts_after_source_completion_and_gates_later_host_audio() -> No
     assert later_audio_started.wait(timeout=1.0)
     assert sequencer.active_sequence == second.sequence_id
     sequencer.invalidate()
+
+
+def test_cancel_during_host_pause_promotes_later_host_audio() -> None:
+    """Cancel an inter-utterance pause without stranding later host audio."""
+    engine = cast(Celune, make_pipeline_engine())
+    sequencer = get_speech_sequencer(engine)
+    cancel_event = threading.Event()
+    first = sequencer.register_request(
+        SpeechRequest(
+            "first",
+            "first",
+            pipeline_reserved=False,
+            cancel_event=cancel_event,
+            pause=5.0,
+        )
+    )
+    second = sequencer.register_request(
+        SpeechRequest("second", "second", pipeline_reserved=False)
+    )
+    assert first.sequence_id is not None
+    assert second.sequence_id is not None
+    register_playback_source(
+        engine,
+        1,
+        kind="speech",
+        sequence_id=first.sequence_id,
+    )
+    register_playback_source(
+        engine,
+        2,
+        kind="speech",
+        sequence_id=second.sequence_id,
+    )
+    engine.playback_source_meta[1]["total_frames"] = 2400
+    later_audio_started = threading.Event()
+    assert sequencer.route_done(1, lambda: True) is None
+    assert sequencer.route_chunk(
+        2,
+        lambda: later_audio_started.set() or True,
+    )
+
+    sequencer.generation_finished(engine, first.sequence_id)
+    sequencer.source_finished(engine, 1)
+    assert not later_audio_started.wait(timeout=0.03)
+    cancel_event.set()
+    assert later_audio_started.wait(timeout=1.0)
+    assert sequencer.active_sequence == second.sequence_id
+    sequencer.invalidate()
+
+
+def test_client_only_pause_does_not_delay_stream_completion() -> None:
+    """A client stream finishes without waiting for a host-only pause."""
+    engine = cast(Celune, make_pipeline_engine())
+    sequencer = get_speech_sequencer(engine)
+    stream_queue: SpeechStreamQueue = queue.Queue()
+    stream_queue.put(None)
+    request = sequencer.register_request(
+        SpeechRequest(
+            "client-only",
+            "client-only",
+            pipeline_reserved=False,
+            play_audio=False,
+            stream_queue=stream_queue,
+            pause=5.0,
+        )
+    )
+    assert request.sequence_id is not None
+
+    started_at = time.monotonic()
+    sequencer.generation_finished(engine, request.sequence_id)
+
+    assert time.monotonic() - started_at < 1.0
+    assert stream_queue.get_nowait() is None
+    assert not sequencer.has_pending
 
 
 def test_speech_sequencer_drops_chunks_for_cancelled_staged_request() -> None:
