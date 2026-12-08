@@ -15,7 +15,6 @@ import pytest
 
 from celune import i18n, cevoice
 from celune.api import CloudflaredQuickTunnel
-from celune.constants import APP_NAME
 from celune.core import voice as core_voice
 from celune.core import reload as core_reload
 from celune.core import loading as core_loading
@@ -30,6 +29,7 @@ from celune.agent import (
 from celune.utils import discard
 from celune.celune import Celune
 from celune.config import Config
+from celune.constants import APP_NAME
 from celune.exceptions import BackendError, CEDTSTimeoutError
 from celune.persona.impl import persona_quantization
 from celune.typing.agent import (
@@ -54,6 +54,15 @@ from celune.pipeline.submission import handle_audio_input, convert_audio_input
 
 from ..support import FakeGlow, FakeBackend, FakeVCBackend, patch_owner
 from .fixtures import CeluneCoreTestSupport
+
+
+class LegacyWorkerBackend(FakeBackend):
+    """Fake a singing backend connected through a legacy CEDTS worker."""
+
+    @property
+    def cedts_version(self) -> tuple[int, int]:
+        """Return the negotiated legacy worker protocol version."""
+        return (1, 5)
 
 
 class TestCeluneRuntime(CeluneCoreTestSupport):
@@ -1109,6 +1118,64 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
         assert celune.loaded
         assert not celune.say("speech is unavailable")
         warmup.assert_called_once()
+
+    @pytest.mark.parametrize("left_tts_loads", [True, False])
+    def test_legacy_worker_cannot_be_loaded_into_the_right_slot(
+        self,
+        request: pytest.FixtureRequest,
+        left_tts_loads: bool,
+    ) -> None:
+        """Reject legacy singing on right while preserving or failing startup safely."""
+        left_backend = FakeBackend()
+        legacy_singer = LegacyWorkerBackend(singing=True)
+        with (
+            mock.patch("celune.core.lifecycle.AudioRGBGlow", FakeGlow),
+            mock.patch("celune.core.lifecycle.default_loader", return_value=None),
+            mock.patch(
+                "celune.core.lifecycle.persona_is_available", return_value=False
+            ),
+        ):
+            celune = Celune(
+                config={"discord_presence": False},
+                tts_backend=left_backend,
+                right_backend=legacy_singer,
+            )
+            request.addfinalizer(partial(self._close_celune, celune))
+
+        celune.setup_extensions = mock.Mock()
+        if not left_tts_loads:
+            left_backend.preload_models = mock.Mock(
+                side_effect=RuntimeError("left TTS worker failed")
+            )
+        legacy_singer.preload_models = mock.Mock()
+        legacy_singer.load_default_model = mock.Mock()
+        warmup = patch_owner(request, core_loading, "warmup", return_value=True)
+        patch_owner(request, core_voice, "_reject_singing_backend", return_value=False)
+        patch_owner(request, core_loading, "_start_configured_api")
+        patch_owner(request, core_loading, "_play_readiness_signal_after_persona_load")
+
+        with (
+            mock.patch("celune.core.loading.threading.Thread") as thread_cls,
+            mock.patch("celune.core.loading.validate_runtime", return_value=True),
+            mock.patch("celune.core.loading.vram_profile_fits", return_value=True),
+            mock.patch("celune.core.loading.validate_vram_preset", return_value=None),
+        ):
+            thread_cls.return_value.start = mock.Mock()
+            assert celune.load(skip_runtime_check=True) is left_tts_loads
+
+        legacy_singer.preload_models.assert_not_called()
+        legacy_singer.load_default_model.assert_not_called()
+        assert (celune.backend_pipe.left is not None) is left_tts_loads
+        if celune.backend_pipe.left is not None:
+            assert celune.backend_pipe.left.backend is left_backend
+        assert celune.backend_pipe.right is None
+        assert celune.right_backend is None
+        assert celune.loaded is left_tts_loads
+        assert cast(FakeGlow, celune.glow).fatal_called == (not left_tts_loads)
+        if left_tts_loads:
+            warmup.assert_called_once()
+        else:
+            warmup.assert_not_called()
 
     def test_startup_is_fatal_when_both_backend_slots_fail(
         self, request: pytest.FixtureRequest

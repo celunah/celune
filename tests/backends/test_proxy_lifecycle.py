@@ -5,26 +5,26 @@ import io
 import os
 import time
 import threading
-import subprocess
 import contextlib
-from pathlib import Path
-from unittest import mock
+import subprocess
 from types import SimpleNamespace
 from typing import IO, Optional, cast
+from pathlib import Path
+from unittest import mock
 from collections import OrderedDict, deque
 from collections.abc import Callable, Generator
 
 import pytest
 
-from celune.utils import discard
 from celune.cedts import remote, worker
+from celune.utils import discard
 from celune.exceptions import (
     CEDTSError,
     BackendError,
     CEDTSEOFError,
+    CEDTSStreamError,
     CEDTSTimeoutError,
     CEDTSProtocolError,
-    CEDTSStreamError,
 )
 from celune.typing.worker import (
     WorkerValue,
@@ -51,7 +51,7 @@ from celune.backends.environment import (
     BackendEnvironment,
 )
 
-from .fixtures import initialize_cancellation_state, make_shutdown_proxy
+from .fixtures import make_shutdown_proxy, initialize_cancellation_state
 from .backend_processes import ShutdownProcess
 
 
@@ -1697,14 +1697,18 @@ class TestBackendProxyLifecycle:
         assert error_packet["reply_to"] == "hello-id"
 
     def test_legacy_handshake_fallback_is_narrowly_scoped(self) -> None:
-        """Retry strict 1.5 peers only when they reject the unacknowledged hello."""
+        """Try exact 1.x versions only after the 2.0 hello is rejected pre-ack."""
         proxy = object.__new__(remote.RemoteBackendProxy)
         proxy._handshake_acknowledged = False
         proxy._worker_exit_error = mock.Mock(
             return_value=CEDTSStreamError("invalid client")
         )
         proxy._handshake = mock.Mock(
-            side_effect=[CEDTSProtocolError("unsupported version"), None]
+            side_effect=[
+                CEDTSProtocolError("unsupported version"),
+                CEDTSProtocolError("legacy 1.5 rejected"),
+                None,
+            ]
         )
         proxy._restart_worker_for_legacy_handshake = mock.Mock()
         proxy._report_transport_error = mock.Mock()
@@ -1714,11 +1718,12 @@ class TestBackendProxyLifecycle:
             {},
         )
 
-        proxy._restart_worker_for_legacy_handshake.assert_called_once()
         assert proxy._handshake.call_args_list == [
             mock.call(),
-            mock.call(legacy_only=True),
+            mock.call(legacy_version=(1, 5)),
+            mock.call(legacy_version=(1, 4)),
         ]
+        assert proxy._restart_worker_for_legacy_handshake.call_count == 2
 
         proxy._handshake_acknowledged = True
         proxy._handshake = mock.Mock(side_effect=CEDTSProtocolError("backend error"))
@@ -1783,7 +1788,70 @@ class TestBackendProxyLifecycle:
         ]
         assert send_packet.call_args.kwargs["cedts_version"] == (2, 0)
         assert proxy._cedts_version == (1, 5)
+        assert proxy.cedts_version == (1, 5)
         assert proxy._negotiated_capabilities["streaming"] is True
+
+    def test_remote_vc_proxy_exposes_its_worker_version(self) -> None:
+        """Let core slot eligibility inspect a proxied VC worker version."""
+        proxy = object.__new__(remote.RemoteVCBackendProxy)
+        proxy._worker = cast(
+            remote.RemoteBackendProxy,
+            SimpleNamespace(cedts_version=(1, 4)),
+        )
+
+        assert proxy.cedts_version == (1, 4)
+
+    def test_remote_proxy_frames_a_strict_legacy_minor_exactly(self) -> None:
+        """Use the selected legacy minor in its hello envelope and offer."""
+        version = (1, 0)
+        stream = io.BytesIO()
+        send_message(
+            stream,
+            build_packet(
+                "hello_ack",
+                "handshake",
+                cast(
+                    dict[str, WorkerValue],
+                    {
+                        "cedts_version": list(version),
+                        "capabilities": remote.CORE_CAPABILITIES,
+                    },
+                ),
+                reply_to="hello-id",
+                cedts_version=version,
+            ),
+        )
+        send_message(
+            stream,
+            build_packet(
+                "ready",
+                "ready",
+                {"capabilities": remote.CORE_CAPABILITIES},
+                reply_to="hello-id",
+                cedts_version=version,
+            ),
+        )
+        stream.seek(0)
+        proxy = object.__new__(remote.RemoteBackendProxy)
+        proxy._process = cast(
+            subprocess.Popen[bytes],
+            SimpleNamespace(stdin=io.BytesIO(), stdout=stream),
+        )
+        proxy._binary_input = None
+        proxy._received_message_ids = OrderedDict()
+        proxy._worker_stderr = deque()
+        proxy._worker_stderr_lock = threading.Lock()
+        with mock.patch.object(
+            proxy,
+            "_send_packet",
+            return_value="hello-id",
+        ) as send_packet:
+            proxy._handshake(legacy_version=version)
+
+        hello_arguments = send_packet.call_args.args[3]
+        assert hello_arguments["versions"] == [[1, 0]]
+        assert send_packet.call_args.kwargs["cedts_version"] == version
+        assert proxy.cedts_version == version
 
     def test_remote_proxy_forwards_fatal_events_during_handshake(self) -> None:
         """Verify fatal worker events remain out-of-band during capability negotiation."""

@@ -4,11 +4,12 @@
 from __future__ import annotations
 
 import threading
+from typing import Union, Literal, Optional
 from dataclasses import dataclass
-from typing import Literal, Optional, Union
 
-from ..backends.tts.base import CeluneBackend
+from .protocol import CEDTS_VERSION, SUPPORTED_CEDTS_VERSIONS
 from ..backends.vc.base import CeluneVCBackend
+from ..backends.tts.base import CeluneBackend
 
 __all__ = ["BackendSlot", "BackendSlotKind", "BackendSlotName", "VBackendPipe"]
 
@@ -49,10 +50,12 @@ class VBackendPipe:
 
     @property
     def right_enabled(self) -> bool:
-        """Return whether the right slot is routable under the left-slot rules."""
+        """Return whether a current-version singer is routable."""
         with self._lock:
-            return self._right is not None and not (
-                self._left is not None and self._left.kind == "vc"
+            return (
+                self._right is not None
+                and _supports_unified_vpipe(self._right.backend)
+                and not (self._left is not None and self._left.kind == "vc")
             )
 
     @property
@@ -69,17 +72,17 @@ class VBackendPipe:
 
     @property
     def safe(self) -> bool:
-        """Return whether at least one backend slot is loaded."""
+        """Return whether at least one transport-compatible slot is loaded."""
         with self._lock:
-            return self._left is not None or self._right is not None
+            return self._left is not None or self.right_enabled
 
-    def assign(
+    def validate_assignment(
         self,
         name: BackendSlotName,
         kind: BackendSlotKind,
         backend: SlotBackend,
     ) -> None:
-        """Assign a loaded backend after validating its slot role."""
+        """Validate slot role and the worker transport version it requires."""
         if name == "left":
             is_tts = (
                 kind == "tts"
@@ -96,6 +99,20 @@ class VBackendPipe:
         ):
             raise ValueError("right slot accepts singing backends only")
 
+        worker_version = _backend_worker_version(backend)
+        if worker_version not in SUPPORTED_CEDTS_VERSIONS:
+            raise ValueError("backend worker uses an unsupported CEDTS version")
+        if name == "right" and worker_version != CEDTS_VERSION:
+            raise ValueError("right slot requires a CEDTS 2.0 worker")
+
+    def assign(
+        self,
+        name: BackendSlotName,
+        kind: BackendSlotKind,
+        backend: SlotBackend,
+    ) -> None:
+        """Assign a loaded backend after validating its slot role and worker."""
+        self.validate_assignment(name, kind, backend)
         slot = BackendSlot(name, kind, backend)
         with self._lock:
             if name == "left":
@@ -114,15 +131,9 @@ class VBackendPipe:
     def resolve(
         self,
         operation: Literal["say", "sing", "convert"],
-        cedts_version: tuple[int, int],
     ) -> Optional[BackendSlot]:
-        """Resolve an operation without exposing the right slot to CEDTS 1.x."""
-        major, minor = cedts_version
+        """Resolve a core operation to its committed V-pipe slot."""
         with self._lock:
-            if major == 1:
-                return self._left
-            if major != 2 or minor != 0:
-                return None
             if operation == "sing":
                 return self._right if self.right_enabled else None
             if operation == "convert":
@@ -132,3 +143,24 @@ class VBackendPipe:
                     else None
                 )
             return self._left if self.speech_available else None
+
+
+def _backend_worker_version(backend: SlotBackend) -> Optional[tuple[int, int]]:
+    """Return a validated worker version, treating in-process backends as current."""
+    version = getattr(backend, "cedts_version", CEDTS_VERSION)
+    if not isinstance(version, tuple) or len(version) != 2:
+        return None
+    major, minor = version
+    if (
+        not isinstance(major, int)
+        or isinstance(major, bool)
+        or not isinstance(minor, int)
+        or isinstance(minor, bool)
+    ):
+        return None
+    return major, minor
+
+
+def _supports_unified_vpipe(backend: SlotBackend) -> bool:
+    """Return whether the assigned worker uses the CEDTS 2.0 transport."""
+    return _backend_worker_version(backend) == CEDTS_VERSION

@@ -208,11 +208,13 @@ async form.
 | `run_agent_route(route: AgentClassificationResult) -> bool` | Execute one classified agent route through the shared runtime. |
 | `reset_persona_conversation() -> None` | Clear Persona history, summary, and pending attachments. |
 
-In CEDTS 2.0, `say()` selects the left TTS slot and `sing()` selects the right
-singing slot. A loaded left VC backend masks singing until it is unloaded or
-replaced. A right-only runtime can sing but cannot speak. The methods remain
-available when their selected slot is unavailable and return `False` when a
-request cannot be queued. `pause` is a finite, non-negative duration in
+Celune core routes `say()` to the left TTS slot and `sing()` to the right
+singing slot, independently of worker protocol version. Legacy CEDTS 1.x
+workers can serve the left slot; a worker in the right slot must negotiate
+CEDTS 2.0. A loaded left VC backend masks singing until it is unloaded or
+replaced. A right-only runtime can sing but cannot speak. The public methods
+remain available when their selected slot is unavailable and return `False`
+when a request cannot be queued. `pause` is a finite, non-negative duration in
 seconds: `pause=0.2` means 200 ms. For host playback it starts after that
 utterance's source-local completion and delays later host audio. Streaming
 clients receive their audio terminal marker without waiting for the host pause.

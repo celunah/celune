@@ -35,8 +35,6 @@ from starlette import types, concurrency, datastructures
 from starlette.middleware import base as middleware_base
 
 from . import __version__
-from .backends.tts.base import CeluneBackend
-from .cedts.protocol import CEDTS_VERSION
 from .ui import resources as ui_resources
 from .mcp import (
     mcp_app,
@@ -50,12 +48,11 @@ from .utils import discard, format_error_message
 from .webui import actions as webactions
 from .webui import runtime as webui
 from .celune import Celune
-from .event_bus import EventSubscription, runtime_event_bus
 from .server import auth as server_auth
 from .server import jobs as server_jobs
-from .server.request_limits import UploadRequestBodyLimitMiddleware
 from .audio.dsp import resample_audio
 from .constants import BASE_SR, APP_NAME
+from .event_bus import EventSubscription, runtime_event_bus
 from .exceptions import (
     ModelConsentDeclined,
     ModelConsentRequired,
@@ -84,8 +81,8 @@ from .server.jobs import (
     SpeechJob,
     TaskEvent,
     TaskSubscription,
-    collect_speech_job,
     TaskSubscriptionLimitExceeded,
+    collect_speech_job,
 )
 from .typing.common import JSONSerializable
 from .webui.actions import (
@@ -105,6 +102,15 @@ from .webui.runtime import (
     get_webui_input_placeholder,
     subscribe_webui_timed_updates,
 )
+from .audio.encoding import (
+    flac_bytes,
+    audio_bytes,
+    audio_payload,
+    stream_headers,
+    audio_media_type,
+    flac_stream_parts,
+)
+from .server.runtime import require_celune, voice_conversion_mode_active
 from .server.session import ServerSession, server_session
 from .dataclasses.asr import WhisperSegment
 from .typing.registry import ModelMetadata
@@ -124,17 +130,10 @@ from .server.constants import (
     WEBUI_AUTH_PATH,
     MAX_PENDING_SPEECH_JOBS,
 )
+from .backends.tts.base import CeluneBackend
 from .pipeline.playback import force_stop_streamed_speech
 from .pipeline.submission import prepare_playback_audio
-from .audio.encoding import (
-    audio_bytes,
-    audio_media_type,
-    audio_payload,
-    flac_bytes,
-    flac_stream_parts,
-    stream_headers,
-)
-from .server.runtime import require_celune, voice_conversion_mode_active
+from .server.request_limits import UploadRequestBodyLimitMiddleware
 
 Callable = abc.Callable
 Iterator = abc.Iterator
@@ -626,7 +625,7 @@ def _resolve_operation_backend(
     """Return the committed backend that can perform one speech operation."""
     pipe = getattr(celune, "backend_pipe", None)
     if pipe is not None:
-        resolved = pipe.resolve(operation, CEDTS_VERSION)
+        resolved = pipe.resolve(operation)
         backend = None if resolved is None else resolved.backend
     elif operation == "sing":
         backend = getattr(celune, "right_backend", None)

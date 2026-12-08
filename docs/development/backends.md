@@ -118,12 +118,15 @@ selected for the left. Selecting both forms is rejected as ambiguous. The
 configuration contract is documented in
 [Configuration](../user-guide/configuration.md#tts-vc-and-singing-slots).
 
-`VBackendPipe.resolve` enforces left-only access for 1.x callers. Current core
-surfaces use 2.0 routing: `say` selects left TTS and `sing` selects the right
-singer. Both public methods remain present when an operation is unavailable.
+Core operations always route by role: `say` selects left TTS and `sing`
+selects the right singer. The negotiated worker version constrains slot
+assignment instead of changing public operation routing: legacy 1.x workers
+can serve only the left slot, while the right slot requires a CEDTS 2.0 worker.
+In-process backends have no worker connection and use the current runtime
+contract. Both public methods remain present when an operation is unavailable.
 See the [Python API](../reference/public-api.md#speech-and-persona) for call
 signatures and the [CEDTS transport contract](../formats/cedts.md) for
-per-worker version negotiation.
+per-worker version negotiation and compatibility.
 
 ### Concurrent synthesis and ordered playback
 

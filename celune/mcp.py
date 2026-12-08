@@ -3,39 +3,38 @@
 
 from __future__ import annotations
 
-import asyncio
-import ipaddress
 import math
 import time
 import uuid
+import asyncio
+import ipaddress
+from typing import TYPE_CHECKING, Union, Literal, Optional
 from pathlib import Path
-from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Literal, Union, Optional
+from collections.abc import AsyncGenerator
 
 import psutil
 import mcp.server as mcp_server
 import mcp.server.mcpserver as mcp_mcpserver
-import mcp.server.mcpserver.exceptions as mcp_exceptions
 import mcp.server.transport_security as mcp_transport_security
-from starlette.responses import Response
+import mcp.server.mcpserver.exceptions as mcp_exceptions
 from starlette.types import Send, Scope, ASGIApp, Receive
+from starlette.responses import Response
 
-from .cedts.protocol import CEDTS_VERSION
-from .i18n import string
-from .typing.common import JSONSerializable
-from .event_bus import runtime_event_bus
-from .backends.tts import BACKENDS
-from .backends.vc import VC_BACKENDS
-from .exceptions import CEVoiceError
 from .cesn import validate_singing_notation
-from .typing.pipeline import SpeechStreamQueue
+from .i18n import string
 from .cevoice import CEVoice, bundled_voices_dir
+from .event_bus import runtime_event_bus
+from .exceptions import CEVoiceError
+from .backends.vc import VC_BACKENDS
+from .backends.tts import BACKENDS
+from .typing.common import JSONSerializable
+from .typing.pipeline import SpeechStreamQueue
 from .core.concurrency import run_in_daemon_thread
 
 if TYPE_CHECKING:
-    from .backends.tts.base import CeluneBackend
     from .celune import Celune
+    from .backends.tts.base import CeluneBackend
 
 MCPServer = mcp_server.MCPServer
 Audio = mcp_mcpserver.Audio
@@ -191,7 +190,7 @@ def _resolve_speech_backend(
     operation: Literal["say", "sing"] = "sing" if singing else "say"
     pipe = getattr(engine, "backend_pipe", None)
     if pipe is not None:
-        resolved = pipe.resolve(operation, CEDTS_VERSION)
+        resolved = pipe.resolve(operation)
         backend = None if resolved is None else resolved.backend
     elif singing:
         backend = getattr(engine, "right_backend", None)

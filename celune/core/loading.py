@@ -8,34 +8,17 @@ import os
 import time
 import threading
 import contextlib
+from typing import Optional, cast
 from functools import partial
 from collections import deque
-from typing import Optional, cast
 
 import torch
 from transformers.modeling_utils import PreTrainedModel
 from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
 from . import lifecycle
-from ..constants import APP_NAME
-from ..typing.aliases import LogLevel
 from ..i18n import string, tagged_string
-from ..terminal import set_terminal_status, supports_ansi
-from ..backends.tts import CeluneBackend
-from ..persona.impl import persona_enabled
-from ..dataclasses.events import ReadyEvent
-from .concurrency import run_in_daemon_thread
-from ..registry.other import NORMALIZER_MODEL_ID
-from ..pipeline.output import saved_output_speech_seconds
-from ..runtime import validate_runtime, log_runtime_banner
-from ..typing.celune import Generative, NormalizerTokenizer
-from ..modeling import normalizer_device, load_normalizer_components
-from ..pipeline.playback import (
-    force_stop_speech as force_stop_pipeline,
-    force_stop_speech_request,
-)
 from ..vram import vram_profile_fits, resolve_vram_preset, validate_vram_preset
-from ..cevoice import default_loader, bundle_display_name, announce_default_bundle
 from ..utils import (
     discard,
     format_error,
@@ -45,6 +28,11 @@ from ..utils import (
     format_error_message,
     initialize_language_detector,
 )
+from ..cevoice import default_loader, bundle_display_name, announce_default_bundle
+from ..runtime import validate_runtime, log_runtime_banner
+from ..modeling import normalizer_device, load_normalizer_components
+from ..terminal import supports_ansi, set_terminal_status
+from ..constants import APP_NAME
 from ..exceptions import (
     WarmupError,
     BackendError,
@@ -53,6 +41,20 @@ from ..exceptions import (
     ModelConsentRequired,
     InvalidCharacterError,
 )
+from .concurrency import run_in_daemon_thread
+from ..backends.tts import CeluneBackend
+from ..persona.impl import persona_enabled
+from ..typing.celune import Generative, NormalizerTokenizer
+from ..registry.other import NORMALIZER_MODEL_ID
+from ..typing.aliases import LogLevel
+from ..pipeline.output import saved_output_speech_seconds
+from ..pipeline.playback import (
+    force_stop_speech as force_stop_pipeline,
+)
+from ..pipeline.playback import (
+    force_stop_speech_request,
+)
+from ..dataclasses.events import ReadyEvent
 
 
 async def force_stop_speech_async(self) -> bool:
@@ -353,6 +355,11 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
     right_model_loaded = False
     if self.right_backend is not None:
         try:
+            self.backend_pipe.validate_assignment(
+                "right",
+                "singing",
+                self.right_backend,
+            )
             self.right_backend.preload_models()
             self.right_backend.load_default_model()
             right_model_loaded = True

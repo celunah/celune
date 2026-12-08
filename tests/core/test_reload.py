@@ -29,6 +29,18 @@ from ..support import FakeGlow, FakeBackend, FakeVCBackend, patch_owner
 from .fixtures import CeluneCoreTestSupport
 
 
+class LegacyWorkerBackend(FakeBackend):
+    """Fake a singing backend connected through a legacy CEDTS worker."""
+
+    @property
+    def cedts_version(self) -> tuple[int, int]:
+        """Return the negotiated legacy worker protocol version."""
+        return (1, 5)
+
+    def close(self) -> None:
+        """Provide a worker cleanup hook for rejected candidates."""
+
+
 class TestCeluneReload(CeluneCoreTestSupport):
     """Exercise backend reload behavior of the Celune core."""
 
@@ -78,6 +90,34 @@ class TestCeluneReload(CeluneCoreTestSupport):
         assert celune.backend.model is celune.model
         assert celune.model_name == "fake/balanced"
         assert celune.cur_state == "idle"
+
+    def test_right_recreation_rejects_legacy_worker_before_disposing_current(
+        self,
+        request: pytest.FixtureRequest,
+    ) -> None:
+        """Keep the active singer when its replacement has legacy transport."""
+        celune = self._make_celune(request, {})
+        current_backend = FakeBackend(singing=True)
+        celune.right_backend = current_backend
+        celune._right_backend_spec = FakeBackend
+        celune.backend_pipe.assign("right", "singing", current_backend)
+
+        candidate_backend = LegacyWorkerBackend(singing=True)
+        with (
+            mock.patch.object(candidate_backend, "close") as close_backend,
+            mock.patch(
+                "celune.core.reload.resolve_tts_backend",
+                return_value=candidate_backend,
+            ),
+            pytest.raises(ValueError, match="requires a CEDTS 2.0 worker"),
+        ):
+            core_reload.recreate_right_backend(celune)
+
+        close_backend.assert_called_once_with()
+        assert celune.right_backend is current_backend
+        right_slot = celune.backend_pipe.right
+        assert right_slot is not None
+        assert right_slot.backend is current_backend
 
     def test_failed_backend_recovery_stays_recoverable_when_reload_cannot_start(
         self,

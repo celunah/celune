@@ -115,9 +115,10 @@ core callback capability is currently false.
 The proxy first offers CEDTS 2.0 and legacy 1.x versions in one 2.0-framed
 hello. A strict pre-2.0 worker can reject that envelope before acknowledging
 it. Only in that unacknowledged case, the proxy restarts the worker and retries
-with a 1.5-framed hello offering only 1.5. It does not downgrade after a
-successful acknowledgement or after ordinary backend errors. Handshake events
-sent between `hello_ack` and `ready` are forwarded without losing their order.
+with one exact legacy version at a time, newest first from 1.5 through 1.0.
+It does not downgrade after a successful acknowledgement or after ordinary
+backend errors. Handshake events sent between `hello_ack` and `ready` are
+forwarded without losing their order.
 
 Legacy minor versions retain their distinct schemas. Versions 1.0 and 1.1 do
 not carry CESN source offsets on errors. Version 1.2 adds optional paired
@@ -127,6 +128,22 @@ source offsets. Version 1.3 adds the worker-to-core `metadata` event. Version
 under operation `protocol`. Version 1.5 uses operation `heartbeat` instead.
 Versions before 1.4 do not use heartbeats. Version 2.0 uses the current
 heartbeat operation name `heartbeat`.
+
+## Worker compatibility with runtime slots
+
+CEDTS version is negotiated independently for each backend worker connection.
+A worker using CEDTS 1.x retains the legacy single-worker contract and can be
+assigned only to the core's left slot. The right singing slot requires a worker
+that negotiated CEDTS 2.0. In-process backends do not use a worker connection
+and are governed by the current core runtime contract.
+
+CEDTS does not route speech operations. Celune core owns V-pipe assignment and
+request routing: `say` targets left TTS, `sing` targets the right singing
+slot, and voice conversion targets left VC. Public `say` and `sing` interfaces
+are independent of worker protocol version. A legacy worker on the left does
+not change public API availability, and it cannot be used to satisfy the right
+singing slot. A loaded left VC backend masks right singing regardless of worker
+version.
 
 Before reading the initial hello, the worker waits up to ten seconds for the
 complete control packet and its empty binary boundary. If no control bytes

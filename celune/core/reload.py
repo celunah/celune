@@ -6,33 +6,28 @@ from __future__ import annotations
 
 import time
 import contextlib
+from typing import TYPE_CHECKING, Union, Literal, Optional, cast
 from pathlib import Path
 from dataclasses import dataclass
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Literal, Union, Optional, cast
 
 from transformers.modeling_utils import PreTrainedModel
 
 from . import lifecycle
-from ..constants import APP_NAME
 from ..i18n import string, tagged_string
-from ..typing.backends import BackendModel
-from ..typing.common import JSONSerializable
-from ..dataclasses.cevoice import CEVoicePersona
-from ..utils import available, format_error_message
-from ..backends.environment import backend_manifest
-from ..backends.tts import CeluneBackend, resolve_backend
-from ..exceptions import WarmupError, BackendError, NotAvailableError
 from ..vram import (
     VramPreset,
     resolve_vram_preset,
     is_cuda_out_of_memory,
     release_cuda_after_oom,
 )
+from ..utils import available, format_error_message
 from ..config import (
     config_bool,
     config_value,
     config_backend_options,
+)
+from ..config import (
     inference_mode as config_inference_mode,
 )
 from ..cevoice import (
@@ -48,10 +43,15 @@ from .lifecycle import (
     _core_backend_target,
     tts_quantization_enabled,
 )
+from ..constants import APP_NAME
+from ..exceptions import WarmupError, BackendError, NotAvailableError
 from ..backends.vc import (
     CeluneVCBackend,
+)
+from ..backends.vc import (
     resolve_vc_backend as create_vc_backend,
 )
+from ..backends.tts import CeluneBackend, resolve_backend
 from ..typing.celune import (
     VCBackendSpec,
     TTSBackendSpec,
@@ -59,13 +59,16 @@ from ..typing.celune import (
     MessageCallback,
     ReleasableObject,
 )
+from ..typing.common import JSONSerializable
+from ..typing.backends import BackendModel
 from ..dataclasses.events import (
     VoiceChangedEvent,
     CharacterLoadedEvent,
     CharacterChangedEvent,
     CharacterUnloadedEvent,
 )
-
+from ..dataclasses.cevoice import CEVoicePersona
+from ..backends.environment import backend_manifest
 
 if TYPE_CHECKING:
     # for some bizarre reason Codex decided to shove this import at the bottom of this file
@@ -279,6 +282,15 @@ def recreate_right_backend(self) -> bool:
     if not candidate_backend.singing:
         close_backend(candidate_backend)
         raise BackendError("right slot accepts singing backends only")
+    try:
+        self.backend_pipe.validate_assignment(
+            "right",
+            "singing",
+            candidate_backend,
+        )
+    except ValueError:
+        close_backend(candidate_backend)
+        raise
     candidate_backend.bind_fatal(self.fatal)
     previous_backend = self.right_backend
     if previous_backend is not None:

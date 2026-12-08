@@ -10,39 +10,42 @@ import time
 import queue
 import pathlib
 import threading
-from collections.abc import Callable
+from typing import TYPE_CHECKING, Union, Literal, Optional, cast
 from numbers import Real
-from typing import TYPE_CHECKING, Literal, Union, Optional, cast
+from collections.abc import Callable
 
 import numpy as np
 import soundfile as sf
 from iso639 import Lang
 from iso639.exceptions import InvalidLanguageValue, DeprecatedLanguageValue
 
-from ..cevoice import default_loader
-from ..cedts.protocol import CEDTS_VERSION
-from ..i18n import string, tagged_string
-from ..constants import BASE_SR, APP_NAME
-from ..exceptions import NotAvailableError
-from ..cesn import contains_cesn_note_event
-from ..typing.pipeline import SpeechStreamQueue
-from ..core.concurrency import run_in_daemon_thread
-from ..typing.aliases import AudioChunk, AudioChunks
 from ..vc import VC_PLAYBACK_GAIN, normalize_vc_audio
-from ..audio.dsp import split, resample_audio, is_silent_utterance
-from .output import (
-    is_youtube_sfx_url,
-    download_youtube_sfx,
-    format_stat_duration,
-)
+from ..cesn import contains_cesn_note_event
+from ..i18n import string, tagged_string
 from ..utils import (
     rng_replace,
     cesn_to_text,
     is_april_fools,
     detect_language,
     format_error_message,
-    normalize_special_characters,
     strip_reasoning_traces,
+    normalize_special_characters,
+)
+from .output import (
+    is_youtube_sfx_url,
+    download_youtube_sfx,
+    format_stat_duration,
+)
+from ..cevoice import default_loader
+from .captions import (
+    playback_source_meta,
+    next_playback_source_id,
+    register_playback_source,
+    set_playback_source_status,
+    caption_alignment_word_count,
+    clear_playback_source_status,
+    register_overlay_playback_state,
+    merge_empty_caption_alignment_sections,
 )
 from .buffering import (
     release_pipeline,
@@ -51,6 +54,13 @@ from .buffering import (
     acquire_pipeline_result,
     flush_buffered_speech_chunks,
 )
+from ..audio.dsp import split, resample_audio, is_silent_utterance
+from ..constants import BASE_SR, APP_NAME
+from .sequencing import get_speech_sequencer
+from ..exceptions import NotAvailableError
+from ..typing.aliases import AudioChunk, AudioChunks
+from ..typing.pipeline import SpeechStreamQueue
+from ..core.concurrency import run_in_daemon_thread
 from ..dataclasses.pipeline import (
     AudioOutput,
     SpeechTiming,
@@ -60,22 +70,11 @@ from ..dataclasses.pipeline import (
     VoiceConversionRequest,
     CaptionAlignmentSection,
 )
-from .captions import (
-    caption_alignment_word_count,
-    merge_empty_caption_alignment_sections,
-    playback_source_meta,
-    next_playback_source_id,
-    register_playback_source,
-    set_playback_source_status,
-    clear_playback_source_status,
-    register_overlay_playback_state,
-)
-from .sequencing import get_speech_sequencer
 
 if TYPE_CHECKING:
-    from ..backends.tts.base import CeluneBackend
     from ..celune import Celune
     from .captions import CaptionAlignmentWorker
+    from ..backends.tts.base import CeluneBackend
 
 
 def say(
@@ -925,10 +924,7 @@ def _resolve_submission_backend(
     """Resolve the committed runtime that owns the requested operation."""
     pipe = getattr(engine, "backend_pipe", None)
     if pipe is not None:
-        resolved = pipe.resolve(
-            "sing" if backend_slot == "right" else "say",
-            CEDTS_VERSION,
-        )
+        resolved = pipe.resolve("sing" if backend_slot == "right" else "say")
         backend = None if resolved is None else resolved.backend
     else:
         attribute = "right_backend" if backend_slot == "right" else "backend"

@@ -16,9 +16,7 @@ import soundfile as sf
 from fastapi.responses import JSONResponse
 
 from ..cesn import contains_cesn_note_event
-from ..cedts.protocol import CEDTS_VERSION
 from ..i18n import string, tagged_string
-from ..exceptions import AudioUploadLimitError
 from ..ui.app import CeluneUI
 from .runtime import (
     api_log,
@@ -32,15 +30,16 @@ from .runtime import (
     append_webui_error,
     webui_resources_html,
     webui_vc_mode_active,
-    _webui_persona_input_available,
     configure_webui_theme,
     webui_submit_snapshot,
     webui_vc_controls_update,
     webui_audio_waveform_options,
+    _webui_persona_input_available,
     configure_webui_generation_fn_indices,
 )
 from .commands import WebUiCommandHost
 from ..constants import BASE_SR, APP_NAME
+from ..exceptions import AudioUploadLimitError
 from ..typing.api import WebUiUpdate, WebUiAudioValue, WebUiInputAudioValue
 from ..persona.impl import persona_talkback_enabled
 from ..server.runtime import run_async_runtime_call
@@ -275,8 +274,8 @@ def webui_speak(
             getattr(right, "singing", False) or getattr(primary, "singing", False)
         )
     else:
-        speech_available = pipe.resolve("say", CEDTS_VERSION) is not None
-        singing_available = pipe.resolve("sing", CEDTS_VERSION) is not None
+        speech_available = pipe.resolve("say") is not None
+        singing_available = pipe.resolve("sing") is not None
     singing_only = singing_available and not speech_available
     if (
         persona_talkback_enabled(getattr(celune, "config", {}))

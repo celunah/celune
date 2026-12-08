@@ -17,7 +17,6 @@ from collections import OrderedDict, abc, deque
 from dataclasses import replace, dataclass
 
 from ..i18n import string
-from ..event_bus import runtime_event_bus
 from ..paths import (
     runtime_root,
     huggingface_home_dir,
@@ -29,11 +28,11 @@ from ..utils import format_error_message
 from ..cevoice import active_bundle_path
 from .protocol import (
     CEDTS_VERSION,
-    LEGACY_CEDTS_VERSION,
-    SUPPORTED_CEDTS_VERSIONS,
     CORE_CAPABILITIES,
     DEFAULT_CEDTS_LIMITS,
+    LEGACY_CEDTS_VERSION,
     WORKER_TRACEBACK_MARKER,
+    SUPPORTED_CEDTS_VERSIONS,
     HEARTBEAT_INTERVAL_SECONDS,
     CEDTSLimits,
     build_packet,
@@ -49,6 +48,7 @@ from ..terminal import (
     RUNTIME_LOG_FILTER_MESSAGES,
     infer_log_severity,
 )
+from ..event_bus import runtime_event_bus
 from ..exceptions import (
     CEDTSError,
     BackendError,
@@ -509,6 +509,11 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
             and not self._closed
             and self._reader_error is None
         )
+
+    @property
+    def cedts_version(self) -> tuple[int, int]:
+        """Return the version negotiated with this backend worker."""
+        return self._cedts_version
 
     def _start_worker(
         self,
@@ -1499,7 +1504,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         log: LogCallback,
         backend_kwargs: BackendArguments,
     ) -> None:
-        """Retry only an unacknowledged strict legacy-version rejection."""
+        """Retry strict legacy framing only after an unacknowledged 2.0 rejection."""
         try:
             self._handshake()
         except CEDTSError as error:
@@ -1509,24 +1514,44 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                 and isinstance(detailed_error, CEDTSStreamError)
                 and str(detailed_error) == "invalid client"
             ):
-                self._restart_worker_for_legacy_handshake(
-                    environment,
-                    log,
-                    backend_kwargs,
+                legacy_versions = tuple(
+                    version for version in SUPPORTED_CEDTS_VERSIONS if version[0] == 1
                 )
-                try:
-                    self._handshake(legacy_only=True)
-                except CEDTSError as legacy_error:
-                    detailed_legacy_error = self._worker_exit_error(legacy_error)
-                    self._report_transport_error("handshake", detailed_legacy_error)
-                    if detailed_legacy_error is not legacy_error:
-                        raise detailed_legacy_error from legacy_error
-                    raise
-            else:
-                self._report_transport_error("handshake", detailed_error)
-                if detailed_error is not error:
-                    raise detailed_error from error
-                raise
+                last_error = error
+                last_detailed_error = detailed_error
+                for legacy_version in legacy_versions:
+                    self._restart_worker_for_legacy_handshake(
+                        environment,
+                        log,
+                        backend_kwargs,
+                    )
+                    try:
+                        self._handshake(legacy_version=legacy_version)
+                    except CEDTSError as legacy_error:
+                        last_error = legacy_error
+                        last_detailed_error = self._worker_exit_error(legacy_error)
+                        if (
+                            self._handshake_acknowledged
+                            or not isinstance(last_detailed_error, CEDTSStreamError)
+                            or str(last_detailed_error) != "invalid client"
+                        ):
+                            self._report_transport_error(
+                                "handshake",
+                                last_detailed_error,
+                            )
+                            if last_detailed_error is not legacy_error:
+                                raise last_detailed_error from legacy_error
+                            raise
+                    else:
+                        return
+                self._report_transport_error("handshake", last_detailed_error)
+                if last_detailed_error is not last_error:
+                    raise last_detailed_error from last_error
+                raise last_error from error
+            self._report_transport_error("handshake", detailed_error)
+            if detailed_error is not error:
+                raise detailed_error from error
+            raise
 
     def _restart_worker_for_legacy_handshake(
         self,
@@ -1534,7 +1559,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         log: LogCallback,
         backend_kwargs: BackendArguments,
     ) -> None:
-        """Restart a strict 1.5 peer after it rejects the 2.0 hello envelope."""
+        """Restart a strict 1.x peer before retrying with one exact legacy version."""
         process = self._process
         if process is not None and process.poll() is None:
             self._terminate_process(process)
@@ -1553,15 +1578,21 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         self._handshake_acknowledged = False
         self._start_worker(environment, log, backend_kwargs)
 
-    def _handshake(self, *, legacy_only: bool = False) -> None:
+    def _handshake(
+        self,
+        *,
+        legacy_version: Optional[tuple[int, int]] = None,
+    ) -> None:
         """Negotiate CEDTS capabilities before using backend operations."""
         process = self._process
         if process is None or process.stdin is None or process.stdout is None:
             raise _worker_protocol_error("worker_streams_are_unavailable_for_handshake")
         offered_versions = (
-            [LEGACY_CEDTS_VERSION] if legacy_only else list(SUPPORTED_CEDTS_VERSIONS)
+            [legacy_version]
+            if legacy_version is not None
+            else list(SUPPORTED_CEDTS_VERSIONS)
         )
-        hello_version = LEGACY_CEDTS_VERSION if legacy_only else CEDTS_VERSION
+        hello_version = legacy_version or CEDTS_VERSION
         hello_id = self._send_packet(
             process.stdin,
             "hello",
@@ -2406,6 +2437,11 @@ class RemoteVCBackendProxy(CeluneVCBackend):
     def worker_running(self) -> bool:
         """Return whether the isolated VC worker can serve requests."""
         return self._worker.worker_running
+
+    @property
+    def cedts_version(self) -> tuple[int, int]:
+        """Return the version negotiated with the isolated VC worker."""
+        return self._worker.cedts_version
 
     def preload_models(self) -> None:
         """Ensure voice-conversion assets are available in the worker."""

@@ -122,7 +122,7 @@ def _request_backend(
     backend_pipe = getattr(engine, "backend_pipe", None)
     if backend_pipe is not None:
         operation = "sing" if request.backend_slot == "right" else "say"
-        slot = backend_pipe.resolve(operation, (2, 0))
+        slot = backend_pipe.resolve(operation)
         if slot is None or slot.kind not in {"tts", "singing"}:
             return None
         return cast(CeluneBackend, slot.backend)

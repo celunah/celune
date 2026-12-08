@@ -8,6 +8,34 @@ from celune.cedts.vpipe import VBackendPipe
 from .support import FakeBackend, FakeVCBackend
 
 
+class LegacyWorkerBackend(FakeBackend):
+    """Fake a backend worker that negotiated CEDTS 1.5."""
+
+    @property
+    def cedts_version(self) -> tuple[int, int]:
+        """Return the negotiated legacy worker protocol version."""
+        return (1, 5)
+
+
+class LegacyWorkerVCBackend(FakeVCBackend):
+    """Fake a voice-conversion worker that negotiated CEDTS 1.5."""
+
+    @property
+    def cedts_version(self) -> tuple[int, int]:
+        """Return the negotiated legacy worker protocol version."""
+        return (1, 5)
+
+
+class MutableWorkerBackend(FakeBackend):
+    """Fake a worker whose negotiated version can change after reconnect."""
+
+    cedts_version: tuple[int, int]
+
+    def __init__(self, *, singing: bool = False) -> None:
+        super().__init__(singing=singing)
+        self.cedts_version = (2, 0)
+
+
 def test_empty_left_with_singing_right_is_safe_but_cannot_speak() -> None:
     """Keep a right-only runtime available without claiming speech support."""
     pipe = VBackendPipe()
@@ -17,33 +45,55 @@ def test_empty_left_with_singing_right_is_safe_but_cannot_speak() -> None:
     assert pipe.safe
     assert not pipe.speech_available
     assert pipe.singing_available
-    assert pipe.resolve("say", (2, 0)) is None
-    singing = pipe.resolve("sing", (2, 0))
+    assert pipe.resolve("say") is None
+    singing = pipe.resolve("sing")
     assert singing is not None
     assert singing.backend is singer
 
 
-def test_legacy_client_only_routes_through_left_slot() -> None:
-    """Never expose the singing slot to a CEDTS 1.x client."""
+def test_legacy_worker_is_left_only_and_core_routing_is_version_independent() -> None:
+    """Use legacy workers on the left while core operations select their slots."""
     pipe = VBackendPipe()
-    left = FakeBackend()
-    right = FakeBackend(singing=True)
-    pipe.assign("left", "tts", left)
-    pipe.assign("right", "singing", right)
+    legacy_left = LegacyWorkerBackend()
+    current_right = FakeBackend(singing=True)
+    pipe.assign("left", "tts", legacy_left)
+    pipe.assign("right", "singing", current_right)
 
-    legacy_speech = pipe.resolve("say", (1, 5))
-    legacy_singing = pipe.resolve("sing", (1, 5))
-    current_singing = pipe.resolve("sing", (2, 0))
-    assert legacy_speech is not None
-    assert legacy_speech.backend is left
-    assert legacy_singing is not None
-    assert legacy_singing.backend is left
-    assert current_singing is not None
-    assert current_singing.backend is right
+    speech = pipe.resolve("say")
+    singing = pipe.resolve("sing")
+    assert speech is not None
+    assert speech.backend is legacy_left
+    assert singing is not None
+    assert singing.backend is current_right
+
+    with pytest.raises(ValueError, match="requires a CEDTS 2.0 worker"):
+        pipe.assign("right", "singing", LegacyWorkerBackend(singing=True))
+
+    legacy_vc_pipe = VBackendPipe()
+    legacy_vc = LegacyWorkerVCBackend(log=lambda _message, _severity="info": None)
+    legacy_vc_pipe.assign("left", "vc", legacy_vc)
+    conversion = legacy_vc_pipe.resolve("convert")
+    assert conversion is not None
+    assert conversion.backend is legacy_vc
+
+
+def test_right_slot_is_disabled_if_its_worker_reconnects_as_legacy() -> None:
+    """Never route singing through a right worker after a legacy reconnect."""
+    pipe = VBackendPipe()
+    singer = MutableWorkerBackend(singing=True)
+    pipe.assign("right", "singing", singer)
+    assert pipe.resolve("sing") is not None
+
+    singer.cedts_version = (1, 5)
+
+    assert not pipe.right_enabled
+    assert not pipe.singing_available
+    assert not pipe.safe
+    assert pipe.resolve("sing") is None
 
 
 def test_voice_conversion_left_slot_masks_right_until_cleared() -> None:
-    """Retain the singer assignment while VC occupies the left slot."""
+    """Retain the singer assignment while VC prevents its use in the right slot."""
     pipe = VBackendPipe()
     vc = FakeVCBackend(log=lambda _message, _severity="info": None)
     singer = FakeBackend(singing=True)
@@ -53,15 +103,15 @@ def test_voice_conversion_left_slot_masks_right_until_cleared() -> None:
     assert pipe.safe
     assert not pipe.right_enabled
     assert not pipe.singing_available
-    assert pipe.resolve("sing", (2, 0)) is None
-    conversion = pipe.resolve("convert", (2, 0))
+    assert pipe.resolve("sing") is None
+    conversion = pipe.resolve("convert")
     assert conversion is not None
     assert conversion.backend is vc
 
     pipe.clear("left")
 
     assert pipe.singing_available
-    singing = pipe.resolve("sing", (2, 0))
+    singing = pipe.resolve("sing")
     assert singing is not None
     assert singing.backend is singer
 
