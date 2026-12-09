@@ -106,6 +106,6 @@ DEVELOPMENT = (
 if REVISION:
     _local = REVISION.rstrip("*")
     _dirty = ".dirty" if REVISION.endswith("*") else ""
-    __version__ = f"{VERSION}+{EXTRA_IDENTIFIER}{_local}{_dirty}"
+    __version__ = f"{VERSION}+{EXTRA_IDENTIFIER}.{_local}{_dirty}"
 else:
     __version__ = f"{VERSION}+unknown"
