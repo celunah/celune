@@ -791,6 +791,39 @@ def play_signal(engine: Celune, signal_type: str) -> bool:
     return False
 
 
+def _smooth_speech_chunk_boundary(
+    audio: AudioChunk,
+    previous_sample: Optional[AudioChunk],
+    sample_rate: int,
+) -> AudioChunk:
+    """Taper a large discontinuity at the start of one streamed speech chunk."""
+    normalized_audio = np.asarray(audio, dtype=np.float32)
+    if len(normalized_audio) == 0 or previous_sample is None:
+        return normalized_audio
+
+    previous = np.asarray(previous_sample, dtype=np.float32).reshape(-1)
+    first = np.asarray(normalized_audio[0], dtype=np.float32).reshape(-1)
+    if previous.shape != first.shape:
+        return normalized_audio
+
+    jump = first - previous
+    local_peak = max(float(np.max(np.abs(previous))), float(np.max(np.abs(first))))
+    if local_peak < 0.02 or float(np.max(np.abs(jump))) < 0.05:
+        return normalized_audio
+
+    correction_samples = min(len(normalized_audio), max(1, round(sample_rate * 0.003)))
+    taper = np.linspace(1.0, 0.0, correction_samples, dtype=np.float32)
+    corrected = normalized_audio.copy()
+    if corrected.ndim == 1:
+        correction = taper * jump[0]
+    else:
+        correction = taper.reshape(
+            (correction_samples,) + (1,) * (corrected.ndim - 1)
+        ) * jump.reshape((1,) + jump.shape)
+    corrected[:correction_samples] -= correction
+    return corrected
+
+
 def _playback_blocks(
     chunk: PlaybackChunk,
     block_seconds: float = 0.05,
@@ -1036,6 +1069,7 @@ async def playback_worker_job(engine: Celune) -> None:
     """
     source_buffers: dict[int, deque[tuple[AudioChunk, Optional[SpeechTiming]]]] = {}
     source_done: dict[int, PlaybackSourceDone] = {}
+    speech_source_last_samples: dict[int, AudioChunk] = {}
     started_sources: set[int] = set()
     stop_requested = False
     stop_cleanup_generation: Optional[int] = None
@@ -1214,6 +1248,7 @@ async def playback_worker_job(engine: Celune) -> None:
         stop_cleanup_generation = current_generation
         source_buffers.clear()
         source_done.clear()
+        speech_source_last_samples.clear()
         for source_id in tuple(started_sources):
             publish_source_event(source_id, done=True)
         buffered_seconds = 0.0
@@ -1348,14 +1383,35 @@ async def playback_worker_job(engine: Celune) -> None:
             if item.generation != getattr(engine, "_playback_generation", 0):
                 continue
             stop_cleanup_generation = None
-            blocks = _playback_blocks(item)
+            metadata = playback_source_meta(engine).get(item.source_id)
+            audio = np.asarray(item.audio, dtype=np.float32)
+            if isinstance(metadata, dict) and metadata.get("kind") == "speech":
+                audio = _smooth_speech_chunk_boundary(
+                    audio,
+                    speech_source_last_samples.get(item.source_id),
+                    item.sample_rate,
+                )
+                if len(audio):
+                    speech_source_last_samples[item.source_id] = np.asarray(
+                        audio[-1], dtype=np.float32
+                    ).copy()
+            blocks = _playback_blocks(
+                PlaybackChunk(
+                    source_id=item.source_id,
+                    audio=audio,
+                    sample_rate=item.sample_rate,
+                    timing=item.timing,
+                    generation=item.generation,
+                )
+            )
             if blocks:
                 source_buffers.setdefault(item.source_id, deque()).extend(blocks)
-                buffered_seconds += len(item.audio) / max(1, item.sample_rate)
+                buffered_seconds += len(audio) / max(1, item.sample_rate)
         elif isinstance(item, PlaybackSourceDone):
             if item.generation != getattr(engine, "_playback_generation", 0):
                 continue
             stop_cleanup_generation = None
+            speech_source_last_samples.pop(item.source_id, None)
             source_done[item.source_id] = item
 
         if not await drain_pending_items():

@@ -2197,6 +2197,26 @@ class TestPipelineAsync:
         assert queued_lengths == [48000, 48000, 48000]
         assert engine.smart_buffer_target_seconds == float("inf")
 
+    def test_speech_chunk_boundary_taper_repairs_only_large_sample_jumps(
+        self,
+    ) -> None:
+        """Verify speech seam repair is localized and leaves clean seams intact."""
+        previous = np.asarray([0.1, -0.1], dtype=np.float32)
+        discontinuous = np.full((480, 2), [0.5, -0.5], dtype=np.float32)
+        repaired = playback._smooth_speech_chunk_boundary(
+            discontinuous,
+            previous,
+            48000,
+        )
+
+        np.testing.assert_allclose(repaired[0], previous)
+        np.testing.assert_allclose(repaired[-1], discontinuous[-1])
+        assert not np.shares_memory(repaired, discontinuous)
+
+        clean = np.full((480, 2), [0.101, -0.101], dtype=np.float32)
+        unchanged = playback._smooth_speech_chunk_boundary(clean, previous, 48000)
+        assert unchanged is clean
+
     def test_playback_blocks_uses_true_50ms_chunks(self) -> None:
         """Verify mixer block splitting uses real wall-clock block lengths."""
         timing = pipeline_types.SpeechTiming(start_time=0.0)
