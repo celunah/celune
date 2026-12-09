@@ -14,6 +14,7 @@ import pytest
 import numpy as np
 
 
+from celune.audio.resampling import resample_audio
 from celune.i18n import string
 from celune.utils import discard
 from celune.celune import Celune
@@ -22,7 +23,7 @@ from celune.typing.aliases import AudioChunk
 from celune.typing.common import JSON, JSONSerializable
 from celune.persona.impl import compact_persona_history
 from celune.core import conversation as core_conversation
-from celune.pipeline import captions, playback, buffering
+from celune.pipeline import captions, playback, buffering, generation
 from celune.dataclasses import pipeline as pipeline_types
 from celune.persona.capabilities import PersonaCapabilities
 from celune.persona import conversation as persona_conversation
@@ -2197,25 +2198,23 @@ class TestPipelineAsync:
         assert queued_lengths == [48000, 48000, 48000]
         assert engine.smart_buffer_target_seconds == float("inf")
 
-    def test_speech_chunk_boundary_taper_repairs_only_large_sample_jumps(
-        self,
-    ) -> None:
-        """Verify speech seam repair is localized and leaves clean seams intact."""
-        previous = np.asarray([0.1, -0.1], dtype=np.float32)
-        discontinuous = np.full((480, 2), [0.5, -0.5], dtype=np.float32)
-        repaired = playback._smooth_speech_chunk_boundary(
-            discontinuous,
-            previous,
-            48000,
-        )
+    def test_backend_stream_resampling_keeps_every_sample_in_order(self) -> None:
+        """Verify backend frame resampling matches one continuous waveform."""
+        source_rate = 24000
+        time = np.arange(source_rate, dtype=np.float32) / source_rate
+        source = np.sin(2.0 * np.pi * 440.0 * time).astype(np.float32)
+        frames = [
+            (source[start : start + 1920], source_rate, None)
+            for start in range(0, len(source), 1920)
+        ]
 
-        np.testing.assert_allclose(repaired[0], previous)
-        np.testing.assert_allclose(repaired[-1], discontinuous[-1])
-        assert not np.shares_memory(repaired, discontinuous)
+        output_chunks = list(generation._resample_backend_stream(iter(frames)))
+        actual = np.concatenate([chunk for chunk, _rate, _timing in output_chunks])
+        stereo_source = np.column_stack((source, source))
+        expected = resample_audio(stereo_source, source_rate, 48000)
 
-        clean = np.full((480, 2), [0.101, -0.101], dtype=np.float32)
-        unchanged = playback._smooth_speech_chunk_boundary(clean, previous, 48000)
-        assert unchanged is clean
+        np.testing.assert_array_equal(actual, expected)
+        assert all(rate == source_rate for _chunk, rate, _timing in output_chunks)
 
     def test_playback_blocks_uses_true_50ms_chunks(self) -> None:
         """Verify mixer block splitting uses real wall-clock block lengths."""
