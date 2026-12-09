@@ -59,6 +59,7 @@ from ..constants import BASE_SR, APP_NAME
 from ..event_bus import runtime_event_bus
 from .sequencing import get_speech_sequencer
 from ..exceptions import NotAvailableError
+from ..typing.common import JSON
 from ..typing.aliases import AudioChunk
 from ..core.concurrency import run_in_daemon_thread
 from ..dataclasses.pipeline import SpeechTiming, PlaybackChunk, PlaybackSourceDone
@@ -742,7 +743,7 @@ def invalidate_speech_work(
             with contextlib.suppress(Exception):
                 cancel_active_request(wait_for_ack=False)
 
-    get_speech_sequencer(engine).invalidate()
+    get_speech_sequencer(engine).invalidate(engine)
     with engine.queue_lock:
         engine._speech_generation = getattr(engine, "_speech_generation", 0) + 1
         engine._playback_generation = getattr(engine, "_playback_generation", 0) + 1
@@ -1096,7 +1097,7 @@ async def playback_worker_job(engine: Celune) -> None:
         return engine.audio_queue.empty() and input_reader.empty()
 
     def publish_source_event(source_id: int, *, done: bool = False) -> None:
-        """Publish the first actual playback start and final source completion."""
+        """Publish first writer submission and final source completion."""
         if done:
             if source_id not in started_sources:
                 return
@@ -1122,9 +1123,16 @@ async def playback_worker_job(engine: Celune) -> None:
                 f"[PLAY] playback_start source={source_id} kind={kind}",
                 loglevel="debug",
             )
+        event_data: JSON = {"source_id": source_id, "kind": kind}
+        request_id = metadata.get("request_id")
+        if isinstance(request_id, str):
+            event_data["request_id"] = request_id
+        operation = metadata.get("operation")
+        if operation in {"say", "sing"}:
+            event_data["operation"] = operation
         runtime_event_bus.publish(
             "playback_done" if done else "playback_start",
-            {"source_id": source_id, "kind": kind},
+            event_data,
             source="playback",
         )
 

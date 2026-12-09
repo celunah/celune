@@ -24,7 +24,7 @@ from starlette.responses import Response
 from .cesn import validate_singing_notation
 from .i18n import string
 from .cevoice import CEVoice, bundled_voices_dir
-from .event_bus import runtime_event_bus
+from .event_bus import EventSubscription, runtime_event_bus
 from .exceptions import CEVoiceError
 from .backends.vc import VC_BACKENDS
 from .backends.tts import BACKENDS
@@ -227,6 +227,7 @@ async def _start_speech_task(
             return_utterance,
             singing=singing,
             concurrent=concurrent,
+            request_id=task_id,
         )
     else:
         generated = _generate_audio(
@@ -236,6 +237,7 @@ async def _start_speech_task(
             singing=singing,
             concurrent=concurrent,
             pause=pause,
+            request_id=task_id,
         )
     task = asyncio.create_task(generated)
     task.add_done_callback(_observe_speech_task)
@@ -259,6 +261,20 @@ async def get_speech_task(task_id: str) -> Union[Audio, str]:
         raise ToolError(f"speech task failed: {error}") from error
 
 
+async def _wait_for_speech_request_completion(
+    subscription: EventSubscription,
+    request_id: str,
+) -> None:
+    """Wait for the matching utterance's source-local playback completion."""
+    while True:
+        event = await subscription.next_event()
+        if event.data.get("request_id") != request_id:
+            continue
+        if event.data.get("cancelled", False):
+            raise ToolError(string("mcp.speech_cancelled"))
+        return
+
+
 async def _generate_audio(
     content: str,
     save: bool,
@@ -267,6 +283,7 @@ async def _generate_audio(
     singing: bool,
     concurrent: bool = False,
     pause: float = 0.0,
+    request_id: Optional[str] = None,
 ) -> Union[Audio, str]:
     """Generate audio for MCP, optionally playing it on the Celune host."""
     engine = _require_celune()
@@ -284,38 +301,102 @@ async def _generate_audio(
     if not concurrent and not return_utterance:
         await run_in_daemon_thread(engine.playback_done.wait)
 
+    completion_request_id = request_id
+    completion_subscription: Optional[EventSubscription] = None
+    if not return_utterance:
+        if completion_request_id is None:
+            completion_request_id = uuid.uuid4().hex
+        completion_subscription = runtime_event_bus.subscribe(
+            asyncio.get_running_loop(),
+            events=frozenset({"speech_request_done"}),
+        )
+
     stream = engine.sing_stream_async if singing else engine.say_stream_async
-    if pause == 0.0:
-        chunks = await stream(
-            content,
-            save=save,
-            host_playback=not return_utterance,
-        )
-    else:
-        chunks = await stream(
-            content,
-            save=save,
-            host_playback=not return_utterance,
-            pause=pause,
-        )
-    if chunks is None:
-        raise ToolError("no chunks were returned")
-    if return_utterance:
-        audio_data = await run_in_daemon_thread(_audio_bytes, chunks)
-        if not audio_data:
+    try:
+        if completion_request_id is None:
+            if pause == 0.0:
+                chunks = await stream(
+                    content,
+                    save=save,
+                    host_playback=not return_utterance,
+                )
+            else:
+                chunks = await stream(
+                    content,
+                    save=save,
+                    host_playback=not return_utterance,
+                    pause=pause,
+                )
+        elif pause == 0.0:
+            chunks = await stream(
+                content,
+                save=save,
+                host_playback=not return_utterance,
+                request_id=completion_request_id,
+            )
+        else:
+            chunks = await stream(
+                content,
+                save=save,
+                host_playback=not return_utterance,
+                request_id=completion_request_id,
+                pause=pause,
+            )
+        if chunks is None:
+            raise ToolError("no chunks were returned")
+        if return_utterance:
+            audio_data = await run_in_daemon_thread(_audio_bytes, chunks)
+            if not audio_data:
+                raise ToolError("there was no audio data")
+            return Audio(data=audio_data, format="flac")
+
+        has_audio = await run_in_daemon_thread(_drain_audio, chunks)
+        if not has_audio:
             raise ToolError("there was no audio data")
-        return Audio(data=audio_data, format="flac")
+        if completion_subscription is not None and completion_request_id is not None:
+            await _wait_for_speech_request_completion(
+                completion_subscription,
+                completion_request_id,
+            )
+        return string("mcp.playing_on_host")
+    finally:
+        if completion_subscription is not None:
+            runtime_event_bus.unsubscribe(completion_subscription)
 
-    has_audio = await run_in_daemon_thread(_drain_audio, chunks)
-    if not has_audio:
-        raise ToolError("there was no audio data")
-    if not concurrent:
-        await run_in_daemon_thread(engine.playback_done.wait)
-    return string("mcp.playing_on_host")
 
-
-def _runtime_status(engine: Celune) -> dict[str, Union[str, bool]]:
-    """Return the current engine state and whether runtime actions can proceed."""
+def _runtime_status(engine: Celune) -> dict[str, JSONSerializable]:
+    """Return runtime readiness and committed slot-level operation availability."""
+    pipe = getattr(engine, "backend_pipe", None)
+    if pipe is None:
+        backend_slots: dict[str, JSONSerializable] = {
+            "left": {
+                "backend": None,
+                "loaded": False,
+                "speech_available": False,
+                "conversion_available": False,
+            },
+            "right": {
+                "backend": None,
+                "loaded": False,
+                "singing_available": False,
+            },
+        }
+    else:
+        left_slot = pipe.left
+        right_slot = pipe.right
+        backend_slots = {
+            "left": {
+                "backend": (None if left_slot is None else left_slot.backend.name),
+                "loaded": left_slot is not None,
+                "speech_available": pipe.resolve("say") is not None,
+                "conversion_available": pipe.resolve("convert") is not None,
+            },
+            "right": {
+                "backend": (None if right_slot is None else right_slot.backend.name),
+                "loaded": right_slot is not None,
+                "singing_available": pipe.resolve("sing") is not None,
+            },
+        }
     return {
         "engine_state": engine.cur_state,
         "loaded": engine.loaded,
@@ -327,10 +408,11 @@ def _runtime_status(engine: Celune) -> dict[str, Union[str, bool]]:
             and not engine.locked
             and engine.model_ready.is_set()
         ),
+        "backend_slots": backend_slots,
     }
 
 
-async def status() -> dict[str, Union[str, bool]]:
+async def status() -> dict[str, JSONSerializable]:
     """Read whether Celune is awake, loaded, and ready for runtime actions."""
     return _runtime_status(_require_celune())
 
@@ -366,7 +448,7 @@ async def wait_for(event: str, timeout: float = 30.0) -> dict[str, JSONSerializa
     return {"matched": True, **event_result.to_dict()}
 
 
-async def wake() -> dict[str, Union[str, bool]]:
+async def wake() -> dict[str, JSONSerializable]:
     """Wake Celune from sleep and return the resulting runtime status."""
     engine = _require_celune()
     awake = await engine.wake_from_sleep_async()
@@ -451,8 +533,6 @@ async def sing(
 async def run_persona(content: str) -> str:
     """Submit text to Persona and report whether Celune accepted it."""
     engine = _require_celune()
-    if getattr(getattr(engine, "backend", None), "singing", False):
-        raise ToolError("can't use Persona while singing")
     if not await engine.think_async(content):
         raise ToolError("asynchronous Persona call failed")
     return string("mcp.persona_accepted")
@@ -478,7 +558,7 @@ async def change_voice(
     if selected_pack is None:
         raise ToolError(f"character {pack_name or ''} does not exist")
 
-    if getattr(engine.backend, "singing", False):
+    if engine.backend_pipe.resolve("sing") is not None:
         try:
             bundle = CEVoice.open(selected_pack)
         except OSError as error:
@@ -495,19 +575,43 @@ async def change_voice(
     return string("mcp.voice_pack_changed", pack=selected_pack.stem)
 
 
-async def change_backend(backend_name: str) -> str:
-    """Switch Celune to an installed speech or voice-conversion backend."""
+async def change_backend(
+    backend_name: str,
+    slot: Optional[Literal["left", "right"]] = None,
+) -> str:
+    """Switch the legacy active backend or explicitly manage one V-pipe slot."""
     normalized_backend = backend_name.strip().lower()
-    available_backends = tuple(BACKENDS) + tuple(VC_BACKENDS)
-    if normalized_backend not in available_backends:
+    engine = _require_celune()
+    if slot is None:
+        available_backends = tuple(BACKENDS) + tuple(VC_BACKENDS)
+        if normalized_backend not in available_backends:
+            raise ToolError(
+                f"unknown backend: {backend_name} (available: {', '.join(available_backends)})"
+            )
+        if not await engine.set_backend_async(normalized_backend):
+            raise ToolError("asynchronous backend change call failed")
+        return string("mcp.backend_changed", backend=normalized_backend)
+
+    if slot not in {"left", "right"}:
+        raise ToolError(string("mcp.backend_slot_invalid"))
+    available_backends = (
+        tuple(BACKENDS) if slot == "right" else tuple(BACKENDS) + tuple(VC_BACKENDS)
+    )
+    if normalized_backend != "none" and normalized_backend not in available_backends:
         raise ToolError(
             f"unknown backend: {backend_name} (available: {', '.join(available_backends)})"
         )
 
-    engine = _require_celune()
-    if not await engine.set_backend_async(normalized_backend):
+    if not await engine.set_backend_slot_async(
+        slot,
+        None if normalized_backend == "none" else normalized_backend,
+    ):
         raise ToolError("asynchronous backend change call failed")
-    return string("mcp.backend_changed", backend=normalized_backend)
+    return string(
+        "mcp.backend_slot_changed",
+        backend=normalized_backend,
+        slot=slot,
+    )
 
 
 def _create_mcp_server() -> MCPServer:

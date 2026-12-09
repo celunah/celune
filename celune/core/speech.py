@@ -3,20 +3,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import TYPE_CHECKING, Optional
 import threading
+from typing import TYPE_CHECKING, Optional
+from collections.abc import Callable
 
 import numpy as np
 
 from ..i18n import string
-from ..constants import BASE_SR
-
-from ..audio.dsp import generate_test_tone
 from ..pipeline import buffering, submission
-from ..pipeline.playback import close_stream
-from ..typing.pipeline import SpeechStreamQueue
+from ..audio.dsp import generate_test_tone
+from ..constants import BASE_SR
 from ..audio.speakers import detect_speaker_channels
+from ..typing.pipeline import SpeechStreamQueue
+from ..pipeline.playback import close_stream
 
 if TYPE_CHECKING:
     from ..celune import Celune
@@ -110,6 +109,7 @@ async def say_stream_async(
     host_playback: bool = False,
     speed: Optional[float] = None,
     instructions: Optional[str] = None,
+    request_id: Optional[str] = None,
     pause: float = 0.0,
 ) -> Optional[SpeechStreamQueue]:
     """Submit streaming text without blocking an async caller."""
@@ -120,6 +120,7 @@ async def say_stream_async(
         play_audio=host_playback,
         speed=speed,
         instructions=instructions,
+        request_id=request_id,
         pause=pause,
     )
 
@@ -169,6 +170,7 @@ async def sing_stream_async(
     host_playback: bool = False,
     speed: Optional[float] = None,
     instructions: Optional[str] = None,
+    request_id: Optional[str] = None,
     pause: float = 0.0,
 ) -> Optional[SpeechStreamQueue]:
     """Queue CESN singing and return chunks without blocking the caller."""
@@ -179,6 +181,7 @@ async def sing_stream_async(
         play_audio=host_playback,
         speed=speed,
         instructions=instructions,
+        request_id=request_id,
         pause=pause,
     )
 

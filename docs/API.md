@@ -557,10 +557,16 @@ records. Each connection has a bounded queue and reports the number of dropped
 records in `dropped_before` on the next delivered event.
 
 An event envelope has a monotonic process-local `id`, event name, source,
-Unix timestamp, JSON-safe data, and overflow count:
+Unix timestamp, JSON-safe data, and overflow count. Playback events include a
+source ID and kind. Speech events also include `request_id` and the `say` or
+`sing` operation when the request supplied an identity. `playback_start` marks
+the first audio block submitted to the playback writer, not a measured physical
+speaker onset. `speech_request_done` reports when all sources for one request
+have drained, or when that request is cancelled; unlike `playback_done`, it
+aggregates the request rather than an individual playback source:
 
 ```json
-{"id":42,"event":"playback_start","source":"playback","timestamp":1796412345.5,"data":{"source_id":7,"kind":"speech"},"dropped_before":0}
+{"id":42,"event":"playback_start","source":"playback","timestamp":1796412345.5,"data":{"source_id":7,"kind":"speech","request_id":"mcp-task-123","operation":"sing"},"dropped_before":0}
 ```
 
 Subscribe or change the event filter after connecting:

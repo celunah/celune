@@ -6,7 +6,7 @@ from __future__ import annotations
 import time
 import asyncio
 import threading
-from typing import Literal, Union, Optional
+from typing import Union, Literal, Optional
 from pathlib import Path
 
 from . import reload as core_reload
@@ -669,6 +669,12 @@ def _prepare_cevoice_reload(self, bundle: Optional[Union[str, Path]]) -> bool:
             self.toast(message, severity="warning")
             return False
 
+    left_slot = self.backend_pipe.left
+    has_tts_slot = left_slot is not None and left_slot.kind == "tts"
+    if not has_tts_slot and self.backend_pipe.right is None:
+        self.log(string("pipeline.speech_unavailable"), "warning")
+        return False
+
     with self.say_lock:
         if self._closed or self.exit_requested:
             return False
@@ -679,9 +685,6 @@ def _prepare_cevoice_reload(self, bundle: Optional[Union[str, Path]]) -> bool:
 
     if reload_already_pending:
         self.log(string("celune.reload_already_in_progress"), "warning")
-        return False
-    if self.backend is None:
-        self.log(string("pipeline.speech_unavailable"), "warning")
         return False
 
     self.change_input_state_callback(locked=True)

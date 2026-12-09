@@ -29,6 +29,17 @@ from ..support import FakeGlow, FakeBackend, FakeVCBackend, patch_owner
 from .fixtures import CeluneCoreTestSupport
 
 
+def _fake_voice_loader(path: Path, character: str) -> SimpleNamespace:
+    """Build the minimal voice-loader shape consumed by reload tests."""
+    return SimpleNamespace(
+        bundle=SimpleNamespace(
+            path=path,
+            voice_order=("balanced", "bold"),
+            metadata={"name": character, "default_voice": "balanced"},
+        )
+    )
+
+
 class LegacyWorkerBackend(FakeBackend):
     """Fake a singing backend connected through a legacy CEDTS worker."""
 
@@ -1045,6 +1056,239 @@ class TestCeluneReload(CeluneCoreTestSupport):
 
             _gc.collect()
             assert backend_ref() is None
+
+    def test_cevoice_reload_supports_a_singing_only_runtime(
+        self,
+        request: pytest.FixtureRequest,
+        tmp_path: Path,
+    ) -> None:
+        """Change voice packs with only the committed right singing slot loaded."""
+        celune = self._make_celune(request, {})
+        left_backend = celune.backend
+        assert left_backend is not None
+        celune.backend_pipe.clear("left")
+        celune.backend = None
+        celune.model = None
+        celune.model_name = ""
+        celune.loaded = True
+        celune._model_ready.set()
+        celune.voices = ("balanced", "bold")
+        celune.current_voice = "balanced"
+        right_backend = FakeBackend(singing=True)
+        right_backend.uses_voice_bundles = True
+        right_backend.validate_refs = mock.Mock()
+        right_backend.model = {"model_id": "fake/singer"}
+        celune.right_backend = right_backend
+        celune.backend_pipe.assign("right", "singing", right_backend)
+
+        current_pack = tmp_path / "current.cevoice"
+        target_pack = tmp_path / "target.cevoice"
+        target_pack.touch()
+        selected = {"path": current_pack}
+        loaders = {
+            current_pack: _fake_voice_loader(current_pack, "Celune"),
+            target_pack: _fake_voice_loader(target_pack, "Nova"),
+        }
+
+        def select_pack(bundle=None) -> Path:
+            selected["path"] = Path(bundle) if bundle is not None else current_pack
+            return selected["path"]
+
+        with (
+            mock.patch(
+                "celune.core.voice.resolve_bundle_path",
+                return_value=target_pack,
+            ),
+            mock.patch(
+                "celune.core.voice.active_bundle_path",
+                side_effect=lambda: selected["path"],
+            ),
+            mock.patch(
+                "celune.core.voice.threading.Thread",
+                side_effect=self._immediate_thread,
+            ),
+            mock.patch(
+                "celune.core.reload.select_voice_bundle",
+                side_effect=select_pack,
+            ),
+            mock.patch(
+                "celune.core.reload.default_loader",
+                side_effect=lambda: loaders[selected["path"]],
+            ),
+            mock.patch(
+                "celune.core.reload.active_bundle_path",
+                side_effect=lambda: selected["path"],
+            ),
+            mock.patch(
+                "celune.core.reload.bundle_matches_default_pack_checksum",
+                return_value=False,
+            ),
+            mock.patch("celune.core.loading.warmup") as warmup,
+        ):
+            assert celune.set_cevoice_and_wait(target_pack)
+
+        assert selected["path"] == target_pack
+        assert celune.backend is None
+        assert celune.right_backend is right_backend
+        assert celune.current_character == "Nova"
+        assert celune.loaded
+        assert not celune._reload_pending
+        assert celune._model_ready.is_set()
+        right_backend.validate_refs.assert_called_once_with()
+        warmup.assert_not_called()
+        discard(left_backend)
+
+    def test_cevoice_reload_validates_and_warms_both_committed_voice_slots(
+        self,
+        request: pytest.FixtureRequest,
+        tmp_path: Path,
+    ) -> None:
+        """Validate the pack for both slots and warm the new left voice before commit."""
+        celune = self._make_celune(request, {})
+        assert celune.backend is not None
+        left_backend = celune.backend
+        left_backend.uses_voice_bundles = True
+        left_backend.validate_refs = mock.Mock()
+        old_model = {"model_id": "fake/balanced"}
+        new_model = {"model_id": "fake/balanced", "candidate": True}
+        left_backend.model = old_model
+        left_backend.model_id_for_voice = mock.Mock(return_value="fake/balanced")
+        left_backend.load_model = mock.Mock(return_value=new_model)
+        celune.model = old_model
+        celune.model_name = "fake/balanced"
+        celune.current_voice = "balanced"
+        celune.current_character = "Celune"
+        celune.voices = ("balanced", "bold")
+        celune.loaded = True
+        celune._model_ready.set()
+        right_backend = FakeBackend(singing=True)
+        right_backend.uses_voice_bundles = True
+        right_backend.validate_refs = mock.Mock()
+        right_backend.model = {"model_id": "fake/singer"}
+        celune.right_backend = right_backend
+        celune.backend_pipe.assign("right", "singing", right_backend)
+
+        current_pack = tmp_path / "current.cevoice"
+        target_pack = tmp_path / "target.cevoice"
+        selected = {"path": current_pack}
+        loaders = {
+            current_pack: _fake_voice_loader(current_pack, "Celune"),
+            target_pack: _fake_voice_loader(target_pack, "Nova"),
+        }
+
+        def select_pack(bundle=None) -> Path:
+            selected["path"] = Path(bundle) if bundle is not None else current_pack
+            return selected["path"]
+
+        with (
+            mock.patch(
+                "celune.core.reload.select_voice_bundle",
+                side_effect=select_pack,
+            ),
+            mock.patch(
+                "celune.core.reload.default_loader",
+                side_effect=lambda: loaders[selected["path"]],
+            ),
+            mock.patch(
+                "celune.core.reload.active_bundle_path",
+                side_effect=lambda: selected["path"],
+            ),
+            mock.patch(
+                "celune.core.reload.bundle_matches_default_pack_checksum",
+                return_value=False,
+            ),
+            mock.patch(
+                "celune.core.loading.warmup",
+                return_value=True,
+            ) as warmup,
+        ):
+            assert core_reload.reload_cevoice(celune, target_pack)
+
+        left_backend.validate_refs.assert_called_once_with()
+        right_backend.validate_refs.assert_called_once_with()
+        left_backend.load_model.assert_called_once_with("fake/balanced")
+        assert warmup.call_args.kwargs["backend"] is left_backend
+        assert warmup.call_args.kwargs["model"] is new_model
+        assert celune.model is new_model
+        assert left_backend.model is new_model
+        assert celune.current_character == "Nova"
+        assert celune._model_ready.is_set()
+
+    def test_cevoice_reload_rolls_back_when_singer_rejects_candidate_pack(
+        self,
+        request: pytest.FixtureRequest,
+        tmp_path: Path,
+    ) -> None:
+        """Keep the old pack and speech readiness when the singer rejects a candidate."""
+        celune = self._make_celune(request, {})
+        assert celune.backend is not None
+        left_backend = celune.backend
+        left_backend.uses_voice_bundles = True
+        left_backend.validate_refs = mock.Mock()
+        old_model = {"model_id": "fake/balanced"}
+        left_backend.model = old_model
+        celune.model = old_model
+        celune.model_name = "fake/balanced"
+        celune.current_voice = "balanced"
+        celune.current_character = "Celune"
+        celune.loaded = True
+        celune._model_ready.set()
+        right_backend = FakeBackend(singing=True)
+        right_backend.uses_voice_bundles = True
+        right_backend.model = {"model_id": "fake/singer"}
+        selected = {"path": tmp_path / "current.cevoice"}
+        target_pack = tmp_path / "broken.cevoice"
+
+        def reject_target_pack() -> None:
+            if selected["path"] == target_pack:
+                raise BackendError("singing reference is invalid")
+
+        right_backend.validate_refs = mock.Mock(side_effect=reject_target_pack)
+        celune.right_backend = right_backend
+        celune.backend_pipe.assign("right", "singing", right_backend)
+        loaders = {
+            selected["path"]: _fake_voice_loader(selected["path"], "Celune"),
+            target_pack: _fake_voice_loader(target_pack, "Broken"),
+        }
+
+        def select_pack(bundle=None) -> Path:
+            selected["path"] = (
+                Path(bundle) if bundle is not None else tmp_path / "current.cevoice"
+            )
+            return selected["path"]
+
+        with (
+            mock.patch(
+                "celune.core.reload.select_voice_bundle",
+                side_effect=select_pack,
+            ),
+            mock.patch(
+                "celune.core.reload.default_loader",
+                side_effect=lambda: loaders[selected["path"]],
+            ),
+            mock.patch(
+                "celune.core.reload.active_bundle_path",
+                side_effect=lambda: selected["path"],
+            ),
+            mock.patch(
+                "celune.core.reload.bundle_matches_default_pack_checksum",
+                return_value=False,
+            ),
+            mock.patch("celune.core.loading.warmup") as warmup,
+        ):
+            assert not core_reload.reload_cevoice(celune, target_pack)
+
+        left_backend.validate_refs.assert_called_once_with()
+        right_backend.validate_refs.assert_called_once_with()
+        warmup.assert_not_called()
+        assert selected["path"].name == "current.cevoice"
+        assert celune.current_character == "Celune"
+        assert celune.current_voice == "balanced"
+        assert celune.model is old_model
+        assert left_backend.model is old_model
+        assert celune.loaded
+        assert not celune._reload_pending
+        assert celune._model_ready.is_set()
 
     def test_hot_cevoice_reload_failure_restores_previous_bundle_state(
         self, request: pytest.FixtureRequest

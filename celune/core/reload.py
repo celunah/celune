@@ -101,6 +101,24 @@ class ReloadSnapshot:
     cur_state: str
 
 
+@dataclass
+class CEVoiceReloadSnapshot:
+    """Rollback state for switching a voice pack across committed V-pipe slots."""
+
+    backend: Optional[CeluneBackend]
+    backend_model: Optional[BackendModel]
+    model: Optional[BackendModel]
+    model_name: str
+    voices: tuple[str, ...]
+    current_voice: Optional[str]
+    current_character: Optional[str]
+    current_character_persona: Optional[CEVoicePersona]
+    voice_bundle_is_default: bool
+    loaded: bool
+    cur_state: str
+    ready_announced: bool
+
+
 def release_loaded_object(value: ReleasableObject) -> None:
     """Best-effort release hook for one loaded runtime object."""
     close = getattr(value, "close", None)
@@ -992,18 +1010,82 @@ def reload_cevoice(
             component_lease.release()
 
 
+def _cevoice_voice_backends(
+    self,
+) -> tuple[Optional[CeluneBackend], Optional[CeluneBackend]]:
+    """Return committed TTS and singing backends that consume the voice pack."""
+    left_slot = self.backend_pipe.left
+    right_slot = self.backend_pipe.right
+    left_backend = (
+        cast(CeluneBackend, left_slot.backend)
+        if left_slot is not None and left_slot.kind == "tts"
+        else None
+    )
+    right_backend = (
+        cast(CeluneBackend, right_slot.backend)
+        if right_slot is not None and right_slot.kind == "singing"
+        else None
+    )
+    return left_backend, right_backend
+
+
+def _capture_cevoice_reload_snapshot(
+    self,
+    backend: Optional[CeluneBackend],
+) -> CEVoiceReloadSnapshot:
+    """Capture voice-pack state without requiring a left speech runtime."""
+    return CEVoiceReloadSnapshot(
+        backend=backend,
+        backend_model=None if backend is None else backend.model,
+        model=self.model,
+        model_name=self.model_name,
+        voices=self.voices,
+        current_voice=self.current_voice,
+        current_character=self.current_character,
+        current_character_persona=self.current_character_persona,
+        voice_bundle_is_default=self.voice_bundle_is_default,
+        loaded=self.loaded,
+        cur_state=self.cur_state,
+        ready_announced=self._ready_announced,
+    )
+
+
+def _restore_cevoice_reload_snapshot(
+    self,
+    snapshot: CEVoiceReloadSnapshot,
+) -> None:
+    """Restore voice-pack and speech model state after a rejected switch."""
+    self.backend = snapshot.backend
+    if snapshot.backend is not None:
+        snapshot.backend.model = snapshot.backend_model
+    self.model = snapshot.model
+    self.model_name = snapshot.model_name
+    self.voices = snapshot.voices
+    self.current_voice = snapshot.current_voice
+    self.current_character = snapshot.current_character
+    self.current_character_persona = snapshot.current_character_persona
+    self.voice_bundle_is_default = snapshot.voice_bundle_is_default
+    self.loaded = snapshot.loaded
+    self.cur_state = snapshot.cur_state
+    self._ready_announced = snapshot.ready_announced
+
+
 def _hot_reload_cevoice_impl(
     self,
     bundle: Optional[Union[str, Path]],
     preferred_voice: Optional[str] = None,
 ) -> bool:
-    """Synchronously switch to a new CEVOICE bundle with rollback on failure."""
-    snapshot: Optional[ReloadSnapshot] = None
+    """Synchronously switch a voice pack across the active slots transactionally."""
+    snapshot: Optional[CEVoiceReloadSnapshot] = None
     previous_bundle = active_bundle_path()
     loaded_model: Optional[PreTrainedModel] = None
 
     try:
-        snapshot = _capture_reload_snapshot(self)
+        left_backend, right_backend = _cevoice_voice_backends(self)
+        voice_backend = left_backend or right_backend
+        if voice_backend is None:
+            raise NotAvailableError("no committed voice backend is available")
+        snapshot = _capture_cevoice_reload_snapshot(self, left_backend)
         previous_loader = default_loader()
         previous_bundle = (
             Path(previous_loader.bundle.path)
@@ -1017,8 +1099,12 @@ def _hot_reload_cevoice_impl(
         self.cur_state = "reloading"
 
         select_voice_bundle(bundle)
-        if self.backend.uses_voice_bundles:
-            self.backend.validate_refs()
+        if left_backend is not None and left_backend.uses_voice_bundles:
+            left_backend.validate_refs()
+        if right_backend is not None:
+            validate_refs = getattr(right_backend, "validate_refs", None)
+            if callable(validate_refs):
+                validate_refs()
 
         (
             candidate_voices,
@@ -1026,7 +1112,7 @@ def _hot_reload_cevoice_impl(
             candidate_character,
             candidate_persona,
             candidate_bundle_is_default,
-        ) = _resolve_voice_state(self.backend, preferred_voice)
+        ) = _resolve_voice_state(voice_backend, preferred_voice)
         if candidate_voice is None:
             raise BackendError("no voices found in current CEVOICE")
 
@@ -1036,28 +1122,31 @@ def _hot_reload_cevoice_impl(
         self.current_character_persona = candidate_persona
         self.voice_bundle_is_default = candidate_bundle_is_default
 
+        if left_backend is not None:
+            model, model_name = _load_backend_voice_runtime(
+                left_backend,
+                candidate_voice,
+            )
+            loaded_model = model
+            self.model = model
+            self.model_name = model_name
+            from .loading import warmup
+
+            if not warmup(
+                self,
+                fatal_on_failure=False,
+                backend=left_backend,
+                model=cast(PreTrainedModel, model),
+                voice=candidate_voice,
+            ):
+                raise_warmup_error(self, "warmup failed after CEVOICE reload")
+
         if snapshot.current_character != self.current_character or str(
             previous_bundle
         ) != str(active_bundle_path()):
             self.reset_persona_conversation()
 
-        if not lifecycle.is_voice_conversion_mode(self):
-            model, model_name = _load_backend_voice_runtime(
-                self.backend,
-                candidate_voice,
-            )
-            loaded_model = model
-            previous_model = snapshot.model
-            self.model = model
-            self.model_name = model_name
-            from .loading import warmup
-
-            if not warmup(self, fatal_on_failure=False):
-                raise_warmup_error(self, "warmup failed after CEVOICE reload")
-            if previous_model is not None and previous_model is not model:
-                release_loaded_object(cast(ReleasableObject, previous_model))
-
-        self.loaded = True
+        self.loaded = snapshot.loaded
         message = string(
             "celune.switched_character",
             character=(bundle if bundle is not None else previous_bundle.name),
@@ -1067,7 +1156,6 @@ def _hot_reload_cevoice_impl(
         self.progress_callback(1, 1)
         self.cur_state = "idle"
         self.status_callback(string("status.idle"))
-        self._model_ready.set()
         self.voice_changed_callback(candidate_voice)
         emit_character_event_transition(
             self,
@@ -1086,6 +1174,8 @@ def _hot_reload_cevoice_impl(
                     new_voice=candidate_voice,
                 ),
             )
+        if snapshot.model is not None and snapshot.model is not loaded_model:
+            release_loaded_object(cast(ReleasableObject, snapshot.model))
         return True
     except Exception as error:
         self.log(
@@ -1104,7 +1194,7 @@ def _hot_reload_cevoice_impl(
             release_loaded_object(loaded_model)
         select_voice_bundle(previous_bundle)
         if snapshot is not None:
-            _restore_reload_snapshot(self, snapshot)
+            _restore_cevoice_reload_snapshot(self, snapshot)
         else:
             self.cur_state = "idle"
         self.status_callback(string("status.idle"))

@@ -162,10 +162,14 @@ WebSocket and MCP `wait_for` tool subscribe to the same bus. Subscribers own
 bounded asyncio queues, and publication from runtime threads schedules delivery
 onto each subscriber's event loop without waiting for network clients. Slow
 subscribers drop the oldest queued events and receive a `dropped_before` count.
-The playback mixer publishes `playback_start` when it submits a source's first
-audio block and records `[PLAY] playback_start` in the debug log. It publishes
-`playback_done` after that source drains. CEDTS publication contains validated
-packet metadata only, never raw binary audio payloads. Gradio's mounted
+The playback mixer publishes `playback_start` when the first audio block is
+submitted to the playback writer, and records `[PLAY] playback_start` in the
+debug log. This is a queue handoff boundary, not a measured physical speaker
+onset. Speech events include the source ID, `say`/`sing` operation, and request
+identity when supplied. `playback_done` follows after that source drains, while
+`speech_request_done` follows after every source for one request drains and
+reports cancellation. CEDTS publication contains validated packet metadata
+only, never raw binary audio payloads. Gradio's mounted
 WebSocket remains its own transport, and the per-job task WebSocket remains as
 a compatibility surface.
 

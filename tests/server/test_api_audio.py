@@ -7,26 +7,28 @@ import time
 import queue
 import asyncio
 import threading
-from collections import deque
-from collections.abc import Iterator
+from types import SimpleNamespace
 from typing import cast
 from unittest import mock
-from types import SimpleNamespace
+from collections import deque
+from collections.abc import Iterator
 
-import pytest
 import numpy as np
+import pytest
 import soundfile as sf
 from fastapi import UploadFile
-from fastapi.testclient import TestClient
 from fastapi.responses import JSONResponse
+from fastapi.testclient import TestClient
 
 from celune import api
-from celune.server import jobs
-from celune.server.session import ServerSession
 from celune.celune import Celune
+from celune.server import jobs
+from celune.cedts.vpipe import VBackendPipe
+from celune.server.session import ServerSession
 from celune.typing.pipeline import SpeechStreamQueue
 
 from ..celtest import celtest
+from ..support import FakeBackend
 
 
 class TestApiAudio:
@@ -52,6 +54,31 @@ class TestApiAudio:
         buffer = io.BytesIO()
         sf.write(buffer, audio, sample_rate, format="WAV")
         return buffer.getvalue()
+
+    def test_openai_model_discovery_uses_the_speech_slot_resolver(self) -> None:
+        """Advertise tts-1 only when the committed left slot accepts speech."""
+        pipe = VBackendPipe()
+        singer = FakeBackend(singing=True)
+        pipe.assign("right", "singing", singer)
+        engine = cast(
+            Celune,
+            SimpleNamespace(
+                backend=None,
+                backend_pipe=pipe,
+                input_mode="voice_conversion",
+                config={},
+            ),
+        )
+        with mock.patch("celune.persona.impl.persona_enabled", return_value=False):
+            models = api._openai_model_documents(engine)
+
+        assert "tts-1" not in {model["id"] for model in models}
+
+        speech_backend = FakeBackend()
+        pipe.assign("left", "tts", speech_backend)
+        with mock.patch("celune.persona.impl.persona_enabled", return_value=False):
+            models = api._openai_model_documents(engine)
+        assert "tts-1" in {model["id"] for model in models}
 
     @pytest.mark.e2e
     @celtest("E2E: API accepts speech and serves the completed audio job")

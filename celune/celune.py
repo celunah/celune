@@ -1154,6 +1154,7 @@ class Celune(CeluneStateAccessors):
         host_playback: "bool" = False,
         speed: "Optional[float]" = None,
         instructions: "Optional[str]" = None,
+        request_id: "Optional[str]" = None,
         pause: "float" = 0.0,
     ) -> "Optional[SpeechStreamQueue]":
         """
@@ -1166,6 +1167,7 @@ class Celune(CeluneStateAccessors):
             host_playback=host_playback,
             speed=speed,
             instructions=instructions,
+            request_id=request_id,
             pause=pause,
         )
 
@@ -1177,6 +1179,7 @@ class Celune(CeluneStateAccessors):
         host_playback: "bool" = False,
         speed: "Optional[float]" = None,
         instructions: "Optional[str]" = None,
+        request_id: "Optional[str]" = None,
         pause: "float" = 0.0,
     ) -> "Optional[SpeechStreamQueue]":
         """Queue CESN notation and return chunks without blocking the caller."""
@@ -1187,6 +1190,7 @@ class Celune(CeluneStateAccessors):
             host_playback=host_playback,
             speed=speed,
             instructions=instructions,
+            request_id=request_id,
             pause=pause,
         )
 

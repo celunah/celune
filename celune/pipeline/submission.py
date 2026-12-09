@@ -493,6 +493,7 @@ async def say_stream_async(
     play_audio: bool = False,
     speed: Optional[float] = None,
     instructions: Optional[str] = None,
+    request_id: Optional[str] = None,
     pause: float = 0.0,
 ) -> Optional[SpeechStreamQueue]:
     """Return generated chunks without blocking, optionally playing them locally."""
@@ -507,6 +508,7 @@ async def say_stream_async(
         play_audio=play_audio,
         speed=speed,
         instructions=instructions,
+        request_id=request_id,
         pause=pause,
     ):
         return None
@@ -521,6 +523,7 @@ async def sing_stream_async(
     play_audio: bool = False,
     speed: Optional[float] = None,
     instructions: Optional[str] = None,
+    request_id: Optional[str] = None,
     pause: float = 0.0,
 ) -> Optional[SpeechStreamQueue]:
     """Queue CESN singing and return chunks without blocking the caller."""
@@ -535,6 +538,7 @@ async def sing_stream_async(
         play_audio=play_audio,
         speed=speed,
         instructions=instructions,
+        request_id=request_id,
         backend_slot="right",
         pause=pause,
     ):
@@ -1137,6 +1141,7 @@ async def queue_speech_async(
     instructions: Optional[str] = None,
     backend_slot: Literal["left", "right"] = "left",
     pause: float = 0.0,
+    request_id: Optional[str] = None,
 ) -> bool:
     """Queue text for Celune to say without blocking the caller's event loop.
 
@@ -1149,6 +1154,7 @@ async def queue_speech_async(
         play_audio: Whether generated audio should be sent to the host playback mixer.
         speed: Optional request-specific playback speed.
         instructions: Optional request-specific voice direction.
+        request_id: Optional identity used for targeted cancellation and events.
 
     Returns:
         bool: ``True`` when the request was queued successfully, otherwise ``False``.
@@ -1181,6 +1187,7 @@ async def queue_speech_async(
         play_audio=play_audio,
         speed=speed,
         instructions=instructions,
+        request_id=request_id,
         backend_slot=backend_slot,
         backend=backend,
         pause=pause,
@@ -1540,6 +1547,8 @@ def play_prepared_speech(
             async_caption_audio=caption_enabled,
             caption_word_total=len(words) if caption_enabled else 0,
             sequence_id=item.sequence_id,
+            request_id=item.request_id,
+            operation="sing" if item.backend_slot == "right" else "say",
         )
         engine.log(f"[GEN] {item.display_text}")
         speech_timing = SpeechTiming(start_time=item.submitted_at)

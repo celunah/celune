@@ -7,30 +7,19 @@ import queue
 import asyncio
 import tempfile
 import threading
+from types import TracebackType, SimpleNamespace
+from typing import Self, Optional, cast
 from pathlib import Path
 from unittest import mock
-from typing import Self, Optional, cast
-from types import TracebackType, SimpleNamespace
 
-import pytest
 import numpy as np
+import pytest
 
-from celune.celune import Celune
-from celune.cedts.vpipe import VBackendPipe
-
-from celune.typing.aliases import AudioChunk
 from celune.core import speech as core_speech
-from celune.utils import discard, clear_queue
-from celune.audio.speakers import SpeakerChannel
-from celune.agent import routing as agent_routing
-from celune.typing.locks import ComponentLockName
-from celune.typing.pipeline import SpeechStreamQueue
-from celune.constants import BASE_SR, PipelineStates
-from celune.typing.common import JSON, JSONSerializable
-from celune.core.concurrency import run_in_daemon_thread
-from celune.dataclasses import pipeline as pipeline_types
 from celune.core import conversation as core_conversation
-from celune.persona.capabilities import PersonaCapabilities
+from celune.agent import routing as agent_routing
+from celune.utils import discard, clear_queue
+from celune.celune import Celune
 from celune.persona import conversation as persona_conversation
 from celune.pipeline import (
     output,
@@ -40,11 +29,20 @@ from celune.pipeline import (
     generation,
     submission,
 )
+from celune.constants import BASE_SR, PipelineStates
+from celune.cedts.vpipe import VBackendPipe
+from celune.dataclasses import pipeline as pipeline_types
 from celune.typing.agent import (
     AgentTask,
     AgentContext,
     AgentRequest,
 )
+from celune.typing.locks import ComponentLockName
+from celune.typing.common import JSON, JSONSerializable
+from celune.audio.speakers import SpeakerChannel
+from celune.typing.aliases import AudioChunk
+from celune.typing.pipeline import SpeechStreamQueue
+from celune.core.concurrency import run_in_daemon_thread
 from celune.dataclasses.cevoice import (
     CEVoicePersona,
     PersonaIdentity,
@@ -54,6 +52,7 @@ from celune.dataclasses.pipeline import (
     SpeechRequest,
     AudioInputRequest,
 )
+from celune.persona.capabilities import PersonaCapabilities
 
 from .helpers import (
     reload_callback,
@@ -62,8 +61,8 @@ from .helpers import (
     prepare_persona_conversation_engine,
 )
 from ..support import (
-    FakeBackend,
     FakeStream,
+    FakeBackend,
     FakeVCBackend,
     make_voice_loader,
     make_pipeline_engine,
@@ -890,6 +889,30 @@ class TestPipelineAsync:
         request = engine.text_queue.get_nowait()
         assert request.text == "hello"
         assert request.display_text == "shown"
+
+    async def test_async_streams_forward_request_identity_to_submission(self) -> None:
+        """Keep speech-task identity on both async stream submission paths."""
+        engine = cast(Celune, make_pipeline_engine())
+        submit = mock.AsyncMock(return_value=True)
+        with mock.patch.object(submission, "queue_speech_async", submit):
+            await submission.say_stream_async(
+                engine,
+                "hello",
+                request_id="say-task",
+            )
+            await submission.sing_stream_async(
+                engine,
+                "[c4:4][a] Ah",
+                request_id="sing-task",
+            )
+
+        assert [call.kwargs["request_id"] for call in submit.await_args_list] == [
+            "say-task",
+            "sing-task",
+        ]
+        assert [
+            call.kwargs.get("backend_slot", "left") for call in submit.await_args_list
+        ] == ["left", "right"]
 
     async def test_pipeline_blocking_work_uses_daemon_threads(self) -> None:
         """Verify blocked pipeline work cannot hold asyncio executor shutdown open."""

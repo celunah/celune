@@ -1340,6 +1340,9 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
         celune = self._make_celune(request, {})
         assert celune.backend is not None
         celune.input_mode = "voice_conversion"
+        vc_backend = FakeVCBackend(log=lambda _msg, _severity="info": None)
+        celune.vc_backend = vc_backend
+        celune.backend_pipe.assign("left", "vc", vc_backend)
         celune.current_voice = "balanced"
         celune.voices = ("balanced", "bold")
         celune.loaded = True
@@ -2328,7 +2331,9 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
         celune = self._make_celune(request, {})
         assert celune.backend is not None
         celune.input_mode = "voice_conversion"
-        celune.vc_backend = FakeVCBackend(log=lambda _msg, _severity="info": None)
+        vc_backend = FakeVCBackend(log=lambda _msg, _severity="info": None)
+        celune.vc_backend = vc_backend
+        celune.backend_pipe.assign("left", "vc", vc_backend)
         audio = np.ones((16, 2), dtype=np.float32)
 
         with (
@@ -2356,7 +2361,9 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
         celune = self._make_celune(request, {})
         assert celune.backend is not None
         celune.input_mode = "voice_conversion"
-        celune.vc_backend = FakeVCBackend(log=lambda _msg, _severity="info": None)
+        vc_backend = FakeVCBackend(log=lambda _msg, _severity="info": None)
+        celune.vc_backend = vc_backend
+        celune.backend_pipe.assign("left", "vc", vc_backend)
         audio = np.ones((16, 2), dtype=np.float32)
 
         with mock.patch(

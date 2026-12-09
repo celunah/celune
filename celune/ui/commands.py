@@ -6,35 +6,35 @@ from __future__ import annotations
 import os
 import asyncio
 import threading
-from pathlib import Path
-from urllib.parse import urlparse
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Optional, cast
+from pathlib import Path
+from dataclasses import dataclass
+from urllib.parse import urlparse
 from collections.abc import Callable, Awaitable
 
 import soundfile as sf
 
+from ..i18n import string, tagged_string
+from ..vram import vram_report_int, format_vram_bytes, runtime_vram_report
 from ..utils import (
     available,
     replace_ipa,
     format_number,
     format_error_message,
 )
-from ..constants import APP_NAME
-from ..i18n import string, tagged_string
-from ..typing.modes import OperationState
 from .savings import format_savings_report
-from ..pipeline.playback import close_stream
+from ..cevoice import active_bundle_path, resolve_bundle_path
+from ..constants import APP_NAME
 from ..exceptions import InvalidExtensionError
 from ..audio.server import restart_audio_server
+from ..typing.modes import OperationState
 from ..core.concurrency import run_in_daemon_thread
+from ..pipeline.playback import close_stream
 from ..persona.capabilities import PersonaCapabilities
-from ..cevoice import active_bundle_path, resolve_bundle_path
-from ..vram import vram_report_int, format_vram_bytes, runtime_vram_report
 
 if TYPE_CHECKING:
-    from ..celune import Celune
     from .app import CeluneUI
+    from ..celune import Celune
 
 IMAGE_EXTENSIONS = {".jpeg", ".jpg", ".png", ".webp"}
 VIDEO_EXTENSIONS = {".mp4", ".webm"}
@@ -708,60 +708,28 @@ def _handle_backend(ui: CeluneUI, args: list[str]) -> None:
     slot = args[0].lower()
     backend_name = args[1].strip().lower()
 
-    def backend_worker() -> None:
+    async def backend_worker() -> None:
         try:
-            if _run_runtime_async(
+            changed = await _run_runtime_async_on_loop(
                 ui.celune,
                 "set_backend_slot_async",
                 "set_backend_slot",
                 slot,
                 backend_name,
-            ):
-                if backend_name == "none":
-                    ui.safe_log(string("commands.backend_slot_unloaded", slot=slot))
-                else:
-                    ui.celune.try_play_signal("readiness")
-                    ui.safe_log(
-                        string(
-                            "commands.backend_slot_loaded",
-                            backend_name=backend_name,
-                            slot=slot,
-                        )
-                    )
-            else:
-                ui.safe_log(string("commands.backend_not_switched"), "warning")
-        except Exception as exc:
-            ui.safe_log(
-                format_error_message(
-                    string("commands.backend_switch_failed"),
-                    exc,
-                    getattr(ui.celune, "log_level", "info"),
-                ),
-                "error",
             )
-
-    async def backend_worker_async() -> None:
-        try:
-            if await _run_runtime_async_on_loop(
-                ui.celune,
-                "set_backend_slot_async",
-                "set_backend_slot",
-                slot,
-                backend_name,
-            ):
-                if backend_name == "none":
-                    ui.safe_log(string("commands.backend_slot_unloaded", slot=slot))
-                else:
-                    ui.celune.try_play_signal("readiness")
-                    ui.safe_log(
-                        string(
-                            "commands.backend_slot_loaded",
-                            backend_name=backend_name,
-                            slot=slot,
-                        )
-                    )
-            else:
+            if not changed:
                 ui.safe_log(string("commands.backend_not_switched"), "warning")
+            elif backend_name == "none":
+                ui.safe_log(string("commands.backend_slot_unloaded", slot=slot))
+            else:
+                ui.celune.try_play_signal("readiness")
+                ui.safe_log(
+                    string(
+                        "commands.backend_slot_loaded",
+                        backend_name=backend_name,
+                        slot=slot,
+                    )
+                )
         except Exception as exc:
             ui.safe_log(
                 format_error_message(
@@ -775,9 +743,12 @@ def _handle_backend(ui: CeluneUI, args: list[str]) -> None:
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        threading.Thread(target=backend_worker, daemon=True).start()
+        threading.Thread(
+            target=lambda: asyncio.run(backend_worker()),
+            daemon=True,
+        ).start()
     else:
-        asyncio.create_task(backend_worker_async())
+        asyncio.create_task(backend_worker())
 
 
 @_register_command("cevoice", "commands.help_cevoice")

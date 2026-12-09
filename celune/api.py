@@ -1051,13 +1051,13 @@ def _openai_model_documents(celune: Optional[Celune]) -> list[dict[str, object]]
         return []
 
     model_ids: list[str] = []
-    singing_backend = bool(getattr(getattr(celune, "backend", None), "singing", False))
-    if celune.input_mode == "text_to_speech" and not singing_backend:
+    speech_available = _resolve_operation_backend(celune, "say") is not None
+    if speech_available:
         model_ids.append("tts-1")
 
     from .persona.impl import persona_config, persona_enabled, persona_model_id
 
-    if persona_enabled(celune.config) and not singing_backend:
+    if persona_enabled(celune.config):
         with celune.model_lock:
             persona_ready = celune.persona_ready and celune.vision is not None
         if persona_ready:
@@ -1248,9 +1248,7 @@ def _openai_persona_mode_enabled(celune: Celune) -> bool:
     """Return whether the current operation mode permits Persona inference."""
     from .persona.impl import persona_enabled
 
-    return not bool(
-        getattr(getattr(celune, "backend", None), "singing", False)
-    ) and persona_enabled(celune.config)
+    return persona_enabled(celune.config)
 
 
 def _openai_asr_model_id(celune: Celune, requested_model: str) -> Optional[str]:

@@ -209,11 +209,11 @@ async form.
 | `say(text, save=True, display_text=None, maintain_status=False, pause=0.0) -> bool` | Queue literal text for the left TTS slot. `display_text` changes only logs/captions. `pause` is seconds to wait after host playback before the next utterance. |
 | `say_async(text, save=True, display_text=None, pause=0.0) -> bool` | Non-blocking async form of `say`. |
 | `say_stream(text, save=True, *, host_playback=False, speed=None, instructions=None, request_id=None, cancel_event=None, pause=0.0) -> SpeechStreamQueue` | Queue speech and mirror generated audio chunks to a bounded queue. Optional request identity and cancellation event support targeted cancellation. |
-| `say_stream_async(text, save=True, *, host_playback=False, speed=None, instructions=None, pause=0.0) -> SpeechStreamQueue` | Async form of streaming speech. |
+| `say_stream_async(text, save=True, *, host_playback=False, speed=None, instructions=None, request_id=None, pause=0.0) -> SpeechStreamQueue` | Async form of streaming speech. `request_id` labels playback events and supports targeted cancellation. |
 | `sing(text, save=True, display_text=None, maintain_status=False, pause=0.0) -> bool` | Queue CESN notation for the right singing slot. |
 | `sing_async(text, save=True, display_text=None, pause=0.0) -> bool` | Non-blocking async form of `sing`. |
 | `sing_stream(text, save=True, *, host_playback=False, speed=None, instructions=None, request_id=None, cancel_event=None, pause=0.0) -> SpeechStreamQueue` | Queue CESN and mirror generated chunks to a bounded queue. |
-| `sing_stream_async(text, save=True, *, host_playback=False, speed=None, instructions=None, pause=0.0) -> SpeechStreamQueue` | Async form of streaming singing. |
+| `sing_stream_async(text, save=True, *, host_playback=False, speed=None, instructions=None, request_id=None, pause=0.0) -> SpeechStreamQueue` | Async form of streaming singing. `request_id` labels playback events and supports targeted cancellation. |
 | `think(text) -> bool` | Route text through Persona and the shared speech pipeline. |
 | `think_async(text) -> bool` | Async Persona turn. |
 | `normalize(text) -> Optional[str]` | Apply the optional text normalizer. Returns `None` when unavailable/rejected. |

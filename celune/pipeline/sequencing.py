@@ -3,15 +3,16 @@
 
 from __future__ import annotations
 
-import contextvars
-import threading
 import time
-from collections import OrderedDict, deque
-from collections.abc import Callable, Generator
-from contextlib import contextmanager
-from dataclasses import dataclass, field, replace
+import threading
+import contextvars
 from typing import TYPE_CHECKING, Optional
+from contextlib import contextmanager
+from collections import OrderedDict, abc, deque
+from dataclasses import field, replace, dataclass
 
+from ..event_bus import runtime_event_bus
+from ..typing.common import JSON
 from ..dataclasses.pipeline import SpeechRequest
 
 if TYPE_CHECKING:
@@ -35,8 +36,9 @@ class _SequenceEntry:
     staged_source_ids: set[int] = field(default_factory=set)
     pause_elapsed: bool = False
     pause_waiting: bool = False
-    staged: deque[Callable[[], bool]] = field(default_factory=deque)
+    staged: deque[abc.Callable[[], bool]] = field(default_factory=deque)
     flushing: bool = False
+    completion_published: bool = False
 
 
 class SpeechPipelineSequencer:
@@ -114,7 +116,7 @@ class SpeechPipelineSequencer:
     def route_chunk(
         self,
         source_id: int,
-        enqueue: Callable[[], bool],
+        enqueue: abc.Callable[[], bool],
     ) -> Optional[bool]:
         """Stage a future utterance chunk until it owns the playback turn."""
         with self._lock:
@@ -145,7 +147,7 @@ class SpeechPipelineSequencer:
     def route_action(
         self,
         source_id: int,
-        action: Callable[[], object],
+        action: abc.Callable[[], object],
     ) -> Optional[bool]:
         """Delay a host-visible caption or status side effect until its turn."""
         with self._lock:
@@ -178,7 +180,7 @@ class SpeechPipelineSequencer:
     def route_done(
         self,
         source_id: int,
-        enqueue: Callable[[], bool],
+        enqueue: abc.Callable[[], bool],
     ) -> Optional[bool]:
         """Stage a source completion marker behind its audio and playback turn."""
         with self._lock:
@@ -266,9 +268,12 @@ class SpeechPipelineSequencer:
 
             release_pipeline(engine)
 
-    def invalidate(self) -> None:
-        """Discard every staged request after a global stop or shutdown."""
+    def invalidate(self, engine: Optional[Celune] = None) -> None:
+        """Discard staged requests, optionally publishing cancellation completion."""
         with self._lock:
+            if engine is not None:
+                for entry in self._entries.values():
+                    self._publish_request_completion(entry, cancelled=True)
             self._entries.clear()
             self._source_sequences.clear()
 
@@ -278,6 +283,31 @@ class SpeechPipelineSequencer:
         if current is None or current[0] != id(engine):
             return False
         return self.is_managed(current[1])
+
+    def _publish_request_completion(
+        self,
+        entry: _SequenceEntry,
+        *,
+        cancelled: bool = False,
+    ) -> None:
+        """Publish one source-local terminal event for an utterance request."""
+        if entry.completion_published:
+            return
+        entry.completion_published = True
+        request = entry.request
+        event_data: JSON = {
+            "operation": "sing" if request.backend_slot == "right" else "say",
+            "cancelled": cancelled,
+        }
+        if request.request_id is not None:
+            event_data["request_id"] = request.request_id
+        if request.sequence_id is not None:
+            event_data["sequence_id"] = request.sequence_id
+        runtime_event_bus.publish(
+            "speech_request_done",
+            event_data,
+            source="pipeline",
+        )
 
     def _active_sequence_locked(self) -> Optional[int]:
         for sequence_id, entry in self._entries.items():
@@ -290,12 +320,14 @@ class SpeechPipelineSequencer:
         for sequence_id, entry in tuple(self._entries.items()):
             if not entry.host_playback:
                 if entry.generation_done and not entry.source_ids:
+                    self._publish_request_completion(entry)
                     self._entries.pop(sequence_id)
                     entry.staged.clear()
                     retired = True
                 continue
             if not entry.generation_done or entry.source_ids:
                 break
+            self._publish_request_completion(entry)
             if entry.request.pause > 0.0 and not entry.pause_elapsed:
                 cancel_event = entry.request.cancel_event
                 if cancel_event is not None and cancel_event.is_set():
@@ -376,7 +408,7 @@ class SpeechPipelineSequencer:
 def speech_request_context(
     engine: Celune,
     sequence_id: Optional[int],
-) -> Generator[None, None, None]:
+) -> abc.Generator[None, None, None]:
     """Mark synchronous request work so its pipeline release stays request-scoped."""
     if sequence_id is None:
         yield

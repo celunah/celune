@@ -437,6 +437,8 @@ def _process_generation_request(
                     ),
                     track_caption_sections=singing_caption_enabled,
                     sequence_id=item.sequence_id,
+                    request_id=item.request_id,
+                    operation="sing" if item.backend_slot == "right" else "say",
                 )
             caption_word_ranges = caption_chunk_word_ranges(display_text, chunks)
 

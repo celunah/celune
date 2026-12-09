@@ -16,6 +16,7 @@ from celune.celune import Celune
 from celune.chroma import AudioRGBGlow
 from celune.pipeline import buffering, generation
 from celune.constants import BASE_SR, PipelineStates
+from celune.event_bus import runtime_event_bus
 from celune.typing.pipeline import SpeechStreamQueue
 from celune.core.concurrency import InferencePriority, PriorityInferenceScheduler
 from celune.pipeline.captions import (
@@ -234,10 +235,21 @@ def test_playback_mixes_sequenced_utterances_without_overlap() -> None:
     )
     sequencer = get_speech_sequencer(engine)
     first = sequencer.register_request(
-        SpeechRequest("first", "first", pipeline_reserved=False)
+        SpeechRequest(
+            "first",
+            "first",
+            pipeline_reserved=False,
+            request_id="mcp-task-1",
+        )
     )
     second = sequencer.register_request(
-        SpeechRequest("second", "second", pipeline_reserved=False)
+        SpeechRequest(
+            "second",
+            "second",
+            pipeline_reserved=False,
+            request_id="mcp-task-2",
+            backend_slot="right",
+        )
     )
     assert first.sequence_id is not None
     assert second.sequence_id is not None
@@ -246,12 +258,16 @@ def test_playback_mixes_sequenced_utterances_without_overlap() -> None:
         1,
         kind="speech",
         sequence_id=first.sequence_id,
+        request_id="mcp-task-1",
+        operation="say",
     )
     register_playback_source(
         engine,
         2,
         kind="speech",
         sequence_id=second.sequence_id,
+        request_id="mcp-task-2",
+        operation="sing",
     )
 
     second_audio = np.full((2400, 2), 0.3, dtype=np.float32)
@@ -265,9 +281,15 @@ def test_playback_mixes_sequenced_utterances_without_overlap() -> None:
     engine.audio_queue.put(engine.sentinel)
     fake_stream = FakeStream()
 
-    with mock.patch(
-        "celune.pipeline.playback.sd.OutputStream",
-        return_value=fake_stream,
+    with (
+        mock.patch(
+            "celune.pipeline.playback.sd.OutputStream",
+            return_value=fake_stream,
+        ),
+        mock.patch(
+            "celune.pipeline.playback.runtime_event_bus.publish",
+            wraps=runtime_event_bus.publish,
+        ) as publish_event,
     ):
         asyncio.run(run_playback_worker(engine))
 
@@ -283,6 +305,44 @@ def test_playback_mixes_sequenced_utterances_without_overlap() -> None:
     assert len(start_sources) == 2
     assert "source=1" in start_sources[0]
     assert "source=2" in start_sources[1]
+    published_starts = [
+        call.args[1]
+        for call in publish_event.call_args_list
+        if call.args and call.args[0] == "playback_start"
+    ]
+    assert published_starts == [
+        {
+            "source_id": 1,
+            "kind": "speech",
+            "request_id": "mcp-task-1",
+            "operation": "say",
+        },
+        {
+            "source_id": 2,
+            "kind": "speech",
+            "request_id": "mcp-task-2",
+            "operation": "sing",
+        },
+    ]
+    request_completions = [
+        call.args[1]
+        for call in publish_event.call_args_list
+        if call.args and call.args[0] == "speech_request_done"
+    ]
+    assert request_completions == [
+        {
+            "operation": "say",
+            "cancelled": False,
+            "request_id": "mcp-task-1",
+            "sequence_id": first.sequence_id,
+        },
+        {
+            "operation": "sing",
+            "cancelled": False,
+            "request_id": "mcp-task-2",
+            "sequence_id": second.sequence_id,
+        },
+    ]
 
 
 def test_generation_worker_dispatches_different_slots_concurrently() -> None:

@@ -4,20 +4,24 @@
 import queue
 import base64
 import asyncio
-from typing import cast
+from types import SimpleNamespace
+from typing import Optional, cast
 from pathlib import Path
 from unittest import mock
-from types import SimpleNamespace
 
-import pytest
 import numpy as np
-from fastapi.testclient import TestClient
+import pytest
 import mcp.types as mcp_types
 import mcp.server.mcpserver.exceptions as mcp_exceptions
+from fastapi.testclient import TestClient
 
 from celune import api, mcp
+from celune.celune import Celune
 from celune.event_bus import runtime_event_bus
+from celune.cedts.vpipe import VBackendPipe
 from celune.typing.pipeline import SpeechStreamQueue
+
+from ..support import FakeBackend, FakeVCBackend
 
 AudioContent = mcp_types.AudioContent
 CallToolResult = mcp_types.CallToolResult
@@ -76,6 +80,19 @@ class TestMcpServer:
             "sleeping": True,
             "locked": False,
             "ready": False,
+            "backend_slots": {
+                "left": {
+                    "backend": None,
+                    "loaded": False,
+                    "speech_available": False,
+                    "conversion_available": False,
+                },
+                "right": {
+                    "backend": None,
+                    "loaded": False,
+                    "singing_available": False,
+                },
+            },
         }
 
     def test_wait_for_returns_the_matching_runtime_event(self) -> None:
@@ -113,6 +130,7 @@ class TestMcpServer:
             sleeping=False,
             locked=False,
             model_ready=SimpleNamespace(is_set=mock.Mock(return_value=True)),
+            backend_pipe=VBackendPipe(),
             wake_from_sleep_async=mock.AsyncMock(return_value=True),
         )
 
@@ -129,6 +147,19 @@ class TestMcpServer:
             "locked": False,
             "ready": True,
             "awake": True,
+            "backend_slots": {
+                "left": {
+                    "backend": None,
+                    "loaded": False,
+                    "speech_available": False,
+                    "conversion_available": False,
+                },
+                "right": {
+                    "backend": None,
+                    "loaded": False,
+                    "singing_available": False,
+                },
+            },
         }
         engine.wake_from_sleep_async.assert_awaited_once_with()
 
@@ -197,6 +228,9 @@ class TestMcpServer:
         gate = asyncio.Event()
         audio = mcp.Audio(data=b"fLaC", format="flac")
 
+        request_ids: list[Optional[str]] = []
+        task_ids: list[str] = []
+
         async def generate_audio(
             _content: str,
             _save: bool,
@@ -205,8 +239,10 @@ class TestMcpServer:
             singing: bool,
             concurrent: bool = False,
             pause: float = 0.0,
+            request_id: Optional[str] = None,
         ) -> mcp.Audio:
             del concurrent, pause, singing
+            request_ids.append(request_id)
             await gate.wait()
             return audio
 
@@ -214,6 +250,7 @@ class TestMcpServer:
             started = await mcp.speak("hello")
             assert isinstance(started, str)
             task_id = started.split()[-2]
+            task_ids.append(task_id)
             status = await mcp.get_speech_task(task_id)
             assert status == mcp.string("mcp.speech_task_working", task_id=task_id)
             gate.set()
@@ -226,15 +263,107 @@ class TestMcpServer:
             result = asyncio.run(start_and_collect())
 
         assert result is audio
+        assert request_ids == task_ids
 
-    def test_speak_can_play_audio_on_the_host_without_returning_it(self) -> None:
-        """Play generated speech locally and return only a textual acknowledgment."""
+    def test_mcp_request_identity_reaches_speech_submission(self) -> None:
+        """Pass an MCP task ID through to the queued core request."""
         chunks: SpeechStreamQueue = queue.Queue()
         chunks.put(np.zeros((2, 8), dtype=np.float32))
         chunks.put(None)
         engine = SimpleNamespace(
             backend=SimpleNamespace(singing=False),
             say_stream_async=mock.AsyncMock(return_value=chunks),
+        )
+        with (
+            mock.patch.object(mcp, "_require_celune", return_value=engine),
+            mock.patch.object(mcp, "_audio_bytes", return_value=b"fLaC"),
+        ):
+            result = asyncio.run(
+                mcp._generate_audio(
+                    "hello",
+                    False,
+                    True,
+                    singing=False,
+                    request_id="mcp-task-123",
+                )
+            )
+
+        assert isinstance(result, mcp.Audio)
+        engine.say_stream_async.assert_awaited_once_with(
+            "hello",
+            save=False,
+            host_playback=False,
+            request_id="mcp-task-123",
+        )
+
+    def test_status_reports_usable_vpipe_slots(self) -> None:
+        """Distinguish a loaded singer from speech and masked slot operations."""
+        pipe = VBackendPipe()
+        singer = FakeBackend(singing=True)
+        pipe.assign("right", "singing", singer)
+        engine = SimpleNamespace(
+            cur_state="idle",
+            loaded=True,
+            sleeping=False,
+            locked=False,
+            model_ready=SimpleNamespace(is_set=mock.Mock(return_value=True)),
+            backend_pipe=pipe,
+        )
+
+        status = mcp._runtime_status(cast(Celune, engine))
+
+        assert status["backend_slots"] == {
+            "left": {
+                "backend": None,
+                "loaded": False,
+                "speech_available": False,
+                "conversion_available": False,
+            },
+            "right": {
+                "backend": "fake",
+                "loaded": True,
+                "singing_available": True,
+            },
+        }
+
+        pipe.assign("left", "vc", FakeVCBackend(mock.Mock()))
+        masked_status = mcp._runtime_status(cast(Celune, engine))
+        assert masked_status["backend_slots"] == {
+            "left": {
+                "backend": "fake-vc",
+                "loaded": True,
+                "speech_available": False,
+                "conversion_available": True,
+            },
+            "right": {
+                "backend": "fake",
+                "loaded": True,
+                "singing_available": False,
+            },
+        }
+
+    def test_speak_can_play_audio_on_the_host_without_returning_it(self) -> None:
+        """Play generated speech locally and return only a textual acknowledgment."""
+        chunks: SpeechStreamQueue = queue.Queue()
+        chunks.put(np.zeros((2, 8), dtype=np.float32))
+        chunks.put(None)
+
+        async def submit_speech(
+            _text: str,
+            *,
+            request_id: str,
+            **_kwargs: bool,
+        ) -> SpeechStreamQueue:
+            runtime_event_bus.publish(
+                "speech_request_done",
+                {"request_id": request_id, "operation": "say", "cancelled": False},
+                source="pipeline",
+            )
+            return chunks
+
+        engine = SimpleNamespace(
+            backend=SimpleNamespace(singing=False),
+            say_stream_async=mock.AsyncMock(side_effect=submit_speech),
             playback_done=mock.Mock(wait=mock.Mock(return_value=True)),
         )
 
@@ -250,13 +379,52 @@ class TestMcpServer:
 
         assert isinstance(result, str)
         assert "Playing" in result
-        engine.say_stream_async.assert_awaited_once_with(
-            "hello",
-            save=False,
-            host_playback=True,
+        call = engine.say_stream_async.await_args
+        assert call is not None
+        assert call.args == ("hello",)
+        assert call.kwargs["save"] is False
+        assert call.kwargs["host_playback"] is True
+        assert isinstance(call.kwargs["request_id"], str)
+        assert engine.playback_done.wait.call_count == 1
+
+    def test_concurrent_host_speak_waits_for_its_own_playback(self) -> None:
+        """Skip the global idle gate but await this request's terminal event."""
+        chunks: SpeechStreamQueue = queue.Queue()
+        chunks.put(np.zeros((2, 8), dtype=np.float32))
+        chunks.put(None)
+
+        async def submit_speech(
+            _text: str,
+            *,
+            request_id: str,
+            **_kwargs: bool,
+        ) -> SpeechStreamQueue:
+            runtime_event_bus.publish(
+                "speech_request_done",
+                {"request_id": request_id, "operation": "say", "cancelled": False},
+                source="pipeline",
+            )
+            return chunks
+
+        engine = SimpleNamespace(
+            backend=SimpleNamespace(singing=False),
+            say_stream_async=mock.AsyncMock(side_effect=submit_speech),
+            playback_done=mock.Mock(wait=mock.Mock(return_value=True)),
         )
-        assert engine.playback_done.wait.call_count == 2
-        engine.playback_done.wait.assert_called_with()
+        with mock.patch.object(mcp, "_require_celune", return_value=engine):
+            result = asyncio.run(
+                mcp._generate_audio(
+                    "hello",
+                    False,
+                    False,
+                    singing=False,
+                    concurrent=True,
+                    request_id="mcp-task-concurrent",
+                )
+            )
+
+        assert isinstance(result, str)
+        engine.playback_done.wait.assert_not_called()
 
     def test_sing_returns_flac_audio_content_after_validation(self) -> None:
         """Parse CESN before queueing and return the normal FLAC payload."""
@@ -351,6 +519,7 @@ class TestMcpServer:
         (voice_directory / "alternate.cevoice").touch()
         engine = SimpleNamespace(
             backend=SimpleNamespace(singing=False),
+            backend_pipe=VBackendPipe(),
             set_cevoice_async=mock.AsyncMock(return_value=True),
         )
         with (
@@ -366,6 +535,34 @@ class TestMcpServer:
         assert result
         engine.set_cevoice_async.assert_awaited_once_with("alternate.cevoice")
 
+    def test_change_voice_validates_singing_packs_for_a_right_only_engine(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Reject packs without singer references when only right is active."""
+        voice_directory = tmp_path / "voices"
+        voice_directory.mkdir()
+        (voice_directory / "alternate.cevoice").touch()
+        pipe = VBackendPipe()
+        pipe.assign("right", "singing", FakeBackend(singing=True))
+        engine = SimpleNamespace(
+            backend_pipe=pipe,
+            set_cevoice_async=mock.AsyncMock(return_value=True),
+        )
+        with (
+            mock.patch.object(mcp, "bundled_voices_dir", return_value=voice_directory),
+            mock.patch.object(mcp, "_require_celune", return_value=engine),
+            mock.patch.object(
+                mcp.CEVoice,
+                "open",
+                return_value=SimpleNamespace(singing_voice=None),
+            ),
+            pytest.raises(ToolError, match="this character does not sing"),
+        ):
+            asyncio.run(mcp.change_voice(pack_name="alternate"))
+
+        engine.set_cevoice_async.assert_not_awaited()
+
     def test_run_persona_uses_the_async_core_action(self) -> None:
         """Queue a Persona request through Celune's normal async entrypoint."""
         engine = SimpleNamespace(think_async=mock.AsyncMock(return_value=True))
@@ -375,19 +572,20 @@ class TestMcpServer:
         assert result
         engine.think_async.assert_awaited_once_with("say hello")
 
-    def test_run_persona_rejects_singing_backend(self) -> None:
-        """Do not submit spoken Persona text to the singing pipeline."""
+    def test_run_persona_is_not_blocked_by_a_right_slot_singer(self) -> None:
+        """Keep Persona policy independent from the separate singing slot."""
+        pipe = VBackendPipe()
+        pipe.assign("left", "tts", FakeBackend())
+        pipe.assign("right", "singing", FakeBackend(singing=True))
         engine = SimpleNamespace(
-            backend=SimpleNamespace(singing=True),
+            backend_pipe=pipe,
             think_async=mock.AsyncMock(return_value=True),
         )
-        with (
-            mock.patch.object(mcp, "_require_celune", return_value=engine),
-            pytest.raises(ToolError, match="can't use Persona while"),
-        ):
-            asyncio.run(mcp.run_persona("say hello"))
+        with mock.patch.object(mcp, "_require_celune", return_value=engine):
+            result = asyncio.run(mcp.run_persona("say hello"))
 
-        engine.think_async.assert_not_awaited()
+        assert result
+        engine.think_async.assert_awaited_once_with("say hello")
 
     def test_change_backend_uses_a_registered_backend_name(self) -> None:
         """Switch backends only through Celune's installed backend registry."""
@@ -397,3 +595,29 @@ class TestMcpServer:
 
         assert result
         engine.set_backend_async.assert_awaited_once_with("mini")
+
+    def test_change_backend_can_manage_the_right_slot(self) -> None:
+        """Load or unload a singer through explicit MCP slot control."""
+        engine = SimpleNamespace(
+            set_backend_slot_async=mock.AsyncMock(return_value=True),
+        )
+        with mock.patch.object(mcp, "_require_celune", return_value=engine):
+            result = asyncio.run(mcp.change_backend("soulxsinger", slot="right"))
+            unload_result = asyncio.run(mcp.change_backend("none", slot="right"))
+
+        assert result == mcp.string(
+            "mcp.backend_slot_changed",
+            backend="soulxsinger",
+            slot="right",
+        )
+        assert unload_result == mcp.string(
+            "mcp.backend_slot_changed",
+            backend="none",
+            slot="right",
+        )
+        engine.set_backend_slot_async.assert_has_awaits(
+            [
+                mock.call("right", "soulxsinger"),
+                mock.call("right", None),
+            ]
+        )

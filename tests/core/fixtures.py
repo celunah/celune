@@ -3,17 +3,16 @@
 
 import queue
 import threading
-from unittest import mock
 from typing import Optional
+from unittest import mock
 from functools import partial
 from collections.abc import Callable
 
 import pytest
 
-
+from celune.core import lifecycle as core_lifecycle
 from celune.celune import Celune
 from celune.typing.celune import ToastCallback
-from celune.core import lifecycle as core_lifecycle
 from celune.core.lifecycle import _close_speech_pipeline as close_pipeline
 from celune.dataclasses.celune import (
     CeluneAudioState,
@@ -89,6 +88,7 @@ class CeluneCoreTestSupport:
             input_mode="text_to_speech",
             chunk_size=8,
         )
+        celune.backend_pipe.assign("left", "tts", backend)
         celune._model_state = CeluneModelState()
         celune._voice_state = CeluneVoiceState()
         celune._pipeline_state = CelunePipelineState(audio_queue=queue.Queue(maxsize=8))
@@ -151,6 +151,8 @@ class CeluneCoreTestSupport:
                 startup_callback=startup_callback,
                 toast_callback=toast_callback,
             )
+            if celune.backend is not None and celune.backend_pipe.left is None:
+                celune.backend_pipe.assign("left", "tts", celune.backend)
             if not config and startup_callback is None and toast_callback is None:
                 owner = type(self)
                 owner._cached_instance_keys = frozenset(celune.__dict__)

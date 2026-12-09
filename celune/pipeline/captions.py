@@ -16,7 +16,7 @@ import threading
 import subprocess
 import unicodedata
 from types import ModuleType
-from typing import TYPE_CHECKING, Union, Optional, Protocol, cast
+from typing import TYPE_CHECKING, Union, Literal, Optional, Protocol, cast
 from difflib import SequenceMatcher
 from pathlib import Path
 from collections import abc, deque
@@ -1442,6 +1442,8 @@ def register_playback_source(
     async_caption_audio: bool = False,
     track_caption_sections: bool = False,
     sequence_id: Optional[int] = None,
+    request_id: Optional[str] = None,
+    operation: Optional[Literal["say", "sing"]] = None,
 ) -> None:
     """Register one playback source for status and gain management."""
     clipped = float(np.clip(base_gain, 0.0, 1.0))
@@ -1461,6 +1463,10 @@ def register_playback_source(
         from .sequencing import get_speech_sequencer
 
         get_speech_sequencer(engine).register_source(sequence_id, source_id)
+    if request_id is not None:
+        playback_source_meta(engine)[source_id]["request_id"] = request_id
+    if operation is not None:
+        playback_source_meta(engine)[source_id]["operation"] = operation
     if kind == "speech" and (caption_word_total > 0 or track_caption_sections):
         playback_caption_states(engine)[source_id] = CaptionPlaybackState(
             total_words=caption_word_total
