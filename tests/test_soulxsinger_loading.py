@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for SoulX-Singer model loading progress and preparation."""
 
+from types import SimpleNamespace
 from pathlib import Path
 from unittest import mock
-from types import SimpleNamespace
 
 import pytest
 
-from celune.exceptions import BackendError
+from celune.exceptions import BackendError, InvalidCharacterError
 from celune.backends.tts import soulxsinger
+from celune.backends.tts.base import CeluneBackend
 
 
 def test_soulxsinger_preload_prepares_only_the_pinned_source() -> None:
@@ -55,6 +56,43 @@ def test_soulxsinger_preload_downloads_f0_checkpoint_only_in_melody_mode() -> No
         backend.preload_models()
 
     load_f0.assert_called_once_with()
+
+
+def test_soulxsinger_validation_dispatches_to_its_backend_override() -> None:
+    """Reject a missing singing reference while speech references remain valid."""
+    backend = object.__new__(soulxsinger.SoulXSinger)
+    loader = SimpleNamespace(
+        bundle=SimpleNamespace(
+            path=Path("speech-only.cevoice"),
+            metadata={"version": soulxsinger.V5_VERSION, "name": "Speech only"},
+            singing_voice=soulxsinger.SINGING_VOICE_NAME,
+            voice_order=("balanced", soulxsinger.SINGING_VOICE_NAME),
+            voices={
+                "balanced": {
+                    "reference_text": "Hello there.",
+                    "assets": {"wav": "balanced.wav"},
+                },
+                soulxsinger.SINGING_VOICE_NAME: {"cesn": "", "assets": {}},
+            },
+        ),
+        materialize=mock.Mock(return_value=Path("reference.wav")),
+    )
+
+    with mock.patch.object(
+        soulxsinger.SoulXSinger,
+        "_get_default_loader",
+        return_value=loader,
+    ):
+        CeluneBackend._validate_refs(backend)
+        with pytest.raises(InvalidCharacterError):
+            backend.validate_refs()
+
+    loader.materialize.assert_has_calls(
+        [
+            mock.call("balanced", "wav"),
+            mock.call(soulxsinger.SINGING_VOICE_NAME, "wav"),
+        ]
+    )
 
 
 def test_soulxsinger_errors_use_english_diagnostics() -> None:

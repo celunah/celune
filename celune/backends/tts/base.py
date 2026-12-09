@@ -10,29 +10,29 @@ import secrets
 import threading
 import contextlib
 import unittest.mock
-from pathlib import Path
 from abc import ABC, abstractmethod
 from typing import Union, Optional, cast
+from pathlib import Path
 from collections.abc import Mapping, Callable, Iterator, Generator
 
-import torch
 import numpy as np
+import torch
 import soundfile as sf
 from huggingface_hub import snapshot_download
 
 from ...i18n import string
-from ...utils import discard
-from ...typing.common import JSON
-from ...constants import N_A_NUMERIC
-from ...registry.tts import ModelContract
-from ...typing.backends import BackendModel
-from ...cevoice import CEVoiceLoader, default_loader
-from ...exceptions import BackendError, ModelConsentRequired
-from ...typing.aliases import LogLevel, AudioChunk, RuntimeValue
-from ...registry.tts import model_contract as resolve_model_contract
-from .quantization import QuantizationMode, quantization_mode, quantize_component
-from ...paths import temp_data_dir, huggingface_progress, huggingface_hub_cache_dir
 from ...vram import backend_vram_report, is_cuda_out_of_memory, release_cuda_after_oom
+from ...paths import temp_data_dir, huggingface_progress, huggingface_hub_cache_dir
+from ...utils import discard
+from ...cevoice import CEVoiceLoader, default_loader
+from ...constants import N_A_NUMERIC
+from ...exceptions import BackendError, ModelConsentRequired
+from .quantization import QuantizationMode, quantization_mode, quantize_component
+from ...registry.tts import ModelContract
+from ...registry.tts import model_contract as resolve_model_contract
+from ...typing.common import JSON
+from ...typing.aliases import LogLevel, AudioChunk, RuntimeValue
+from ...typing.backends import BackendModel
 
 __all__ = [
     "BackendModel",
@@ -518,7 +518,10 @@ class CeluneBackend[ModelT](ABC):
                 loader.materialize(name, "pt")
 
     truncate_reference = _truncate_reference
-    validate_refs = _validate_refs
+
+    def validate_refs(self) -> None:
+        """Validate references through the active backend implementation."""
+        self._validate_refs()
 
     def _apply_seed(self) -> None:
         """Seed all generation RNGs for the next backend operation."""

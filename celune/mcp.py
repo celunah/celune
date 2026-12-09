@@ -8,7 +8,7 @@ import time
 import uuid
 import asyncio
 import ipaddress
-from typing import TYPE_CHECKING, Union, Literal, Optional
+from typing import TYPE_CHECKING, Union, Literal, Optional, TypedDict
 from pathlib import Path
 from contextlib import asynccontextmanager
 from collections.abc import AsyncGenerator
@@ -47,6 +47,15 @@ _transport_security = TransportSecuritySettings(
 _SPEECH_TASKS: dict[str, tuple[float, asyncio.Task[Union[Audio, str]]]] = {}
 _SPEECH_TASK_TTL_SECONDS = 900.0
 _SPEECH_TASK_LIMIT = 64
+
+
+class _SpeechStreamOptions(TypedDict, total=False):
+    """Optional arguments shared by asynchronous speech stream methods."""
+
+    save: bool
+    host_playback: bool
+    request_id: str
+    pause: float
 
 
 class _MCPApplication:
@@ -312,36 +321,16 @@ async def _generate_audio(
         )
 
     stream = engine.sing_stream_async if singing else engine.say_stream_async
+    stream_options: _SpeechStreamOptions = {
+        "save": save,
+        "host_playback": not return_utterance,
+    }
+    if completion_request_id is not None:
+        stream_options["request_id"] = completion_request_id
+    if pause != 0.0:
+        stream_options["pause"] = pause
     try:
-        if completion_request_id is None:
-            if pause == 0.0:
-                chunks = await stream(
-                    content,
-                    save=save,
-                    host_playback=not return_utterance,
-                )
-            else:
-                chunks = await stream(
-                    content,
-                    save=save,
-                    host_playback=not return_utterance,
-                    pause=pause,
-                )
-        elif pause == 0.0:
-            chunks = await stream(
-                content,
-                save=save,
-                host_playback=not return_utterance,
-                request_id=completion_request_id,
-            )
-        else:
-            chunks = await stream(
-                content,
-                save=save,
-                host_playback=not return_utterance,
-                request_id=completion_request_id,
-                pause=pause,
-            )
+        chunks = await stream(content, **stream_options)
         if chunks is None:
             raise ToolError("no chunks were returned")
         if return_utterance:
