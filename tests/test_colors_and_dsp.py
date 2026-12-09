@@ -9,6 +9,7 @@ import pytest
 import numpy as np
 
 from celune.audio import dsp
+from celune.audio.resampling import StreamingResampler, resample_audio
 from celune.theme import colors
 from celune.constants import UtteranceLoudnessTier
 from celune.exceptions import BadAudioError, AudioMismatchError
@@ -74,6 +75,42 @@ class TestDsp:
         with pytest.raises(BadAudioError):
             dsp.resample_audio(stereo, 0)
         assert dsp.resample_audio(stereo, 48000).shape == (2, 2)
+
+    @pytest.mark.parametrize(
+        ("source_rate", "frame_samples"),
+        ((22050, 1764), (24000, 1920), (44100, 4410)),
+    )
+    def test_streaming_resampling_matches_one_shot_across_short_frames(
+        self,
+        source_rate: int,
+        frame_samples: int,
+    ) -> None:
+        """Keep polyphase output continuous across backend-sized input frames."""
+        time = np.arange(source_rate, dtype=np.float32) / source_rate
+        source = np.sin(2.0 * np.pi * 440.0 * time).astype(np.float32)
+        resampler = StreamingResampler(source_rate, 48000)
+        output_chunks = [
+            resampler.process(source[start : start + frame_samples])
+            for start in range(0, len(source), frame_samples)
+        ]
+        output_chunks.append(resampler.finalize())
+
+        streamed = np.concatenate(output_chunks)
+        expected = resample_audio(source, source_rate, 48000)
+
+        np.testing.assert_array_equal(streamed, expected)
+        assert len(streamed) == 48000
+
+    def test_streaming_resampler_finalizes_once(self) -> None:
+        """Return the edge tail once and reject input after finalization."""
+        resampler = StreamingResampler(24000, 48000)
+        first = resampler.process(np.ones(1920, dtype=np.float32))
+        tail = resampler.finalize()
+
+        assert len(first) + len(tail) == 3840
+        assert len(resampler.finalize()) == 0
+        with pytest.raises(RuntimeError, match="already finalized"):
+            resampler.process(np.ones(1, dtype=np.float32))
 
     def test_soften_split_and_silence_detection(self) -> None:
         """Verify softening, chunk splitting, and loudness tiers.

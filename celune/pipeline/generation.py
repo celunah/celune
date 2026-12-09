@@ -17,6 +17,7 @@ import numpy as np
 import torch
 import pyrubberband as rb
 
+from ..audio.resampling import StreamingResampler
 from ..cesn import format_cesn_error, prepare_synthesis_chunks
 from ..i18n import string, tagged_string
 from ..vram import is_cuda_out_of_memory, release_cuda_after_oom
@@ -52,6 +53,7 @@ from .buffering import (
 )
 from ..audio.dsp import (
     StreamingPedalboardReverb,
+    make_stereo,
     soften,
     to_48khz,
     is_silent_utterance,
@@ -112,6 +114,52 @@ def _is_short_input_generation_error(error: BaseException) -> bool:
 
 
 _MAX_SILENT_UTTERANCE_RETRIES = 3
+
+
+def _resample_backend_stream(
+    audio_stream: collections.abc.Iterator[tuple[AudioChunk, int, Optional[dict]]],
+) -> collections.abc.Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+    """Resample backend chunks continuously while retaining sample-rate metadata."""
+    resampler: Optional[StreamingResampler] = None
+    resampler_rate: Optional[int] = None
+    last_timing: Optional[dict] = None
+
+    for audio, sample_rate, timing in audio_stream:
+        if sample_rate == BASE_SR:
+            if resampler is not None:
+                tail = resampler.finalize()
+                if len(tail):
+                    yield tail, cast(int, resampler_rate), last_timing
+                resampler = None
+                resampler_rate = None
+            yield to_48khz(audio, sample_rate), sample_rate, timing
+            continue
+
+        if sample_rate <= 0:
+            to_48khz(audio, sample_rate)
+        if resampler is not None and resampler_rate != sample_rate:
+            tail = resampler.finalize()
+            if len(tail):
+                yield tail, cast(int, resampler_rate), last_timing
+            resampler = None
+        if resampler is None:
+            resampler = StreamingResampler(sample_rate, BASE_SR)
+            resampler_rate = sample_rate
+            last_timing = None
+        converted = resampler.process(make_stereo(audio))
+        if len(converted):
+            yield (
+                converted,
+                sample_rate,
+                timing if timing is not None else last_timing,
+            )
+        if timing is not None:
+            last_timing = timing
+
+    if resampler is not None:
+        tail = resampler.finalize()
+        if len(tail):
+            yield tail, cast(int, resampler_rate), last_timing
 
 
 def _request_backend(
@@ -549,11 +597,7 @@ def _process_generation_request(
                         )
                     if chunk_index == 0:
                         speech_timing.backend_started_time = monotonic_time()
-                    for (
-                        audio_chunk,
-                        sr,  # 24 kHz if Qwen3 or Celune Mini, 48 kHz if VoxCPM2
-                        timing,
-                    ) in backend.generate_stream(
+                    backend_stream = backend.generate_stream(
                         model,
                         text=chunk_text,
                         language=target_language,
@@ -564,6 +608,9 @@ def _process_generation_request(
                         top_k=generation_params["top_k"],
                         top_p=generation_params["top_p"],
                         repetition_penalty=generation_params["repetition_penalty"],
+                    )
+                    for audio_chunk, sr, timing in _resample_backend_stream(
+                        iter(backend_stream)
                     ):
                         stream_frame_count += 1
                         if (
@@ -586,9 +633,7 @@ def _process_generation_request(
                         if isinstance(audio_chunk, torch.Tensor):
                             audio_chunk = audio_chunk.cpu().numpy()
 
-                        audio_chunk = to_48khz(
-                            np.asarray(audio_chunk, dtype=np.float32), sr
-                        )
+                        audio_chunk = np.asarray(audio_chunk, dtype=np.float32)
                         has_audio = bool(audio_chunk.size and np.any(audio_chunk))
                         if (
                             stream_frame_count <= 3
