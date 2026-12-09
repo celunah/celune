@@ -555,7 +555,7 @@ raise SystemExit(worker.main())
                 cast(
                     dict[str, WorkerValue],
                     {
-                        "versions": [[1, 5]],
+                        "versions": [list(remote.CEDTS_VERSION)],
                         "capabilities": remote.CORE_CAPABILITIES,
                         "required_capabilities": {"streaming": True},
                     },
@@ -630,8 +630,8 @@ raise SystemExit(worker.main())
             assert process.returncode == 0
             stderr_text = stderr_output.decode("utf-8", errors="replace")
             assert "backend load diagnostic" in stderr_text
-            assert "[verbose][info] [CEDTS] HANDSHAKE, version=[1,5]" in stderr_text
-            assert "[verbose][info] [CEDTS] DESCRIBE, version=[1,5]" in stderr_text
+            assert "[verbose][info] [CEDTS] HANDSHAKE, version=[2,0]" in stderr_text
+            assert "[verbose][info] [CEDTS] DESCRIBE, version=[2,0]" in stderr_text
         finally:
             for descriptor in (
                 worker_binary_input,
@@ -926,7 +926,7 @@ raise SystemExit(worker.main())
                     cast(
                         dict[str, WorkerValue],
                         {
-                            "versions": [[1, 5]],
+                            "versions": [list(remote.CEDTS_VERSION)],
                             "capabilities": remote.CORE_CAPABILITIES,
                             "required_capabilities": {"streaming": True},
                         },
@@ -1149,7 +1149,7 @@ worker._load_backend = fake_load_backend
 
 real_send_message = worker._send_message
 def controlled_send_message(
-    protocol_stream, binary_output, packet, send_lock, *, limits
+    protocol_stream, binary_output, packet, send_lock, *, limits, cedts_version
 ):
     real_send_message(
         protocol_stream,
@@ -1157,6 +1157,7 @@ def controlled_send_message(
         packet,
         send_lock,
         limits=limits,
+        cedts_version=cedts_version,
     )
     if packet.get("kind") == "response" and packet.get("reply_to") == "blocking-request":
         response_sent.set()
@@ -1241,7 +1242,7 @@ finally:
                     cast(
                         dict[str, WorkerValue],
                         {
-                            "versions": [[1, 5]],
+                            "versions": [list(remote.CEDTS_VERSION)],
                             "capabilities": remote.CORE_CAPABILITIES,
                             "required_capabilities": {"streaming": True},
                         },
@@ -1491,7 +1492,7 @@ terminal_release = threading.Event()
 
 
 def controlled_send_message(
-    protocol_stream, binary_output, packet, send_lock, *, limits
+    protocol_stream, binary_output, packet, send_lock, *, limits, cedts_version
 ):
     data = packet.get("data", {})
     if packet.get("kind") == "response" and isinstance(data, dict) and data.get("done"):
@@ -1499,7 +1500,12 @@ def controlled_send_message(
         threading.Timer(1.0, terminal_release.set).start()
         terminal_release.wait(2.0)
     return real_send_message(
-        protocol_stream, binary_output, packet, send_lock, limits=limits
+        protocol_stream,
+        binary_output,
+        packet,
+        send_lock,
+        limits=limits,
+        cedts_version=cedts_version,
     )
 
 
@@ -1548,7 +1554,7 @@ raise SystemExit(worker.main())
                     cast(
                         dict[str, WorkerValue],
                         {
-                            "versions": [[1, 5]],
+                            "versions": [list(remote.CEDTS_VERSION)],
                             "capabilities": remote.CORE_CAPABILITIES,
                             "required_capabilities": {"streaming": True},
                         },
