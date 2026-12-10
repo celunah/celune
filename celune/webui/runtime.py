@@ -27,6 +27,7 @@ from ..utils import available, format_error_message
 from ..ui.app import CeluneUI
 from ..cevoice import default_loader
 from ..cedts.ui import ui_timed_update_channel
+from ..core.capabilities import speech_backend_capabilities
 from ..constants import APP_NAME
 from ..typing.api import (
     WEBUI_UNSET as _WEBUI_UNSET,
@@ -1111,22 +1112,15 @@ def get_webui_input_placeholder(
         return string("ui.wait_placeholder")
     if webui_vc_mode_active(celune):
         return string("ui.voice_changer_placeholder")
-    backend_pipe = getattr(celune, "backend_pipe", None)
-    if backend_pipe is not None:
-        singer_only = (
-            backend_pipe.singing_available and not backend_pipe.speech_available
-        )
-    else:
-        active_backend = getattr(celune, "backend", None) or getattr(
-            celune,
-            "right_backend",
-            None,
-        )
-        singer_only = bool(getattr(active_backend, "singing", False))
-    if singer_only:
+    speech_available, singing_available = speech_backend_capabilities(celune)
+    if singing_available and not speech_available:
         return string("ui.cesn_input_placeholder")
     if _webui_persona_input_available(celune):
+        if singing_available:
+            return string("ui.text_cesn_input_placeholder")
         return string("ui.say_placeholder")
+    if singing_available:
+        return string("ui.text_cesn_input_placeholder")
     return string("ui.input_placeholder")
 
 

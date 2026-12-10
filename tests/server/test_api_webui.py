@@ -1621,8 +1621,8 @@ class TestApiWebUI:
 
         assert placeholder == string("ui.say_placeholder")
 
-    def test_webui_placeholder_mentions_text_and_cesn(self) -> None:
-        """Expose both textbox routes in the browser's normal prompt."""
+    def test_webui_speech_only_placeholder_does_not_offer_cesn(self) -> None:
+        """Avoid offering CESN when only a speech backend is loaded."""
         celune = cast(
             Celune,
             SimpleNamespace(
@@ -1639,7 +1639,52 @@ class TestApiWebUI:
 
         placeholder = webui.get_webui_input_placeholder(celune, False, True)
 
-        assert placeholder == "Enter text or CESN notation here"
+        assert placeholder == string("ui.input_placeholder")
+
+    def test_webui_placeholder_reflects_both_loaded_speech_routes(self) -> None:
+        """Expose text and CESN only when both runtime slots are available."""
+        pipe = VBackendPipe()
+        pipe.assign("left", "tts", FakeBackend())
+        pipe.assign("right", "singing", FakeBackend(singing=True))
+        celune = cast(
+            Celune,
+            SimpleNamespace(
+                current_voice="balanced",
+                voices=("balanced",),
+                is_in_tutorial=False,
+                locked=False,
+                cur_state="idle",
+                persona_ready=False,
+                config={},
+                backend_pipe=pipe,
+            ),
+        )
+
+        placeholder = webui.get_webui_input_placeholder(celune, False, True)
+
+        assert placeholder == string("ui.text_cesn_input_placeholder")
+
+        legacy_celune = cast(
+            Celune,
+            SimpleNamespace(
+                current_voice="balanced",
+                voices=("balanced",),
+                is_in_tutorial=False,
+                locked=False,
+                cur_state="idle",
+                persona_ready=False,
+                config={},
+                backend=FakeBackend(),
+                right_backend=FakeBackend(singing=True),
+            ),
+        )
+        legacy_placeholder = webui.get_webui_input_placeholder(
+            legacy_celune,
+            False,
+            True,
+        )
+
+        assert legacy_placeholder == string("ui.text_cesn_input_placeholder")
 
     def test_webui_singing_placeholder_requests_cesn(self) -> None:
         """Use the CESN prompt in the browser when its backend supports singing."""

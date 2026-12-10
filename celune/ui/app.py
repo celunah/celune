@@ -60,6 +60,7 @@ from ..watchdog import launcher_loss_requested
 from .compat import install_textual_timer_sleep
 from ..typing.config import AudioDeviceInfoValue
 from ..core.concurrency import run_in_daemon_thread
+from ..core.capabilities import speech_backend_capabilities
 from .terminal import SelectMenuOption, SelectMenuWidget
 from ..constants import BASE_SR, SIGTSTP, APP_NAME, ExitCodes
 from .theme import CELUNE_CSS, severity_color, with_brightness
@@ -1928,19 +1929,8 @@ class CeluneUI(
         if self.is_voice_conversion_mode():
             return string("ui.voice_changer_placeholder")
 
-        backend_pipe = getattr(self.celune, "backend_pipe", None)
-        if backend_pipe is not None:
-            singer_only = (
-                backend_pipe.singing_available and not backend_pipe.speech_available
-            )
-        else:
-            active_backend = getattr(self.celune, "backend", None) or getattr(
-                self.celune,
-                "right_backend",
-                None,
-            )
-            singer_only = bool(getattr(active_backend, "singing", False))
-        if singer_only:
+        speech_available, singing_available = speech_backend_capabilities(self.celune)
+        if singing_available and not speech_available:
             return string("ui.cesn_input_placeholder")
 
         if (
@@ -1949,8 +1939,12 @@ class CeluneUI(
             and persona_enabled(self.celune.config)
             and persona_talkback_enabled(self.celune.config)
         ):
+            if singing_available:
+                return string("ui.text_cesn_input_placeholder")
             return string("ui.say_placeholder")
 
+        if singing_available:
+            return string("ui.text_cesn_input_placeholder")
         return string("ui.input_placeholder")
 
     def _persona_loaded(self) -> bool:
