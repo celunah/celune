@@ -618,6 +618,13 @@ def _speech_unavailable_message(celune: Celune) -> str:
     return string("pipeline.speech_unavailable")
 
 
+def _wake_for_speech_request(celune: Celune) -> bool:
+    """Restore sleeping speech resources before route-level backend checks."""
+    if not getattr(celune, "sleeping", False):
+        return True
+    return celune.wake_from_sleep()
+
+
 def _resolve_operation_backend(
     celune: Celune,
     operation: Literal["say", "sing"],
@@ -1189,6 +1196,11 @@ def speak(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
         return _enqueue_speech_request(body)
 
     celune = require_celune()
+    if not _wake_for_speech_request(celune):
+        return JSONResponse(
+            status_code=409,
+            content={"error": "not_ready", "message": string("webui.busy_try_again")},
+        )
     if _resolve_operation_backend(celune, "say") is None:
         return JSONResponse(
             status_code=409,
@@ -1363,6 +1375,12 @@ async def openai_speech(
 ) -> Union[StreamingResponse, JSONResponse]:
     """Generate audio through the OpenAI audio speech request shape."""
     celune = require_celune()
+    if getattr(celune, "sleeping", False) and not await celune.wake_from_sleep_async():
+        return _openai_error_response(
+            409,
+            string("webui.busy_try_again"),
+            code="not_ready",
+        )
     if _resolve_operation_backend(celune, "say") is None:
         return _openai_error_response(
             409,
@@ -1749,6 +1767,11 @@ def openai_chat_completions(
 def speak_stream(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
     """Stream each generated speech chunk as a complete PCM24 FLAC or WAV part."""
     celune = require_celune()
+    if not _wake_for_speech_request(celune):
+        return JSONResponse(
+            status_code=409,
+            content={"error": "not_ready", "message": string("webui.busy_try_again")},
+        )
     if _resolve_operation_backend(celune, "say") is None:
         return JSONResponse(
             status_code=409,
@@ -1788,6 +1811,11 @@ def speak_stream(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
 def sing(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
     """Validate CESN, queue singing, and stream generated audio to the caller."""
     celune = require_celune()
+    if not _wake_for_speech_request(celune):
+        return JSONResponse(
+            status_code=409,
+            content={"error": "not_ready", "message": string("webui.busy_try_again")},
+        )
     backend = _resolve_operation_backend(celune, "sing")
     if backend is None:
         return JSONResponse(
@@ -2004,6 +2032,11 @@ def _enqueue_speech_job(
 def _enqueue_speech_request(body: SpeakRequest) -> JSONResponse:
     """Accept speech as a bounded task and return its polling location."""
     celune = require_celune()
+    if not _wake_for_speech_request(celune):
+        return JSONResponse(
+            status_code=409,
+            content={"error": "not_ready", "message": string("webui.busy_try_again")},
+        )
     if _resolve_operation_backend(celune, "say") is None:
         return JSONResponse(
             status_code=409,

@@ -265,6 +265,35 @@ class TestMcpServer:
         assert result is audio
         assert request_ids == task_ids
 
+    def test_mcp_speech_wakes_before_resolving_a_sleeping_backend(self) -> None:
+        """Reload unloaded backend slots before MCP speech availability checks."""
+        chunks: SpeechStreamQueue = queue.Queue()
+        chunks.put(np.zeros((2, 8), dtype=np.float32))
+        chunks.put(None)
+        pipe = VBackendPipe()
+        backend = FakeBackend()
+        engine = SimpleNamespace(sleeping=True, backend_pipe=pipe)
+
+        async def wake() -> bool:
+            engine.sleeping = False
+            engine.backend = backend
+            pipe.assign("left", "tts", backend)
+            return True
+
+        engine.wake_from_sleep_async = wake
+        engine.say_stream_async = mock.AsyncMock(return_value=chunks)
+        with (
+            mock.patch.object(mcp, "_require_celune", return_value=engine),
+            mock.patch.object(mcp, "_audio_bytes", return_value=b"fLaC"),
+        ):
+            result = asyncio.run(
+                mcp._generate_audio("hello", False, True, singing=False)
+            )
+
+        assert isinstance(result, mcp.Audio)
+        engine.say_stream_async.assert_awaited_once()
+        assert pipe.resolve("say") is not None
+
     def test_mcp_request_identity_reaches_speech_submission(self) -> None:
         """Pass an MCP task ID through to the queued core request."""
         chunks: SpeechStreamQueue = queue.Queue()

@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 from fastapi import UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.testclient import TestClient
 
 from celune import api
@@ -140,6 +140,37 @@ class TestApiAudio:
             api.server_session.bound_celune = previous_celune
             api.server_session.auth_token = previous_auth_token
             api.server_session.speech_jobs.clear()
+
+    def test_speak_wakes_before_backend_availability_check(self) -> None:
+        """Wake sleeping speech resources before returning an unavailable conflict."""
+        previous_celune = api.server_session.bound_celune
+        chunks: SpeechStreamQueue = queue.Queue()
+        backend = FakeBackend()
+        pipe = VBackendPipe()
+        calls: list[str] = []
+        engine = SimpleNamespace(backend_pipe=pipe, sleeping=True)
+
+        def wake() -> bool:
+            calls.append("wake")
+            engine.sleeping = False
+            engine.backend = backend
+            pipe.assign("left", "tts", backend)
+            return True
+
+        def say_stream(_content: str, **_kwargs: bool) -> SpeechStreamQueue:
+            calls.append("say")
+            return chunks
+
+        engine.wake_from_sleep = wake
+        engine.say_stream = say_stream
+        api.server_session.bound_celune = cast(Celune, engine)
+        try:
+            response = api.speak(api.SpeakRequest(content="hello"))
+        finally:
+            api.server_session.bound_celune = previous_celune
+
+        assert isinstance(response, StreamingResponse)
+        assert calls == ["wake", "say"]
 
     def test_speak_non_blocking_uses_the_shared_speech_job_path(self) -> None:
         """Accept async job behavior through the primary speech route parameter."""

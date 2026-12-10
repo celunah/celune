@@ -22,6 +22,7 @@ from starlette.types import Send, Scope, ASGIApp, Receive
 from starlette.responses import Response
 
 from .cesn import validate_singing_notation
+from .constants import APP_NAME
 from .i18n import string
 from .cevoice import CEVoice, bundled_voices_dir
 from .event_bus import EventSubscription, runtime_event_bus
@@ -297,6 +298,8 @@ async def _generate_audio(
     """Generate audio for MCP, optionally playing it on the Celune host."""
     engine = _require_celune()
     pause = _validate_pause(pause)
+    if getattr(engine, "sleeping", False) and not await engine.wake_from_sleep_async():
+        raise ToolError(string("status.could_not_wake", app_name=APP_NAME))
     backend = _resolve_speech_backend(engine, singing=singing)
     if backend is None:
         if singing:
