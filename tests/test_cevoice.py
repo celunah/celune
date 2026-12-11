@@ -17,8 +17,7 @@ import pytest
 
 from celune import cevoice
 from celune.exceptions import CEVoiceError
-from celune.cevoice import v4 as cevoice_v4
-from celune.cevoice import base as cevoice_base
+from celune.cevoice import base as cevoice_base, v4 as cevoice_v4
 
 
 class TestCEVoice:
@@ -155,6 +154,7 @@ class TestCEVoice:
         assert voice_persona.speaking_style == "More playful and energetic."
         assert voice_persona.style.enthusiasm == "high"
         assert cevoice.bundle_character_name(bundle) == "Fixture"
+        assert cevoice.bundle_display_name(bundle) == "Fixture"
         assert bundle.read_asset("balanced", "wav") == b"wav"
         loader = cevoice.CEVoiceLoader(bundle)
         request.addfinalizer(loader.close)
@@ -166,7 +166,7 @@ class TestCEVoice:
             "bundle_matches_default_pack_checksum",
             return_value=True,
         ):
-            assert cevoice.bundle_display_name(bundle) == "Fixture (sample)"
+            assert cevoice.bundle_display_name(bundle) == "Fixture (default)"
 
         magic, version, _ = cevoice.HEADER.unpack(
             self.path.read_bytes()[: cevoice.HEADER.size]
@@ -267,9 +267,23 @@ class TestCEVoice:
         classic = cevoice.CEVoice.open(Path("voices/classic.cevoice"))
 
         assert default.metadata["version"] == cevoice.V5_VERSION
+        assert default.metadata["name"] == "Celune"
         assert default.voice_order == ("balanced", "calm", "bold", "upbeat")
         assert default.singing_voice == cevoice.SINGING_VOICE_NAME
         assert default.singing_pitch_range == (54, 77)
+        assert default.voices["balanced"]["reference_text"] == (
+            "I feel like something good is about to happen. "
+            "Really, it's just bound to come."
+        )
+        assert default.asset("balanced", "wav").sha256 == (
+            "59971b8e82faac21d2beca8b75f3c85b695056ebe2f318301f5045fbdde4dc37"
+        )
+        assert default.asset("balanced", "pt").sha256 == (
+            "e7c1eb53c6370be116f0cfd628057c03f7e1909f7a5a5d7864bac5d6b0898124"
+        )
+        assert default.asset("sing", "wav").sha256 == (
+            "19a70d64dfafd38453e2064fa01216a53b6b6c487f1179ab3c1e8ce12481cd46"
+        )
         assert (
             default.voices["sing"]["reference_text"]
             == "Moonlight resting, silver-blue, I'll keep one quiet light for you."
@@ -288,6 +302,25 @@ class TestCEVoice:
         assert all(
             default.voices[voice]["cesn"] is None for voice in default.voice_order
         )
+        assert default.voices["calm"]["reference_text"] == (
+            "Take your time. We can let things settle before we decide what to do next."
+        )
+        assert default.voices["bold"]["reference_text"] == (
+            "Wait. That wasn't supposed to happen. Show me what changed."
+        )
+        assert default.voices["upbeat"]["reference_text"] == (
+            "You found it. I thought we'd have to wait until tomorrow."
+        )
+        assert default.asset("calm", "wav").sha256 == (
+            "d4768838ce6b7b0d6bdc46a5993af614bedcb51f939d5e5b89a2d382ec32f643"
+        )
+        assert default.asset("bold", "wav").sha256 == (
+            "43cac4d655dba2d4e2e8fe7bf4198d387a403017dd5b6c9e785e69724d2a0b9f"
+        )
+        assert default.asset("upbeat", "wav").sha256 == (
+            "c2fbca2f24160940e742fe8754ac012041c86c15724d00a77902be53b099ed6a"
+        )
+        assert cevoice.bundle_display_name(default) == "Celune (POC-2) (default)"
         assert cevoice.bundle_matches_default_pack_checksum(default.path)
         assert classic.metadata["version"] == cevoice.V4_VERSION
 
@@ -323,15 +356,28 @@ class TestCEVoice:
             "classic.cevoice",
             "nol.cevoice",
         }
+        expected_characters = {
+            "default.cevoice": "Celune",
+            "default_sep19.cevoice": "Celune",
+            "classic.cevoice": "Celune",
+            "nol.cevoice": "Nol",
+        }
+        expected_labels = {
+            "default.cevoice": "Celune (POC-2) (default)",
+            "default_sep19.cevoice": "Celune (POC-1.5 beta) (default)",
+            "classic.cevoice": "Celune (POC-1) (default)",
+            "nol.cevoice": "Nol (default)",
+        }
         for filename, checksums in cevoice.KNOWN_DEFAULT_CEVOICE_PACKS.items():
             bundle = cevoice.CEVoice.open(Path("voices") / filename)
             assert cevoice.bundle_sha256(bundle.path) in checksums
             assert cevoice.bundle_matches_default_pack_checksum(bundle.path)
+            assert (
+                cevoice.bundle_character_name(bundle) == expected_characters[filename]
+            )
             if filename == "default_sep19.cevoice":
                 assert bundle.metadata["version"] == cevoice.VERSION
-            assert cevoice.bundle_display_name(bundle) == (
-                f"{cevoice.bundle_character_name(bundle)} ({Path(filename).stem})"
-            )
+            assert cevoice.bundle_display_name(bundle) == expected_labels[filename]
 
     def test_cechar_v5_requires_singing_cesn_and_null_tts_cesn(self) -> None:
         """Require a score for the singing role and null for speaking roles."""

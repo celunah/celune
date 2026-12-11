@@ -14,23 +14,22 @@ import hashlib
 import tempfile
 import threading
 import contextlib
-from typing import Final, Union, BinaryIO, Optional, cast
 from pathlib import Path
 from dataclasses import field, dataclass
 from collections.abc import Mapping, Callable, Sequence
+from typing import Final, Union, BinaryIO, Optional, cast
 
 from ..i18n import string
-from ..paths import runtime_root, temp_data_dir, voices_data_dir
-from .registry import KNOWN_DEFAULT_CEVOICE_PACKS, OFFICIAL_CEVOICE_PACK_SHA256S
 from ..exceptions import CEVoiceError
+from .registry import (
+    OFFICIAL_CEVOICE_PACK_DESIGNATIONS,
+    OFFICIAL_CEVOICE_PACK_SHA256S,
+)
+from ..paths import runtime_root, temp_data_dir, voices_data_dir
 from ..typing.cevoice import Manifest, ManifestValue, VoiceManifest
 from ..dataclasses.cevoice import (
     CEVoicePersona as _CEVoicePersona,
-)
-from ..dataclasses.cevoice import (
     PersonaIdentity as _PersonaIdentity,
-)
-from ..dataclasses.cevoice import (
     PersonaStyleValues as _PersonaStyleValues,
 )
 
@@ -1431,23 +1430,22 @@ def bundle_display_name(bundle: CEVoice) -> str:
         bundle: The CEVOICE/CECHAR package to label.
 
     Returns:
-        str: The character name with the official bundle variant when applicable.
+        str: The character name with a default-pack suffix when bundled in the
+            repository.
     """
     name = bundle_character_name(bundle) or bundle.path.stem
     if bundle_matches_default_pack_checksum(bundle.path):
-        checksum = bundle_sha256(bundle.path)
-        variant = next(
-            (
-                Path(filename).stem
-                for filename, checksums in KNOWN_DEFAULT_CEVOICE_PACKS.items()
-                if checksum in checksums
-            ),
-            bundle.path.stem,
-        )
+        designation = OFFICIAL_CEVOICE_PACK_DESIGNATIONS.get(bundle_sha256(bundle.path))
+        if designation is not None:
+            name = string(
+                "cevoice.official_bundle_label",
+                character=name,
+                variant=designation,
+            )
         return string(
             "cevoice.official_bundle_label",
             character=name,
-            variant=variant,
+            variant="default",
         )
     return name
 
