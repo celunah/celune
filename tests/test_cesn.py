@@ -410,8 +410,8 @@ def test_parse_cesn_aligns_explicit_ipa_for_a_lyric_phrase() -> None:
 
 
 def test_parse_default_cechar_singing_notation() -> None:
-    """Parse the default pack's CESN score and retain its tuplet durations."""
-    bundle = cevoice.CEVoice.open(Path("voices/default.cevoice"))
+    """Parse POC-2's CESN score and retain its tuplet durations."""
+    bundle = cevoice.CEVoice.open(Path("voices/poc2.cevoice"))
     notation = bundle.voices["sing"]["cesn"]
     assert isinstance(notation, str)
 

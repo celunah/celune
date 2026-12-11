@@ -196,9 +196,12 @@ source runs too. Portable mode requires a writable runtime directory. Explicit
 
 ## Updates
 
-The update manifest records the project version, Git revision, artifact name,
-development status, and files. The `development` field is `false` only for a
-matching annotated release tag. It participates in the manifest signature when
+The update manifest records the project version, Git revision, build branch,
+artifact name, development status, and files. The `branch` field lets compiled
+runtime banners identify the build without shipping `.git`. Detached builds
+store an empty branch, and older manifests without this field leave the branch
+label unavailable. The `development` field is `false` only for a matching
+annotated release tag. Both fields are covered by the manifest signature when
 the bundle is signed. Exit code 7 is `EXIT_PENDING_RESTART`: the launcher
 silently restarts Celune when no manifest is present, and uses the existing
 update helper and internal `__apply_update` command when the compiled bundle

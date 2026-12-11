@@ -78,8 +78,8 @@ unaffected entry order. The new pack is written to a temporary sibling,
 validated, and then moved over the original.
 
 ```bash
-celune ls voices/default.cevoice
-celune tar -xf voices/default.cevoice ./unpacked
+celune ls voices/poc2.cevoice
+celune tar -xf voices/poc2.cevoice ./unpacked
 celune tar -af4 voices/custom.cevoice ./assets/identity.md
 celune tar -df voices/custom.cevoice identity.md 2
 ```

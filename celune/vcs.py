@@ -3,8 +3,9 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import Final, Optional, TYPE_CHECKING
 
 from .i18n import string
 
@@ -12,6 +13,7 @@ if TYPE_CHECKING:
     from git import Repo
 
 UPSTREAM_REPOSITORY_URL = "https://github.com/celunah/celune"
+UPDATE_MANIFEST_NAME: Final[str] = "celune-update.json"
 
 
 def open_repository(path: Optional[Path] = None) -> Repo:
@@ -107,20 +109,40 @@ def get_revision(path: Optional[Path] = None) -> str:
         return ""
 
 
+def _bundled_branch(path: Path) -> str:
+    """Read the source branch recorded in a compiled bundle manifest."""
+    manifest_path = path / UPDATE_MANIFEST_NAME
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return ""
+    if not isinstance(manifest, dict):
+        return ""
+    branch = manifest.get("branch")
+    return branch.strip() if isinstance(branch, str) else ""
+
+
 def get_branch(path: Optional[Path] = None) -> str:
-    """Return the current Git repository's branch name.
+    """Return the checkout branch or the branch recorded in a compiled bundle.
 
     Args:
-        path: Optional path used to locate the repository.
+        path: Optional path used to locate the repository or bundle manifest.
 
     Returns:
-        str: The repository's branch name.
+        str: The repository or bundle branch name, or an empty string when unavailable.
     """
-
-    from git.exc import GitError
+    checkout_path = path or Path.cwd()
+    try:
+        from git.exc import GitError
+    except ModuleNotFoundError as package:
+        if package.name != "git":
+            raise
+        return _bundled_branch(checkout_path)
 
     try:
         with open_repository(path) as repository:
-            return repository.active_branch.name
+            if not repository.head.is_detached:
+                return repository.active_branch.name
+            return ""
     except (GitError, OSError, TypeError, ValueError):
-        return ""
+        return _bundled_branch(checkout_path)

@@ -369,9 +369,9 @@ from celune.cevoice import (
     write_cechar_v5,
 )
 
-bundle = CEVoice.open("voices/default.cevoice")
+bundle = CEVoice.open("voices/poc2.cevoice")
 bundle_without_tensor_validation = CEVoice.open(
-    "voices/default.cevoice",
+    "voices/poc2.cevoice",
     validate_embeddings=False,
 )
 wav_bytes = bundle.read_asset("balanced", "wav")

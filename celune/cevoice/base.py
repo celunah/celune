@@ -1520,7 +1520,7 @@ def default_bundle_path() -> Path:
     Returns:
         Path: The absolute path to Celune's default voice bundle.
     """
-    return bundled_voices_dir() / "default.cevoice"
+    return bundled_voices_dir() / "poc2.cevoice"
 
 
 def bundle_sha256(path: Union[str, Path]) -> str:
@@ -1598,6 +1598,8 @@ def resolve_bundle_path(bundle: Optional[Union[str, Path]] = None) -> Path:
     candidate = Path(bundle).expanduser()
     if candidate.is_absolute() or candidate.parent != Path("."):
         return candidate
+    if candidate.name.casefold() in {"default", "default.cevoice"}:
+        return default_bundle_path()
 
     if candidate.suffix.lower() != ".cevoice":
         candidate = candidate.with_suffix(".cevoice")

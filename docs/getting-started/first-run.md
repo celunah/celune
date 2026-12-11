@@ -35,7 +35,7 @@ different voice.
 
 Celune resolves `voice_bundle` as follows:
 
-- `default` selects `voices/default.cevoice` from the repository or package.
+- `default` selects `voices/poc2.cevoice` from the repository or package.
 - A bare name such as `my_pack` selects `voices/my_pack.cevoice` in the
   user-local voice directory.
 - An explicit relative or absolute path is used as written.

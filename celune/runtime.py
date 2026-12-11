@@ -39,6 +39,8 @@ def log_runtime_banner(
         backend_mode: The restricted Celune backend mode, when applicable.
     """
     cuda_version = torch.version.cuda
+    branch = get_branch(project_root())
+    branch_label = f"{branch}, " if branch else ""
 
     cuda_line = f", CUDA {cuda_version}" if cuda_version else ""
     if backend_mode == "agent_test":
@@ -49,7 +51,7 @@ def log_runtime_banner(
         backend_line = f"on backend {backend.name}, "
 
     log(
-        f"{APP_NAME} {__version__} ({get_branch(project_root())}, {current_platform()}) "
+        f"{APP_NAME} {__version__} ({branch_label}{current_platform()}) "
         f"{backend_line}"
         f"Python {platform.python_version()}, "
         f"PyTorch {torch.__version__}"

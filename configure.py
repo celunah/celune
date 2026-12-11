@@ -329,7 +329,7 @@ def initialize_app_data(system_name: str, root: Path = PROJECT_ROOT) -> bool:
 
     assets = (
         (root / "default_config.yaml", data_root / "config.yaml"),
-        (root / "voices" / "default.cevoice", data_root / "voices" / "default.cevoice"),
+        (root / "voices" / "poc2.cevoice", data_root / "voices" / "poc2.cevoice"),
     )
     for source, destination in assets:
         if not source.is_file():
@@ -354,7 +354,7 @@ def configuration_complete(
     )
     required_files = (
         data_root / "config.yaml",
-        data_root / "voices" / "default.cevoice",
+        data_root / "voices" / "poc2.cevoice",
     )
 
     return all(
@@ -362,7 +362,7 @@ def configuration_complete(
             resolve_uv() is not None,
             (root / ".venv" / "pyvenv.cfg").is_file(),
             (root / "default_config.yaml").is_file(),
-            (root / "voices" / "default.cevoice").is_file(),
+            (root / "voices" / "poc2.cevoice").is_file(),
             required_directories,
             all(path.is_file() for path in required_files),
             all(

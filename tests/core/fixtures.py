@@ -64,6 +64,11 @@ class CeluneCoreTestSupport:
         for name in set(celune.__dict__) - cls._cached_instance_keys:
             delattr(celune, name)
 
+        discord_presence = celune._discord_presence
+        celune._discord_presence = None
+        if discord_presence is not None:
+            discord_presence.close()
+
         backend = FakeBackend(log=core_lifecycle._noop_message, fatal=celune.fatal)
         celune._callbacks = CeluneCallbackState(
             log_callback=core_lifecycle._noop_message,
@@ -80,7 +85,7 @@ class CeluneCoreTestSupport:
             caption_callback=core_lifecycle._noop_caption,
         )
         celune._backend_state = CeluneBackendState(
-            config={},
+            config={"rpc": {"enabled": False}},
             backend_spec=FakeBackend,
             backend_kwargs={},
             backend=backend,
@@ -138,6 +143,10 @@ class CeluneCoreTestSupport:
                 type(self)._cache_celune(cached_celune)
                 return cached_celune
 
+        engine_config = dict(config)
+        if "rpc" not in engine_config and "discord_presence" not in engine_config:
+            engine_config["rpc"] = {"enabled": False}
+
         with (
             mock.patch("celune.core.lifecycle.AudioRGBGlow", FakeGlow),
             mock.patch("celune.core.lifecycle.default_loader", return_value=None),
@@ -146,7 +155,7 @@ class CeluneCoreTestSupport:
             ),
         ):
             celune = Celune(
-                config=config,
+                config=engine_config,
                 tts_backend=FakeBackend,
                 startup_callback=startup_callback,
                 toast_callback=toast_callback,
