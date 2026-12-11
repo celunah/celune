@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Optional
 
 from .vcs import (
+    UPDATE_MANIFEST_NAME,
     get_revision as _get_revision,
     open_repository as _open_repository,
 )
@@ -79,7 +80,7 @@ def _bundle_development_flag() -> Optional[bool]:
     if not getattr(main_module, "__compiled__", False) or not sys.executable:
         return None
 
-    manifest_path = Path(sys.executable).resolve().parent / "celune-update.json"
+    manifest_path = Path(sys.executable).resolve().parent / UPDATE_MANIFEST_NAME
     try:
         metadata = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):

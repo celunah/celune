@@ -527,7 +527,7 @@ class TestPipelineAsync:
         self, request: pytest.FixtureRequest
     ) -> None:
         """Verify the bundled CECHAR pack assembles only its current prompt."""
-        bundle = CEVoice.open(Path("voices/default.cevoice"))
+        bundle = CEVoice.open(Path("voices/poc2.cevoice"))
         loader = CEVoiceLoader(bundle)
         request.addfinalizer(loader.close)
 

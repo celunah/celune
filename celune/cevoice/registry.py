@@ -26,31 +26,30 @@ CLASSIC_CEVOICE_PACK_SHA256: Final[str] = (
 NATURAL_CEVOICE_PACK_SHA256: Final[str] = (
     "248cdf3d86a6f814dee1486408d70eef134688f0bc5cd30fe96df977b291b81b"
 )
-NOL_CEVOICE_PACK_SHA256: Final[str] = (
-    "fedf86567c834a32f21812101f9e2e3c11bc00bdd1858b5c252f84529b7ae0d6"
-)
-
 OFFICIAL_CEVOICE_PACK_DESIGNATIONS: Final[Mapping[str, str]] = MappingProxyType(
     {
         DEFAULT_CEVOICE_PACK_SHA256: "POC-2",
+        PREVIOUS_DEFAULT_CEVOICE_PACK_SHA256: "POC-1.5",
+        LEGACY_DEFAULT_CEVOICE_PACK_SHA256: "POC-1.5",
+        EARLIER_DEFAULT_CEVOICE_PACK_SHA256: "POC-1.5",
+        OLDEST_DEFAULT_CEVOICE_PACK_SHA256: "POC-1.5",
         NATURAL_CEVOICE_PACK_SHA256: "POC-1.5 beta",
         CLASSIC_CEVOICE_PACK_SHA256: "POC-1",
     }
 )
 KNOWN_DEFAULT_CEVOICE_PACKS: Final[Mapping[str, frozenset[str]]] = MappingProxyType(
     {
-        "default.cevoice": frozenset(
+        "poc1.cevoice": frozenset({CLASSIC_CEVOICE_PACK_SHA256}),
+        "poc15.cevoice": frozenset(
             {
-                DEFAULT_CEVOICE_PACK_SHA256,
                 PREVIOUS_DEFAULT_CEVOICE_PACK_SHA256,
                 LEGACY_DEFAULT_CEVOICE_PACK_SHA256,
                 EARLIER_DEFAULT_CEVOICE_PACK_SHA256,
                 OLDEST_DEFAULT_CEVOICE_PACK_SHA256,
             }
         ),
-        "default_sep19.cevoice": frozenset({NATURAL_CEVOICE_PACK_SHA256}),
-        "classic.cevoice": frozenset({CLASSIC_CEVOICE_PACK_SHA256}),
-        "nol.cevoice": frozenset({NOL_CEVOICE_PACK_SHA256}),
+        "poc15beta.cevoice": frozenset({NATURAL_CEVOICE_PACK_SHA256}),
+        "poc2.cevoice": frozenset({DEFAULT_CEVOICE_PACK_SHA256}),
     }
 )
 OFFICIAL_CEVOICE_PACK_SHA256S: Final[frozenset[str]] = frozenset(

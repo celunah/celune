@@ -164,7 +164,7 @@ metadata is absent. An unknown key raises `KeyError`.
 ```python
 from celune.cevoice import CEVoice
 
-bundle = CEVoice.open("voices/nol.cevoice")
+bundle = CEVoice.open("voices/poc2.cevoice")
 bundle.voice_display_name("balanced")
 ```
 

@@ -6,8 +6,8 @@ archived voice recordings kept in `demos/`.
 
 ## Current recordings
 
-The current set was generated on 30 September 2026 from the Classic Remastered
-pack (`voices/default.cevoice`). Each backend uses the same four voice
+The current set was generated on 30 September 2026 from the POC-2 pack
+(`voices/poc2.cevoice`). Each backend uses the same four voice
 identities, introduction text, and narration text. The recordings are 24-bit, 48
 kHz mono FLAC files without playback DSP.
 

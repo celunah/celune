@@ -755,9 +755,7 @@ print(json.dumps({
             ),
         ):
             assert project_root() == expected_root
-            assert default_bundle_path() == Path(
-                "C:/runtime-data/voices/default.cevoice"
-            )
+            assert default_bundle_path() == Path("C:/runtime-data/voices/poc2.cevoice")
             assert bundled_voices_dir() == Path("C:/runtime-data/voices")
 
     @WINDOWS_ONLY
@@ -805,9 +803,7 @@ print(json.dumps({
             ),
         ):
             assert project_root() == expected_root
-            assert default_bundle_path() == Path(
-                "C:/runtime-data/voices/default.cevoice"
-            )
+            assert default_bundle_path() == Path("C:/runtime-data/voices/poc2.cevoice")
 
     @WINDOWS_ONLY
     def test_compiled_project_root_uses_repo_parent_from_bin_on_windows(self) -> None:

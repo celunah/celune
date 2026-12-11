@@ -261,10 +261,10 @@ class TestCEVoice:
         )
         assert bundle.singing_pitch_range == (54, 72)
 
-    def test_default_pack_uses_v5_and_keeps_classic_on_v4(self) -> None:
-        """Keep the default pack's singing reference scoped to CECHAR v5."""
-        default = cevoice.CEVoice.open(Path("voices/default.cevoice"))
-        classic = cevoice.CEVoice.open(Path("voices/classic.cevoice"))
+    def test_poc2_pack_uses_v5_and_keeps_poc1_on_v4(self) -> None:
+        """Keep the POC-2 singing reference scoped to CECHAR v5."""
+        default = cevoice.CEVoice.open(Path("voices/poc2.cevoice"))
+        classic = cevoice.CEVoice.open(Path("voices/poc1.cevoice"))
 
         assert default.metadata["version"] == cevoice.V5_VERSION
         assert default.metadata["name"] == "Celune"
@@ -351,22 +351,22 @@ class TestCEVoice:
     def test_repository_packs_are_registered_as_official_defaults(self) -> None:
         """Keep every repository-bundled character pack in the default registry."""
         assert set(cevoice.KNOWN_DEFAULT_CEVOICE_PACKS) == {
-            "default.cevoice",
-            "default_sep19.cevoice",
-            "classic.cevoice",
-            "nol.cevoice",
+            "poc1.cevoice",
+            "poc15.cevoice",
+            "poc15beta.cevoice",
+            "poc2.cevoice",
         }
         expected_characters = {
-            "default.cevoice": "Celune",
-            "default_sep19.cevoice": "Celune",
-            "classic.cevoice": "Celune",
-            "nol.cevoice": "Nol",
+            "poc1.cevoice": "Celune",
+            "poc15.cevoice": "Celune",
+            "poc15beta.cevoice": "Celune",
+            "poc2.cevoice": "Celune",
         }
         expected_labels = {
-            "default.cevoice": "Celune (POC-2) (default)",
-            "default_sep19.cevoice": "Celune (POC-1.5 beta) (default)",
-            "classic.cevoice": "Celune (POC-1) (default)",
-            "nol.cevoice": "Nol (default)",
+            "poc1.cevoice": "Celune (POC-1) (default)",
+            "poc15.cevoice": "Celune (POC-1.5) (default)",
+            "poc15beta.cevoice": "Celune (POC-1.5 beta) (default)",
+            "poc2.cevoice": "Celune (POC-2) (default)",
         }
         for filename, checksums in cevoice.KNOWN_DEFAULT_CEVOICE_PACKS.items():
             bundle = cevoice.CEVoice.open(Path("voices") / filename)
@@ -375,7 +375,7 @@ class TestCEVoice:
             assert (
                 cevoice.bundle_character_name(bundle) == expected_characters[filename]
             )
-            if filename == "default_sep19.cevoice":
+            if filename == "poc15beta.cevoice":
                 assert bundle.metadata["version"] == cevoice.VERSION
             assert cevoice.bundle_display_name(bundle) == expected_labels[filename]
 
@@ -769,13 +769,26 @@ class TestCEVoice:
             assert cevoice.resolve_bundle_path("fixture") == expected
             assert cevoice.resolve_bundle_path("fixture.cevoice") == expected
 
+    def test_default_bundle_alias_resolves_to_poc2(self) -> None:
+        """Resolve the default alias to the POC-2 bundle path."""
+        voice_directory = self.temp_dir / "voices"
+        expected = voice_directory / "poc2.cevoice"
+        with mock.patch(
+            "celune.cevoice.base.bundled_voices_dir",
+            return_value=voice_directory,
+        ):
+            assert cevoice.default_bundle_path() == expected
+            assert cevoice.resolve_bundle_path() == expected
+            assert cevoice.resolve_bundle_path("default") == expected
+            assert cevoice.resolve_bundle_path("default.cevoice") == expected
+
     def test_bundled_voices_are_copied_to_user_data_on_first_use(self) -> None:
         """Verify bundled runtime voice packs are copied to user data once."""
         repository_root = self.temp_dir / "repository-root"
         repository_dir = repository_root / "voices"
         user_dir = self.temp_dir / "user-voices"
         repository_dir.mkdir(parents=True)
-        (repository_dir / "default.cevoice").write_bytes(b"default")
+        (repository_dir / "poc2.cevoice").write_bytes(b"poc2")
 
         with (
             mock.patch(
@@ -789,17 +802,17 @@ class TestCEVoice:
         ):
             assert cevoice.bundled_voices_dir() == user_dir
 
-        assert (user_dir / "default.cevoice").read_bytes() == b"default"
+        assert (user_dir / "poc2.cevoice").read_bytes() == b"poc2"
 
-    def test_stale_user_default_pack_is_refreshed_from_runtime(self) -> None:
-        """Verify the managed default pack follows the bundled runtime pack."""
+    def test_stale_user_poc2_pack_is_refreshed_from_runtime(self) -> None:
+        """Verify the managed POC-2 pack follows the bundled runtime pack."""
         repository_root = self.temp_dir / "repository-root"
         repository_dir = repository_root / "voices"
         user_dir = self.temp_dir / "user-voices"
         repository_dir.mkdir(parents=True)
         user_dir.mkdir(parents=True)
-        (repository_dir / "default.cevoice").write_bytes(b"new-default")
-        (user_dir / "default.cevoice").write_bytes(b"old-default")
+        (repository_dir / "poc2.cevoice").write_bytes(b"new-poc2")
+        (user_dir / "poc2.cevoice").write_bytes(b"old-poc2")
 
         with (
             mock.patch(
@@ -813,7 +826,7 @@ class TestCEVoice:
         ):
             assert cevoice.bundled_voices_dir() == user_dir
 
-        assert (user_dir / "default.cevoice").read_bytes() == b"new-default"
+        assert (user_dir / "poc2.cevoice").read_bytes() == b"new-poc2"
 
     def test_all_bundled_cevoice_packs_are_synced_to_user_data(self) -> None:
         """Verify all bundled official packs are available to the loader."""
@@ -821,8 +834,8 @@ class TestCEVoice:
         repository_dir = repository_root / "voices"
         user_dir = self.temp_dir / "user-voices"
         repository_dir.mkdir(parents=True)
-        (repository_dir / "default.cevoice").write_bytes(b"default")
-        (repository_dir / "classic.cevoice").write_bytes(b"classic")
+        (repository_dir / "poc2.cevoice").write_bytes(b"poc2")
+        (repository_dir / "poc1.cevoice").write_bytes(b"poc1")
 
         with (
             mock.patch(
@@ -836,8 +849,8 @@ class TestCEVoice:
         ):
             assert cevoice.bundled_voices_dir() == user_dir
 
-        assert (user_dir / "default.cevoice").read_bytes() == b"default"
-        assert (user_dir / "classic.cevoice").read_bytes() == b"classic"
+        assert (user_dir / "poc2.cevoice").read_bytes() == b"poc2"
+        assert (user_dir / "poc1.cevoice").read_bytes() == b"poc1"
 
     def test_missing_selected_and_default_bundles_report_no_compatible_pack(
         self,
@@ -848,7 +861,7 @@ class TestCEVoice:
             AssertionError: Bundle fallback behavior changes unexpectedly.
         """
         cevoice.select_voice_bundle("missing")
-        missing_default = self.temp_dir / "default.cevoice"
+        missing_default = self.temp_dir / "poc2.cevoice"
         logs: list[tuple[str, str]] = []
 
         with mock.patch(

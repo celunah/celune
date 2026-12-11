@@ -5,13 +5,15 @@
 from __future__ import annotations
 
 import json
-import hashlib
 import argparse
+import hashlib
 from pathlib import Path
 from typing import Optional
 
 from celune._version import DEVELOPMENT
+from celune.paths import project_root
 from celune.signature import sign_manifest
+from celune.vcs import UPDATE_MANIFEST_NAME, get_branch
 
 
 def sha256_file(path: Path) -> str:
@@ -39,6 +41,7 @@ def write_manifest(
     signing_key: Optional[Path] = None,
     require_signature: bool = False,
     development: bool = True,
+    branch: str = "",
 ) -> None:
     """Write formatted update metadata for compiled bundle files.
 
@@ -51,6 +54,7 @@ def write_manifest(
         signing_key: Optional trusted Ed25519 private-key file.
         require_signature: Whether to fail when no key is supplied.
         development: Whether the bundle contains a development build.
+        branch: Git branch used to build the bundle, when available.
 
     Returns:
         None: The manifest and optional detached signature are written to disk.
@@ -69,6 +73,7 @@ def write_manifest(
     manifest = {
         "version": version,
         "revision": revision,
+        "branch": branch,
         "artifact": artifact,
         "development": development,
         "files": files,
@@ -77,7 +82,7 @@ def write_manifest(
     manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode(
         "utf-8"
     )
-    manifest_path = output_dir / "celune-update.json"
+    manifest_path = output_dir / UPDATE_MANIFEST_NAME
     manifest_path.write_bytes(manifest_bytes)
 
     signature_path = output_dir / "celune-update.sig"
@@ -115,6 +120,7 @@ def main() -> None:
         filenames=arguments.filenames,
         signing_key=arguments.signing_key,
         development=DEVELOPMENT,
+        branch=get_branch(project_root()),
         require_signature=arguments.require_signature,
     )
 

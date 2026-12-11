@@ -33,7 +33,7 @@ def test_nocturne_score_adds_context_only_at_continuous_chunk_boundaries(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Keep the submitted long-form score intact across all streamed splits."""
-    singer = CESNSinger("Celune", Path("default.cevoice"), (54, 77))
+    singer = CESNSinger("Celune", Path("poc2.cevoice"), (54, 77))
     monkeypatch.setattr(cesn, "resolve_active_singer", lambda: singer)
     backend = object.__new__(SoulXSinger)
     backend.name = "soulxsinger"

@@ -239,15 +239,15 @@ def test_initialize_app_data_seeds_only_missing_runtime_files(
     (source_root / "default_config.yaml").write_text(
         "backend: mini\n", encoding="utf-8"
     )
-    (source_root / "voices" / "default.cevoice").write_bytes(b"default voice")
+    (source_root / "voices" / "poc2.cevoice").write_bytes(b"poc2 voice")
     app_data = tmp_path / "local-app-data"
     monkeypatch.setenv("LOCALAPPDATA", str(app_data))
 
     assert initialize_app_data("Windows", source_root)
     config_path = app_data / "Celune" / "config.yaml"
-    voice_path = app_data / "Celune" / "voices" / "default.cevoice"
+    voice_path = app_data / "Celune" / "voices" / "poc2.cevoice"
     assert config_path.read_text(encoding="utf-8") == "backend: mini\n"
-    assert voice_path.read_bytes() == b"default voice"
+    assert voice_path.read_bytes() == b"poc2 voice"
 
     config_path.write_text("backend: qwen3\n", encoding="utf-8")
     assert initialize_app_data("Windows", source_root)
@@ -264,13 +264,13 @@ def test_initialize_app_data_uses_portable_runtime_data(
     (source_root / "default_config.yaml").write_text(
         "backend: mini\n", encoding="utf-8"
     )
-    (source_root / "voices" / "default.cevoice").write_bytes(b"default voice")
+    (source_root / "voices" / "poc2.cevoice").write_bytes(b"poc2 voice")
     (source_root / "celune.portable").touch()
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local-app-data"))
 
     assert initialize_app_data("Windows", source_root)
     assert (source_root / "data" / "config.yaml").is_file()
-    assert (source_root / "data" / "voices" / "default.cevoice").is_file()
+    assert (source_root / "data" / "voices" / "poc2.cevoice").is_file()
     assert not (tmp_path / "AppData" / "Local" / "Celune").exists()
 
 
@@ -284,7 +284,7 @@ def test_initialize_app_data_honors_portable_environment_override(
     (source_root / "default_config.yaml").write_text(
         "backend: mini\n", encoding="utf-8"
     )
-    (source_root / "voices" / "default.cevoice").write_bytes(b"default voice")
+    (source_root / "voices" / "poc2.cevoice").write_bytes(b"poc2 voice")
     monkeypatch.setenv("CELUNE_PORTABLE", "yes")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local-app-data"))
 
@@ -303,7 +303,7 @@ def test_configuration_complete_requires_environment_tools_and_runtime_data(
     (source_root / "default_config.yaml").write_text(
         "backend: mini\n", encoding="utf-8"
     )
-    (source_root / "voices" / "default.cevoice").write_bytes(b"default voice")
+    (source_root / "voices" / "poc2.cevoice").write_bytes(b"poc2 voice")
     (source_root / ".venv").mkdir()
     (source_root / ".venv" / "pyvenv.cfg").write_text("home = uv\n", encoding="utf-8")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local-app-data"))
