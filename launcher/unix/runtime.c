@@ -753,7 +753,7 @@ static int spawn_update_helper_unix(
     return 1;
 }
 
-int launcher_run(int argc, char **argv) {
+int launcher_run(int argc, char **argv, int main_operation) {
     char base[1024];
     char repo_root[1024];
     char launcher[1024];
@@ -883,7 +883,7 @@ int launcher_run(int argc, char **argv) {
             }
             args[argc] = NULL;
 
-            if (chdir(repo_root) != 0) {
+            if (main_operation && chdir(repo_root) != 0) {
                 perror("chdir failed");
                 _exit(1);
             }
@@ -904,7 +904,7 @@ int launcher_run(int argc, char **argv) {
                 int exit_code = WEXITSTATUS(status);
                 if (exit_code == CELUNE_EXIT_PENDING_RESTART) {
                     launcher_child_failed = 0;
-                    return launcher_run(argc, argv);
+                    return launcher_run(argc, argv, main_operation);
                 }
                 if (exit_code == CELUNE_EXIT_PENDING_UPDATE) {
                     if (!launcher_has_update_manifest(repo_root)) {
@@ -1009,7 +1009,7 @@ int launcher_run(int argc, char **argv) {
         }
         args[argc + 1] = NULL;
 
-        if (chdir(repo_root) != 0) {
+        if (main_operation && chdir(repo_root) != 0) {
             perror("chdir failed");
             _exit(1);
         }

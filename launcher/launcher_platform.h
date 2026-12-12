@@ -17,7 +17,7 @@
 #define CELUNE_EXIT_CELINE_DAY_SIX_SEVEN 67
 #define CELUNE_EXIT_CELINE_DAY 103
 
-int launcher_run(int argc, char **argv);
+int launcher_run(int argc, char **argv, int main_operation);
 int launcher_cpu_supports_avx(void);
 int launcher_read_root_override(
     int *argc,

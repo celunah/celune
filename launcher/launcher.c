@@ -129,7 +129,7 @@ int main(int argc, char **argv) {
         return CELUNE_EXIT_UNSUPPORTED_CPU;
     }
 
-    int return_code = launcher_run(argc, argv);
+    int return_code = launcher_run(argc, argv, main_operation);
 
     if (main_operation && return_code != 0) {
         launcher_reset_terminal_state();

@@ -56,6 +56,10 @@ bytes.
 | `celune tar -df <pack.cevoice> <entry...>` | Remove entries by exact filename or 1-based index. |
 | `celune tar -af<N> <pack.cevoice> <file...>` | Insert files before entry N. Use entry count + 1 to append. |
 
+The packaged launcher preserves the directory from which you ran a CLI command.
+Relative pack and destination paths, and extraction's default destination, use
+that directory.
+
 Extraction creates the optional destination and any subdirectories used by
 entry names. It checks every output path before writing and fails if an output
 already exists. Files are never overwritten.
