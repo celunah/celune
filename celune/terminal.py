@@ -56,6 +56,7 @@ RUNTIME_LOG_FILTER_MESSAGES = frozenset(
         "HTTP Request:",
         "Caption alignment ONNX Runtime providers",
         "Skip loading CUDA and cuDNN DLLs since torch is imported",
+        "The attention layers in this model are transitioning from",
     }
 )
 
