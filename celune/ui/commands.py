@@ -15,7 +15,6 @@ from collections.abc import Callable, Awaitable
 import soundfile as sf
 
 from ..utils import (
-    available,
     replace_ipa,
     format_number,
     format_error_message,
@@ -30,7 +29,6 @@ from ..audio.server import restart_audio_server
 from ..core.concurrency import run_in_daemon_thread
 from ..core.lifecycle import active_runtime_backend_name
 from ..persona.capabilities import PersonaCapabilities
-from ..cevoice import active_bundle_path, resolve_bundle_path
 from ..vram import vram_report_int, format_vram_bytes, runtime_vram_report
 
 if TYPE_CHECKING:
@@ -115,38 +113,6 @@ def _vision_available(ui: CeluneUI) -> bool:
 def _voice_prompt_available(ui: CeluneUI) -> bool:
     """Return whether the current TTS backend supports voice prompts."""
     return getattr(ui.celune.backend, "name", None) != "mini"
-
-
-def _qwen3_available(ui: CeluneUI) -> bool:
-    """Return whether the active TTS backend is Qwen3."""
-    return getattr(ui.celune.backend, "name", None) == "qwen3"
-
-
-def _refresh_vc_controls(ui: CeluneUI) -> None:
-    """Refresh the UI controls that reflect voice-conversion settings."""
-    refresh = getattr(ui, "refresh_vc_controls", None)
-    if callable(refresh):
-        refresh()
-
-
-def _set_vc_f0_condition(ui: CeluneUI, enabled: bool) -> None:
-    """Set Seed-VC F0 conditioning through the UI or active backend."""
-    setter = getattr(ui, "set_vc_f0_condition", None)
-    if callable(setter):
-        setter(enabled)
-        return
-
-    ui.celune.vc_f0_condition = enabled
-    vc_backend = getattr(ui.celune, "vc_backend", None)
-    if vc_backend is not None and available("f0_condition", obj=vc_backend):
-        vc_backend.f0_condition = enabled
-    _refresh_vc_controls(ui)
-    ui.safe_log(
-        string(
-            "commands.vcmode_set",
-            mode=string("ui.vc_mode_sing" if enabled else "ui.vc_mode_talk"),
-        )
-    )
 
 
 def _run_runtime_async(
@@ -564,8 +530,7 @@ def _handle_consumebuffer(ui: CeluneUI, args: list[str]) -> None:
 def _handle_invoke(ui: CeluneUI, args: list[str]) -> None:
     """Handle the /invoke command."""
     if not args:
-        ui.safe_log(string("commands.usage_invoke"))
-        return
+        args = ["list"]
 
     if not ui.celune.extension_manager:
         ui.safe_log(string("commands.extension_system_not_initialized"), "warning")
@@ -573,6 +538,13 @@ def _handle_invoke(ui: CeluneUI, args: list[str]) -> None:
 
     name = args[0]
     invoke_args = args[1:]
+    if name.lower() == "list" and not invoke_args:
+        names = ui.celune.extension_manager.list_extensions()
+        if not names:
+            ui.safe_log(string("commands.no_extensions_loaded"), "warning")
+        else:
+            ui.safe_log(string("commands.extensions_list", names=", ".join(names)))
+        return
 
     try:
         ui.celune.extension_manager.invoke(name, *invoke_args)
@@ -588,21 +560,6 @@ def _handle_invoke(ui: CeluneUI, args: list[str]) -> None:
             "error",
         )
 
-    return
-
-
-@_register_command("extensions", "commands.help_extensions", app_name=APP_NAME)
-def _handle_extensions(ui: CeluneUI, _args: list[str]) -> None:
-    """Handle the /extensions command."""
-    if not ui.celune.extension_manager:
-        ui.safe_log(string("commands.extension_system_not_initialized"), "warning")
-        return
-
-    names = ui.celune.extension_manager.list_extensions()
-    if not names:
-        ui.safe_log(string("commands.no_extensions_loaded"), "warning")
-    else:
-        ui.safe_log(string("commands.extensions_list", names=", ".join(names)))
     return
 
 
@@ -766,75 +723,6 @@ def _handle_backend(ui: CeluneUI, args: list[str]) -> None:
     return
 
 
-@_register_command("cevoice", "commands.help_cevoice")
-def _handle_cevoice(ui: CeluneUI, args: list[str]) -> None:
-    """Handle the /cevoice command."""
-    if not args:
-        ui.safe_log(string("commands.usage_cevoice"), "warning")
-        return
-
-    bundle = args[0]
-    if resolve_bundle_path(bundle) == active_bundle_path():
-        ui.safe_log(string("commands.character_already_loaded"), "warning")
-        return
-
-    def cevoice_worker() -> None:
-        try:
-            if _run_runtime_async(
-                ui.celune,
-                "set_cevoice_async",
-                "set_cevoice_and_wait",
-                bundle,
-            ):
-                ui.safe_log(string("commands.character_changed", bundle=bundle))
-            else:
-                ui.safe_log(
-                    string("commands.character_not_switched", bundle=bundle),
-                    "warning",
-                )
-        except Exception as exc:
-            ui.safe_log(
-                format_error_message(
-                    string("commands.character_switch_failed"),
-                    exc,
-                    getattr(ui.celune, "log_level", "info"),
-                ),
-                "error",
-            )
-
-    async def cevoice_worker_async() -> None:
-        try:
-            if await _run_runtime_async_on_loop(
-                ui.celune,
-                "set_cevoice_async",
-                "set_cevoice_and_wait",
-                bundle,
-            ):
-                ui.safe_log(string("commands.character_changed", bundle=bundle))
-            else:
-                ui.safe_log(
-                    string("commands.character_not_switched", bundle=bundle),
-                    "warning",
-                )
-        except Exception as exc:
-            ui.safe_log(
-                format_error_message(
-                    string("commands.character_switch_failed"),
-                    exc,
-                    getattr(ui.celune, "log_level", "info"),
-                ),
-                "error",
-            )
-
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        threading.Thread(target=cevoice_worker, daemon=True).start()
-    else:
-        asyncio.create_task(cevoice_worker_async())
-    return
-
-
 @_register_command("vc", "commands.help_vc", availability=_voice_conversion_available)
 def _handle_vc(ui: CeluneUI, args: list[str]) -> None:
     """Handle the /vc command."""
@@ -888,110 +776,6 @@ def _handle_vc(ui: CeluneUI, args: list[str]) -> None:
         )
 
     threading.Thread(target=vc_worker, daemon=True).start()
-    return
-
-
-@_register_command(
-    "vcmode", "commands.help_vcmode", availability=_voice_conversion_available
-)
-def _handle_vcmode(ui: CeluneUI, args: list[str]) -> None:
-    """Handle the /vcmode command."""
-    if getattr(ui.celune, "input_mode", "text_to_speech") != "voice_conversion":
-        ui.safe_log(string("commands.voice_conversion_only"), "warning")
-        return
-
-    if not args:
-        ui.safe_log(string("commands.usage_vcmode"), "warning")
-        return
-
-    mode = args[0].lower()
-    if mode == "talk":
-        _set_vc_f0_condition(ui, False)
-        return
-    if mode == "sing":
-        _set_vc_f0_condition(ui, True)
-        return
-
-    ui.safe_log(string("commands.usage_vcmode"), "warning")
-    return
-
-
-@_register_command(
-    "vcdebug", "commands.help_vcdebug", availability=_voice_conversion_available
-)
-def _handle_vcdebug(ui: CeluneUI, args: list[str]) -> None:
-    """Handle the /vcdebug command."""
-    if getattr(ui.celune, "input_mode", "text_to_speech") != "voice_conversion":
-        ui.safe_log(string("commands.voice_conversion_only"), "warning")
-        return
-
-    if len(args) != 1 or args[0].lower() not in {"on", "off"}:
-        ui.safe_log(string("commands.usage_vcdebug"), "warning")
-        return
-
-    if args[0].lower() == "on":
-        if getattr(ui, "_vc_debug_capture", None) is not None:
-            ui.safe_log(string("commands.vc_debug_already_enabled"), "warning")
-            return
-        try:
-            from ..vc import VCDebugCapture
-
-            capture = VCDebugCapture()
-        except Exception as exc:
-            ui.safe_log(
-                format_error_message(
-                    string("commands.vc_debug_start_failed"),
-                    exc,
-                    getattr(ui.celune, "log_level", "info"),
-                ),
-                "error",
-            )
-            return
-        ui._vc_debug_capture = capture
-        ui.safe_log(string("commands.vc_debug_started"))
-        return
-
-    if getattr(ui, "_vc_debug_capture", None) is None:
-        ui.safe_log(string("commands.vc_debug_not_enabled"), "warning")
-        return
-    ui.safe_log(string("commands.vc_debug_stopping"))
-    ui.stop_vc_debug_capture(announce=True)
-    return
-
-
-@_register_command(
-    "xvectoronly", "commands.help_xvectoronly", availability=_qwen3_available
-)
-def _handle_xvectoronly(ui: CeluneUI, args: list[str]) -> None:
-    """Handle the /xvectoronly command."""
-    backend = ui.celune.backend
-    # uses the backend's name, preventing a core dependency on Qwen
-    if backend.name != "qwen3":
-        ui.safe_log(string("commands.xvectoronly_qwen3_only"), "warning")
-        return
-
-    if not args:
-        ui.safe_log(string("commands.usage_xvectoronly"), "warning")
-        return
-
-    value = args[0].lower()
-    if value not in {"true", "false"}:
-        ui.safe_log(
-            string("commands.invalid_true_false_argument", command="xvectoronly"),
-            "warning",
-        )
-        return
-
-    if available("x_vector_only", obj=backend):
-        backend.x_vector_only = value == "true"
-        state = string(
-            "commands.state_enabled"
-            if backend.x_vector_only
-            else "commands.state_disabled"
-        )
-        ui.safe_log(string("commands.qwen3_identity_only_cloning", state=state))
-        return
-    ui.safe_log(string("commands.xvectoronly_unavailable"), "warning")
     return
 
 

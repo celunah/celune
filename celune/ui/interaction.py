@@ -469,6 +469,23 @@ def _start_vc_recording(self) -> bool:
             self._vc_recording_component_lease = component_lease
 
         stream.start()
+        if (
+            getattr(self.celune, "log_level", self._startup_log_level) == "debug"
+            and getattr(self, "_vc_debug_capture", None) is None
+        ):
+            try:
+                from ..vc import VCDebugCapture
+
+                self._vc_debug_capture = VCDebugCapture()
+            except Exception as exc:
+                self.safe_log(
+                    _app.format_error_message(
+                        _app.string("ui.vc_debug_start_failed"),
+                        exc,
+                        getattr(self.celune, "log_level", "info"),
+                    ),
+                    "warning",
+                )
     except Exception as e:
         with self._vc_recording_lock:
             if self._vc_recording_stream is stream:
@@ -529,6 +546,7 @@ def toggle_vc_recording(self) -> bool:
         self._shutdown_vc_stream(stream)
         self._stop_live_vc_backend()
         self._join_vc_recording_threads(stop_thread, worker)
+        self.stop_vc_debug_capture(announce=True)
 
         self.safe_log(_app.string("ui.recording_stopped", label=label), "info")
         self._set_terminal_status("ready", _app.string("osc.action_idle"))

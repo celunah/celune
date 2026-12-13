@@ -105,6 +105,32 @@ class TestUICommand:
         assert string("commands.help_cesn_tutorial") in messages
         assert any(string("commands.help_savings") in message for message in messages)
 
+    def test_invoke_without_arguments_lists_loaded_extensions(self) -> None:
+        """List available extensions through the invoke command."""
+        self.ui.celune.extension_manager = SimpleNamespace(
+            list_extensions=mock.Mock(return_value=["Demo", "Other"]),
+            invoke=mock.Mock(),
+        )
+
+        self._process_command("invoke", [])
+
+        assert self.logs == [
+            (string("commands.extensions_list", names="Demo, Other"), "info")
+        ]
+        self.ui.celune.extension_manager.invoke.assert_not_called()
+
+    def test_invoke_list_reports_empty_extension_list(self) -> None:
+        """Report when the extension list is empty."""
+        self.ui.celune.extension_manager = SimpleNamespace(
+            list_extensions=mock.Mock(return_value=[]),
+            invoke=mock.Mock(),
+        )
+
+        self._process_command("invoke", ["list"])
+
+        assert self.logs == [(string("commands.no_extensions_loaded"), "warning")]
+        self.ui.celune.extension_manager.invoke.assert_not_called()
+
     def test_savings_command_reports_session_total_and_api_prices(self) -> None:
         """Show current and cumulative API cost estimates on demand."""
         self.ui.celune.total_generated_speech_seconds = 120.0
@@ -304,22 +330,18 @@ class TestUICommand:
         self._process_command("reverb", ["150"])
         assert self.logs[-1][1] == "warning"
 
-    def test_backend_and_cevoice_commands_request_hot_reloads(self) -> None:
-        """Verify slash commands delegate backend and CEVOICE hot reloads into Celune."""
+    def test_backend_command_requests_hot_reload(self) -> None:
+        """Verify backend slash commands delegate hot reloads into Celune."""
         self.ui.celune.set_backend_async = mock.AsyncMock(return_value=True)
-        self.ui.celune.set_cevoice_async = mock.AsyncMock(return_value=True)
 
         with mock.patch(
             "celune.ui.commands.threading.Thread",
             side_effect=self._thread_runs_immediately,
         ):
             self._process_command("backend", ["mini"])
-            self._process_command("cevoice", ["nova"])
 
         self.ui.celune.set_backend_async.assert_awaited_once_with("mini")
-        self.ui.celune.set_cevoice_async.assert_awaited_once_with("nova")
-        assert self.logs[-2] == ("Switched to backend: mini", "info")
-        assert self.logs[-1] == ("Character changed: nova", "info")
+        assert self.logs[-1] == ("Switched to backend: mini", "info")
 
     def test_backend_command_uses_active_vc_backend_name_for_duplicate_guard(
         self,
@@ -340,42 +362,6 @@ class TestUICommand:
         active_backend_name.assert_called_once_with(self.ui.celune)
         self.ui.celune.set_backend_async.assert_not_called()
         assert self.logs[-1][1] == "warning"
-
-    def test_voice_conversion_mode_command_updates_f0_conditioning(self) -> None:
-        """Verify the VC mode command updates engine and backend state."""
-        self.ui.celune.input_mode = "voice_conversion"
-        self.ui.celune.vc_backend = SimpleNamespace(f0_condition=False)
-
-        self._process_command("vcmode", ["sing"])
-
-        assert self.ui.celune.vc_f0_condition
-        assert self.ui.celune.vc_backend.f0_condition
-        assert self.logs[-1] == ("Voice conversion mode set to Sing.", "info")
-        assert self.ui.refresh_vc_controls.call_count == 1
-
-    def test_vcdebug_command_starts_and_stops_capture(self) -> None:
-        """Verify /vcdebug is available only as an explicit VC capture toggle."""
-        self.ui.celune.input_mode = "voice_conversion"
-        capture = SimpleNamespace(directory=Path("temporary"))
-        self.ui._vc_debug_capture = None
-        self.ui.stop_vc_debug_capture = mock.Mock(return_value=True)
-
-        with mock.patch("celune.vc.VCDebugCapture", return_value=capture):
-            self._process_command("vcdebug", ["on"])
-
-        assert self.ui._vc_debug_capture is capture
-        assert self.logs[-1] == (
-            "VC debug capture started. Run /vcdebug off to save it.",
-            "info",
-        )
-
-        self._process_command("vcdebug", ["off"])
-
-        self.ui.stop_vc_debug_capture.assert_called_once_with(announce=True)
-        assert self.logs[-1] == (
-            "Stopping VC debug capture and saving audio.",
-            "info",
-        )
 
     def test_vc_command_submits_audio_file_through_engine_pipeline(self) -> None:
         """Verify /vc decodes a file and submits it through Celune's VC pipeline."""
@@ -414,12 +400,6 @@ class TestUICommand:
             "warning",
         )
 
-        self._process_command("vcmode", ["sing"])
-        assert self.logs[-1] == (
-            "This command is only available in voice conversion mode.",
-            "warning",
-        )
-
         self.ui.celune.input_mode = "voice_conversion"
         self._process_command("vc", [])
         assert self.logs[-1] == ("Usage: /vc <file>", "warning")
@@ -430,14 +410,12 @@ class TestUICommand:
             "warning",
         )
 
-        self._process_command("vcmode", ["maybe"])
-        assert self.logs[-1] == ("Usage: /vcmode <talk|sing>", "warning")
-
-        self._process_command("vcpitch", ["-2"])
-        assert self.logs[-1] == (
-            string("commands.unknown_command", command="vcpitch"),
-            "warning",
-        )
+        for command in ("cevoice", "xvectoronly", "vcdebug", "vcmode"):
+            self._process_command(command, [])
+            assert self.logs[-1] == (
+                string("commands.unknown_command", command=command),
+                "warning",
+            )
 
     def test_vc_command_reports_decode_failure(self) -> None:
         """Verify /vc surfaces decode errors cleanly."""
@@ -464,45 +442,6 @@ class TestUICommand:
             "Cannot read this voice conversion input: decode failed",
             "error",
         )
-
-    def test_cevoice_command_reports_failed_character_switch(self) -> None:
-        """Verify /cevoice warns when the requested pack cannot be loaded."""
-        self.ui.celune.set_cevoice_async = mock.AsyncMock(return_value=False)
-
-        with mock.patch(
-            "celune.ui.commands.threading.Thread",
-            side_effect=self._thread_runs_immediately,
-        ):
-            self._process_command("cevoice", ["invalid_character"])
-
-        self.ui.celune.set_cevoice_async.assert_awaited_once_with("invalid_character")
-        assert self.logs[-1] == (
-            "Could not switch character to invalid_character.",
-            "warning",
-        )
-
-    def test_cevoice_command_rejects_already_loaded_character(self) -> None:
-        """Verify /cevoice warns instead of reloading the active pack."""
-        self.ui.celune.set_cevoice_async = mock.AsyncMock(return_value=True)
-
-        with (
-            mock.patch(
-                "celune.ui.commands.resolve_bundle_path",
-                return_value=Path("voices/nova.cevoice"),
-            ),
-            mock.patch(
-                "celune.ui.commands.active_bundle_path",
-                return_value=Path("voices/nova.cevoice"),
-            ),
-            mock.patch(
-                "celune.ui.commands.threading.Thread",
-                side_effect=self._thread_runs_immediately,
-            ),
-        ):
-            self._process_command("cevoice", ["nova"])
-
-        self.ui.celune.set_cevoice_async.assert_not_called()
-        assert self.logs[-1] == ("This character is already loaded.", "warning")
 
     def test_voiceprompt_command_is_blocked_when_model_lacks_instruction_control(
         self,
