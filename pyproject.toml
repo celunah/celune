@@ -382,7 +382,11 @@ format = "ruff format --check"
 semgrep = "python scripts/run_semgrep.py"
 lint = "pylint -j 4 celune tests main.py"
 lint_basic = "pylint -j 2 celune tests main.py"
-lines = "pygount --format=summary"
+lines_launcher = "pygount --format=summary --suffix=c,h launcher"
+lines_core = "pygount --format=summary --suffix=py celune main.py __main__.py nuitka_main.py"
+lines_docs = "pygount --format=summary --suffix=md docs"
+lines_tests = "pygount --format=summary --suffix=py tests"
+lines = { sequence = ["lines_launcher", "lines_core", "lines_docs", "lines_tests"] }
 
 [tool.poe.tasks.ci]
 sequence = ["ruff", "format", "lint", "types", "semgrep", "test_basic"]
