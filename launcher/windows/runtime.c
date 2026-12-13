@@ -1150,7 +1150,7 @@ static int get_exe_dir(char *out, size_t size) {
     return 0;
 }
 
-int launcher_run(int argc, char **argv) {
+int launcher_run(int argc, char **argv, int main_operation) {
     char base[1024];
     char launcher[1024];
     char target[1024];
@@ -1431,7 +1431,7 @@ int launcher_run(int argc, char **argv) {
         FALSE,
         0,
         NULL,
-        repo_root,
+        main_operation ? repo_root : NULL,
         &si,
         &pi
     );
@@ -1473,7 +1473,7 @@ int launcher_run(int argc, char **argv) {
 
     if ((int)exit_code == CELUNE_EXIT_PENDING_RESTART) {
         launcher_child_failed = 0;
-        return launcher_run(argc, argv);
+        return launcher_run(argc, argv, main_operation);
     }
 
     if ((int)exit_code == CELUNE_EXIT_PENDING_UPDATE) {
