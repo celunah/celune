@@ -21,6 +21,7 @@ before the interface opens. `celune config view` prints the active file and
 | `quantize_kv_cache` | `true` | Store supported Persona, Qwen3, FireRedTTS3, and VoxCPM2 cache prefixes in INT8 on Ampere or FP8 on `sm89+`. Use `false` to keep their native cache dtype. |
 | `voice_bundle` | `default` | CEVOICE/CECHAR name or path. |
 | `log_level` | `info` | `info`, `verbose`, or `debug`. |
+| `ignore_celine_day` | `false` | Set to `true` to bypass the special Celine name-day startup pause. |
 | `locale` | `null` | Locale override. `null` uses system detection. |
 | `rpc.enabled` | `true` | Show Celune's activity through Discord Rich Presence. |
 | `rpc.show_utterances` | `true` | Show speech caption chunks in Rich Presence. |
@@ -38,6 +39,11 @@ before the interface opens. `celune config view` prints the active file and
 `backend`, `voice_bundle`, `mode`, and `inference_mode` are settings that most
 directly change runtime behavior. Backend-specific settings should stay in
 their documented namespace instead of being duplicated at the top level.
+
+Set `ignore_celine_day: true` to let Celune start on the special Celine name
+day. The setting is saved in `config.yaml` and defaults to `false`. The
+`CELUNE_OVERRIDE_CELINE_DAY` environment variable remains available and takes
+precedence when explicitly set.
 
 `inference_mode` accepts `native` or `gguf`. In GGUF mode, Persona uses
 llama.cpp for the reviewed Qwen3-VL 4B package when available. Other Persona

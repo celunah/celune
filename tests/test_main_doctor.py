@@ -3,6 +3,7 @@
 
 import io
 import sys
+import datetime
 import contextlib
 import subprocess
 from unittest import mock
@@ -13,6 +14,7 @@ from pathlib import Path, PureWindowsPath
 import pytest
 
 import main
+from celune.config import config_bool
 from tests.platform import LINUX_ONLY, WINDOWS_ONLY
 
 entrypoint = main.load_entrypoint_module()
@@ -20,6 +22,43 @@ entrypoint = main.load_entrypoint_module()
 
 class TestDoctorCommand:
     """Verify `celune doctor` works without booting the full app."""
+
+    def test_celine_day_override_uses_config_and_environment(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Allow a persistent config setting or the existing environment override."""
+        monkeypatch.delenv("CELUNE_OVERRIDE_CELINE_DAY", raising=False)
+        runtime = SimpleNamespace(
+            has_name_day=mock.Mock(return_value=True),
+            config_bool=config_bool,
+        )
+        date = datetime.datetime(2026, 12, 15, tzinfo=datetime.UTC)
+
+        assert entrypoint._should_block_celine_day(
+            runtime,
+            {"ignore_celine_day": False},
+            date,
+        )
+        assert not entrypoint._should_block_celine_day(
+            runtime,
+            {"ignore_celine_day": True},
+            date,
+        )
+
+        monkeypatch.setenv("CELUNE_OVERRIDE_CELINE_DAY", "1")
+        assert not entrypoint._should_block_celine_day(
+            runtime,
+            {"ignore_celine_day": False},
+            date,
+        )
+
+        monkeypatch.setenv("CELUNE_OVERRIDE_CELINE_DAY", "0")
+        assert entrypoint._should_block_celine_day(
+            runtime,
+            {"ignore_celine_day": True},
+            date,
+        )
 
     def test_startup_progress_is_delivered_immediately(self, capsys) -> None:
         """Write headless setup progress immediately when no UI sink exists."""

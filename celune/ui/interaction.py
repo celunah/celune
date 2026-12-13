@@ -835,6 +835,9 @@ def _config_explanation(path: tuple[str, ...]) -> str:
     """Return a localized explanation for one configuration value."""
     aliases: dict[tuple[str, ...], str] = {
         ("inference_mode",): "celune.inference_mode",
+        ("backend_options", "soulxsinger", "high_precision"): "soulxsinger.precision",
+        ("backend_options", "soulxsinger", "streaming"): "soulxsinger.streaming",
+        ("youtube", "cookies_from_browser"): "youtube.browser_cookies",
         (
             "backend_options",
             "qwen3",

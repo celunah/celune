@@ -18,6 +18,7 @@ from collections.abc import Callable, Iterator
 
 import pytest
 import numpy as np
+import yaml
 from textual import events
 from textual.app import App
 from textual.containers import Vertical
@@ -356,6 +357,28 @@ class TestUIStartup:
         voice_changed.assert_called_once_with("calm")
         update_lock.assert_called_once_with(locked=False)
         glow._set_color.assert_called_once_with("#d8751c")
+
+    def test_settings_menu_explains_every_default_option(self) -> None:
+        """Give every default configuration setting a specific explanation."""
+        ui = CeluneUI()
+        default_config = yaml.safe_load(
+            (Path(__file__).resolve().parents[2] / "default_config.yaml").read_text(
+                encoding="utf-8"
+            )
+        )
+        ui.celune = cast(Celune, SimpleNamespace(config=default_config))
+
+        with mock.patch.object(ui, "_show_menu") as show_menu:
+            ui.open_settings_menu()
+
+        menu = show_menu.call_args.args[0]
+        for path, option in zip(ui._settings_paths, menu.options):
+            generic_explanation = string(
+                "ui.settings_explanation_generic",
+                setting=ui.config_label(path),
+                app_name=APP_NAME,
+            )
+            assert option.explanation != generic_explanation, path
 
     def test_settings_menu_flattens_nested_configuration_values(self) -> None:
         """Verify the configuration manager exposes nested YAML leaf values."""
