@@ -6,10 +6,10 @@ import math
 import datetime
 import textwrap
 import subprocess
-from unittest import mock
 from types import SimpleNamespace
-from collections.abc import Mapping
 from typing import Literal, Optional, cast
+from unittest import mock
+from collections.abc import Mapping
 
 import pytest
 
@@ -395,6 +395,7 @@ class TestConfig:
             },
             "theme": "dark",
             "voice_bundle": "default",
+            "ignore_celine_day": False,
         }
 
         merged, changed = config.merge_missing_defaults(current, defaults)
@@ -403,6 +404,7 @@ class TestConfig:
         assert merged["backend"] == "qwen3"
         assert merged["theme"] == "light"
         assert merged["voice_bundle"] == "default"
+        assert merged["ignore_celine_day"] is False
         assert merged["api"] == {
             "enabled": False,
             "host": "0.0.0.0",

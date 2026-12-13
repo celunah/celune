@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import sys
 import json
-from pathlib import Path
 from typing import Optional
+from pathlib import Path
 
 from .vcs import (
     UPDATE_MANIFEST_NAME,
@@ -15,7 +15,7 @@ from .vcs import (
 )
 
 REVISION = _get_revision(Path(__file__).resolve().parent.parent)
-VERSION = "5.3.0"
+VERSION = "5.3.1"
 EXTRA_IDENTIFIER: str = "vpipe.unified"
 
 

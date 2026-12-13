@@ -2,35 +2,36 @@
 """Tests for Textual command routing and agent-status presentation."""
 
 import tempfile
-from pathlib import Path
-from unittest import mock
 from types import SimpleNamespace
 from typing import Optional, cast
+from pathlib import Path
+from unittest import mock
 from collections.abc import Iterator
 
-import pytest
 import numpy as np
+import pytest
 from textual import events
 from textual.widgets import TextArea
 
+from celune.i18n import string
+from celune.agent import AgentTaskState
+from celune.celune import Celune
 from celune.ui.app import (
     CeluneUI,
     VoiceButton,
     ButtonActions,
 )
-from celune.i18n import string
-from celune.celune import Celune
+from celune.constants import APP_NAME
+from celune.ui.commands import process_command, attachment_source
 from celune.typing.locks import (
     ComponentLockName,
     ComponentLockOwner,
     ComponentBusyResult,
 )
-from celune.agent import AgentTaskState
-from celune.constants import APP_NAME
 from celune.typing.modes import OperationState
-from celune.ui.commands import process_command, attachment_source
-from ..platform import WINDOWS_ONLY
+
 from ..support import FakeBackend
+from ..platform import WINDOWS_ONLY
 
 
 class TestUICommand:
@@ -104,6 +105,32 @@ class TestUICommand:
         assert string("commands.help_cesn_singer") in messages
         assert string("commands.help_cesn_tutorial") in messages
         assert any(string("commands.help_savings") in message for message in messages)
+
+    def test_invoke_without_arguments_lists_loaded_extensions(self) -> None:
+        """List available extensions through the invoke command."""
+        self.ui.celune.extension_manager = SimpleNamespace(
+            list_extensions=mock.Mock(return_value=["Demo", "Other"]),
+            invoke=mock.Mock(),
+        )
+
+        self._process_command("invoke", [])
+
+        assert self.logs == [
+            (string("commands.extensions_list", names="Demo, Other"), "info")
+        ]
+        self.ui.celune.extension_manager.invoke.assert_not_called()
+
+    def test_invoke_list_reports_empty_extension_list(self) -> None:
+        """Report when the extension list is empty."""
+        self.ui.celune.extension_manager = SimpleNamespace(
+            list_extensions=mock.Mock(return_value=[]),
+            invoke=mock.Mock(),
+        )
+
+        self._process_command("invoke", ["list"])
+
+        assert self.logs == [(string("commands.no_extensions_loaded"), "warning")]
+        self.ui.celune.extension_manager.invoke.assert_not_called()
 
     def test_savings_command_reports_session_total_and_api_prices(self) -> None:
         """Show current and cumulative API cost estimates on demand."""
@@ -304,10 +331,9 @@ class TestUICommand:
         self._process_command("reverb", ["150"])
         assert self.logs[-1][1] == "warning"
 
-    def test_backend_and_cevoice_commands_request_slot_and_pack_reloads(self) -> None:
-        """Verify slash commands target an explicit backend slot and CEVOICE pack."""
+    def test_backend_command_requests_slot_reloads(self) -> None:
+        """Verify backend slash commands target explicit runtime slots."""
         self.ui.celune.set_backend_slot_async = mock.AsyncMock(return_value=True)
-        self.ui.celune.set_cevoice_async = mock.AsyncMock(return_value=True)
 
         with mock.patch(
             "celune.ui.commands.threading.Thread",
@@ -315,60 +341,20 @@ class TestUICommand:
         ):
             self._process_command("backend", ["left", "mini"])
             self._process_command("backend", ["right", "none"])
-            self._process_command("cevoice", ["nova"])
 
         self.ui.celune.set_backend_slot_async.assert_has_awaits(
             [mock.call("left", "mini"), mock.call("right", "none")]
         )
-        self.ui.celune.set_cevoice_async.assert_awaited_once_with("nova")
-        assert self.logs[-3] == (
-            "Loaded mini into the left slot.",
-            "info",
-        )
-        assert self.logs[-2] == ("Unloaded the right backend slot.", "info")
-        assert self.logs[-1] == ("Character changed: nova", "info")
+        assert self.logs[-2:] == [
+            ("Loaded mini into the left slot.", "info"),
+            ("Unloaded the right backend slot.", "info"),
+        ]
 
     def test_backend_command_requires_slot_and_backend_arguments(self) -> None:
-        """Show the new explicit slot syntax when the command is incomplete."""
+        """Show the slot-aware syntax when the command is incomplete."""
         self._process_command("backend", ["mini"])
 
         assert self.logs == [(string("commands.usage_backend"), "warning")]
-
-    def test_voice_conversion_mode_command_updates_f0_conditioning(self) -> None:
-        """Verify the VC mode command updates engine and backend state."""
-        self.ui.celune.input_mode = "voice_conversion"
-        self.ui.celune.vc_backend = SimpleNamespace(f0_condition=False)
-
-        self._process_command("vcmode", ["sing"])
-
-        assert self.ui.celune.vc_f0_condition
-        assert self.ui.celune.vc_backend.f0_condition
-        assert self.logs[-1] == ("Voice conversion mode set to Sing.", "info")
-        assert self.ui.refresh_vc_controls.call_count == 1
-
-    def test_vcdebug_command_starts_and_stops_capture(self) -> None:
-        """Verify /vcdebug is available only as an explicit VC capture toggle."""
-        self.ui.celune.input_mode = "voice_conversion"
-        capture = SimpleNamespace(directory=Path("temporary"))
-        self.ui._vc_debug_capture = None
-        self.ui.stop_vc_debug_capture = mock.Mock(return_value=True)
-
-        with mock.patch("celune.vc.VCDebugCapture", return_value=capture):
-            self._process_command("vcdebug", ["on"])
-
-        assert self.ui._vc_debug_capture is capture
-        assert self.logs[-1] == (
-            "VC debug capture started. Run /vcdebug off to save it.",
-            "info",
-        )
-
-        self._process_command("vcdebug", ["off"])
-
-        self.ui.stop_vc_debug_capture.assert_called_once_with(announce=True)
-        assert self.logs[-1] == (
-            "Stopping VC debug capture and saving audio.",
-            "info",
-        )
 
     def test_vc_command_submits_audio_file_through_engine_pipeline(self) -> None:
         """Verify /vc decodes a file and submits it through Celune's VC pipeline."""
@@ -407,12 +393,6 @@ class TestUICommand:
             "warning",
         )
 
-        self._process_command("vcmode", ["sing"])
-        assert self.logs[-1] == (
-            "This command is only available in voice conversion mode.",
-            "warning",
-        )
-
         self.ui.celune.input_mode = "voice_conversion"
         self._process_command("vc", [])
         assert self.logs[-1] == ("Usage: /vc <file>", "warning")
@@ -423,14 +403,12 @@ class TestUICommand:
             "warning",
         )
 
-        self._process_command("vcmode", ["maybe"])
-        assert self.logs[-1] == ("Usage: /vcmode <talk|sing>", "warning")
-
-        self._process_command("vcpitch", ["-2"])
-        assert self.logs[-1] == (
-            string("commands.unknown_command", command="vcpitch"),
-            "warning",
-        )
+        for command in ("cevoice", "xvectoronly", "vcdebug", "vcmode"):
+            self._process_command(command, [])
+            assert self.logs[-1] == (
+                string("commands.unknown_command", command=command),
+                "warning",
+            )
 
     def test_vc_command_reports_decode_failure(self) -> None:
         """Verify /vc surfaces decode errors cleanly."""
@@ -457,45 +435,6 @@ class TestUICommand:
             "Cannot read this voice conversion input: decode failed",
             "error",
         )
-
-    def test_cevoice_command_reports_failed_character_switch(self) -> None:
-        """Verify /cevoice warns when the requested pack cannot be loaded."""
-        self.ui.celune.set_cevoice_async = mock.AsyncMock(return_value=False)
-
-        with mock.patch(
-            "celune.ui.commands.threading.Thread",
-            side_effect=self._thread_runs_immediately,
-        ):
-            self._process_command("cevoice", ["invalid_character"])
-
-        self.ui.celune.set_cevoice_async.assert_awaited_once_with("invalid_character")
-        assert self.logs[-1] == (
-            "Could not switch character to invalid_character.",
-            "warning",
-        )
-
-    def test_cevoice_command_rejects_already_loaded_character(self) -> None:
-        """Verify /cevoice warns instead of reloading the active pack."""
-        self.ui.celune.set_cevoice_async = mock.AsyncMock(return_value=True)
-
-        with (
-            mock.patch(
-                "celune.ui.commands.resolve_bundle_path",
-                return_value=Path("voices/nova.cevoice"),
-            ),
-            mock.patch(
-                "celune.ui.commands.active_bundle_path",
-                return_value=Path("voices/nova.cevoice"),
-            ),
-            mock.patch(
-                "celune.ui.commands.threading.Thread",
-                side_effect=self._thread_runs_immediately,
-            ),
-        ):
-            self._process_command("cevoice", ["nova"])
-
-        self.ui.celune.set_cevoice_async.assert_not_called()
-        assert self.logs[-1] == ("This character is already loaded.", "warning")
 
     def test_voiceprompt_command_is_blocked_when_model_lacks_instruction_control(
         self,

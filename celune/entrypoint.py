@@ -12,27 +12,16 @@ import platform
 import warnings
 import contextlib
 import subprocess
-from dataclasses import dataclass
-from collections.abc import Callable
-from importlib import util, import_module
 from types import ModuleType, SimpleNamespace
 from typing import TYPE_CHECKING, NoReturn, Optional
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from importlib import util, import_module
+from dataclasses import dataclass
+from collections.abc import Callable
 
-from celune.i18n import string
-from celune.typing.common import Config
-from celune.terminal import set_terminal_status
 from celune import REVISION, __tagline__, __version__
 from celune.vcs import is_git_checkout, git_checkout_hint
-from celune.config import config_log_level, normalize_log_level
-from celune.exceptions import CEVoiceDependencyUnavailableError
-from celune.constants import (
-    APP_NAME,
-    APP_SLUG,
-    NVIDIA_DEVICE_KEYWORDS,
-    SUPPORTED_CUDA_VERSIONS,
-    ExitCodes,
-)
+from celune.i18n import string
 from celune.paths import (
     project_root,
     runtime_root,
@@ -40,6 +29,17 @@ from celune.paths import (
     migrate_legacy_app_data,
     configure_huggingface_runtime,
 )
+from celune.config import config_log_level, normalize_log_level
+from celune.terminal import set_terminal_status
+from celune.constants import (
+    APP_NAME,
+    APP_SLUG,
+    NVIDIA_DEVICE_KEYWORDS,
+    SUPPORTED_CUDA_VERSIONS,
+    ExitCodes,
+)
+from celune.exceptions import CEVoiceDependencyUnavailableError
+from celune.typing.common import Config
 
 if TYPE_CHECKING:
     from celune.celune import Celune
@@ -96,6 +96,19 @@ def _resolve_headless_mode(runtime: SimpleNamespace, config: Config) -> bool:
         return detected_headless if detected_headless is not None else False
 
     return runtime.config_bool(config, "CELUNE_HEADLESS", "headless")
+
+
+def _should_block_celine_day(
+    runtime: SimpleNamespace,
+    config: Config,
+    date: datetime.datetime,
+) -> bool:
+    """Return whether today's Celine name day should block startup."""
+    return runtime.has_name_day("Celine", date) and not runtime.config_bool(
+        config,
+        "CELUNE_OVERRIDE_CELINE_DAY",
+        "ignore_celine_day",
+    )
 
 
 def _check_torch() -> tuple[bool, Optional[tuple[int, int]]]:
@@ -1630,12 +1643,6 @@ def start(
                 program_state="initializing",
                 message=string("osc.action_starting"),
             )
-        date = datetime.datetime.now(datetime.UTC)
-        if runtime.has_name_day("Celine", date) and not runtime.env_bool(
-            "CELUNE_OVERRIDE_CELINE_DAY"
-        ):
-            raise runtime.No
-
         ide = runtime.detected_ide()
         if ide is not None:
             print(string("cli.running_from_ide", app_name=APP_NAME, ide=ide))
@@ -1666,6 +1673,10 @@ def start(
             with open(active_config_path, "w", encoding="utf-8") as cfg:
                 runtime.yaml.safe_dump(config, cfg, sort_keys=False)
             print(string("cli.config_updated", app_name=APP_NAME))
+
+        date = datetime.datetime.now(datetime.UTC)
+        if _should_block_celine_day(runtime, config, date):
+            raise runtime.No
 
         active_log_level = normalize_log_level(
             log_level if log_level is not None else config_log_level(config)
@@ -1943,6 +1954,8 @@ def start(
         print()
         print(string("cli.hint"))
         print(runtime.indent(string("cli.try_again_tomorrow"), spaces=4))
+        print(string("cli.or_set_config"))
+        print(runtime.indent("ignore_celine_day: true", spaces=4))
         print(string("cli.or_set_env_var"))
         print(runtime.indent("CELUNE_OVERRIDE_CELINE_DAY=1", spaces=4))
         time.sleep(5)

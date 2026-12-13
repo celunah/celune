@@ -50,6 +50,8 @@ Set `log_level: debug` in `config.yaml`, then press `^B` to open the inspector.
 Press `^B` or `ESC` to close it. The inspector shows runtime state and
 component details, with sensitive values such as API keys and passwords
 redacted. Its Live Calls pane can filter, pause, resume, and clear recent calls.
+In this mode, live voice-conversion recordings also capture raw microphone and
+converted audio for diagnostics, saving the files when recording stops.
 
 Invoke Mode can run expressions against imported functions and the active
 engine. Invoked code retains normal Python permissions and may have side
@@ -118,18 +120,14 @@ continues to validate its own arguments and report command-specific errors.
 | `/savings` | Compare session and all-time generated speech with equivalent per-minute API pricing. |
 | `/restartaudio` | Recreate the audio server, test each detected speaker channel, then play a readiness signal. |
 | <code>/consumebuffer true&#124;false</code> | Toggle boundary consumption of live input. |
+| `/invoke` or `/invoke list` | List loaded extensions. |
 | `/invoke NAME [ARGS...]` | Invoke a registered extension. |
-| `/extensions` | List loaded extensions. |
 | `/voiceprompt TEXT` | Set a backend voice prompt. Use `clear` to remove it. Unavailable on Mini. |
 | `/speed VALUE` | Set 80-120% playback speed. Rubber Band is required. |
 | `/reverb VALUE` | Set 0-100% reverb strength. |
 | `/backend SLOT NAME` | Load a backend into `left` or `right`, or unload that slot with `none`. |
-| <code>/cevoice NAME&#124;PATH</code> | Load a CEVOICE/CECHAR pack. |
 | `/settings` | Open the configuration manager in normal operation or after a recoverable configuration failure. During configuration recovery it is the only command available. ENTER saves nested YAML values and requests a silent launcher restart. ESC discards changes. |
 | `/vc FILE` | Submit a file for voice conversion. VC mode is required. |
-| <code>/vcmode talk&#124;sing</code> | Select ordinary speech or F0-conditioned singing. |
-| <code>/vcdebug on&#124;off</code> | Save raw microphone and converted VC audio to temporary AppData files. |
-| <code>/xvectoronly true&#124;false</code> | Toggle Qwen3 identity-only cloning. Qwen3 only. |
 | `/play PATH [VOLUME]` | Play a local/remote sound effect. Remote playback reports its playing status as soon as the audio is ready to queue. |
 | `/attach FILE...` | Add vision attachments. Use `/attach clear` to remove them. |
 | `/say TEXT` | Send a direct Persona/vision prompt when vision is available. |

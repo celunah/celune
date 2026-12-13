@@ -9,35 +9,30 @@ import asyncio
 import logging
 import tempfile
 import threading
+from types import SimpleNamespace
+from typing import Optional, cast
 from pathlib import Path
 from unittest import mock
 from functools import partial
-from types import SimpleNamespace
-from typing import Optional, cast
 from collections.abc import Callable, Iterator
 
-import pytest
+import yaml
 import numpy as np
+import pytest
 from textual import events
 from textual.app import App
-from textual.containers import Vertical
 from textual.widgets import Label, Static, TextArea, ProgressBar
+from textual.containers import Vertical
 
+from celune.ui import app as ui_app
+from celune.ui import compat as ui_compat
+from celune.ui import terminal as ui_terminal
+from celune.ui import resources as ui_resources
+from celune.core import lifecycle as core_lifecycle
+from celune.i18n import string, tagged_string
 from celune.theme import colors
 from celune.utils import discard
 from celune.celune import Celune
-from celune.ui import app as ui_app
-from celune.ui.log import SelectableRichLog as RichLog
-from celune.ui import compat as ui_compat
-from celune.i18n import string, tagged_string
-from celune.ui import terminal as ui_terminal
-from celune.ui import resources as ui_resources
-from celune.constants import APP_NAME, ExitCodes
-from celune.core import lifecycle as core_lifecycle
-from celune.typing.modes import OperationState
-from celune.ui.headless import CeluneHeadlessUI
-from celune.extensions.events import EventDispatcher
-from celune.dataclasses.events import CharacterChangedEvent
 from celune.ui.app import (
     Button,
     CeluneUI,
@@ -47,6 +42,12 @@ from celune.ui.app import (
     ProgressLabel,
     CeluneLoadingScreen,
 )
+from celune.ui.log import SelectableRichLog as RichLog
+from celune.constants import APP_NAME, ExitCodes
+from celune.ui.headless import CeluneHeadlessUI
+from celune.typing.modes import OperationState
+from celune.extensions.events import EventDispatcher
+from celune.dataclasses.events import CharacterChangedEvent
 
 from ..celtest import celtest
 from ..support import FakeBackend
@@ -356,6 +357,28 @@ class TestUIStartup:
         voice_changed.assert_called_once_with("calm")
         update_lock.assert_called_once_with(locked=False)
         glow._set_color.assert_called_once_with("#d8751c")
+
+    def test_settings_menu_explains_every_default_option(self) -> None:
+        """Give every default configuration setting a specific explanation."""
+        ui = CeluneUI()
+        default_config = yaml.safe_load(
+            (Path(__file__).resolve().parents[2] / "default_config.yaml").read_text(
+                encoding="utf-8"
+            )
+        )
+        ui.celune = cast(Celune, SimpleNamespace(config=default_config))
+
+        with mock.patch.object(ui, "_show_menu") as show_menu:
+            ui.open_settings_menu()
+
+        menu = show_menu.call_args.args[0]
+        for path, option in zip(ui._settings_paths, menu.options):
+            generic_explanation = string(
+                "ui.settings_explanation_generic",
+                setting=ui.config_label(path),
+                app_name=APP_NAME,
+            )
+            assert option.explanation != generic_explanation, path
 
     def test_settings_menu_flattens_nested_configuration_values(self) -> None:
         """Verify the configuration manager exposes nested YAML leaf values."""

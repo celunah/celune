@@ -155,9 +155,11 @@ These variables are useful for diagnostics and deployment:
 | `CELUNE_HEADLESS` | Overrides `headless`. Enabled values start without Textual. |
 | `CELUNE_API_TOKEN` | Supplies the API key as a bearer token when config does not contain one. |
 | `CELUNE_LAUNCHER` | Marks a launch as owned by the Celune launcher. |
-| `CELUNE_OVERRIDE_CELINE_DAY` | Bypasses the name-day startup pause used by the app. |
+| `CELUNE_OVERRIDE_CELINE_DAY` | Overrides `ignore_celine_day` for the name-day startup pause. |
 | `CELUNE_THEME` | Overrides the selected UI theme. |
 | `CELUNE_AGENT_FS_TOOLS` | Overrides `agent.fs_tools` for the agent's unsandboxed filesystem and process tools. |
 
 Environment flags are parsed as booleans by the runtime. Configuration-file
-values remain the normal way to set persistent behavior.
+values remain the normal way to set persistent behavior. Set
+`ignore_celine_day: true` in `config.yaml` to persistently bypass the name-day
+startup pause.

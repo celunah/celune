@@ -6,23 +6,23 @@ from __future__ import annotations
 import os
 import re
 import sys
+import queue as queue_module
 import shlex
 import types
 import ctypes
 import asyncio
-import contextlib
 import threading
-import queue as queue_module
-from uuid import uuid4
+import contextlib
 from copy import deepcopy
+from uuid import uuid4
+from typing import TYPE_CHECKING, Optional, cast
 from pathlib import Path
 from collections.abc import Callable, Iterator
-from typing import TYPE_CHECKING, Optional, cast
 
 from . import app as _app
+from ..cesn import contains_cesn_note_event
 from .toast import CeluneToast
 from ..constants import SIGTSTP, APP_NAME
-from ..cesn import contains_cesn_note_event
 from ..typing.agent import AgentTaskState
 from ..typing.modes import OPERATION_MODES, OperationState
 
@@ -470,6 +470,23 @@ def _start_vc_recording(self) -> bool:
             self._vc_recording_component_lease = component_lease
 
         stream.start()
+        if (
+            getattr(self.celune, "log_level", self._startup_log_level) == "debug"
+            and getattr(self, "_vc_debug_capture", None) is None
+        ):
+            try:
+                from ..vc import VCDebugCapture
+
+                self._vc_debug_capture = VCDebugCapture()
+            except Exception as exc:
+                self.safe_log(
+                    _app.format_error_message(
+                        _app.string("ui.vc_debug_start_failed"),
+                        exc,
+                        getattr(self.celune, "log_level", "info"),
+                    ),
+                    "warning",
+                )
     except Exception as e:
         with self._vc_recording_lock:
             if self._vc_recording_stream is stream:
@@ -530,6 +547,7 @@ def toggle_vc_recording(self) -> bool:
         self._shutdown_vc_stream(stream)
         self._stop_live_vc_backend()
         self._join_vc_recording_threads(stop_thread, worker)
+        self.stop_vc_debug_capture(announce=True)
 
         self.safe_log(_app.string("ui.recording_stopped", label=label), "info")
         self._set_terminal_status("ready", _app.string("osc.action_idle"))
@@ -818,6 +836,9 @@ def _config_explanation(path: tuple[str, ...]) -> str:
     """Return a localized explanation for one configuration value."""
     aliases: dict[tuple[str, ...], str] = {
         ("inference_mode",): "celune.inference_mode",
+        ("backend_options", "soulxsinger", "high_precision"): "soulxsinger.precision",
+        ("backend_options", "soulxsinger", "streaming"): "soulxsinger.streaming",
+        ("youtube", "cookies_from_browser"): "youtube.browser_cookies",
         (
             "backend_options",
             "qwen3",
