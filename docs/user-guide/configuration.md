@@ -5,9 +5,10 @@ Celune loads YAML configuration from the user application-data directory. The
 `default_config.yaml`. If setup was skipped, the first launch creates it
 instead. On startup, Celune synchronizes an existing file with the current
 default schema: known user values are preserved, new defaults are added, and
-obsolete options are removed recursively. The synchronized file is written
-before the interface opens. `celune config view` prints the active file and
-`celune config edit` opens it in the system editor.
+obsolete options are removed recursively. The rewritten file follows the key
+order of `default_config.yaml`, including nested sections. The synchronized file
+is written before the interface opens. `celune config view` prints the active
+file, and `celune config edit` opens it in the system editor.
 
 ## Core settings
 

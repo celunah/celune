@@ -716,9 +716,10 @@ def merge_missing_defaults(
             if migrated_api_access:
                 changed = True
 
+    ordered: Config = {}
     for key, default_value in defaults.items():
         if key not in merged:
-            merged[key] = deepcopy(default_value)
+            ordered[key] = deepcopy(default_value)
             changed = True
             continue
 
@@ -729,7 +730,12 @@ def merge_missing_defaults(
                 default_value,
             )
             if nested_changed:
-                merged[key] = nested
                 changed = True
+            ordered[key] = nested
+        else:
+            ordered[key] = current_value
 
-    return merged, changed
+    if list(merged) != list(ordered):
+        changed = True
+
+    return ordered, changed

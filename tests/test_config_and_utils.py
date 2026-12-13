@@ -417,6 +417,32 @@ class TestConfig:
             "theme": "light",
         }
 
+    def test_merge_missing_defaults_restores_default_key_order(self) -> None:
+        """Rewrite managed configuration keys in the canonical schema order."""
+        merged, changed = config.merge_missing_defaults(
+            {
+                "theme": "light",
+                "api": {"port": 9999, "enabled": False},
+                "backend": "qwen3",
+            },
+            {
+                "backend": None,
+                "api": {"enabled": True, "port": 2060, "token": None},
+                "theme": "dark",
+            },
+        )
+
+        assert changed
+        assert list(merged) == ["backend", "api", "theme"]
+        api_config = merged["api"]
+        assert isinstance(api_config, dict)
+        assert list(api_config) == ["enabled", "port", "token"]
+        assert merged == {
+            "backend": "qwen3",
+            "api": {"enabled": False, "port": 9999, "token": None},
+            "theme": "light",
+        }
+
     def test_merge_missing_defaults_keeps_non_mapping_user_overrides(self) -> None:
         """Verify explicit scalar overrides are not replaced by nested defaults.
 
