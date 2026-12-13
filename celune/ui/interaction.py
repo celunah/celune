@@ -1594,7 +1594,7 @@ def on_key(self, event: _app.events.Key) -> None:
                 "dark" if self.theme == self.themes[0] else "light"
             )
             with open(_app.config_path(create_parent=True), "w", encoding="utf-8") as f:
-                _app.yaml.dump(self.celune.config, f)
+                _app.yaml.safe_dump(self.celune.config, f, sort_keys=False)
             self.update_resources()
 
             event.prevent_default()

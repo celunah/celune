@@ -1001,6 +1001,42 @@ class TestUIInteractions:
         start_event.prevent_default.assert_called_once_with()
         start_event.stop.assert_called_once_with()
 
+    def test_ctrl_t_preserves_config_order_when_saving_theme(self) -> None:
+        """Keep the user's YAML key order when the theme shortcut saves config."""
+        ui = CeluneUI()
+        ui.celune = cast(
+            Celune,
+            SimpleNamespace(
+                config={"zebra": "first", "alpha": "second", "theme": "dark"},
+                test_finished=False,
+                cur_state="idle",
+                operation_state=OperationState.NORMAL,
+            ),
+        )
+        ui._apply_theme = mock.Mock()
+        ui.update_resources = mock.Mock()
+        event = SimpleNamespace(
+            key="ctrl+t",
+            prevent_default=mock.Mock(),
+            stop=mock.Mock(),
+        )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            config_file = Path(temporary) / "config.yaml"
+            with mock.patch.object(
+                ui_app,
+                "config_path",
+                return_value=config_file,
+                create=True,
+            ):
+                ui.on_key(cast(events.Key, event))
+
+            saved_config = config_file.read_text(encoding="utf-8")
+
+        assert saved_config.index("zebra:") < saved_config.index("alpha:")
+        assert saved_config.index("alpha:") < saved_config.index("theme:")
+        event.prevent_default.assert_called_once_with()
+
     def test_ctrl_j_submits_input_once_and_stops_key_propagation(
         self, request: pytest.FixtureRequest
     ) -> None:
