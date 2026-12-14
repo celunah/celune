@@ -5,7 +5,6 @@ import os
 import re
 import sys
 import time
-import random
 import shutil
 import datetime
 import platform
@@ -98,17 +97,13 @@ def _resolve_headless_mode(runtime: SimpleNamespace, config: Config) -> bool:
     return runtime.config_bool(config, "CELUNE_HEADLESS", "headless")
 
 
-def _should_block_celine_day(
+def _warn_on_celine_day(
     runtime: SimpleNamespace,
-    config: Config,
     date: datetime.datetime,
-) -> bool:
-    """Return whether today's Celine name day should block startup."""
-    return runtime.has_name_day("Celine", date) and not runtime.config_bool(
-        config,
-        "CELUNE_OVERRIDE_CELINE_DAY",
-        "ignore_celine_day",
-    )
+) -> None:
+    """Warn that today is a Celine name day without interrupting startup."""
+    if runtime.has_name_day("Celine", date):
+        print(string("cli.celine_day_warning"))
 
 
 def _check_torch() -> tuple[bool, Optional[tuple[int, int]]]:
@@ -331,7 +326,7 @@ def _load_runtime() -> SimpleNamespace:
         )
         from celune.updater import check_for_update, update_to_latest
         from celune.namedays import has_name_day
-        from celune.exceptions import No, UpdateError
+        from celune.exceptions import UpdateError
         from celune.backends.environment import BACKEND_MANIFESTS
 
         config_path()
@@ -345,7 +340,6 @@ def _load_runtime() -> SimpleNamespace:
         __version__=__version__,
         REVISION=REVISION,
         __tagline__=__tagline__,
-        No=No,
         UpdateError=UpdateError,
         has_name_day=has_name_day,
         check_for_update=check_for_update,
@@ -1489,7 +1483,6 @@ def start(
         test_mode: Explicit test mode selected by the test command hierarchy.
 
     Raises:
-        No: Raised on Celune's name day unless explicitly overridden.
         Exception: Re-raised after printing a traceback in developer mode.
     """
     global _FORCE_STARTUP_DIAGNOSTICS
@@ -1675,8 +1668,7 @@ def start(
             print(string("cli.config_updated", app_name=APP_NAME))
 
         date = datetime.datetime.now(datetime.UTC)
-        if _should_block_celine_day(runtime, config, date):
-            raise runtime.No
+        _warn_on_celine_day(runtime, date)
 
         active_log_level = normalize_log_level(
             log_level if log_level is not None else config_log_level(config)
@@ -1898,72 +1890,53 @@ def start(
                 print(str(exc))
             sys.exit(runtime.ExitCodes.EXIT_FAILURE.value)
 
-        if exc.__class__ != runtime.No:
-            stdout = getattr(sys.stdout, "underlying_stdout", sys.stdout)
-            stderr = getattr(sys.stderr, "underlying_stderr", sys.stderr)
-            sys.stdout = stdout
-            sys.stderr = stderr
+        stdout = getattr(sys.stdout, "underlying_stdout", sys.stdout)
+        stderr = getattr(sys.stderr, "underlying_stderr", sys.stderr)
+        sys.stdout = stdout
+        sys.stderr = stderr
 
-            if active_log_level == "debug":
-                with contextlib.suppress(ModuleNotFoundError):
-                    from rich.traceback import install
+        if active_log_level == "debug":
+            with contextlib.suppress(ModuleNotFoundError):
+                from rich.traceback import install
 
-                    install()
+                install()
 
-                raise
-            if active_log_level == "verbose":
-                from celune.utils import format_error_message
+            raise
+        if active_log_level == "verbose":
+            from celune.utils import format_error_message
 
-                print(
-                    format_error_message(
-                        string("cli.internal_error_running", app_name=APP_NAME),
-                        exc,
-                        active_log_level,
-                    )
+            print(
+                format_error_message(
+                    string("cli.internal_error_running", app_name=APP_NAME),
+                    exc,
+                    active_log_level,
                 )
-                sys.exit(runtime.ExitCodes.EXIT_FAILURE.value)
-            print(string("cli.internal_error_running", app_name=APP_NAME))
-            print(string("cli.full_traceback_title"))
-            if os.name == "nt":
-                print(string("cli.traceback_cmd_set_dev"))
-                print(
-                    runtime.indent(
-                        string(
-                            "cli.traceback_cmd_python", script_name=SCRIPT_NAME
-                        ).strip(),
-                        spaces=4,
-                    )
-                )
-            else:
-                print(
-                    runtime.indent(
-                        string(
-                            "cli.traceback_cmd_dev_python",
-                            script_name=SCRIPT_NAME,
-                        ).strip(),
-                        spaces=4,
-                    )
-                )
-            print()
-            print(string("cli.additional_debugging"))
-            print(runtime.indent(string("cli.set_dev_true"), spaces=4))
+            )
             sys.exit(runtime.ExitCodes.EXIT_FAILURE.value)
-
-        print(string("cli.celine_day_1"))
-        print(string("cli.celine_day_2"))
+        print(string("cli.internal_error_running", app_name=APP_NAME))
+        print(string("cli.full_traceback_title"))
+        if os.name == "nt":
+            print(string("cli.traceback_cmd_set_dev"))
+            print(
+                runtime.indent(
+                    string("cli.traceback_cmd_python", script_name=SCRIPT_NAME).strip(),
+                    spaces=4,
+                )
+            )
+        else:
+            print(
+                runtime.indent(
+                    string(
+                        "cli.traceback_cmd_dev_python",
+                        script_name=SCRIPT_NAME,
+                    ).strip(),
+                    spaces=4,
+                )
+            )
         print()
-        print(string("cli.hint"))
-        print(runtime.indent(string("cli.try_again_tomorrow"), spaces=4))
-        print(string("cli.or_set_config"))
-        print(runtime.indent("ignore_celine_day: true", spaces=4))
-        print(string("cli.or_set_env_var"))
-        print(runtime.indent("CELUNE_OVERRIDE_CELINE_DAY=1", spaces=4))
-        time.sleep(5)
-        sys.exit(
-            runtime.ExitCodes.EXIT_CELINE_DAY.value
-            if random.uniform(0, 1) < 0.5
-            else runtime.ExitCodes.EXIT_CELINE_DAY_SIX_SEVEN.value
-        )
+        print(string("cli.additional_debugging"))
+        print(runtime.indent(string("cli.set_dev_true"), spaces=4))
+        sys.exit(runtime.ExitCodes.EXIT_FAILURE.value)
     finally:
         _FORCE_STARTUP_DIAGNOSTICS = False
 

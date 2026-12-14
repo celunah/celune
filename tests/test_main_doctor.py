@@ -14,7 +14,6 @@ from unittest import mock
 import pytest
 
 import main
-from celune.config import config_bool
 from tests.platform import LINUX_ONLY, WINDOWS_ONLY
 
 entrypoint = main.load_entrypoint_module()
@@ -23,42 +22,34 @@ entrypoint = main.load_entrypoint_module()
 class TestDoctorCommand:
     """Verify `celune doctor` works without booting the full app."""
 
-    def test_celine_day_override_uses_config_and_environment(
+    def test_celine_day_prints_warning_without_blocking_startup(
         self,
-        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """Allow a persistent config setting or the existing environment override."""
-        monkeypatch.delenv("CELUNE_OVERRIDE_CELINE_DAY", raising=False)
-        runtime = SimpleNamespace(
-            has_name_day=mock.Mock(return_value=True),
-            config_bool=config_bool,
-        )
+        """Warn in character on Celine name days without interrupting startup."""
+        runtime = SimpleNamespace(has_name_day=mock.Mock(return_value=True))
         date = datetime.datetime(2026, 12, 15, tzinfo=datetime.UTC)
 
-        assert entrypoint._should_block_celine_day(
-            runtime,
-            {"ignore_celine_day": False},
-            date,
-        )
-        assert not entrypoint._should_block_celine_day(
-            runtime,
-            {"ignore_celine_day": True},
-            date,
-        )
+        entrypoint._warn_on_celine_day(runtime, date)
 
-        monkeypatch.setenv("CELUNE_OVERRIDE_CELINE_DAY", "1")
-        assert not entrypoint._should_block_celine_day(
-            runtime,
-            {"ignore_celine_day": False},
-            date,
+        assert capsys.readouterr().out == (
+            "Celine's name is on today's calendar. Lune has noticed her, too. "
+            "Stay alert, but we can proceed.\n"
         )
+        runtime.has_name_day.assert_called_once_with("Celine", date)
 
-        monkeypatch.setenv("CELUNE_OVERRIDE_CELINE_DAY", "0")
-        assert entrypoint._should_block_celine_day(
-            runtime,
-            {"ignore_celine_day": True},
-            date,
-        )
+    def test_non_celine_day_has_no_warning(
+        self,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Keep ordinary startup quiet when Celine has no name day."""
+        runtime = SimpleNamespace(has_name_day=mock.Mock(return_value=False))
+        date = datetime.datetime(2026, 12, 14, tzinfo=datetime.UTC)
+
+        entrypoint._warn_on_celine_day(runtime, date)
+
+        assert capsys.readouterr().out == ""
+        runtime.has_name_day.assert_called_once_with("Celine", date)
 
     def test_startup_progress_is_delivered_immediately(self, capsys) -> None:
         """Write headless setup progress immediately when no UI sink exists."""
