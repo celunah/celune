@@ -37,6 +37,7 @@ Proudly made in :poland: Poland, for the finest of use cases.
 - Automatic memory saving
 - Mood controls for expressive conversation
 - Agentic capabilities with tools
+- Usable by both humans and agents
 
 ## Operation modes
 
@@ -53,35 +54,38 @@ mode: converse  # performance|converse|agent
 - `converse` uses Persona, allowing you to talk with any characters you've set
   up with Celune.
 - `agent` turns Celune into a conversational local agent, allowing her to
-  perform actions
-  on your computer while speaking as needed.
+  perform actions on your computer while speaking as needed.
 
 ## Note on development
 
-Celune is against the stance of "vibe coding" used in development.
+Celune opposes the practice of "vibe coding" in software development.
 
-None of the 100,000+ lines of code in Celune were created solely using AI. AI
-tools (such as Claude, Codex, etc.)
-were only used to assist in faster development, iteration and solving issues.
+All of the 100,000+ lines of code in Celune are maintained according to her
+strict development standards, with an emphasis on correctness,
+maintainability, architectural consistency, and rigorous testing.
 
-All decisions and implementations were reviewed, validated, and approved by
-human developers.
+Celune actively participates in her own development as a contributor and
+collaborator, reviewing, maintaining, and improving her own codebase.
 
-Celune never was, and will never become an "AI slop" project.
+All decisions and implementations are reviewed, validated, and approved by
+human developers. AI-assisted development does not replace engineering
+discipline.
 
-<sub><sup><i>\*laugh\* Maybe I should call it "human slop".</i></sup></sub>
+Celune never was, and will never become, an "AI slop" project.
+
+<sub><sup><i>What did you expect from me? I am actually trying.</i></sup></sub>
 
 ## Documentation
 
 See the [Celune documentation](https://celune.readthedocs.io/en/latest) for
-setup instructions and user guides.
+guidance on how to set up and use Celune.
 
 ## License note
 
 Celune is licensed under the Apache 2.0 License, but the software may download
 certain models
 from [Hugging Face](https://huggingface.co) that are of varying licenses,
-such as [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) (Qwen, etc.), 
+such as [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) (Qwen, etc.),
 [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/deed.en) (Pocket TTS),
 [GPL-3.0](https://opensource.org/license/gpl-3.0) (SeedVC),
 and [MIT](https://opensource.org/license/mit) (Whisper, Silero VAD, etc.).
@@ -92,42 +96,55 @@ non-permissive licenses of certain models.
 Only Celune 5.0.0 and later are Apache 2.0 licensed. Older releases remain MIT
 licensed.
 
+## About AI agents
+
+Celune now supports usage by AI agents, and invites you to try her
+vocal abilities out in a programmatic way. Use an OpenAI-compatible client or
+connect to Celune's MCP server to use her voice from any AI agent, for example
+to give their personalities a spoken expression.
+
+OpenAI-compatible APIs and MCP servers offer the same baseline set of features.
+Connect to Celune's event bus to sync agent responses with her utterances.
+The event bus is available at `ws://localhost:2060/events`.
+
 ## Voices and samples
 
 Celune's voice samples are available in the
 [voice sample
 gallery](https://celune.readthedocs.io/en/latest/development/samples/),
-including both new
-and old recordings of her voice, and details on how it was created.
+including both new and old recordings of her voice, and details on how it was
+created.
 
-The current examples are recorded with Celune's Classic Remastered voice pack,
-with old recordings still
-available for reference.
+The current examples are recorded with the POC-1.5 voice pack,
+with old recordings still available for reference. They will be updated soon.
 
 ## Voice packs
 
-Celune comes with four default packs, allowing you to use all features from the
-get-go.
+Celune comes with five default packs of two main types, allowing you to use
+all features from the get-go.
 
-No packs need to be installed separately. More packs can be installed or created
-as needed.
+No packs need to be installed separately. More packs can be installed or
+created as needed.
 Ask your coding agent for details.
 
 The default packs are:
 
-| Pack               | File                  | Released      | Description                                                                         |
-|--------------------|-----------------------|---------------|-------------------------------------------------------------------------------------|
-| Classic            | classic.cevoice       | Mar 19, 2026* | Classic Celune voices from her initial inception.                                   |
-| Natural            | default_sep19.cevoice | Sep 19, 2026  | Celune's 6-month anniversary voices.                                                |
-| Classic Remastered | default.cevoice       | Sep 30, 2026  | New and improved voices that sound natural, and maintain Celune's classic identity. |
-| Nol                | nol.cevoice           | Oct 26, 2026  | (NEW IN 5.1.0) Celune's companion character and his unique NYC-style voices.        |
+| Pack                           | Lore Specification | File                  | Released      | Description                                                                         |
+|--------------------------------|--------------------|-----------------------|---------------|-------------------------------------------------------------------------------------|
+| Classic                        | POC-1**            | classic.cevoice       | Mar 19, 2026* | Classic Celune voices from her initial inception.                                   |
+| Natural                        | POC-1.5 beta       | default_sep19.cevoice | Sep 19, 2026  | Celune's 6-month anniversary voices.                                                |
+| Classic Remastered (September) | POC-1.5            | default.cevoice       | Sep 30, 2026  | New and improved voices that sound natural, and maintain Celune's classic identity. |
+| Classic Remastered (December)  | POC-2              | default.cevoice       | Dec 6, 2026   | Unification of Celune's September voices, with all existing features preserved.     |
+| Nol                            | N/A                | nol.cevoice           | Oct 26, 2026  | (NEW IN 5.1.0) Celune's companion character and his unique NYC-style voices.        |
 
 <sub><sup>*Based on Celune's voice debut date. Pack support was released May 16,
 2026.</sup></sub>
 
+<sub><sup>**"POC" is an in-lore specification series defining Celune's
+character.</sup></sub>
+
 Browse the `demos` directory for demonstration content from the current version
-of Celune, as well as
-any past releases.
+of Celune, as well as any past releases.
 
 > [!CAUTION]
 > Do not use markup or unknown tags (e.g. `<...>`).
@@ -137,10 +154,10 @@ any past releases.
 >
 > Do not mix multiple languages in one sentence.
 > Keep language boundaries clear and explicit.
+> Code switching is not a documented capability at this time.
 >
 > Some models may tolerate badly formatted inputs differently, but it is advised
-> to correctly
-> format your text inputs.
+> to correctly format your text inputs.
 >
 > **Good:**
 >
@@ -157,8 +174,6 @@ any past releases.
 > ```
 
 Samples were captured raw from Celune's output directory, and were not modified.
-
-For details on voice production, check [VOICES.md](./docs/VOICES.md).
 
 > [!NOTE]
 > AI-generated voices may occasionally mispronounce words.
@@ -191,7 +206,7 @@ headless mode instead.
 True Color is recommended: without it, themes may look different.
 
 On Linux, if your terminal supports True Color but Celune does not detect it,
-run Celune with your path:
+run Celune with the following command:
 
 ```bash
 # Replace the placeholder with the actual path
@@ -199,8 +214,7 @@ COLORTERM=truecolor /path/to/celune
 ```
 
 If Rubber Band is not installed or fails to run, Celune will speak at normal
-speed, and speed controls
-will be unavailable.
+speed, and speed controls will be unavailable.
 
 ## VRAM presets & requirements
 
@@ -208,28 +222,27 @@ The engine reserves a 2 GiB margin from total VRAM to protect the system and
 other applications from memory exhaustion. The table shows the budget available
 for model loading and inference.
 
-| Preset   | Total VRAM     | Allocated budget |
-| -------- | -------------- | ---------------- |
-| `low`    | 6 GiB          | 4 GiB            |
-| `medium` | 8 GiB          | 6 GiB            |
-| `high`   | 12 GiB         | 10 GiB           |
-| `xhigh`  | 16 GiB or more | 14 GiB or more   |
+| Preset   | Total VRAM     | Allocated budget     |
+| -------- | -------------- | -------------------- |
+| `low`    | 6 GiB          | 4 GiB                |
+| `medium` | 8 GiB          | 6 GiB                |
+| `high`   | 12 GiB         | 10 GiB               |
+| `xhigh`  | All memory     | All memory - 2 GiB   |
 
 Use of Persona and related features (such as the agent mode) requires the `high`
 preset, or above.
 
 Large Persona models (~8B parameters) will only run on `xhigh`.
 Persona context is variable depending on Celune's operation mode: 2,048 tokens
-in basic conversation
-mode (`mode: converse`), and 8,192 tokens in agent mode (`mode: agent`).
+in basic conversation mode (`mode: converse`), and 8,192 tokens in agent mode
+(`mode: agent`).
 
 The context size is configurable and can be increased or reduced as needed, and
-it will be automatically compacted
-to prevent context memory exhaustion.
+it will be automatically compacted to prevent context memory exhaustion.
 
 Combinations of presets and model selections were validated where possible,
-unchecked configurations
-display clear warnings and may fail with OOM errors, use them with caution.
+unchecked configurations display clear warnings and may fail with OOM errors,
+use them with caution.
 
 The desired preset may be set in Celune's configuration file. Refer to
 `default_config.yaml` for details.
@@ -248,9 +261,6 @@ Tested on: RTX 5070 (12 GB VRAM)
 
 Download and extract the [latest
 release](https://github.com/celunah/celune/releases/latest).
-Keep the launcher and `celune-bin` together in the extracted application
-directory, as it depends on
-files in the Celune repository.
 
 Set up the environment:
 
@@ -372,8 +382,7 @@ This will allow Celune to glow up your PC as she speaks.
 
 Install a [Windows
 version](https://github.com/espeak-ng/espeak-ng/releases/download/1.52.0/espeak-ng.msi)
-on
-your machine, or use your Linux package manager, for example:
+on your machine, or use your Linux package manager, for example:
 
 ```bash
 # Ubuntu
@@ -388,8 +397,7 @@ This will enable captioning and caption display.
 ### C/C++ compiler setup
 
 Celune's VoxCPM2 backend may require a C/C++ compiler to compile dependencies.
-To install a suitable compiler,
-run one of the following commands:
+To install a suitable compiler, run one of the following commands:
 
 ```bash
 # Windows
@@ -403,8 +411,8 @@ sudo pacman -S base-devel
 ```
 
 This is not required to use other backends. GGUF inference may or may not need
-some dependencies.
-Otherwise, you may need to install some dependencies manually.
+some dependencies. Otherwise, you may need to install some dependencies
+manually.
 
 ### CUDA Toolkit installation
 
@@ -445,13 +453,6 @@ To enable them:
 Without this, Celune may require elevated permissions to run, or use fallback
 workarounds.
 
-## REST API
-
-See [API.md](./docs/API.md) for REST API configuration, authentication,
-endpoints, and cURL examples.
-The API allows programmatic usage of all Celune features. It can be used both as
-a public and local interface.
-
 ## Extensions
 
 Celune comes with extension support, allowing custom code to run with the
@@ -459,23 +460,6 @@ engine.
 
 Extensions may subscribe at will to certain core events with
 `@celune.subscribe(...)`.
-
-Celune exposes the following core events to extensions:
-
-- `ready`
-- `shutdown`
-- `fatal`
-- `error`
-- `voice_changed`
-- `state_changed`
-- `generation_start`
-- `generation_end`
-- `generation_error`
-- `audio_start`
-- `audio_end`
-- `character_changed`
-- `character_loaded`
-- `character_unloaded`
 
 For an example, see the [Lua extension](./extensions/test.lua) or the
 [Python extension](./extensions/test.py).
