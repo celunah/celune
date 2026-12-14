@@ -16,15 +16,15 @@ import pytest
 import numpy as np
 
 from celune.cedts import worker
-from celune.typing.worker import WorkerRequest
-from celune.typing.backends import BackendRuntime
-from celune.backends.tts.ming3 import Ming3, MingRuntime
 from celune.registry.tts import (
     MING3_TTS_BF16_FILE,
     MING3_TTS_GGUF_REPO,
     MING3_TTS_MODEL_ID,
     MING3_TTS_Q8_FILE,
 )
+from celune.typing.worker import WorkerRequest
+from celune.typing.backends import BackendRuntime
+from celune.backends.tts.ming3 import Ming3, MingRuntime
 
 
 def _backend(quantize: bool) -> Ming3:
@@ -80,9 +80,9 @@ def test_ming3_runtime_architecture_falls_back_to_python_platform() -> None:
         assets = Ming3._runtime_assets()
 
     expected_archive = (
-        "audio-v0.9.4-bin-windows-x64-cuda13.3.zip"
+        "audio-v0.9.8-mr3-acemusic-bin-windows-x64-cuda13.3.zip"
         if sys.platform == "win32"
-        else "audio-v0.9.4-bin-ubuntu-x64-cuda12.8-colab.tar.gz"
+        else "audio-v0.9.8-mr3-acemusic-bin-ubuntu-x64-cuda12.8-colab.tar.gz"
     )
     assert assets[0][0] == expected_archive
 

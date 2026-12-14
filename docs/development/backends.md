@@ -54,7 +54,7 @@ for the timeout and invalid-client conditions.
 | `fireredtts3` | TTS | `celune.backends.tts.fireredtts3:FireRedTTS3` | FireRedTTS3 source, Transformers 5.6.2, and TorchCodec 0.16.0. BF16 transformer path with PyTorch SDPA and latent streaming. |
 | `dotstts` | TTS | `celune.backends.tts.dotstts:DotsTtsMF` | Celune's `dots.tts` fork. Python 3.13. |
 | `voxcpm2` | TTS | `celune.backends.tts.voxcpm2:VoxCPM2` | Celune's VoxCPM `fix/latent-consistency` branch. Python 3.13. |
-| `ming3` | TTS | `celune.backends.tts.ming3:Ming3` | Multilingual Ming 3.0 voice cloning through audio.cpp v0.9.4's native streaming CUDA server. |
+| `ming3` | TTS | `celune.backends.tts.ming3:Ming3` | Multilingual Ming 3.0 voice cloning through audio.cpp v0.9.8-mr3-acemusic's native streaming CUDA server. |
 | `zonos3` | TTS | `celune.backends.tts.zonos3:Zonos3` | ZONOS3-Mini reference model with progressive PCM callbacks. Python 3.13 and PyTorch 2.9.1 CUDA 12.8. |
 | `soulxsinger` | TTS | `celune.backends.tts.soulxsinger:SoulXSinger` | Score-conditioned singing. Python 3.13, pinned upstream source and Transformers 4.45.2, `iso639-lang` for CESN, explicit English IPA, CUDA. |
 | `seed-vc` | VC | `celune.backends.vc.seedvc:CeluneSeedVCBackend` | Celune's Seed-VC fork. |
@@ -65,10 +65,11 @@ below 5, Lingua, librosa, llvmlite, NumPy/Numba, Pillow, platformdirs, psutil,
 sounddevice, soundfile, and Zstandard. They also use the CEDTS-compatible
 PyTorch 2.11 CUDA 12.8 worker stack.
 Ming3 uses the shared worker environment for Celune integration and starts a
-pinned audio.cpp v0.9.4 CUDA server as a child process. On Windows it downloads
-the CUDA 13.3 binary and runtime archives. On Linux it uses the CUDA 12.8
-release. The server runs only on loopback and is stopped when the backend
-runtime is released. The Ming weights are converted GGUF packages from
+pinned audio.cpp v0.9.8-mr3-acemusic CUDA server as a child process. On
+Windows it downloads the CUDA 13.3 binary and runtime archives. On Linux it uses
+the CUDA 12.8 Colab server bundle. The server runs only on loopback and is
+stopped when the backend runtime is released. The Ming weights are converted
+GGUF packages from
 [audio-cpp](https://huggingface.co/audio-cpp/Ming-3.0-TTS-0.5B-GGUF), pinned
 separately from the official
 [Ming 3.0 model card](https://huggingface.co/inclusionAI/Ming-3.0-tts-0.5B).
@@ -135,9 +136,9 @@ Pinned `hf://` asset URIs reject lexical path traversal. Celune keeps paths
 inside the snapshot unresolved so Hugging Face cache symlinks can reach their
 adjacent blob store.
 
-ZONOS3 remains Celune-native for now. The released [audio.cpp v0.9.4 model
-catalog](https://github.com/0xShug0/audio.cpp/blob/v0.9.4/webui/configs/models_catalog.json)
-does not advertise ZONOS3, so Celune does not select GGUF inference for this
+ZONOS3 remains Celune-native for now. The pinned [audio.cpp v0.9.8-mr3-acemusic
+model catalog](https://github.com/0xShug0/audio.cpp/blob/v0.9.8-mr3-acemusic/webui/configs/models_catalog.json)
+includes ZONOS3, but Celune has not registered an audio.cpp adapter for this
 model.
 
 ### Qwen3
@@ -218,7 +219,7 @@ package can carry incompatible build requirements.
 
 `ming3` adapts the official [Ming 3.0 TTS 0.5B
 model](https://huggingface.co/inclusionAI/Ming-3.0-tts-0.5B) and the pinned
-[audio.cpp v0.9.4 runtime](https://github.com/0xShug0/audio.cpp/tree/v0.9.4).
+[audio.cpp v0.9.8-mr3-acemusic runtime](https://github.com/0xShug0/audio.cpp/tree/v0.9.8-mr3-acemusic).
 The official Python wrapper collects the complete waveform before returning.
 Celune instead uses audio.cpp's `streaming` session and server-sent PCM deltas,
 which arrive while acoustic generation is active. This meets the backend's
@@ -230,13 +231,12 @@ exact
 `reference_text`. The server runs one request at a time on the active CUDA
 device, binds only to loopback, eagerly loads one selected GGUF, and is owned by
 the CEDTS backend runtime. The application downloads and verifies the pinned
-Windows CUDA 13.3 binary and CUDA runtime packages or the Linux CUDA 12.8
-package,
-then stores them under application data. The backend selects Q8_0 weights when
-`quantize: true` and BF16 weights when quantization is disabled. A load failure
-does not silently switch the selected precision. The model card is MIT-licensed.
-Its usage
-disclaimer does not mark it research-only or non-commercial.
+Windows CUDA 13.3 binary and runtime packages or the Linux CUDA 12.8 Colab
+server bundle, then stores them under application data. The backend selects
+Q8_0 weights when `quantize: true` and BF16 weights when quantization is disabled.
+A load failure does not silently switch the selected precision. The model card
+is MIT-licensed. Its usage disclaimer does not mark it research-only or
+non-commercial.
 
 When Celune's language is `Auto`, the submission pipeline uses Lingua to detect
 the text language. Ming receives that detected language when supported and falls
