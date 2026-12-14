@@ -47,6 +47,19 @@ class TestMcpServer:
             "change_backend",
         ]
 
+    def test_speech_tool_descriptions_explain_both_output_modes(self) -> None:
+        """Make the FLAC-return and host-playback contract visible to MCP callers."""
+        tools = asyncio.run(mcp.mcp_server.list_tools())
+        descriptions = {tool.name: tool.description for tool in tools}
+
+        for name in ("speak", "sing"):
+            description = descriptions[name]
+            assert description is not None
+            assert "return_utterance=true (default)" in description
+            assert "FLAC, no host playback" in description
+            assert "false: host playback" in description
+            assert "Poll by ID" in description
+
     def test_runtime_lookup_uses_server_runtime_helper(self) -> None:
         """Resolve Celune without routing MCP lookup through WebUI helpers."""
         engine = SimpleNamespace()
@@ -249,7 +262,7 @@ class TestMcpServer:
         async def start_and_collect() -> mcp.Audio:
             started = await mcp.speak("hello")
             assert isinstance(started, str)
-            task_id = started.split()[-2]
+            task_id = started.split()[2]
             task_ids.append(task_id)
             status = await mcp.get_speech_task(task_id)
             assert status == mcp.string("mcp.speech_task_working", task_id=task_id)
@@ -264,6 +277,60 @@ class TestMcpServer:
 
         assert result is audio
         assert request_ids == task_ids
+
+    @pytest.mark.parametrize(
+        ("return_utterance", "mode_key"),
+        [
+            (True, "mcp.return_flac_mode"),
+            (False, "mcp.host_playback_mode"),
+        ],
+    )
+    def test_queued_speech_receipt_names_return_mode_and_task_id(
+        self,
+        return_utterance: bool,
+        mode_key: str,
+    ) -> None:
+        """Name the selected output mode and preserve the ID callers poll."""
+        task_id = f"mcp-speech-{return_utterance}"
+        audio = mcp.Audio(data=b"fLaC", format="flac")
+        generate_audio = mock.AsyncMock(return_value=audio)
+
+        async def start_speech() -> tuple[str, mcp.Audio]:
+            with (
+                mock.patch.object(mcp, "_generate_audio", new=generate_audio),
+                mock.patch.object(
+                    mcp.uuid,
+                    "uuid4",
+                    return_value=SimpleNamespace(hex=task_id),
+                ),
+            ):
+                receipt = await mcp.speak(
+                    "hello",
+                    return_utterance=return_utterance,
+                )
+            assert isinstance(receipt, str)
+            task = mcp._SPEECH_TASKS[task_id][1]
+            result = await task
+            assert isinstance(result, mcp.Audio)
+            del mcp._SPEECH_TASKS[task_id]
+            return receipt, result
+
+        receipt, result = asyncio.run(start_speech())
+
+        assert receipt == mcp.string(
+            "mcp.speech_task_started",
+            task_id=task_id,
+            mode=mcp.string(mode_key),
+        )
+        assert result is audio
+        generate_audio.assert_awaited_once_with(
+            "hello",
+            True,
+            return_utterance,
+            singing=False,
+            concurrent=False,
+            request_id=task_id,
+        )
 
     def test_mcp_speech_wakes_before_resolving_a_sleeping_backend(self) -> None:
         """Reload unloaded backend slots before MCP speech availability checks."""

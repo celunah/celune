@@ -252,7 +252,10 @@ async def _start_speech_task(
     task = asyncio.create_task(generated)
     task.add_done_callback(_observe_speech_task)
     _SPEECH_TASKS[task_id] = (time.monotonic(), task)
-    return string("mcp.speech_task_started", task_id=task_id)
+    mode = string(
+        "mcp.return_flac_mode" if return_utterance else "mcp.host_playback_mode"
+    )
+    return string("mcp.speech_task_started", task_id=task_id, mode=mode)
 
 
 async def get_speech_task(task_id: str) -> Union[Audio, str]:
