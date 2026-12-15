@@ -108,9 +108,6 @@ const char *launcher_exit_reason(int return_code) {
             return NULL;
         case CELUNE_EXIT_UNSUPPORTED_CPU:
             return "Celune requires AVX instructions, but this CPU does not provide them.";
-        case CELUNE_EXIT_CELINE_DAY_SIX_SEVEN:
-        case CELUNE_EXIT_CELINE_DAY:
-            return NULL;
         default:
             return "Celune has crashed.";
     }

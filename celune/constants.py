@@ -99,10 +99,6 @@ class ExitCodes(Enum):
     EXIT_UNSUPPORTED_CPU = 9  # Celune found unsupported native CPU features.
     EXIT_PENDING_UPDATE = 10  # Celune requests a launcher-managed update.
 
-    # the following exit codes may be disabled by the end user
-    EXIT_CELINE_DAY_SIX_SEVEN = 67  # Celune refuses to run on Celine Day.
-    EXIT_CELINE_DAY = 103  # Celune refuses to run on Celine Day.
-
 
 # SIGTSTP is not defined on Windows systems
 SIGTSTP = getattr(signal, "SIGTSTP", None)
