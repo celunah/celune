@@ -12,18 +12,19 @@ if(NOT _revision_result EQUAL 0)
 endif()
 
 if(WIN32)
-    execute_process(COMMAND taskkill /IM celune.exe /F OUTPUT_QUIET ERROR_QUIET)
-    execute_process(COMMAND taskkill /IM celune-bin.exe /F OUTPUT_QUIET ERROR_QUIET)
+    set(_celune_launcher "${OUTPUT_DIR}/celune.exe")
+    set(_celune_runtime "${OUTPUT_DIR}/celune-bin.exe")
 else()
-    find_program(_pkill NAMES pkill)
-    if(_pkill)
-        execute_process(COMMAND "${_pkill}" -TERM -x celune OUTPUT_QUIET ERROR_QUIET)
-        execute_process(COMMAND "${_pkill}" -TERM -x celune-bin OUTPUT_QUIET ERROR_QUIET)
-        execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1)
-        execute_process(COMMAND "${_pkill}" -KILL -x celune OUTPUT_QUIET ERROR_QUIET)
-        execute_process(COMMAND "${_pkill}" -KILL -x celune-bin OUTPUT_QUIET ERROR_QUIET)
-    endif()
+    set(_celune_launcher "${OUTPUT_DIR}/bin/celune")
+    set(_celune_runtime "${OUTPUT_DIR}/bin/celune-bin")
 endif()
+execute_process(
+    COMMAND "${PYTHON_EXECUTABLE}" "${REPO_ROOT}/scripts/stop_build_processes.py"
+        "${_celune_launcher}" "${_celune_runtime}"
+    WORKING_DIRECTORY "${REPO_ROOT}"
+    OUTPUT_QUIET
+    ERROR_QUIET
+)
 
 file(MAKE_DIRECTORY "${OUTPUT_DIR}")
 file(REMOVE "${OUTPUT_DIR}/bin/celune" "${OUTPUT_DIR}/celune.exe")
