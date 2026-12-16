@@ -83,9 +83,7 @@ class TestApiSing:
         assert response.status_code == 200
         assert response.media_type == "audio/flac"
         assert payload[:4] == b"fLaC"
-        engine.say_stream.assert_called_once_with(
-            "[c4:4][a] Ah", save=False, speed=1.2
-        )
+        engine.say_stream.assert_called_once_with("[c4:4][a] Ah", save=False, speed=1.2)
 
 
 async def api_response_bytes(response: Response) -> bytes:
