@@ -32,9 +32,11 @@ class Fixture(BaseHTTPRequestHandler):
     posts: ClassVar[list[str]] = []
     cancelled: ClassVar[list[str]] = []
     speeds: ClassVar[list[float]] = []
+    user_agents: ClassVar[list[str]] = []
 
     def do_POST(self) -> None:
         """Accept a valid no-playback job or cancel the exact accepted job."""
+        self.user_agents.append(self.headers.get("User-Agent", ""))
         if self.path == JOB + "/cancel":
             self.cancelled.append(self.path)
             self.send_response(204)
@@ -57,6 +59,7 @@ class Fixture(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         """Return a known signal or leave the request pending."""
+        self.user_agents.append(self.headers.get("User-Agent", ""))
         if self.path == "/v1/version":
             data = (
                 b'{"version":"Celune 5.4"}'
@@ -107,6 +110,7 @@ def main() -> None:
         assert int(baseline["bytes"]) > 0
         assert run("--abort")["bytes"] == "0"
         server.server_activate()
+        Fixture.user_agents.clear()
         worker = threading.Thread(target=server.serve_forever)
         worker.start()
         try:
@@ -134,6 +138,8 @@ def main() -> None:
             assert run()["hash"] == baseline["hash"]
             assert Fixture.posts == ["ready"] * 24 + ["busy", "pending"]
             assert Fixture.cancelled == [JOB + "/cancel"]
+            assert Fixture.user_agents
+            assert set(Fixture.user_agents) == {"Celune-SAPI/1"}
         finally:
             server.shutdown()
             worker.join()

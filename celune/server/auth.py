@@ -258,6 +258,20 @@ def _client_address(connection: Union[Request, WebSocket]) -> Optional[str]:
     return peer_address.compressed
 
 
+def is_internal_sapi_request(request: Request) -> bool:
+    """Identify the authenticated loopback SAPI bridge for API rate-limit bypass."""
+    if not request.headers.get("user-agent", "").startswith("Celune-SAPI/"):
+        return False
+
+    address = _client_address(request)
+    if address is None:
+        return False
+    try:
+        return ipaddress.ip_address(address).is_loopback
+    except ValueError:
+        return False
+
+
 def _rate_limit_key(request: Request) -> str:
     """Return the client key used for HTTP request rate limiting."""
     address = _client_address(request) or "unknown"

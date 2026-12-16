@@ -830,6 +830,79 @@ class TestApiWebUI:
         assert response.status_code == 401
         assert response.headers["WWW-Authenticate"] == "Bearer"
 
+    def test_loopback_sapi_requests_do_not_consume_the_api_rate_limit(self) -> None:
+        """Keep the internal SAPI bridge out of the external client quota."""
+        api.server_session.auth_token = "secret"
+        authentication = ("authorization", "Bearer secret")
+        sapi_agent = ("user-agent", "Celune-SAPI/1")
+        job_id = "a" * 32
+
+        with mock.patch.object(api.server_session, "rate_limit_per_minute", 1):
+            for path, method in (
+                ("/v1/version", "GET"),
+                ("/v1/speak/async", "POST"),
+                (f"/v1/speak/jobs/{job_id}", "GET"),
+                (f"/v1/speak/jobs/{job_id}/cancel", "POST"),
+            ):
+                response = asyncio.run(
+                    api.api_security(
+                        self._request(
+                            path,
+                            method=method,
+                            headers=(authentication, sapi_agent),
+                        ),
+                        self._passthrough_response,
+                    )
+                )
+                assert response.status_code == 200
+
+            assert not api.server_session.rate_limit_hits
+
+            first_client_request = asyncio.run(
+                api.api_security(
+                    self._request(
+                        "/v1/version",
+                        headers=(authentication,),
+                    ),
+                    self._passthrough_response,
+                )
+            )
+            limited_client_request = asyncio.run(
+                api.api_security(
+                    self._request(
+                        "/v1/version",
+                        headers=(authentication,),
+                    ),
+                    self._passthrough_response,
+                )
+            )
+            assert first_client_request.status_code == 200
+            assert limited_client_request.status_code == 429
+
+            remote_client = ("192.0.2.10", 2060)
+            first_remote_request = asyncio.run(
+                api.api_security(
+                    self._request(
+                        "/v1/version",
+                        headers=(authentication,),
+                        client=remote_client,
+                    ),
+                    self._passthrough_response,
+                )
+            )
+            spoofed_sapi_request = asyncio.run(
+                api.api_security(
+                    self._request(
+                        "/v1/version",
+                        headers=(authentication, sapi_agent),
+                        client=remote_client,
+                    ),
+                    self._passthrough_response,
+                )
+            )
+            assert first_remote_request.status_code == 200
+            assert spoofed_sapi_request.status_code == 429
+
     def test_webui_snapshot_uses_bound_celune_state(self) -> None:
         """Verify the browser snapshot mirrors current logs, status, and voice state."""
         api.server_session.bound_celune = cast(

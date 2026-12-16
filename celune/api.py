@@ -454,7 +454,7 @@ async def api_security(
     if not authenticated(request):
         return unauthorized_response()
 
-    if rate_limited(request):
+    if not server_auth.is_internal_sapi_request(request) and rate_limited(request):
         return rate_limit_response()
 
     model_request_token = enter_api_model_request()
@@ -1943,13 +1943,20 @@ def _dispatch_speech_jobs(session: ServerSession) -> None:
             time.sleep(0.05)
             continue
 
+        request_speed = getattr(celune, "speed", 1.0) if speed is None else speed
+        batch_speed = (
+            not save
+            and request_speed != 1.0
+            and getattr(celune, "can_use_rubberband", False)
+        )
+        generation_speed = 1.0 if batch_speed else speed
         try:
             chunks = celune.say_stream(
                 content,
                 save=save,
                 request_id=job_id,
                 cancel_event=cancel_event,
-                speed=speed,
+                speed=generation_speed,
                 pause=pause,
             )
         except Exception as error:
@@ -1996,7 +2003,13 @@ def _dispatch_speech_jobs(session: ServerSession) -> None:
             server_jobs.publish_runtime_task_event(event)
             for subscription in subscriptions:
                 subscription.put(event)
-        collect_speech_job(job_id, chunks, session, output_format)
+        collect_speech_job(
+            job_id,
+            chunks,
+            session,
+            output_format,
+            speed=request_speed if batch_speed else 1.0,
+        )
 
 
 def _enqueue_speech_job(

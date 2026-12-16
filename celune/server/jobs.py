@@ -255,8 +255,17 @@ def collect_speech_job(
     chunks: SpeechStreamQueue,
     session: ServerSession = server_session,
     output_format: Literal["flac", "wav"] = "flac",
+    speed: float = 1.0,
 ) -> None:
-    """Consume a speech stream queue and store its final audio payload."""
+    """Consume a speech stream queue and store its final audio payload.
+
+    Args:
+        job_id: Identifier for the stored speech job.
+        chunks: Generated audio chunks ending with a ``None`` sentinel.
+        session: Server state that owns the job.
+        output_format: Audio container used for the stored response.
+        speed: Optional one-pass speed applied after all chunks are collected.
+    """
     try:
         audio = b"".join(
             audio_bytes(
@@ -267,6 +276,7 @@ def collect_speech_job(
                     session=session,
                 ),
                 output_format=output_format,
+                speed=speed,
             )
         )
     except Exception as error:

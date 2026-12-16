@@ -183,7 +183,9 @@ number, not a boolean. The supported formats are `flac` and `wav`.
 `ThinkRequest` has `content`. `VoiceRequest` has `voice_name`.
 
 Optional `speed` overrides the speech or singing speed for that request,
-from 0.25 to 4.0, without changing the configured default.
+from 0.25 to 4.0, without changing the configured default. Render-only
+asynchronous speech jobs stretch their completed waveform in one pass when
+Rubber Band is available, avoiding per-chunk speed artifacts.
 
 Synchronous speech returns `audio/flac` or `audio/wav` according to
 `response_format`. Audio is encoded as signed 24-bit PCM at 48 kHz. Set
@@ -664,8 +666,11 @@ or:
 X-Celune-Token: YOUR_API_KEY
 ```
 
-The configured per-minute rate limit applies independently to API calls and
-WebUI generation actions. WebSocket connection and reconnection events do not
+The configured per-minute rate limit applies independently to API clients and
+WebUI generation actions. Celune's authenticated loopback SAPI hook identifies
+itself with the `Celune-SAPI/<version>` user agent and does not consume the API
+client limit. This bypass is restricted to loopback requests and does not skip
+API-key authentication. WebSocket connection and reconnection events do not
 count toward either request limit. Authenticated WebSocket connections still
 require a valid session or API key and a same-origin request. Only WebUI speech
 and conversion submissions consume the WebUI generation limit. Polling,
