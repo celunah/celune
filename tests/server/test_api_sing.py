@@ -95,6 +95,7 @@ class TestApiSing:
         engine.sing_stream.assert_called_once_with(
             "[c4:4][a] Ah",
             save=True,
+            speed=None,
             pause=0.0,
         )
 
@@ -116,6 +117,7 @@ class TestApiSing:
                     api.SpeakRequest(
                         content="[c4:4][a] Ah",
                         save=False,
+                        speed=1.2,
                         pause=0.2,
                     )
                 )
@@ -129,6 +131,7 @@ class TestApiSing:
         engine.sing_stream.assert_called_once_with(
             "[c4:4][a] Ah",
             save=False,
+            speed=1.2,
             pause=0.2,
         )
 

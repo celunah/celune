@@ -575,6 +575,7 @@ class SpeakRequest(BaseModel):
     save: bool = True
     response_format: Literal["flac", "wav"] = "flac"
     non_blocking: bool = False
+    speed: Optional[float] = Field(default=None, ge=0.25, le=4.0, strict=True)
     pause: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
 
     @field_validator("pause", mode="before")
@@ -1211,7 +1212,9 @@ def speak(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
         )
 
     api_log("SPEAK(SYNC)", body.content)
-    chunks = celune.say_stream(body.content, save=body.save, pause=body.pause)
+    chunks = celune.say_stream(
+        body.content, save=body.save, speed=body.speed, pause=body.pause
+    )
     if chunks is None:
         return JSONResponse(
             status_code=409,
@@ -1782,7 +1785,9 @@ def speak_stream(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
         )
 
     api_log("SPEAK(STREAM)", body.content)
-    chunks = celune.say_stream(body.content, save=body.save, pause=body.pause)
+    chunks = celune.say_stream(
+        body.content, save=body.save, speed=body.speed, pause=body.pause
+    )
     if chunks is None:
         return JSONResponse(
             status_code=409,
@@ -1834,7 +1839,9 @@ def sing(body: SpeakRequest) -> Union[StreamingResponse, JSONResponse]:
         )
 
     api_log("SING", body.content)
-    chunks = celune.sing_stream(body.content, save=body.save, pause=body.pause)
+    chunks = celune.sing_stream(
+        body.content, save=body.save, speed=body.speed, pause=body.pause
+    )
     if chunks is None:
         return JSONResponse(
             status_code=409,
@@ -1921,6 +1928,7 @@ def _dispatch_speech_jobs(session: ServerSession) -> None:
             job = session.speech_jobs.get(job_id)
             cancel_event = job.cancel_event if job is not None else None
             pause = job.pause if job is not None else 0.0
+            speed = job.speed if job is not None else None
 
         if server_jobs.task_status(job_id, session) != "queued":
             _remove_queued_speech_job(job_id, session)
@@ -1941,6 +1949,7 @@ def _dispatch_speech_jobs(session: ServerSession) -> None:
                 save=save,
                 request_id=job_id,
                 cancel_event=cancel_event,
+                speed=speed,
                 pause=pause,
             )
         except Exception as error:
@@ -1997,6 +2006,8 @@ def _enqueue_speech_job(
     output_format: Literal["flac", "wav"],
     pause: float = 0.0,
     session: ServerSession = server_session,
+    *,
+    speed: Optional[float] = None,
 ) -> bool:
     """Add one bounded API speech job and start the shared dispatcher."""
     with session.speech_jobs_lock:
@@ -2008,6 +2019,7 @@ def _enqueue_speech_job(
             created_at=time.time(),
             audio_format=output_format,
             pause=pause,
+            speed=speed,
         )
         session.speech_job_queue.append((job_id, content, save, output_format))
         worker = session.speech_job_worker
@@ -2063,6 +2075,7 @@ def _enqueue_speech_request(body: SpeakRequest) -> JSONResponse:
         body.save,
         body.response_format,
         pause=body.pause,
+        speed=body.speed,
     ):
         return JSONResponse(
             status_code=429,

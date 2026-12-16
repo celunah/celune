@@ -110,3 +110,4 @@ class SpeechJob:
     updated_at: Optional[float] = None
     cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
     pause: float = 0.0
+    speed: Optional[float] = None
