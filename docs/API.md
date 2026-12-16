@@ -179,8 +179,9 @@ The JSON models are intentionally small:
 
 `SpeakRequest.content` is a non-empty string, `save` defaults to `true`,
 `response_format` defaults to `flac`, and `non_blocking` defaults to `false`.
-The supported formats are `flac` and `wav`. `ThinkRequest` has `content`.
-`VoiceRequest` has `voice_name`.
+Its optional `speed` is limited to `0.25` through `4.0` and defaults to the
+configured Celune speed. The supported formats are `flac` and `wav`.
+`ThinkRequest` has `content`. `VoiceRequest` has `voice_name`.
 
 Synchronous speech returns `audio/flac` or `audio/wav` according to
 `response_format`. Audio is encoded as signed 24-bit PCM at 48 kHz. Set

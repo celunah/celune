@@ -61,6 +61,7 @@ nav:
       - CLI: interfaces/cli.md
       - TUI: interfaces/tui.md
       - REST API: API.md
+      - Windows SAPI 5: interfaces/sapi.md
       - MCP server: interfaces/mcp.md
       - Extensions: interfaces/extensions.md
   - Formats:
