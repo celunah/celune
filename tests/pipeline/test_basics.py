@@ -1081,6 +1081,82 @@ class TestPipelineAsync:
         assert not submission.queue_speech(cast(Celune, engine), "hello")
         assert engine.errors == ["Celune is not currently ready"]
 
+    def test_queue_speech_prepares_english_only_and_preserves_display_text(
+        self,
+    ) -> None:
+        """Prepare Mini's English input without changing saved or caption text."""
+        engine = make_pipeline_engine()
+        raw_text = (
+            "  The Loom shows [?] while waiting; [C?] means C is a possible root, "
+            "and [Cc] means it recognizes C Celestial.\nA score uses 6/6.  "
+        )
+
+        with mock.patch(
+            "celune.pipeline.submission.detect_language",
+            return_value={
+                "language": "en",
+                "languages": ["en"],
+                "supported": True,
+                "probabilities": {"en": 1.0},
+            },
+        ):
+            assert submission.queue_speech(
+                cast(Celune, engine), raw_text, display_text=raw_text
+            )
+
+        request = engine.text_queue.get_nowait()
+        assert request.text == (
+            "The Loom shows question mark while waiting; C question mark means C is "
+            "a possible root, and C celestial means it recognizes C Celestial.\n"
+            "A score uses six out of six."
+        )
+        assert request.display_text == raw_text
+
+        engine = make_pipeline_engine()
+        engine.language = "fr"
+        with mock.patch(
+            "celune.pipeline.submission.detect_language"
+        ) as detect_language:
+            assert submission.queue_speech(
+                cast(Celune, engine), "CUDA", display_text="CUDA"
+            )
+        request = engine.text_queue.get_nowait()
+        assert request.text == "C U D A"
+        assert request.display_text == "CUDA"
+        detect_language.assert_not_called()
+
+    def test_tutorial_sections_get_english_prep_without_changing_captions(
+        self,
+    ) -> None:
+        """Prepare tutorial speech sections while preserving the visible source."""
+        engine = make_pipeline_engine()
+        raw_text = "The Loom shows [?]. A score uses 6/6."
+
+        with mock.patch(
+            "celune.pipeline.submission.detect_language",
+            return_value={
+                "language": "en",
+                "languages": ["en"],
+                "supported": True,
+                "probabilities": {"en": 1.0},
+            },
+        ):
+            assert submission._queue_speech_request(
+                cast(Celune, engine),
+                raw_text,
+                display_text=raw_text,
+                allow_tutorial=True,
+                normalize=False,
+                synthesis_sections=("A score uses 6/6.",),
+            )
+
+        request = engine.text_queue.get_nowait()
+        assert (
+            request.text == "The Loom shows question mark. A score uses six out of six."
+        )
+        assert request.synthesis_sections == ("A score uses six out of six.",)
+        assert request.display_text == raw_text
+
     def test_queue_speech_normalizes_tts_text_without_changing_display_text(
         self,
     ) -> None:

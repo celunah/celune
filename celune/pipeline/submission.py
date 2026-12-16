@@ -58,6 +58,7 @@ from ..audio.dsp import split, resample_audio, is_silent_utterance
 from ..constants import BASE_SR, APP_NAME
 from .sequencing import get_speech_sequencer
 from ..exceptions import NotAvailableError
+from ..english_speech import prepare_english_speech_text
 from ..typing.aliases import AudioChunk, AudioChunks
 from ..typing.pipeline import SpeechStreamQueue
 from ..core.concurrency import run_in_daemon_thread
@@ -995,10 +996,11 @@ def _queue_speech_after_ready(
         return False
 
     singing_backend = bool(getattr(backend, "singing", False))
+    spoken_source_text = strip_reasoning_traces(text)
     speech_text = (
-        strip_reasoning_traces(text)
+        spoken_source_text
         if singing_backend
-        else normalize_special_characters(text, for_tts=True)
+        else normalize_special_characters(spoken_source_text, for_tts=True)
     )
     preserved_display_text = strip_reasoning_traces(
         display_text if display_text is not None else text
@@ -1032,6 +1034,22 @@ def _queue_speech_after_ready(
             requested_language = supported_languages[0]
         else:
             requested_language = "en"
+
+    english_speech = False
+    if not singing_backend:
+        speech_language = (
+            language_meta["language"]
+            if language_meta is not None
+            else requested_language
+        )
+        if isinstance(speech_language, str):
+            language_code = speech_language.strip().lower().replace("_", "-")
+            if language_code == "en" or language_code.startswith("en-"):
+                english_speech = True
+                speech_text = normalize_special_characters(
+                    prepare_english_speech_text(spoken_source_text),
+                    for_tts=True,
+                )
 
     if language_meta is not None and not language_meta["supported"]:
         # "zh-cn" has to be clipped to just "zh" to be a valid language code
@@ -1104,7 +1122,12 @@ def _queue_speech_after_ready(
                 synthesis_sections=tuple(
                     strip_reasoning_traces(section)
                     if singing_backend
-                    else normalize_special_characters(section, for_tts=True)
+                    else normalize_special_characters(
+                        prepare_english_speech_text(strip_reasoning_traces(section))
+                        if english_speech
+                        else section,
+                        for_tts=True,
+                    )
                     for section in synthesis_sections
                 ),
                 audio_capture_queue=audio_capture_queue,

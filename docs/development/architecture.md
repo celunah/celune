@@ -119,11 +119,14 @@ remain in the loading screen or main log.
 1. A frontend submits text, audio, or an SFX request.
 2. The engine validates the current mode and component locks.
 3. Text is normalized/segmented and placed in the bounded text queue.
-4. The backend generates chunks, locally or through a CEDTS worker.
-5. The smart buffer and contention monitor decide when to start and how much
+4. English speech requests receive context-specific preparation in
+   `celune/english_speech.py`; it changes synthesis text only. Captions,
+   `SpeechRequest.display_text`, and CEMETA `display_text` retain the source.
+5. The backend generates chunks, locally or through a CEDTS worker.
+6. The smart buffer and contention monitor decide when to start and how much
    output reserve to maintain.
-6. Audio is resampled/normalized and optionally reverberated.
-7. A persistent playback input reader feeds the mixer, and a persistent audio
+7. Audio is resampled/normalized and optionally reverberated.
+8. A persistent playback input reader feeds the mixer, and a persistent audio
    writer drains mixed blocks to the sounddevice stream. The mixer yields
    briefly after each submitted block so the writer can keep its reserve moving
    during CPU contention. Playback traces are sampled rather than written for
@@ -132,7 +135,7 @@ remain in the loading screen or main log.
    waiting without adding file I/O to the audio clock. The writer tracks pending
    reserve in audio frames, so a drained output queue reaches an exact zero for
    completion and idle transitions.
-8. The final 48 kHz stereo FLAC is saved when requested.
+9. The final 48 kHz stereo FLAC is saved when requested.
 
 Submission and prepared-audio requests share the same generation, buffering,
 playback, caption, and output owners. Contention policy stays with buffering,
