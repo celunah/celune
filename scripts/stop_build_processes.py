@@ -63,7 +63,7 @@ def _terminate_linux_processes(executable_paths: Sequence[str]) -> None:
     for process_id in _find_linux_processes(executable_paths):
         try:
             if _process_matches_linux_path(process_id, executable_paths):
-                os.kill(process_id, signal.SIGKILL)
+                os.kill(process_id, getattr(signal, "SIGKILL", signal.SIGTERM))
         except (OSError, ProcessLookupError):
             continue
 
