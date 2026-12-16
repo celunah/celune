@@ -63,6 +63,7 @@ class TestApiAudio:
         previous_auth_token = api.server_session.auth_token
         model_ready = threading.Event()
         model_ready.set()
+        say_stream = mock.Mock(return_value=chunks)
 
         try:
             api.server_session.auth_token = None
@@ -75,11 +76,13 @@ class TestApiAudio:
                     say_lock=threading.Lock(),
                     locked=False,
                     cur_state="idle",
-                    say_stream=lambda content, save=True, **_kwargs: chunks,
+                    say_stream=say_stream,
                 ),
             )
             with TestClient(api.api) as client:
-                response = client.post("/v1/speak/async", json={"content": "hello"})
+                response = client.post(
+                    "/v1/speak/async", json={"content": "hello", "speed": 0.75}
+                )
                 payload = response.json()
 
                 assert response.status_code == 202
@@ -107,6 +110,7 @@ class TestApiAudio:
                 )
                 assert sample_rate == 48000
                 assert audio.shape == (8, 2)
+                assert say_stream.call_args.kwargs["speed"] == 0.75
         finally:
             api.server_session.bound_celune = previous_celune
             api.server_session.auth_token = previous_auth_token
@@ -211,6 +215,10 @@ class TestApiAudio:
         """Reject oversized text and chat item collections during model validation."""
         with pytest.raises(ValueError):
             api.SpeakRequest(content="x" * 65_537)
+        assert api.SpeakRequest(content="hello").speed is None
+        for speed in (True, 0.2, 4.1, float("nan"), float("inf")):
+            with pytest.raises(ValueError):
+                api.SpeakRequest(content="hello", speed=speed)
         with pytest.raises(ValueError):
             api.OpenAISpeechRequest(
                 model="celune",
