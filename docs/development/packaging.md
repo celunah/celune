@@ -53,8 +53,8 @@ artifacts use Python 3.13 deliberately so v4 and v5 releases share one
 CPython ABI. The CMake build pins the Nuitka invocation to Python 3.13.
 
 Build from a Git checkout with at least one commit. CMake checks for a valid
-`HEAD` before stopping a running Celune process or changing build artifacts. A
-GitHub
+`HEAD` before checking for running Celune binaries from this checkout, stopping
+only those processes, or changing build artifacts. A GitHub
 **Download ZIP** has no commit history and cannot supply the revision recorded
 in `.celune-root` and the update manifest. Use a Git clone to build release
 artifacts.
@@ -79,10 +79,13 @@ compiled 3.13 executable.
 
 Windows builds use CMake, Visual Studio C++ tools, the launcher C sources, the
 project icon/resource, and `scripts/write_update_manifest.py`. Linux builds
-use CMake, GCC, Make, and `appimagetool`. CMake downloads the pinned libsodium
-1.0.22 source archive, verifies its SHA-256 digest, and builds a static library
-as part of the release target. Linux compiles libsodium without LTO so the
-launcher does not depend on a host archive or its LTO plugin configuration.
+use CMake, GCC, Make, and `appimagetool`. Release preparation compares running
+process executable paths with the current checkout's output binaries, leaving
+same-named Celune processes from other checkouts untouched. CMake downloads the
+pinned libsodium 1.0.22 source archive, verifies its SHA-256 digest, and builds
+a static library as part of the release target. Linux compiles libsodium
+without LTO so the launcher does not depend on a host archive or its LTO plugin
+configuration.
 The Windows build uses libsodium's `StaticRelease` MSVC project, whose static
 CRT matches the launcher's `/MT` runtime. Install CMake 3.25 or newer, `uv`, and
 the platform C compiler and build tools before configuring. Windows requires
@@ -98,8 +101,8 @@ with the Windows C launcher. It supplies the Celune icon and the
 On Windows, Nuitka includes Windows runtime DLLs, and the tracked
 `resources/vcruntime140.dll` is placed beside the release executables and added
 to the update manifest and archive. Linux builds produce the launcher,
-Nuitka executable, AppImage, and archive. CMake stops running Celune processes
-before preparing output artifacts.
+Nuitka executable, AppImage, and archive. CMake stops only Celune processes
+using the current checkout's output binaries before preparing output artifacts.
 
 Typical output files are:
 

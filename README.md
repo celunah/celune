@@ -131,10 +131,10 @@ The default packs are:
 
 | Pack                           | Lore Specification | File                  | Released      | Description                                                                         |
 |--------------------------------|--------------------|-----------------------|---------------|-------------------------------------------------------------------------------------|
-| Classic                        | POC-1**            | classic.cevoice       | Mar 19, 2026* | Classic Celune voices from her initial inception.                                   |
-| Natural                        | POC-1.5 beta       | default_sep19.cevoice | Sep 19, 2026  | Celune's 6-month anniversary voices.                                                |
-| Classic Remastered (September) | POC-1.5            | default.cevoice       | Sep 30, 2026  | New and improved voices that sound natural, and maintain Celune's classic identity. |
-| Classic Remastered (December)  | POC-2              | default.cevoice       | Dec 6, 2026   | Unification of Celune's September voices, with all existing features preserved.     |
+| Classic                        | POC-1**            | poc1.cevoice          | Mar 19, 2026* | Classic Celune voices from her initial inception.                                   |
+| Natural                        | POC-1.5 beta       | poc15beta.cevoice     | Sep 19, 2026  | Celune's 6-month anniversary voices.                                                |
+| Classic Remastered (September) | POC-1.5            | poc15.cevoice         | Sep 30, 2026  | New and improved voices that sound natural, and maintain Celune's classic identity. |
+| Classic Remastered (December)  | POC-2              | poc2.cevoice          | Dec 6, 2026   | Unification of Celune's September voices, with all existing features preserved.     |
 | Nol                            | N/A                | nol.cevoice           | Oct 26, 2026  | (NEW IN 5.1.0) Celune's companion character and his unique NYC-style voices.        |
 
 <sub><sup>*Based on Celune's voice debut date. Pack support was released May 16,

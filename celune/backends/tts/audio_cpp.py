@@ -8,29 +8,26 @@ import time
 import base64
 import shutil
 import socket
-import hashlib
 import tarfile
 import zipfile
+import hashlib
 import platform
-import tempfile
 import sysconfig
+import tempfile
 import threading
 import contextlib
 import subprocess
 import urllib.error
 import urllib.request
 from uuid import uuid4
-from typing import Optional
 from pathlib import Path
+from typing import Optional
 from dataclasses import field, dataclass
 from collections.abc import Callable, Iterator
 
 import numpy as np
 from huggingface_hub import hf_hub_download
 
-from ...i18n import string
-from ...typing import JSONSerializable
-from ...typing.aliases import AudioChunk
 from ...paths import (
     app_data_dir,
     temp_data_dir,
@@ -38,30 +35,33 @@ from ...paths import (
     huggingface_hub_cache_dir,
     temp_directory_environment,
 )
+from ...i18n import string
 from ...registry.audio_cpp import (
     AUDIOCPP_GGUF_REPO,
     AUDIOCPP_GGUF_REVISION,
     AudioCppModelArtifact,
 )
+from ...typing import JSONSerializable
+from ...typing.aliases import AudioChunk
 
-_AUDIOCPP_RELEASE = "v0.9.4"
+_AUDIOCPP_RELEASE = "v0.9.8-mr3-acemusic"
 _AUDIOCPP_RELEASE_URL = (
     "https://github.com/0xShug0/audio.cpp/releases/download/" + _AUDIOCPP_RELEASE
 )
 _WINDOWS_RUNTIME = (
     (
-        "audio-v0.9.4-bin-windows-x64-cuda13.3.zip",
-        "b05eceb8aa0a29e618b3af87e0c2fd0fb665034d181096eb868ed856bf656b8b",
+        "audio-v0.9.8-mr3-acemusic-bin-windows-x64-cuda13.3.zip",
+        "4483603b89947f53c26b85a94a23dd4281ded7e20a105741b98bdef5760920e9",
     ),
     (
-        "audio-v0.9.4-cudart-windows-x64-cuda13.3.zip",
-        "b93fa9b9cb875ccea1aa81cb09fd6b02c9afda133de73bd119a73ff5d8db6d96",
+        "audio-v0.9.8-mr3-acemusic-cudart-windows-x64-cuda13.3.zip",
+        "995d2dc2525d7672cb3b763efa6448939a5a0ad9bd23b8ddf977f03a0a993472",
     ),
 )
 _LINUX_RUNTIME = (
     (
-        "audio-v0.9.4-bin-ubuntu-x64-cuda12.8-colab.tar.gz",
-        "5b6708aa781a8a7b08d506abc6104ff9e642cb33c4271c768e81205c4c8df686",
+        "audio-v0.9.8-mr3-acemusic-bin-ubuntu-x64-cuda12.8-colab.tar.gz",
+        "509b75baeb8473c02f117c2dcf58433f8c44f9097e16834b99bf6ca64fd9a7e7",
     ),
 )
 _SERVER_START_TIMEOUT_SECONDS = 600.0
