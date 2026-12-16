@@ -106,10 +106,10 @@ using the current checkout's output binaries before preparing output artifacts.
 
 Typical output files are:
 
-| Platform | Artifacts |
-| --- | --- |
-| Windows | `bin/celune.exe`, `bin/celune-bin.exe`, `bin/vcruntime140.dll`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-win-x64.zip` or `bin/Celune-win-x64-signed.zip` |
-| Linux | `bin/bin/celune`, `bin/bin/celune-bin`, `bin/celune/`, `bin/celune.AppImage`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-linux-x64.zip` or `bin/Celune-linux-x64-signed.zip` |
+| Platform | Artifacts                                                                                                                                                                                                 |
+|----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Windows  | `bin/celune.exe`, `bin/celune-bin.exe`, `bin/vcruntime140.dll`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-win-x64.zip` or `bin/Celune-win-x64-signed.zip`                   |
+| Linux    | `bin/bin/celune`, `bin/bin/celune-bin`, `bin/celune/`, `bin/celune.AppImage`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-linux-x64.zip` or `bin/Celune-linux-x64-signed.zip` |
 
 The Windows archive contains `celune.exe`, `celune-bin.exe`,
 `vcruntime140.dll`, update metadata, the packaged `celune` worker sources,
@@ -142,23 +142,23 @@ diagnostics. This avoids trusting a cursor coordinate that Rich or Textual may
 leave at the start of an earlier traceback row, so stale loading-screen
 characters cannot overprint the error. `celune-bin` is not the user-facing
 command. When the runtime is moved, the Windows and Linux launchers search
-nearby user/system roots and fixed filesystem roots for a validated runtime for
-up to sixty seconds or five hundred thousand folders before reporting that
-Celune cannot be found. Each directory enumeration has its own five-second
-budget. Before traversal, the launcher checks the directory from which it was
-invoked and uses a valid local runtime immediately when one is present. Fatal
-Textual UI return codes are propagated to this launcher, so callback failures
-use the same preserved-output failure path as startup errors. Search traversal
-is breadth-first, so progress levels are processed in ascending order. Level
-transitions repaint immediately. Repeated updates within one level are
-throttled. The loading screen's terminal-title and early-shutdown helpers stay
-lightweight, so exiting before runtime initialization cannot enter an undefined
-or heavy runtime-import path. ^C stops an active runtime search, and the
-launcher failure screen handles errors from the default, `start`, and `run`
-operations. Other CLI commands return their own exit status directly.
-On Windows, a `CreateProcessA` failure with `ERROR_FILE_CORRUPT` (1392) while
-starting the compiled runtime displays the recovery guidance in
-[First
+nearby user/system roots and fixed filesystem roots for a validated runtime.
+They keep searching for up to sixty seconds or five hundred thousand folders
+before reporting that Celune cannot be found. Each directory enumeration
+has its own five-second budget. Before traversal, the launcher checks the
+directory from which it was invoked and uses a valid local runtime immediately
+when one is present. Fatal Textual UI return codes are propagated to this
+launcher, so callback failures use the same preserved-output failure path as
+startup errors. Search traversal is breadth-first, so progress levels are
+processed in ascending order. Level transitions repaint immediately. Repeated
+updates within one level are throttled. The loading screen's terminal-title and
+early-shutdown helpers stay lightweight, so exiting before runtime
+initialization cannot enter an undefined or heavy runtime-import path. ^C stops
+an active runtime search, and the launcher failure screen handles errors from
+the default, `start`, and `run` operations. Other CLI commands return their
+own exit status directly. On Windows, a `CreateProcessA` failure with
+`ERROR_FILE_CORRUPT` (1392) while starting the compiled runtime displays the
+recovery guidance in [First
 run](../getting-started/first-run.md#recover-a-corrupted-windows-runtime).
 When the automatic lookup should be bypassed, the compiled launchers accept
 `CELUNE_ROOT=/path/to/celune`, `--root /path/to/celune`, or

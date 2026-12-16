@@ -12,13 +12,13 @@ path.
 
 Seed-VC's primary controls are:
 
-| Control | Default | Meaning |
-| --- | ---: | --- |
-| diffusion steps | 20 | Quality/latency tradeoff. |
-| length adjust | 1 | Timing adjustment. |
-| inference CFG rate | 0.5 | Diffusion guidance. |
-| F0 condition | `false` | Uses talk mode by default and the singing/intonation path when enabled. |
-| automatic F0 adjust | `false` | Aligns pitch for conversion. |
+| Control             | Default | Meaning                                                                 |
+|---------------------|--------:|-------------------------------------------------------------------------|
+| diffusion steps     |      20 | Quality/latency tradeoff.                                               |
+| length adjust       |       1 | Timing adjustment.                                                      |
+| inference CFG rate  |     0.5 | Diffusion guidance.                                                     |
+| F0 condition        | `false` | Uses talk mode by default and the singing/intonation path when enabled. |
+| automatic F0 adjust | `false` | Aligns pitch for conversion.                                            |
 
 The active CEVOICE/CECHAR pack supplies the target reference WAV. A pack with
 no compatible WAV cannot be used as a VC target.

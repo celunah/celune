@@ -47,17 +47,17 @@ for the timeout and invalid-client conditions.
 
 ## Registered manifests
 
-| ID | Kind | Worker | Extra requirements |
-| --- | --- | --- | --- |
-| `mini` | TTS | `celune.backends.tts.mini:Mini` | `pocket-tts>=3.2.0` |
-| `qwen3` | TTS | `celune.backends.tts.qwen3:Qwen3` | `faster-qwen3-tts>=0.2.4` |
-| `fireredtts3` | TTS | `celune.backends.tts.fireredtts3:FireRedTTS3` | FireRedTTS3 source, Transformers 5.6.2, and TorchCodec 0.16.0. BF16 transformer path with PyTorch SDPA and latent streaming. |
-| `dotstts` | TTS | `celune.backends.tts.dotstts:DotsTtsMF` | Celune's `dots.tts` fork. Python 3.13. |
-| `voxcpm2` | TTS | `celune.backends.tts.voxcpm2:VoxCPM2` | Celune's VoxCPM `fix/latent-consistency` branch. Python 3.13. |
-| `ming3` | TTS | `celune.backends.tts.ming3:Ming3` | Multilingual Ming 3.0 voice cloning through audio.cpp v0.9.8-mr3-acemusic's native streaming CUDA server. |
-| `zonos3` | TTS | `celune.backends.tts.zonos3:Zonos3` | ZONOS3-Mini reference model with progressive PCM callbacks. Python 3.13 and PyTorch 2.9.1 CUDA 12.8. |
-| `soulxsinger` | TTS | `celune.backends.tts.soulxsinger:SoulXSinger` | Score-conditioned singing. Python 3.13, pinned upstream source and Transformers 4.45.2, `iso639-lang` for CESN, explicit English IPA, CUDA. |
-| `seed-vc` | VC | `celune.backends.vc.seedvc:CeluneSeedVCBackend` | Celune's Seed-VC fork. |
+| ID            | Kind | Worker                                          | Extra requirements                                                                                                                          |
+|---------------|------|-------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|
+| `mini`        | TTS  | `celune.backends.tts.mini:Mini`                 | `pocket-tts>=3.2.0`                                                                                                                         |
+| `qwen3`       | TTS  | `celune.backends.tts.qwen3:Qwen3`               | `faster-qwen3-tts>=0.2.4`                                                                                                                   |
+| `fireredtts3` | TTS  | `celune.backends.tts.fireredtts3:FireRedTTS3`   | FireRedTTS3 source, Transformers 5.6.2, and TorchCodec 0.16.0. BF16 transformer path with PyTorch SDPA and latent streaming.                |
+| `dotstts`     | TTS  | `celune.backends.tts.dotstts:DotsTtsMF`         | Celune's `dots.tts` fork. Python 3.13.                                                                                                      |
+| `voxcpm2`     | TTS  | `celune.backends.tts.voxcpm2:VoxCPM2`           | Celune's VoxCPM `fix/latent-consistency` branch. Python 3.13.                                                                               |
+| `ming3`       | TTS  | `celune.backends.tts.ming3:Ming3`               | Multilingual Ming 3.0 voice cloning through audio.cpp v0.9.8-mr3-acemusic's native streaming CUDA server.                                   |
+| `zonos3`      | TTS  | `celune.backends.tts.zonos3:Zonos3`             | ZONOS3-Mini reference model with progressive PCM callbacks. Python 3.13 and PyTorch 2.9.1 CUDA 12.8.                                        |
+| `soulxsinger` | TTS  | `celune.backends.tts.soulxsinger:SoulXSinger`   | Score-conditioned singing. Python 3.13, pinned upstream source and Transformers 4.45.2, `iso639-lang` for CESN, explicit English IPA, CUDA. |
+| `seed-vc`     | VC   | `celune.backends.vc.seedvc:CeluneSeedVCBackend` | Celune's Seed-VC fork.                                                                                                                      |
 
 Most workers share a compatibility baseline that includes GitPython for
 Celune's shared repository helpers, Hugging Face Hub and `hf-xet`, Transformers
@@ -108,9 +108,9 @@ fatal only when no supported runtime slot is available.
 
 VC occupies the left slot and masks, but does not erase, a singer assigned to
 the right. Clearing or replacing left VC can make that singer available again.
-An empty left slot with a loaded singer is a valid degraded runtime, but it does
-not provide speech. Consumers should check operation-specific pipe availability
-rather than infer it from the configured backend name.
+An empty left slot with a loaded singer is a valid, but degraded runtime, and it
+does not provide speech. Consumers should check operation-specific pipe
+availability rather than infer it from the configured backend name.
 
 The `right_backend` config key selects the optional singing runtime. For
 compatibility, a singing backend selected through the legacy left `backend`
@@ -174,7 +174,7 @@ languages, and missing or unsupported codes fall back to US English.
 
 The pinned upstream package caps `pyicu-wheels` below 2.15. On Windows, Celune
 uses the available [2.15.2 wheel](https://pypi.org/project/pyicu-wheels/2.15.2/)
-through a uv resolver override. Other platforms keep the upstream range.
+through a `uv` resolver override. Other platforms keep the upstream range.
 
 The first model download is about 11 GB. It includes the 1.77 GB language model
 and the matched codec's 7.96 GB generator checkpoint, teacher, decoder,
@@ -298,10 +298,10 @@ the text language. Ming receives that detected language when supported and falls
 back to English for unsupported or unrecognized values. It does not use Qwen3's
 `Auto` language token.
 
-| Celune quantization | Package | Download size |
-| --- | --- | ---: |
-| Enabled (`true`) | Q8_0 GGUF | 1.74 GB |
-| Disabled (`false`) | BF16 GGUF | 3.00 GB |
+| Celune quantization | Package   | Download size |
+|---------------------|-----------|--------------:|
+| Enabled (`true`)    | Q8_0 GGUF |       1.74 GB |
+| Disabled (`false`)  | BF16 GGUF |       3.00 GB |
 
 Startup downloads the selected model package and native runtime during
 `preload_models`. The `load_model` call waits for the server to report that the
@@ -514,7 +514,7 @@ caches store older full-attention keys and values as INT8 on Ampere or FP8 on
 Attention receives dequantized values in that dtype. Qwen3 uses its dynamic
 quantized cache for prompt prefill and transfers it into fixed-capacity
 quantized storage for CUDA-graph decoding. The graph cache keeps the recent
-tail in the compute dtype and uses a shared dense workspace for attention.
+tail in the computing dtype and uses a shared dense workspace for attention.
 Older keys and values remain INT8 or FP8 in resident cache storage. When cache
 construction is unsupported by the device or cache layout, Qwen3 keeps its
 native graph cache. If an installed Qwen API lacks Celune's graph-cache adapter

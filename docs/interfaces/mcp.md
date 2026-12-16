@@ -31,16 +31,16 @@ down with it. It does not start a second Celune process.
 
 ## Tools
 
-| Tool | Arguments | Result |
-| --- | --- | --- |
-| `status` | None | Runtime state, readiness, and loaded/usable operations in each backend slot. |
-| `wait_for` | `event: str`, `timeout: float = 30` | Wait asynchronously for one future runtime event, or return a timeout result. |
-| `wake` | None | Runtime status after the engine finishes waking, with an `awake` flag. |
-| `speak` | `content: str`, `save: bool = true`, `return_utterance: bool = true`, `wait_for_completion: bool = false`, `concurrent: bool = false`, `pause: float = 0.0` | FLAC audio, a playback acknowledgment, or a task ID. Requires a loaded left TTS slot. |
-| `sing` | `content: str`, `save: bool = true`, `return_utterance: bool = true`, `wait_for_completion: bool = false`, `concurrent: bool = false`, `pause: float = 0.0` | FLAC audio, a playback acknowledgment, or a task ID. Requires a loaded right singing slot and valid CESN. |
-| `run_persona` | `content: str` | Text confirming that Persona accepted the request. |
-| `change_voice` | Exactly one of `voice_name: str` or `pack_name: str` | Text confirming the selected voice or pack. |
-| `change_backend` | `backend_name: str`, optional `slot: left or right` | Text confirming a speech/VC switch or explicit slot load/unload. |
+| Tool             | Arguments                                                                                                                                                   | Result                                                                                                    |
+|------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------|
+| `status`         | None                                                                                                                                                        | Runtime state, readiness, and loaded/usable operations in each backend slot.                              |
+| `wait_for`       | `event: str`, `timeout: float = 30`                                                                                                                         | Wait asynchronously for one future runtime event, or return a timeout result.                             |
+| `wake`           | None                                                                                                                                                        | Runtime status after the engine finishes waking, with an `awake` flag.                                    |
+| `speak`          | `content: str`, `save: bool = true`, `return_utterance: bool = true`, `wait_for_completion: bool = false`, `concurrent: bool = false`, `pause: float = 0.0` | FLAC audio, a playback acknowledgment, or a task ID. Requires a loaded left TTS slot.                     |
+| `sing`           | `content: str`, `save: bool = true`, `return_utterance: bool = true`, `wait_for_completion: bool = false`, `concurrent: bool = false`, `pause: float = 0.0` | FLAC audio, a playback acknowledgment, or a task ID. Requires a loaded right singing slot and valid CESN. |
+| `run_persona`    | `content: str`                                                                                                                                              | Text confirming that Persona accepted the request.                                                        |
+| `change_voice`   | Exactly one of `voice_name: str` or `pack_name: str`                                                                                                        | Text confirming the selected voice or pack.                                                               |
+| `change_backend` | `backend_name: str`, optional `slot: left or right`                                                                                                         | Text confirming a speech/VC switch or explicit slot load/unload.                                          |
 
 `status` returns `engine_state`, `loaded`, `sleeping`, `locked`, and `ready`.
 `ready` is true when the runtime is loaded, awake, unlocked, and its model-ready
@@ -74,7 +74,7 @@ host playback to finish. When `return_utterance=false` sends speech to the host,
 `concurrent=true` to skip that initial wait. Celune still serializes submitted
 speech and singing utterances in order without overlap. `save` defaults to
 `true`, matching `/v1/speak` and `/v1/sing`. The optional `pause` is a
-finite non-negative number of seconds. For example, `pause: 0.2` means 200 ms.
+finite non-negative number of seconds. For example, `pause: 0.2` means 200ms.
 After host playback completes, it delays later host audio without delaying the
 client's streamed audio result.
 

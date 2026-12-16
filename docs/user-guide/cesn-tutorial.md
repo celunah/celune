@@ -146,7 +146,7 @@ adds a rest automatically, so avoid adding a trailing rest when the
 comma- or period-rest already gives the pause you want.
 
 `[tuplet:a,b]` scales the next `a` note or rest events by `b/a`, then expires.
-This example fits three quarter notes into two beats:
+This example fits 3 quarter notes into 2 beats:
 
 ```text
 [bpm:120,key:c,scale:major][lang:en]

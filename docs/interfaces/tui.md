@@ -12,15 +12,15 @@ post-frame worker and report failures on the loading overlay.
 
 ## Keyboard controls
 
-| Key | Action |
-| --- | --- |
-| `^ENTER` | Submit the input. During the tutorial it advances/skips the current step. |
-| `^J` | Submit the input in terminals that map Enter differently. It also cancels the tutorial. |
-| `^Q` | Fade out the UI, then shut down through the graceful teardown path. |
-| `^T` | Toggle dark/light themes and persist the selection. |
-| `^R` | Wake from sleep, start/stop Persona speech capture, or start/stop live VC capture depending on mode. |
-| `^B` | Open or close the debug inspector when `log_level` is `debug`. |
-| `ESC` during startup | Reveal the main interface when the loading footer offers this action. |
+| Key                  | Action                                                                                               |
+|----------------------|------------------------------------------------------------------------------------------------------|
+| `^ENTER`             | Submit the input. During the tutorial it advances/skips the current step.                            |
+| `^J`                 | Submit the input in terminals that map Enter differently. It also cancels the tutorial.              |
+| `^Q`                 | Fade out the UI, then shut down through the graceful teardown path.                                  |
+| `^T`                 | Toggle dark/light themes and persist the selection.                                                  |
+| `^R`                 | Wake from sleep, start/stop Persona speech capture, or start/stop live VC capture depending on mode. |
+| `^B`                 | Open or close the debug inspector when `log_level` is `debug`.                                       |
+| `ESC` during startup | Reveal the main interface when the loading footer offers this action.                                |
 
 Pressing `^C` displays a temporary toast at the bottom of the interface:
 `You pressed ^C. Press ^Q to exit.`
@@ -114,28 +114,28 @@ builds an alphabetized list from the same registry, showing only commands
 available for the active backend, mode, and Persona capabilities. Each handler
 continues to validate its own arguments and report command-specific errors.
 
-| Command | Arguments and behavior |
-| --- | --- |
-| `/help` | Show commands available for the current backend, mode, and Persona capability. |
-| `/savings` | Compare session and all-time generated speech with equivalent per-minute API pricing. |
-| `/restartaudio` | Recreate the audio server, test each detected speaker channel, then play a readiness signal. |
-| <code>/consumebuffer true&#124;false</code> | Toggle boundary consumption of live input. |
-| `/invoke` or `/invoke list` | List loaded extensions. |
-| `/invoke NAME [ARGS...]` | Invoke a registered extension. |
-| `/voiceprompt TEXT` | Set a backend voice prompt. Use `clear` to remove it. Unavailable on Mini. |
-| `/speed VALUE` | Set 80-120% playback speed. Rubber Band is required. |
-| `/reverb VALUE` | Set 0-100% reverb strength. |
-| `/backend SLOT NAME` | Load a backend into `left` or `right`, or unload that slot with `none`. |
-| `/settings` | Open the configuration manager in normal operation or after a recoverable configuration failure. During configuration recovery it is the only command available. ENTER saves nested YAML values and requests a silent launcher restart. ESC discards changes. |
-| `/vc FILE` | Submit a file for voice conversion. VC mode is required. |
-| `/play PATH [VOLUME]` | Play a local/remote sound effect. Remote playback reports its playing status as soon as the audio is ready to queue. |
-| `/attach FILE...` | Add vision attachments. Use `/attach clear` to remove them. |
-| `/say TEXT` | Send a direct Persona/vision prompt when vision is available. |
-| <code>/seed NUMBER&#124;random</code> | Set a backend seed or restore random seeds. |
-| `/tutorial` | Speak short localized tutorial passages in the active voice and demonstrate `/help`. |
-| `/stop` | Stop current speech. |
-| `/vram` | Report allocated, reserved, and peak memory for each active component. |
-| `/exit` | Exit the application. |
+| Command                                     | Arguments and behavior                                                                                                                                                                                                                                        |
+|---------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `/help`                                     | Show commands available for the current backend, mode, and Persona capability.                                                                                                                                                                                |
+| `/savings`                                  | Compare session and all-time generated speech with equivalent per-minute API pricing.                                                                                                                                                                         |
+| `/restartaudio`                             | Recreate the audio server, test each detected speaker channel, then play a readiness signal.                                                                                                                                                                  |
+| <code>/consumebuffer true&#124;false</code> | Toggle boundary consumption of live input.                                                                                                                                                                                                                    |
+| `/invoke` or `/invoke list`                 | List loaded extensions.                                                                                                                                                                                                                                       |
+| `/invoke NAME [ARGS...]`                    | Invoke a registered extension.                                                                                                                                                                                                                                |
+| `/voiceprompt TEXT`                         | Set a backend voice prompt. Use `clear` to remove it. Unavailable on Mini.                                                                                                                                                                                    |
+| `/speed VALUE`                              | Set 80-120% playback speed. Rubber Band is required.                                                                                                                                                                                                          |
+| `/reverb VALUE`                             | Set 0-100% reverb strength.                                                                                                                                                                                                                                   |
+| `/backend SLOT NAME`                        | Load a backend into `left` or `right`, or unload that slot with `none`.                                                                                                                                                                                       |
+| `/settings`                                 | Open the configuration manager in normal operation or after a recoverable configuration failure. During configuration recovery it is the only command available. ENTER saves nested YAML values and requests a silent launcher restart. ESC discards changes. |
+| `/vc FILE`                                  | Submit a file for voice conversion. VC mode is required.                                                                                                                                                                                                      |
+| `/play PATH [VOLUME]`                       | Play a local/remote sound effect. Remote playback reports its playing status as soon as the audio is ready to queue.                                                                                                                                          |
+| `/attach FILE...`                           | Add vision attachments. Use `/attach clear` to remove them.                                                                                                                                                                                                   |
+| `/say TEXT`                                 | Send a direct Persona/vision prompt when vision is available.                                                                                                                                                                                                 |
+| <code>/seed NUMBER&#124;random</code>       | Set a backend seed or restore random seeds.                                                                                                                                                                                                                   |
+| `/tutorial`                                 | Speak short localized tutorial passages in the active voice and demonstrate `/help`.                                                                                                                                                                          |
+| `/stop`                                     | Stop current speech.                                                                                                                                                                                                                                          |
+| `/vram`                                     | Report allocated, reserved, and peak memory for each active component.                                                                                                                                                                                        |
+| `/exit`                                     | Exit the application.                                                                                                                                                                                                                                         |
 
 `/backend left mini` loads a TTS or VC backend into the left slot. Use
 `/backend right soulxsinger` to load a singing backend into the right slot, and

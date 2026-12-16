@@ -252,13 +252,13 @@ The shipped measurements are specific to a Windows NVIDIA GeForce RTX 5070.
 TTS quantization was requested for Torch backends but reported inactive, so
 those peaks do not assume quantization savings.
 
-| Configuration | Load | Warmup | Inference |
-| --- | ---: | ---: | ---: |
-| Qwen3 TTS only, xhigh | 4.53 GiB | 4.91 GiB | 4.91 GiB |
-| dots.tts TTS only, xhigh | 5.43 GiB | 6.26 GiB | 6.26 GiB |
-| FireRedTTS3 only, xhigh | 6.39 GiB | 6.39 GiB | 6.39 GiB |
-| Pocket TTS only, xhigh | 0.46 GiB | 0.46 GiB | 0.46 GiB |
-| Qwen3 TTS, 4B Persona, and on-demand Whisper, high | 8.67 GiB | 9.00 GiB | 9.98 GiB |
+| Configuration                                      |     Load |   Warmup | Inference |
+|----------------------------------------------------|---------:|---------:|----------:|
+| Qwen3 TTS only, xhigh                              | 4.53 GiB | 4.91 GiB |  4.91 GiB |
+| dots.tts TTS only, xhigh                           | 5.43 GiB | 6.26 GiB |  6.26 GiB |
+| FireRedTTS3 only, xhigh                            | 6.39 GiB | 6.39 GiB |  6.39 GiB |
+| Pocket TTS only, xhigh                             | 0.46 GiB | 0.46 GiB |  0.46 GiB |
+| Qwen3 TTS, 4B Persona, and on-demand Whisper, high | 8.67 GiB | 9.00 GiB |  9.98 GiB |
 
 The VoxCPM2 run completed, but its exact per-phase peaks were not preserved, so
 it remains unprofiled. Other model revisions, normalizer-enabled configurations,

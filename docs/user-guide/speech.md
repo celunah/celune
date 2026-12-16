@@ -9,14 +9,14 @@ Celune's TTS backends all consume the active CEVOICE/CECHAR pack when they
 support cloning. The main differences are model family, language coverage,
 latency, and reference conditioning.
 
-| Backend | Strength | Chunk rate | Notes |
-| --- | --- | ---: | --- |
-| `qwen3` | Fast expressive cloning | 12.5 chunks/s | Supports Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, and Italian. |
-| `mini` | Small and CPU-friendly | 12.5 chunks/s | Pocket TTS supports English, French, German, Italian, Portuguese, and Spanish. |
-| `fireredtts3` | Multilingual zero-shot cloning | 1 complete chunk/request | Supports 24 languages and 21 Chinese dialect tags. It uses the active reference WAV and transcript and loads its transformer path in BF16. |
-| `voxcpm2` | High-fidelity multilingual generation | 6.25 chunks/s | Uses the reference WAV plus per-voice `cfg_scale` and may need a compiler for some installs. |
-| `dotstts` | Speaker similarity and diffusion quality | 6.25 chunks/s | Uses Celune's forked `dots.tts` package. |
-| `ming3` | Multilingual streaming voice cloning | Native model-time stream | Streams Ming 3.0 TTS through audio.cpp, supports Chinese, English, Japanese, Korean, German, French, and Spanish, and uses Q8_0 when quantization is enabled or BF16 otherwise. |
+| Backend       | Strength                                 |               Chunk rate | Notes                                                                                                                                                                           |
+|---------------|------------------------------------------|-------------------------:|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `qwen3`       | Fast expressive cloning                  |            12.5 chunks/s | Supports Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, and Italian.                                                                         |
+| `mini`        | Small and CPU-friendly                   |            12.5 chunks/s | Pocket TTS supports English, French, German, Italian, Portuguese, and Spanish.                                                                                                  |
+| `fireredtts3` | Multilingual zero-shot cloning           | 1 complete chunk/request | Supports 24 languages and 21 Chinese dialect tags. It uses the active reference WAV and transcript and loads its transformer path in BF16.                                      |
+| `voxcpm2`     | High-fidelity multilingual generation    |            6.25 chunks/s | Uses the reference WAV plus per-voice `cfg_scale` and may need a compiler for some installs.                                                                                    |
+| `dotstts`     | Speaker similarity and diffusion quality |            6.25 chunks/s | Uses Celune's forked `dots.tts` package.                                                                                                                                        |
+| `ming3`       | Multilingual streaming voice cloning     | Native model-time stream | Streams Ming 3.0 TTS through audio.cpp, supports Chinese, English, Japanese, Korean, German, French, and Spanish, and uses Q8_0 when quantization is enabled or BF16 otherwise. |
 
 Normal startup resolves each registered backend ID through a CEDTS worker
 and its manifest-specific environment. This includes `mini`, even though Mini

@@ -15,7 +15,7 @@ Explain who the page is for and what it covers in one short paragraph.
 
 ## Overview or prerequisites
 
-State the model, boundary, assumptions, or setup the reader needs.
+State the model, boundary, assumptions, or setup instructions the reader needs.
 
 ## Task, contract, or reference sections
 

@@ -6,26 +6,26 @@ inference runtime. Agent test mode loads the configured engine and integrations.
 
 ## Commands
 
-| Command | Behavior |
-| --- | --- |
-| `celune` | Start Celune with the active configuration. |
-| packaged `celune --root <path>` | Start from a validated Celune root, bypassing automatic lookup. |
-| `celune start` / `celune run` | Start explicitly. |
-| `celune start --verbose` / `-v` | Start with verbose startup diagnostics. |
-| `celune start --debug` | Start with debug diagnostics. |
-| <code>celune start --log-level=info&#124;verbose&#124;debug</code> | Choose one startup log level. |
-| `celune start --test` / `-t` | Run the lightweight UI test runtime. |
-| `celune test` | Print available explicit test modes. |
-| `celune test ui` | Open the UI without starting the engine or audio runtime. |
-| `celune test agent` | Run the agent test mode. |
-| `celune config view` | Print the active YAML configuration. |
-| `celune config edit` | Open the active configuration in the system editor. |
-| `celune ls <pack.cevoice>` | List a pack's ordered entries and byte sizes. |
-| `celune tar --help` | Show CEVOICE listing, extraction, and edit operations. |
-| `celune doctor` | Run environment checks without starting the app. |
-| `celune doctor --fix` | Run checks and ask the setup helper to repair supported issues. |
-| `celune help` / `--help` / `-h` | Print command help. |
-| `celune version` / `--version` | Print version, revision, and tagline. |
+| Command                                                            | Behavior                                                        |
+|--------------------------------------------------------------------|-----------------------------------------------------------------|
+| `celune`                                                           | Start Celune with the active configuration.                     |
+| packaged `celune --root <path>`                                    | Start from a validated Celune root, bypassing automatic lookup. |
+| `celune start` / `celune run`                                      | Start explicitly.                                               |
+| `celune start --verbose` / `-v`                                    | Start with verbose startup diagnostics.                         |
+| `celune start --debug`                                             | Start with debug diagnostics.                                   |
+| <code>celune start --log-level=info&#124;verbose&#124;debug</code> | Choose one startup log level.                                   |
+| `celune start --test` / `-t`                                       | Run the lightweight UI test runtime.                            |
+| `celune test`                                                      | Print available explicit test modes.                            |
+| `celune test ui`                                                   | Open the UI without starting the engine or audio runtime.       |
+| `celune test agent`                                                | Run the agent test mode.                                        |
+| `celune config view`                                               | Print the active YAML configuration.                            |
+| `celune config edit`                                               | Open the active configuration in the system editor.             |
+| `celune ls <pack.cevoice>`                                         | List a pack's ordered entries and byte sizes.                   |
+| `celune tar --help`                                                | Show CEVOICE listing, extraction, and edit operations.          |
+| `celune doctor`                                                    | Run environment checks without starting the app.                |
+| `celune doctor --fix`                                              | Run checks and ask the setup helper to repair supported issues. |
+| `celune help` / `--help` / `-h`                                    | Print command help.                                             |
+| `celune version` / `--version`                                     | Print version, revision, and tagline.                           |
 
 `celune test agent` checks the configured Persona, Needle, TTS path, and active
 tool handlers. It uses isolated test state, temporary filesystem paths, and
@@ -48,13 +48,13 @@ bytes.
 
 `celune tar` accepts one operation per invocation:
 
-| Syntax | Behavior |
-| --- | --- |
-| `celune tar -tf <pack.cevoice>` | List entries. |
+| Syntax                                        | Behavior                                                      |
+|-----------------------------------------------|---------------------------------------------------------------|
+| `celune tar -tf <pack.cevoice>`               | List entries.                                                 |
 | `celune tar -xf <pack.cevoice> [destination]` | Extract to the current directory or the optional destination. |
-| `celune tar -rf <pack.cevoice> <file...>` | Remove entries by exact filename. |
-| `celune tar -df <pack.cevoice> <entry...>` | Remove entries by exact filename or 1-based index. |
-| `celune tar -af<N> <pack.cevoice> <file...>` | Insert files before entry N. Use entry count + 1 to append. |
+| `celune tar -rf <pack.cevoice> <file...>`     | Remove entries by exact filename.                             |
+| `celune tar -df <pack.cevoice> <entry...>`    | Remove entries by exact filename or 1-based index.            |
+| `celune tar -af<N> <pack.cevoice> <file...>`  | Insert files before entry N. Use entry count + 1 to append.   |
 
 The packaged launcher preserves the directory from which you ran a CLI command.
 Relative pack and destination paths, and extraction's default destination, use

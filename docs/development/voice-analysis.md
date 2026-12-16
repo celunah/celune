@@ -8,15 +8,15 @@ used to evaluate audio and create CEVOICE/CECHAR packs.
 `celune.analysis` is used by the generation pipeline and developer workflows.
 Its public functions are:
 
-| Call | Purpose |
-| --- | --- |
-| `load_audio(path) -> (audio, sample_rate)` | Read an audio file as a Celune analysis chunk. |
-| `compute_raw_metrics(audio, sample_rate)` | Measure duration, loudness, pitch, pauses, and related metrics. |
-| `add_reference_similarity_metrics(metrics, voice)` | Compare an analyzed voice with a compatible embedded reference. |
-| `compute_traits(metrics)` | Convert metrics into calm/energy/presence/style traits. |
-| `generate_assessment(metrics, traits)` | Produce human-readable assessment lines. |
-| `plot_radar(metrics, traits, path)` | Write a trait radar plot. |
-| `write_report(metrics, traits, assessment, voice, path)` | Write a plain-text report. |
+| Call                                                                                                             | Purpose                                                                         |
+|------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| `load_audio(path) -> (audio, sample_rate)`                                                                       | Read an audio file as a Celune analysis chunk.                                  |
+| `compute_raw_metrics(audio, sample_rate)`                                                                        | Measure duration, loudness, pitch, pauses, and related metrics.                 |
+| `add_reference_similarity_metrics(metrics, voice)`                                                               | Compare an analyzed voice with a compatible embedded reference.                 |
+| `compute_traits(metrics)`                                                                                        | Convert metrics into calm/energy/presence/style traits.                         |
+| `generate_assessment(metrics, traits)`                                                                           | Produce human-readable assessment lines.                                        |
+| `plot_radar(metrics, traits, path)`                                                                              | Write a trait radar plot.                                                       |
+| `write_report(metrics, traits, assessment, voice, path)`                                                         | Write a plain-text report.                                                      |
 | `analyze_voice_audio(audio, sample_rate, ..., reference_text, language, backend_id, latency_ms, realtime_speed)` | Run the in-memory analysis path used by pipeline markers and write CVS results. |
 
 `analyze_voice_audio()` returns `None` and writes a radar PNG and text report
@@ -70,12 +70,12 @@ the backend mean as `CVS[all]`, and the four component scores with their raw
 measurements. The backend aggregate is the arithmetic mean of complete CVS
 scores recorded for that backend.
 
-| Component | Score | Input |
-| --- | --- | --- |
-| Voice match (40%) | 100 at 97% similarity, 10 points per similarity percentage point below 97%, and 0 at 87% or lower | Cosine similarity to the selected CEVOICE reference embedding |
-| WER (30%) | `max(0, 100 - 5 × WER_percent)` | Whisper Tiny transcription compared with the exact text sent to TTS. WER is in percentage points and is an ASR estimate |
-| Latency (15%) | 100 through 500 ms, then 5 points per additional 250 ms, and 0 at 5,500 ms | Request-to-first-usable-audio latency |
-| Realtime speed (15%) | Linear from 0 at 0× to 100 at 1.2×, capped at 100 | Generated audio duration divided by generation time |
+| Component            | Score                                                                                             | Input                                                                                                                   |
+|----------------------|---------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------|
+| Voice match (40%)    | 100 at 97% similarity, 10 points per similarity percentage point below 97%, and 0 at 87% or lower | Cosine similarity to the selected CEVOICE reference embedding                                                           |
+| WER (30%)            | `max(0, 100 - 5 × WER_percent)`                                                                   | Whisper Tiny transcription compared with the exact text sent to TTS. WER is in percentage points and is an ASR estimate |
+| Latency (15%)        | 100 through 500 ms, then 5 points per additional 250 ms, and 0 at 5,500 ms                        | Request-to-first-usable-audio latency                                                                                   |
+| Realtime speed (15%) | Linear from 0 at 0× to 100 at 1.2×, capped at 100                                                 | Generated audio duration divided by generation time                                                                     |
 
 The weighted total is `0.40V + 0.30W + 0.15L + 0.15S`. A missing input
 component leaves that utterance's total unavailable. The report still shows

@@ -41,13 +41,13 @@ explicit rests remain additive.
 Each note event contains a pitch or rest, a colon, a note type, and an optional
 dotted marker:
 
-| Field | Syntax | Example |
-| --- | --- | --- |
-| Pitch | A note from `a` through `g`, optional `#` or `b`, and an optional octave | `c3`, `f#4`, `bb2` |
-| Rest | `r` instead of a pitch | `r:1` |
-| Note type | `1`, `2`, `4`, `8`, `16`, or `32` | `8` |
-| Dotted marker | Optional `d` after the note type | `4d` |
-| Tie marker | `j` between same-pitched notes | `c4:1,j,c4:1` |
+| Field         | Syntax                                                                   | Example            |
+|---------------|--------------------------------------------------------------------------|--------------------|
+| Pitch         | A note from `a` through `g`, optional `#` or `b`, and an optional octave | `c3`, `f#4`, `bb2` |
+| Rest          | `r` instead of a pitch                                                   | `r:1`              |
+| Note type     | `1`, `2`, `4`, `8`, `16`, or `32`                                        | `8`                |
+| Dotted marker | Optional `d` after the note type                                         | `4d`               |
+| Tie marker    | `j` between same-pitched notes                                           | `c4:1,j,c4:1`      |
 
 `j` ties the preceding note to the following note. Both events must be pitched
 notes with the same pitch. A tie marker and each continued note add no IPA
@@ -145,13 +145,13 @@ syllables and is not sent to the model. X-SAMPA conversion only changes the
 transcription encoding. It does not extend a backend's supported languages or
 sounds.
 
-| IPA | SoulX ARPAbet |
-| --- | --- |
+| IPA                                                     | SoulX ARPAbet                                                 |
+|---------------------------------------------------------|---------------------------------------------------------------|
 | `p b t d k g ɡ f v θ ð s z ʃ ʒ h m n ŋ l ɫ ɹ ɻ r j w ɾ` | `P B T D K G G F V TH DH S Z SH ZH HH M N NG L L R R R Y W T` |
-| `tʃ t͡ʃ t͜ʃ` | `CH` |
-| `dʒ d͡ʒ d͜ʒ` | `JH` |
-| `i ɪ ɛ æ ɑ ɒ ɔ ʊ u ʌ ə ɐ ɜ ɝ ɚ` | `IY IH EH AE AA AA AO UH UW AH AH AH ER ER ER` |
-| `eɪ aɪ aʊ ɔɪ oʊ əʊ` | `EY AY AW OY OW OW` |
+| `tʃ t͡ʃ t͜ʃ`                                            | `CH`                                                          |
+| `dʒ d͡ʒ d͜ʒ`                                            | `JH`                                                          |
+| `i ɪ ɛ æ ɑ ɒ ɔ ʊ u ʌ ə ɐ ɜ ɝ ɚ`                         | `IY IH EH AE AA AA AO UH UW AH AH AH ER ER ER`                |
+| `eɪ aɪ aʊ ɔɪ oʊ əʊ`                                     | `EY AY AW OY OW OW`                                           |
 
 Stress marks `ˈ` and `ˌ` set the following vowel's stress to 1 or 2. Vowels
 without an explicit stress mark use 0, except `ɝ` (1) and `ɚ` (0). Length marks
@@ -244,18 +244,18 @@ default pack accepts F#3-F5 (MIDI 54-77). Another character pack can declare a
 different range. See [CEVOICE singing
 metadata](../CEVOICE.md#cechar-v5-singing-voice).
 
-| Type | Meaning | Recovery |
-| --- | --- | --- |
-| `CESNValidationError` | Notation is malformed or violates a score invariant. | Correct the directive, note/IPA count, or slur group. |
-| `CESNUnsupportedFeatureError` | The notation requests a scale, language, singer, or feature unsupported by the parser or backend. | Choose a supported scale, language, singer, or feature. |
-| `CESNRangeError` | A note is outside the selected character's declared MIDI pitch range. Its diagnostic highlights the note. | Move the note inside the pack's `sing.range` bounds or select a compatible character. |
-| `CESNIPAError` | SoulX-Singer cannot encode an IPA character or loaded phone inventory entry. Its diagnostic highlights the source character. | Replace the unsupported sound with a supported pronunciation. |
-| `CESNBackendFormatError` | A serialized backend score has invalid JSON or violates its backend-specific schema. | Recreate the score through CESN preprocessing. Report persistent failures as a backend defect. |
-| `CESNAlignmentError` | There are more IPA syllables than pitched notes. | Remove IPA syllables or add pitched note events. |
-| `CESNMatchError` | A pitched note has no corresponding IPA syllable. | Add an IPA syllable or remove the extra pitched event. |
-| `CESNSyntaxError` | Compatibility superclass for typed CESN validation, feature, and backend-format errors. | Catch a specific subtype when handling a known failure. |
-| `InvalidCharacterError` | The selected character has no matching CECHAR v5 pack with a `sing` voice. | Install/select a compatible character pack. |
-| `CESNNotationWarning` | A note pitch is outside the section's key and scale. | Review the pitch, key, and scale. The note is retained. |
+| Type                          | Meaning                                                                                                                      | Recovery                                                                                       |
+|-------------------------------|------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
+| `CESNValidationError`         | Notation is malformed or violates a score invariant.                                                                         | Correct the directive, note/IPA count, or slur group.                                          |
+| `CESNUnsupportedFeatureError` | The notation requests a scale, language, singer, or feature unsupported by the parser or backend.                            | Choose a supported scale, language, singer, or feature.                                        |
+| `CESNRangeError`              | A note is outside the selected character's declared MIDI pitch range. Its diagnostic highlights the note.                    | Move the note inside the pack's `sing.range` bounds or select a compatible character.          |
+| `CESNIPAError`                | SoulX-Singer cannot encode an IPA character or loaded phone inventory entry. Its diagnostic highlights the source character. | Replace the unsupported sound with a supported pronunciation.                                  |
+| `CESNBackendFormatError`      | A serialized backend score has invalid JSON or violates its backend-specific schema.                                         | Recreate the score through CESN preprocessing. Report persistent failures as a backend defect. |
+| `CESNAlignmentError`          | There are more IPA syllables than pitched notes.                                                                             | Remove IPA syllables or add pitched note events.                                               |
+| `CESNMatchError`              | A pitched note has no corresponding IPA syllable.                                                                            | Add an IPA syllable or remove the extra pitched event.                                         |
+| `CESNSyntaxError`             | Compatibility superclass for typed CESN validation, feature, and backend-format errors.                                      | Catch a specific subtype when handling a known failure.                                        |
+| `InvalidCharacterError`       | The selected character has no matching CECHAR v5 pack with a `sing` voice.                                                   | Install/select a compatible character pack.                                                    |
+| `CESNNotationWarning`         | A note pitch is outside the section's key and scale.                                                                         | Review the pitch, key, and scale. The note is retained.                                        |
 
 All CESN exception types derive from `CESNError`, a `ValueError` subtype. The
 legacy `CESNSyntaxError` remains their compatibility superclass. The

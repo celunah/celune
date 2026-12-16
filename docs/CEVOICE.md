@@ -18,45 +18,45 @@ Celune accepts two voice asset kinds:
 
 CECHAR v4 and v5 bundles are written as:
 
-| Region | Size | Description |
-| --- | ---: | --- |
-| Header | 9 bytes | `struct.Struct("<7sBB")` |
+| Region         |     Size | Description                                    |
+|----------------|---------:|------------------------------------------------|
+| Header         |  9 bytes | `struct.Struct("<7sBB")`                       |
 | Stored payload | variable | uncompressed or one complete compressed stream |
 
 The decompressed indexed payload for v4 and v5 is:
 
-| Region | Size | Description |
-| --- | ---: | --- |
-| Metadata length | 4 bytes | Little-endian unsigned length |
-| Metadata | variable | UTF-8 JSON with a name-only `files` list |
-| File count | 4 bytes | Little-endian unsigned count |
-| Jump table | 8 bytes per file | Little-endian offset and length pairs |
-| File data | variable | Assets in manifest order |
+| Region          |             Size | Description                              |
+|-----------------|-----------------:|------------------------------------------|
+| Metadata length |          4 bytes | Little-endian unsigned length            |
+| Metadata        |         variable | UTF-8 JSON with a name-only `files` list |
+| File count      |          4 bytes | Little-endian unsigned count             |
+| Jump table      | 8 bytes per file | Little-endian offset and length pairs    |
+| File data       |         variable | Assets in manifest order                 |
 
 Legacy CECHAR v2/v3 bundles use the older layout:
 
-| Region | Size | Description |
-| --- | ---: | --- |
-| Header | 14 bytes | `struct.Struct("<8sHI")` |
-| Metadata | variable | UTF-8 JSON |
-| Payload | variable | concatenated asset bytes |
+| Region   |     Size | Description              |
+|----------|---------:|--------------------------|
+| Header   | 14 bytes | `struct.Struct("<8sHI")` |
+| Metadata | variable | UTF-8 JSON               |
+| Payload  | variable | concatenated asset bytes |
 
 ### CECHAR v4 and v5 header
 
 The indexed header fields are:
 
-| Field | Type | Value |
-| --- | --- | --- |
-| `magic` | `7s` | `b"CECHAR\0"` |
-| `version` | `B` | `4` for v4, `5` for v5 |
-| `compression` | `B` | `0` none, `1` gzip, `2` Zstandard, `3` XZ, `4` OpenZL |
+| Field         | Type | Value                                                 |
+|---------------|------|-------------------------------------------------------|
+| `magic`       | `7s` | `b"CECHAR\0"`                                         |
+| `version`     | `B`  | `4` for v4, `5` for v5                                |
+| `compression` | `B`  | `0` none, `1` gzip, `2` Zstandard, `3` XZ, `4` OpenZL |
 
 Celune also accepts legacy bundles with:
 
-| Field | Type | Value |
-| --- | --- | --- |
-| `magic` | `8s` | `b"CEVOICE\0"` |
-| `version` | `H` | `1` |
+| Field     | Type | Value          |
+|-----------|------|----------------|
+| `magic`   | `8s` | `b"CEVOICE\0"` |
+| `version` | `H`  | `1`            |
 
 Asset offsets are relative to the start of the decompressed logical payload,
 not the start of the file. Physical offsets and lengths are never stored in
@@ -136,25 +136,25 @@ Adding a new indexed `.pt` entry validates it with PyTorch.
 
 Supported optional metadata fields are:
 
-| Field | Meaning |
-| --- | --- |
-| `name` | Display name logged when the bundle is loaded |
-| `description` | Free-form descriptive text |
-| `default_voice` | Initial voice to select when present |
-| `voice_order` | Preferred UI order for voices |
-| `theme` | Optional colors: `background`, `accent`, `glow_color`, and `faded_accent` |
-| `persona` | Optional character metadata used for naming and Persona-facing behavior |
+| Field           | Meaning                                                                   |
+|-----------------|---------------------------------------------------------------------------|
+| `name`          | Display name logged when the bundle is loaded                             |
+| `description`   | Free-form descriptive text                                                |
+| `default_voice` | Initial voice to select when present                                      |
+| `voice_order`   | Preferred UI order for voices                                             |
+| `theme`         | Optional colors: `background`, `accent`, `glow_color`, and `faded_accent` |
+| `persona`       | Optional character metadata used for naming and Persona-facing behavior   |
 
 Each voice entry may also include:
 
-| Field | Meaning |
-| --- | --- |
-| `cfg_scale` | Optional positive VoxCPM2 classifier-free guidance scale for that voice |
-| `reference_text` | Optional non-empty transcript for the voice's reference audio |
-| `display_name` | Optional selector label. Voice keys remain the backend identifiers |
-| `persona` | Optional style/rule additions layered on the shared Persona metadata |
-| `cesn` | In CECHAR v5, required for `sing` and `null` for speaking voices |
-| `range` | For CECHAR v5 `sing`, inclusive `min` and `max` MIDI pitches from 0 to 127 |
+| Field            | Meaning                                                                    |
+|------------------|----------------------------------------------------------------------------|
+| `cfg_scale`      | Optional positive VoxCPM2 classifier-free guidance scale for that voice    |
+| `reference_text` | Optional non-empty transcript for the voice's reference audio              |
+| `display_name`   | Optional selector label. Voice keys remain the backend identifiers         |
+| `persona`        | Optional style/rule additions layered on the shared Persona metadata       |
+| `cesn`           | In CECHAR v5, required for `sing` and `null` for speaking voices           |
+| `range`          | For CECHAR v5 `sing`, inclusive `min` and `max` MIDI pitches from 0 to 127 |
 
 Use `CEVoice.voice_display_name(voice: str) -> str` to read an optional label
 without changing the key that backends and APIs use to select the voice. It
@@ -170,18 +170,18 @@ bundle.voice_display_name("balanced")
 
 Supported `persona` fields are:
 
-| Field | Meaning |
-| --- | --- |
-| `persona.identity.name` | Character name, taking precedence over top-level `name` for character naming |
-| `persona.identity.age` | Optional age text |
-| `persona.identity.gender` | Optional gender text |
-| `persona.identity.profile` | Optional profile text |
-| `persona.profile` | Optional profile text fallback |
-| `persona.speaking_style` | Optional one-string speaking style summary |
-| `persona.boundaries` | Optional string or list of strings describing constraints |
-| `persona.prompt_rules` | Optional string or list of strings with behavioral rules |
-| `persona.example_dialogue` | Optional string or list of strings with example dialogue |
-| `persona.style.*` | Optional style values for `warmth`, `directness`, `humor`, `detail`, `formality`, `enthusiasm` |
+| Field                      | Meaning                                                                                        |
+|----------------------------|------------------------------------------------------------------------------------------------|
+| `persona.identity.name`    | Character name, taking precedence over top-level `name` for character naming                   |
+| `persona.identity.age`     | Optional age text                                                                              |
+| `persona.identity.gender`  | Optional gender text                                                                           |
+| `persona.identity.profile` | Optional profile text                                                                          |
+| `persona.profile`          | Optional profile text fallback                                                                 |
+| `persona.speaking_style`   | Optional one-string speaking style summary                                                     |
+| `persona.boundaries`       | Optional string or list of strings describing constraints                                      |
+| `persona.prompt_rules`     | Optional string or list of strings with behavioral rules                                       |
+| `persona.example_dialogue` | Optional string or list of strings with example dialogue                                       |
+| `persona.style.*`          | Optional style values for `warmth`, `directness`, `humor`, `detail`, `formality`, `enthusiasm` |
 
 Each voice may provide its own `persona` object using `speaking_style`,
 `boundaries`, `prompt_rules`, `example_dialogue`, and `style.*`. These values

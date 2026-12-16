@@ -6,11 +6,11 @@ engine accepts text or audio.
 
 ## Modes
 
-| Mode | Text route | Typical use |
-| --- | --- | --- |
-| `performance` | Text goes directly to the TTS queue. | Speech-only applications and deterministic playback. |
-| `converse` | Text goes to Persona, whose response is spoken through the same queue. | Character conversation, memory, vision, and talkback. |
-| `agent` | Persona plans, selects a registered tool, executes it under policy, and responds. | Bounded local tasks with typed tool calls and approvals. |
+| Mode          | Text route                                                                        | Typical use                                              |
+|---------------|-----------------------------------------------------------------------------------|----------------------------------------------------------|
+| `performance` | Text goes directly to the TTS queue.                                              | Speech-only applications and deterministic playback.     |
+| `converse`    | Text goes to Persona, whose response is spoken through the same queue.            | Character conversation, memory, vision, and talkback.    |
+| `agent`       | Persona plans, selects a registered tool, executes it under policy, and responds. | Bounded local tasks with typed tool calls and approvals. |
 
 Set the mode in YAML:
 

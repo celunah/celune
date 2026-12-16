@@ -20,16 +20,16 @@ class Greeting(CeluneExtension):
 
 The base class exposes `name`, state, and these helpers:
 
-| Helper | Purpose |
-| --- | --- |
-| `log(message, severity)` | Write to Celune's log stream. |
-| `say(text, save=True, display_text=None)` | Queue speech through the normal pipeline. |
-| `think(text)` | Submit a Persona turn. |
-| `play(path, keep=False, volume=1.0)` | Queue a sound effect. |
-| `status(message, severity)` | Update UI/runtime status. |
-| `set_voice(name)` | Change the active voice. |
-| `with_backend(name)` | Temporarily use a backend in a context manager. |
-| `with_cevoice(bundle)` | Temporarily use a character/voice pack. |
+| Helper                                    | Purpose                                         |
+|-------------------------------------------|-------------------------------------------------|
+| `log(message, severity)`                  | Write to Celune's log stream.                   |
+| `say(text, save=True, display_text=None)` | Queue speech through the normal pipeline.       |
+| `think(text)`                             | Submit a Persona turn.                          |
+| `play(path, keep=False, volume=1.0)`      | Queue a sound effect.                           |
+| `status(message, severity)`               | Update UI/runtime status.                       |
+| `set_voice(name)`                         | Change the active voice.                        |
+| `with_backend(name)`                      | Temporarily use a backend in a context manager. |
+| `with_cevoice(bundle)`                    | Temporarily use a character/voice pack.         |
 
 ## Context and registration
 

@@ -46,15 +46,15 @@ into JSON. A zero-size frame marks the end of a binary collection.
 
 Control packets use these fields:
 
-| Field | Meaning |
-| --- | --- |
+| Field           | Meaning                                                                          |
+|-----------------|----------------------------------------------------------------------------------|
 | `cedts_version` | Two-element `[major, minor]` protocol version, negotiated per worker connection. |
-| `kind` | Packet kind. |
-| `message_id` | Unique ID for a request/event. |
-| `reply_to` | Message ID being answered, when applicable. |
-| `operation` | Operation or lifecycle verb. |
-| `data` | JSON-compatible typed value. |
-| `payloads` | Named binary descriptors. |
+| `kind`          | Packet kind.                                                                     |
+| `message_id`    | Unique ID for a request/event.                                                   |
+| `reply_to`      | Message ID being answered, when applicable.                                      |
+| `operation`     | Operation or lifecycle verb.                                                     |
+| `data`          | JSON-compatible typed value.                                                     |
+| `payloads`      | Named binary descriptors.                                                        |
 
 The packet kinds are `hello`, `hello_ack`, `ready`, `request`, `response`,
 `event`, `callback`, `progress`, `cancel`, `cancel_ack`, `error`, `ping`,
@@ -68,10 +68,10 @@ After a successful `load_model` request, a backend worker may send an `event`
 with operation `metadata` to the core. Its `data` object has exactly these
 fields:
 
-| Field | Meaning |
-| --- | --- |
-| `model` | Loaded model identifier. |
-| `type` | `native` or `gguf`, identifying the effective inference implementation. |
+| Field   | Meaning                                                                                                                                                           |
+|---------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `model` | Loaded model identifier.                                                                                                                                          |
+| `type`  | `native` or `gguf`, identifying the effective inference implementation.                                                                                           |
 | `quant` | `full` for BF16, `float` for FP16, `bnb_8bit` or `bnb_4bit` for Celune's native BitsAndBytes load, or the model's GGUF quantization type (for example, `Q4_K_M`). |
 
 The core validates these values, stores them on the remote backend proxy, and
@@ -87,16 +87,16 @@ as a stale-channel fallback for standalone or reconnecting clients.
 
 The update data has this layout:
 
-| Field | Meaning |
-| --- | --- |
-| `runtime_id` | Bound Celune runtime identity. |
-| `sequence` | Monotonic update number for that runtime. |
-| `emitted_at` | TUI monotonic emission timestamp. |
-| `resource_page` | Current shared resource-footer page. |
-| `theme_name` | Active Celune theme. |
-| `status_text` | Current status text. |
-| `status_severity` | Current status severity. |
-| `status_marquee_offset` | Current TUI marquee offset. |
+| Field                   | Meaning                                   |
+|-------------------------|-------------------------------------------|
+| `runtime_id`            | Bound Celune runtime identity.            |
+| `sequence`              | Monotonic update number for that runtime. |
+| `emitted_at`            | TUI monotonic emission timestamp.         |
+| `resource_page`         | Current shared resource-footer page.      |
+| `theme_name`            | Active Celune theme.                      |
+| `status_text`           | Current status text.                      |
+| `status_severity`       | Current status severity.                  |
+| `status_marquee_offset` | Current TUI marquee offset.               |
 
 The channel is intentionally separate from backend worker operations and does
 not expose a second public socket or permit arbitrary frontend commands.
@@ -206,17 +206,17 @@ The descriptor's sample rate is authoritative at the worker boundary.
 The protocol rejects oversized or deeply nested input before handing it to a
 backend. Current limits include:
 
-| Limit | Value |
-| --- | ---: |
-| Control frame | 1 MiB |
-| Binary frame | 8 MiB |
-| Aggregate payload collection | 64 MiB |
-| Payload descriptors/collections | 1,024 |
-| JSON depth | 64 |
-| String length | 1 MiB |
-| Array shape dimensions | 8 |
-| Shape dimension | 16 Mi elements |
-| Identifier length | 256 bytes |
+| Limit                           |          Value |
+|---------------------------------|---------------:|
+| Control frame                   |          1 MiB |
+| Binary frame                    |          8 MiB |
+| Aggregate payload collection    |         64 MiB |
+| Payload descriptors/collections |          1,024 |
+| JSON depth                      |             64 |
+| String length                   |          1 MiB |
+| Array shape dimensions          |              8 |
+| Shape dimension                 | 16 Mi elements |
+| Identifier length               |      256 bytes |
 
 These limits are part of the protocol safety boundary. A worker should return a
 typed protocol/payload error instead of attempting to allocate an unbounded
@@ -226,7 +226,7 @@ buffer.
 
 The worker allows one active request at a time. `generate_stream`, `convert`,
 and `call` can be cancelled through the cancellation path where the backend
-supports it. Progress packets are throttled to approximately 100 ms. Streaming
+supports it. Progress packets are throttled to approximately 100ms. Streaming
 outputs carry typed audio or backend-generation values and finish with a
 terminal response/event.
 

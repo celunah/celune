@@ -12,30 +12,30 @@ file, and `celune config edit` opens it in the system editor.
 
 ## Core settings
 
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `backend` | `null` | TTS or VC backend name. `null` lets the application choose its normal backend. A singing backend selected here is moved to the singing slot. |
-| `right_backend` | `null` | Optional singing backend for the right V-pipe slot. |
-| `inference_mode` | `native` | Use native model libraries or GGUF runtimes where supported. Takes effect after restarting Celune. |
-| `backend_options` | `qwen3.x_vector_only: false`, `soulxsinger.high_precision: true` | Constructor options passed only to the named backend. |
-| `commercial` | `false` | Declare commercial use. Celune then allows only models whose reviewed terms confirm commercial use. |
-| `quantize` | `true` | Try contract-approved native TTS quantization: INT8 on Ampere and FP8 on sm89 or newer, with BF16 recovery. Ming3 and supported audio.cpp TTS adapters select Q8_0 when enabled and BF16 otherwise. |
-| `quantize_kv_cache` | `true` | Store supported Persona, Qwen3, FireRedTTS3, and VoxCPM2 cache prefixes in INT8 on Ampere or FP8 on `sm89+`. Use `false` to keep their native cache dtype. |
-| `voice_bundle` | `default` | CEVOICE/CECHAR name or path. |
-| `log_level` | `info` | `info`, `verbose`, or `debug`. |
-| `locale` | `null` | Locale override. `null` uses system detection. |
-| `rpc.enabled` | `true` | Show Celune's activity through Discord Rich Presence. |
-| `rpc.show_utterances` | `true` | Show speech caption chunks in Rich Presence. |
-| `mode` | `performance` | `performance`, `converse`, or `agent`. The former `speak` name remains compatible. |
-| `vram` | `medium` | Model-size and memory preset: `low`, `medium`, `high`, or `xhigh`. Persona and standard agent models need `high`. Smart 8B-tier Persona models need `xhigh`. |
-| `headless` | `false` | Suppress the Textual interface. |
-| `theme` | `dark` | `dark` or `light`. A pack can supply its own accent colors. |
-| `use_normalizer` | `false` | Enable the optional text normalizer. |
-| `captions` | `false` | Enable IPA forced alignment for speech caption timing. |
-| `ipa` | `false` | Enable IPA-oriented text handling where supported. |
-| `audio_api` | `null` | Explicit sounddevice host API. |
-| `input_device` | `null` | Input device index/name. |
-| `output_device` | `null` | Output device index/name. |
+| Key                   | Default                                                          | Meaning                                                                                                                                                                                             |
+|-----------------------|------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `backend`             | `null`                                                           | TTS or VC backend name. `null` lets the application choose its normal backend. A singing backend selected here is moved to the singing slot.                                                        |
+| `right_backend`       | `null`                                                           | Optional singing backend for the right V-pipe slot.                                                                                                                                                 |
+| `inference_mode`      | `native`                                                         | Use native model libraries or GGUF runtimes where supported. Takes effect after restarting Celune.                                                                                                  |
+| `backend_options`     | `qwen3.x_vector_only: false`, `soulxsinger.high_precision: true` | Constructor options passed only to the named backend.                                                                                                                                               |
+| `commercial`          | `false`                                                          | Declare commercial use. Celune then allows only models whose reviewed terms confirm commercial use.                                                                                                 |
+| `quantize`            | `true`                                                           | Try contract-approved native TTS quantization: INT8 on Ampere and FP8 on sm89 or newer, with BF16 recovery. Ming3 and supported audio.cpp TTS adapters select Q8_0 when enabled and BF16 otherwise. |
+| `quantize_kv_cache`   | `true`                                                           | Store supported Persona, Qwen3, FireRedTTS3, and VoxCPM2 cache prefixes in INT8 on Ampere or FP8 on `sm89+`. Use `false` to keep their native cache dtype.                                          |
+| `voice_bundle`        | `default`                                                        | CEVOICE/CECHAR name or path.                                                                                                                                                                        |
+| `log_level`           | `info`                                                           | `info`, `verbose`, or `debug`.                                                                                                                                                                      |
+| `locale`              | `null`                                                           | Locale override. `null` uses system detection.                                                                                                                                                      |
+| `rpc.enabled`         | `true`                                                           | Show Celune's activity through Discord Rich Presence.                                                                                                                                               |
+| `rpc.show_utterances` | `true`                                                           | Show speech caption chunks in Rich Presence.                                                                                                                                                        |
+| `mode`                | `performance`                                                    | `performance`, `converse`, or `agent`. The former `speak` name remains compatible.                                                                                                                  |
+| `vram`                | `medium`                                                         | Model-size and memory preset: `low`, `medium`, `high`, or `xhigh`. Persona and standard agent models need `high`. Smart 8B-tier Persona models need `xhigh`.                                        |
+| `headless`            | `false`                                                          | Suppress the Textual interface.                                                                                                                                                                     |
+| `theme`               | `dark`                                                           | `dark` or `light`. A pack can supply its own accent colors.                                                                                                                                         |
+| `use_normalizer`      | `false`                                                          | Enable the optional text normalizer.                                                                                                                                                                |
+| `captions`            | `false`                                                          | Enable IPA forced alignment for speech caption timing.                                                                                                                                              |
+| `ipa`                 | `false`                                                          | Enable IPA-oriented text handling where supported.                                                                                                                                                  |
+| `audio_api`           | `null`                                                           | Explicit sounddevice host API.                                                                                                                                                                      |
+| `input_device`        | `null`                                                           | Input device index/name.                                                                                                                                                                            |
+| `output_device`       | `null`                                                           | Output device index/name.                                                                                                                                                                           |
 
 `backend`, `right_backend`, `voice_bundle`, `mode`, and `inference_mode` are
 settings that most directly change runtime behavior. Backend-specific settings
@@ -212,15 +212,15 @@ youtube:
   extractor_args: []
 ```
 
-| Key | Values | Purpose |
-| --- | --- | --- |
-| `youtube.cookies_file` | Path or `null` | Netscape-format cookies file. |
-| `youtube.cookies_from_browser` | Browser selector or `null` | Read cookies from a local browser, for example `chrome` or `edge`. |
-| `youtube.po_token` | Token spec or list | Passes one or more `yt-dlp` PO-token specs, such as `web.gvs+TOKEN`. |
-| `youtube.player_client` | Client name or list | Selects YouTube clients such as `web_embedded`. |
-| `youtube.js_runtimes` | Runtime spec or list | Enables runtimes such as `deno` or `node:C:/path/node.exe`. |
-| `youtube.remote_components` | Component or list | Allows components such as `ejs:npm` when supported by the runtime. |
-| `youtube.extractor_args` | List of `IE_KEY:ARGS` values | Supplies advanced `yt-dlp` extractor arguments. |
+| Key                            | Values                       | Purpose                                                              |
+|--------------------------------|------------------------------|----------------------------------------------------------------------|
+| `youtube.cookies_file`         | Path or `null`               | Netscape-format cookies file.                                        |
+| `youtube.cookies_from_browser` | Browser selector or `null`   | Read cookies from a local browser, for example `chrome` or `edge`.   |
+| `youtube.po_token`             | Token spec or list           | Passes one or more `yt-dlp` PO-token specs, such as `web.gvs+TOKEN`. |
+| `youtube.player_client`        | Client name or list          | Selects YouTube clients such as `web_embedded`.                      |
+| `youtube.js_runtimes`          | Runtime spec or list         | Enables runtimes such as `deno` or `node:C:/path/node.exe`.          |
+| `youtube.remote_components`    | Component or list            | Allows components such as `ejs:npm` when supported by the runtime.   |
+| `youtube.extractor_args`       | List of `IE_KEY:ARGS` values | Supplies advanced `yt-dlp` extractor arguments.                      |
 
 Use either `cookies_file` or `cookies_from_browser`. When both are present,
 Celune uses `cookies_file`. Keep cookie files and PO tokens private. Browser

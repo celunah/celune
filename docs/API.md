@@ -32,11 +32,11 @@ returns the generated or configured key to Python integrations.
 
 Choose `api.access` to control where Celune listens:
 
-| Value | Listener | Reach |
-| --- | --- | --- |
-| `same_machine` | `127.0.0.1` | Programs and browsers on this computer. |
-| `same_network` | `0.0.0.0` | Other devices that can reach this computer on the local network. |
-| `everyone` | `127.0.0.1` plus `cloudflared` | A temporary public Cloudflare Quick Tunnel. |
+| Value          | Listener                       | Reach                                                            |
+|----------------|--------------------------------|------------------------------------------------------------------|
+| `same_machine` | `127.0.0.1`                    | Programs and browsers on this computer.                          |
+| `same_network` | `0.0.0.0`                      | Other devices that can reach this computer on the local network. |
+| `everyone`     | `127.0.0.1` plus `cloudflared` | A temporary public Cloudflare Quick Tunnel.                      |
 
 The `same_network` mode may need a host-firewall rule for local devices. Router
 port forwarding is needed only if you also want to reach that listener from
@@ -99,31 +99,31 @@ api_key = key_file.read_text(encoding="utf-8").strip()
 
 ## Endpoints
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET` | `/v1` | Return Celune's current status. |
-| `GET` | `/v1/version` | Return the running Celune version. |
-| `GET` | `/` | Redirect to the mounted WebUI at `/ui/`. |
-| `GET` | `/ui/` | Load the mounted WebUI. |
-| `GET` | `/ui/key` | Show the API-key prompt when authentication is enabled. |
-| `POST` | `/ui/key` | Exchange the API key for a browser WebUI session. |
-| `POST` | `/v1/think` | Ask Celune to think through Persona and reply asynchronously through the application's normal speech pipeline. |
-| `POST` | `/v1/speak` | Stream audio by default, or accept a job with `non_blocking: true`. |
-| `POST` | `/v1/audio/speech` | Accept the OpenAI audio speech request shape and return MP3, FLAC, or WAV. |
-| `POST` | `/v1/audio/transcriptions` | Transcribe an uploaded audio file with the current Persona Whisper model. |
-| `POST` | `/v1/chat/completions` | Generate a text completion with the current Persona LLM. |
-| `POST` | `/v1/speak/stream` | Return generated speech progressively as multipart FLAC or WAV chunks. |
-| `POST` | `/v1/sing` | Validate CESN, queue singing, and stream FLAC or WAV. |
-| `POST` | `/v1/speak/async` | Add speech to the bounded FIFO and return `202 Accepted` with a job ID. |
-| `GET` | `/v1/speak/jobs/{job_id}` | Poll an async speech job. Returns `202` while pending and its selected audio format when complete. |
-| `POST` | `/v1/speak/jobs/{job_id}/cancel` | Cancel a queued job or stop an active async speech job. |
-| `WebSocket` | `/events` | Subscribe to Celune's unified runtime event stream. |
-| `WebSocket` | `/v1/ws/tasks/{job_id}` | Replay and stream typed lifecycle events for an async speech job. |
-| `POST` | `/v1/voice` | Change the active voice. |
-| `POST` | `/v1/sfx` | Upload and play a sound effect. |
-| `POST` | `/v1/convert` | Upload audio for voice conversion in VC mode. |
-| `GET` | `/v1/models` | List OpenAI-compatible available models and Celune's consent catalog. |
-| `POST` | `/v1/models/consent` | Record consent for one exact model revision. |
+| Method      | Path                             | Description                                                                                                    |
+|-------------|----------------------------------|----------------------------------------------------------------------------------------------------------------|
+| `GET`       | `/v1`                            | Return Celune's current status.                                                                                |
+| `GET`       | `/v1/version`                    | Return the running Celune version.                                                                             |
+| `GET`       | `/`                              | Redirect to the mounted WebUI at `/ui/`.                                                                       |
+| `GET`       | `/ui/`                           | Load the mounted WebUI.                                                                                        |
+| `GET`       | `/ui/key`                        | Show the API-key prompt when authentication is enabled.                                                        |
+| `POST`      | `/ui/key`                        | Exchange the API key for a browser WebUI session.                                                              |
+| `POST`      | `/v1/think`                      | Ask Celune to think through Persona and reply asynchronously through the application's normal speech pipeline. |
+| `POST`      | `/v1/speak`                      | Stream audio by default, or accept a job with `non_blocking: true`.                                            |
+| `POST`      | `/v1/audio/speech`               | Accept the OpenAI audio speech request shape and return MP3, FLAC, or WAV.                                     |
+| `POST`      | `/v1/audio/transcriptions`       | Transcribe an uploaded audio file with the current Persona Whisper model.                                      |
+| `POST`      | `/v1/chat/completions`           | Generate a text completion with the current Persona LLM.                                                       |
+| `POST`      | `/v1/speak/stream`               | Return generated speech progressively as multipart FLAC or WAV chunks.                                         |
+| `POST`      | `/v1/sing`                       | Validate CESN, queue singing, and stream FLAC or WAV.                                                          |
+| `POST`      | `/v1/speak/async`                | Add speech to the bounded FIFO and return `202 Accepted` with a job ID.                                        |
+| `GET`       | `/v1/speak/jobs/{job_id}`        | Poll an async speech job. Returns `202` while pending and its selected audio format when complete.             |
+| `POST`      | `/v1/speak/jobs/{job_id}/cancel` | Cancel a queued job or stop an active async speech job.                                                        |
+| `WebSocket` | `/events`                        | Subscribe to Celune's unified runtime event stream.                                                            |
+| `WebSocket` | `/v1/ws/tasks/{job_id}`          | Replay and stream typed lifecycle events for an async speech job.                                              |
+| `POST`      | `/v1/voice`                      | Change the active voice.                                                                                       |
+| `POST`      | `/v1/sfx`                        | Upload and play a sound effect.                                                                                |
+| `POST`      | `/v1/convert`                    | Upload audio for voice conversion in VC mode.                                                                  |
+| `GET`       | `/v1/models`                     | List OpenAI-compatible available models and Celune's consent catalog.                                          |
+| `POST`      | `/v1/models/consent`             | Record consent for one exact model revision.                                                                   |
 
 `/v1/sing` uses the same `content`, optional `save`, `response_format`, and
 `pause` fields as `/v1/speak`. It requires a loaded singing runtime and valid
@@ -181,6 +181,9 @@ The JSON models are intentionally small:
 `pause` defaults to `0.0` seconds. `pause` must be a finite non-negative
 number, not a boolean. The supported formats are `flac` and `wav`.
 `ThinkRequest` has `content`. `VoiceRequest` has `voice_name`.
+
+Optional `speed` overrides the speech or singing speed for that request,
+from 0.25 to 4.0, without changing the configured default.
 
 Synchronous speech returns `audio/flac` or `audio/wav` according to
 `response_format`. Audio is encoded as signed 24-bit PCM at 48 kHz. Set
@@ -512,7 +515,7 @@ events
 so clients may connect after speech has already started, then streams live
 events:
 
-```json
+```json lines
 {"task_id":"...","event":"started","status":"running"}
 {"task_id":"...","event":"progress","status":"running","current":1.0}
 {"task_id":"...","event":"log","status":"running","message":"Generating"}

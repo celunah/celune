@@ -9,11 +9,11 @@ wizard, and validation before installing a character.
 Run commands from the repository root after completing the normal
 [installation](../getting-started/installation.md).
 
-| Option | Output contract |
-| --- | --- |
-| `--format-version 3` | Legacy CECHAR v3. The default for compatibility. |
+| Option               | Output contract                                              |
+|----------------------|--------------------------------------------------------------|
+| `--format-version 3` | Legacy CECHAR v3. The default for compatibility.             |
 | `--format-version 4` | Indexed CECHAR v4 with speaking voices and Persona metadata. |
-| `--format-version 5` | Indexed CECHAR v5 with optional reserved `sing` reference. |
+| `--format-version 5` | Indexed CECHAR v5 with optional reserved `sing` reference.   |
 
 All modes write `<bundle_name>.cevoice` in the current directory. The extension
 does not determine the CECHAR generation. See the canonical

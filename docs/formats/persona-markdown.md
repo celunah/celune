@@ -9,14 +9,14 @@ model.
 
 Only these top-level files are recognized:
 
-| File | Intended content |
-| --- | --- |
-| `identity.md` | Name, profile, age/gender text, and identity continuity. |
-| `soul.md` | Shared continuity, values, and relationship guidance. |
-| `personality.md` | Personality traits and general behavior. |
+| File              | Intended content                                          |
+|-------------------|-----------------------------------------------------------|
+| `identity.md`     | Name, profile, age/gender text, and identity continuity.  |
+| `soul.md`         | Shared continuity, values, and relationship guidance.     |
+| `personality.md`  | Personality traits and general behavior.                  |
 | `speech_style.md` | Sentence rhythm, hesitation, brevity, and delivery style. |
-| `boundaries.md` | Safety, role, and character boundaries. |
-| `examples.md` | Example dialogue and response patterns. |
+| `boundaries.md`   | Safety, role, and character boundaries.                   |
+| `examples.md`     | Example dialogue and response patterns.                   |
 
 An empty optional file can be omitted. The v4/v5 manifest stores only safe file
 names. Byte offsets and lengths live in the binary jump table.

@@ -11,12 +11,12 @@ RTX 30-series-or-newer GPU, while CPU-only operation is supported for the Mini
 backend. VRAM presets name the minimum total GPU capacity and reserve 2 GiB for
 the system and other GPU users:
 
-| Preset | Total VRAM | Celune budget |
-| --- | ---: | ---: |
-| `low` | 6 GB | 4 GiB |
-| `medium` | 8 GB | 6 GiB |
-| `high` | 12 GB | 10 GiB |
-| `xhigh` | 16 GB or more | 14 GiB or more |
+| Preset   | Total VRAM |   Allocated budget |
+|----------|-----------:|-------------------:|
+| `low`    |       6 GB |              4 GiB |
+| `medium` |       8 GB |              6 GiB |
+| `high`   |      12 GB |             10 GiB |
+| `xhigh`  | All memory | All memory - 2 GiB |
 
 An unprofiled hardware/model combination is allowed to start with a warning that
 it may not work on that hardware. A confirmed profile that exceeds the budget
@@ -148,12 +148,12 @@ headless console while setup is still running.
 
 These variables are useful for diagnostics and deployment:
 
-| Variable | Effect |
-| --- | --- |
-| `CELUNE_LOG_LEVEL` | Initial log level: `info`, `verbose`, or `debug`. |
-| `CELUNE_BACKEND` | Overrides the configured backend name. |
-| `CELUNE_HEADLESS` | Overrides `headless`. Enabled values start without Textual. |
-| `CELUNE_API_TOKEN` | Supplies the API key as a bearer token when config does not contain one. |
-| `CELUNE_LAUNCHER` | Marks a launch as owned by the Celune launcher. |
-| `CELUNE_THEME` | Overrides the selected UI theme. |
+| Variable                | Effect                                                                               |
+|-------------------------|--------------------------------------------------------------------------------------|
+| `CELUNE_LOG_LEVEL`      | Initial log level: `info`, `verbose`, or `debug`.                                    |
+| `CELUNE_BACKEND`        | Overrides the configured backend name.                                               |
+| `CELUNE_HEADLESS`       | Overrides `headless`. Enabled values start without Textual.                          |
+| `CELUNE_API_TOKEN`      | Supplies the API key as a bearer token when config does not contain one.             |
+| `CELUNE_LAUNCHER`       | Marks a launch as owned by the Celune launcher.                                      |
+| `CELUNE_THEME`          | Overrides the selected UI theme.                                                     |
 | `CELUNE_AGENT_FS_TOOLS` | Overrides `agent.fs_tools` for the agent's unsandboxed filesystem and process tools. |

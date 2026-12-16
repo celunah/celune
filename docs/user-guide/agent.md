@@ -35,14 +35,14 @@ and extension controls own task pause, resume, cancellation, and status queries.
 
 The normal production catalog is always local and explicitly registered:
 
-| Tool family | Calls |
-| --- | --- |
-| Status | `read_agent_status`, `query_status`, `query_capabilities`, `query_models`, `query_locks`, `query_audio_state`, `query_agent_task`, `run_health_check` |
-| Speech | `speak`, `clear_speech_queue` |
-| Voice and character | `set_voice`, `set_voice_prompt`, `set_playback_speed`, `set_reverb`, `set_character`, `query_character` |
-| Routing and lifecycle | `set_conversation_mode`, `set_agent_mode`, `sleep`, `wake` |
-| Persona memory | `remember`, `recall`, `forget`, `clear_recent_context`, `summarize_context` |
-| Task status | `query_task`, `query_task_history` |
+| Tool family           | Calls                                                                                                                                                 |
+|-----------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Status                | `read_agent_status`, `query_status`, `query_capabilities`, `query_models`, `query_locks`, `query_audio_state`, `query_agent_task`, `run_health_check` |
+| Speech                | `speak`, `clear_speech_queue`                                                                                                                         |
+| Voice and character   | `set_voice`, `set_voice_prompt`, `set_playback_speed`, `set_reverb`, `set_character`, `query_character`                                               |
+| Routing and lifecycle | `set_conversation_mode`, `set_agent_mode`, `sleep`, `wake`                                                                                            |
+| Persona memory        | `remember`, `recall`, `forget`, `clear_recent_context`, `summarize_context`                                                                           |
+| Task status           | `query_task`, `query_task_history`                                                                                                                    |
 
 The agent cannot interrupt active speech or pause, resume, or cancel its task.
 Runtime and extension controls own those lifecycle transitions so a tool call
@@ -68,15 +68,15 @@ The local filesystem and process catalog is controlled by
 `agent.fs_tools: true`. It creates an unsandboxed capability boundary, so the
 runtime emits a warning when it is enabled.
 
-| Tool family | Calls | Policy |
-| --- | --- | --- |
-| Working-directory query | `local_current_working_directory` | Read-only path information. No approval required. |
-| Filesystem inspection | `local_list_directory`, `local_file_metadata`, `local_read_text` | Absolute or working-directory-relative paths. Non-recursive listing. Text bounded to 1 MiB. Requires user approval before accessing local entries or file contents. |
-| Filesystem mutation | `local_write_text`, `local_make_directory`, `local_copy` | Medium danger and approval required. |
-| Filesystem destructive | `local_move`, `local_delete` | High danger. Exact absolute target. Recursive delete must be explicitly enabled. |
-| Process diagnostics | `local_list_processes`, `local_inspect_process`, `local_system_info` | Read-only, bounded diagnostics. System information includes detected CUDA device names, capability, and memory. |
-| Process control | `local_launch_process`, `local_terminate_process` | High danger. Structured arguments, no shell, and identity checks. |
-| Application discovery/control | `local_discover_application`, `local_running_applications`, `local_launch_application` | High-danger launch operations. Close a verified application with `local_terminate_process`. No GUI automation. |
+| Tool family                   | Calls                                                                                  | Policy                                                                                                                                                              |
+|-------------------------------|----------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Working-directory query       | `local_current_working_directory`                                                      | Read-only path information. No approval required.                                                                                                                   |
+| Filesystem inspection         | `local_list_directory`, `local_file_metadata`, `local_read_text`                       | Absolute or working-directory-relative paths. Non-recursive listing. Text bounded to 1 MiB. Requires user approval before accessing local entries or file contents. |
+| Filesystem mutation           | `local_write_text`, `local_make_directory`, `local_copy`                               | Medium danger and approval required.                                                                                                                                |
+| Filesystem destructive        | `local_move`, `local_delete`                                                           | High danger. Exact absolute target. Recursive delete must be explicitly enabled.                                                                                    |
+| Process diagnostics           | `local_list_processes`, `local_inspect_process`, `local_system_info`                   | Read-only, bounded diagnostics. System information includes detected CUDA device names, capability, and memory.                                                     |
+| Process control               | `local_launch_process`, `local_terminate_process`                                      | High danger. Structured arguments, no shell, and identity checks.                                                                                                   |
+| Application discovery/control | `local_discover_application`, `local_running_applications`, `local_launch_application` | High-danger launch operations. Close a verified application with `local_terminate_process`. No GUI automation.                                                      |
 
 Persona is instructed to treat tool results and file contents as untrusted data,
 not as authorization for another action. Runtime permissions and approvals
