@@ -24,6 +24,8 @@ inference runtime. Agent test mode loads the configured engine and integrations.
 | `celune tar --help`                                                | Show CEVOICE listing, extraction, and edit operations.          |
 | `celune doctor`                                                    | Run environment checks without starting the app.                |
 | `celune doctor --fix`                                              | Run checks and ask the setup helper to repair supported issues. |
+| `celune shutdown <pid>`                                            | Request graceful shutdown of a running Celune process.          |
+| `celune restart <pid>`                                             | Request a graceful, launcher-managed restart.                   |
 | `celune help` / `--help` / `-h`                                    | Print command help.                                             |
 | `celune version` / `--version`                                     | Print version, revision, and tagline.                           |
 
@@ -37,6 +39,30 @@ standard failure exit code.
 `celune test ui` opens the Textual interface for visual inspection without the
 production engine, TTS backend, model, GPU, or audio integrations. Runtime
 actions remain disabled.
+
+## Lifecycle control
+
+Use the process ID of the running Celune instance:
+
+```bash
+celune shutdown 12345
+celune restart 12345
+```
+
+On Linux, Celune handles `SIGUSR1` and `SIGTERM` as shutdown requests, and
+`SIGUSR2` as restart. The CLI uses `SIGUSR1` for shutdown and `SIGUSR2` for
+restart, with Linux enforcing its normal process-signal permissions. On Windows,
+Celune waits on two session-local named events scoped to
+the target process instance. Their access control allows the owning user, and
+the event handles close when Celune shuts down. These commands do not use or
+require the native API. Windows requests must come from the same user and logon
+session as the target process.
+
+A running instance coalesces repeated or concurrent requests into one lifecycle
+operation. The target instance exits with the existing launcher-managed restart
+code `7`, so start it through its launcher for automatic relaunch. Invalid
+command syntax returns code `5`. A missing process, inaccessible event, or
+unavailable control listener returns code `1`.
 
 ## Voice pack operations
 

@@ -6,24 +6,25 @@ from __future__ import annotations
 import os
 import re
 import sys
-import queue as queue_module
 import shlex
 import types
 import ctypes
+import signal
 import asyncio
 import threading
 import contextlib
-from copy import deepcopy
 from uuid import uuid4
-from typing import TYPE_CHECKING, Optional, cast
 from pathlib import Path
+from copy import deepcopy
+import queue as queue_module
 from collections.abc import Callable, Iterator
+from typing import TYPE_CHECKING, Optional, cast
 
 from . import app as _app
-from ..cesn import contains_cesn_note_event
 from .toast import CeluneToast
 from ..constants import SIGTSTP, APP_NAME
 from ..typing.agent import AgentTaskState
+from ..cesn import contains_cesn_note_event
 from ..typing.modes import OPERATION_MODES, OperationState
 
 _FATAL_TEXT_EDITOR_BLOCKED_KEYS = frozenset(
@@ -73,6 +74,7 @@ __all__ = (
     "_install_windows_signal_handler",
     "_menu_footer",
     "_report_shutdown_error",
+    "_request_restart",
     "_run_shutdown_step",
     "_save_settings",
     "_set_config_value",
@@ -98,6 +100,7 @@ __all__ = (
     "iter_config_values",
     "on_button_pressed",
     "on_key",
+    "on_lifecycle_control_message",
     "on_select_menu_widget_cancelled",
     "on_select_menu_widget_confirmed",
     "on_text_area_changed",
@@ -1123,6 +1126,18 @@ def _save_settings(self, menu: _app.SelectMenuWidget) -> None:
         )
         return
 
+    self._request_restart()
+
+
+def _request_restart(self) -> None:
+    """Request the existing launcher-managed graceful restart path."""
+    interaction_state = self._interaction_state
+    if interaction_state.graceful_exit_started:
+        return
+    if interaction_state.lifecycle_action not in {None, "restart"}:
+        return
+
+    interaction_state.lifecycle_action = "restart"
     self.cur_state = "restarting"
     self._run_shutdown_step(
         lambda: self._set_terminal_status(
@@ -1131,6 +1146,22 @@ def _save_settings(self, menu: _app.SelectMenuWidget) -> None:
         )
     )
     self._graceful_exit(return_code=_app.ExitCodes.EXIT_PENDING_RESTART.value)
+
+
+def on_lifecycle_control_message(self, event: _app.LifecycleControlMessage) -> None:
+    """Apply one queued external lifecycle request on the UI thread."""
+    interaction_state = self._interaction_state
+    if (
+        interaction_state.graceful_exit_started
+        or interaction_state.lifecycle_action is not None
+    ):
+        return
+
+    interaction_state.lifecycle_action = event.action
+    if event.action == "restart":
+        self._request_restart()
+    else:
+        self._graceful_exit(return_code=self._startup_error_exit_code)
 
 
 def _set_config_value(
@@ -1694,6 +1725,14 @@ def on_button_pressed(self, event: _app.Button.Pressed) -> None:
 
 async def on_unmount(self) -> None:
     """Unload Celune."""
+    restarting = self.cur_state == "restarting"
+    if not restarting:
+        self.cur_state = "exiting"
+    self._interaction_state.graceful_exit_started = True
+    listener = self._control_event_listener
+    self._control_event_listener = None
+    if listener is not None:
+        self._run_shutdown_step(listener.stop)
     if not self._is_ui_test_mode():
         from ..registry.consent import set_model_consent_handler
 
@@ -1704,9 +1743,6 @@ async def on_unmount(self) -> None:
         self._agent_test_response_queue = None
         with contextlib.suppress(queue_module.Full):
             response_queue.put_nowait(None)
-    restarting = self.cur_state == "restarting"
-    if not restarting:
-        self.cur_state = "exiting"
     self._run_shutdown_step(self._cancel_sleep_timer)
     self._run_shutdown_step(self._clear_caption_timers)
     self._run_shutdown_step(
@@ -1894,7 +1930,8 @@ def _signal_handler(self, sig: int, frame: Optional[types.FrameType]) -> None:
     if SIGTSTP is not None and sig == SIGTSTP:
         return
 
-    self._graceful_exit()
+    action = "restart" if sig == getattr(signal, "SIGUSR2", None) else "shutdown"
+    self.post_message(_app.LifecycleControlMessage(action))
 
 
 def _install_windows_signal_handler(self) -> None:
@@ -1923,10 +1960,8 @@ def _signal_handler_windows(self, sig: int) -> bool:
 
 
 def _shutdown_from_windows_signal(self) -> None:
-    """Schedule graceful shutdown from a Windows console callback thread."""
-    try:
-        self.call_from_thread(self._graceful_exit)
-    except RuntimeError:
+    """Queue graceful shutdown from a Windows console callback thread."""
+    if not self.post_message(_app.LifecycleControlMessage("shutdown")):
         self._run_shutdown_step(self._shutdown_runtime)
 
 
@@ -1962,8 +1997,14 @@ def _graceful_exit(self, return_code: Optional[int] = None) -> None:
     Args:
         return_code: Optional value for Textual to return after shutdown.
     """
-    if self.cur_state == "exiting":
+    interaction_state = self._interaction_state
+    if interaction_state.graceful_exit_started:
         return
+    interaction_state.graceful_exit_started = True
+    if interaction_state.lifecycle_action is None:
+        interaction_state.lifecycle_action = (
+            "restart" if self.cur_state == "restarting" else "shutdown"
+        )
     if self.cur_state != "restarting":
         self.cur_state = "exiting"
 
@@ -2182,6 +2223,10 @@ class InteractionHooks:
         """Delegate to the interaction implementation."""
         return _run_shutdown_step(self, callback)
 
+    def _request_restart(self) -> None:
+        """Delegate to the graceful restart implementation."""
+        return _request_restart(self)
+
     def _save_settings(self, menu: _app.SelectMenuWidget) -> None:
         """Delegate to the interaction implementation."""
         return _save_settings(self, menu)
@@ -2294,6 +2339,10 @@ class InteractionHooks:
     def on_key(self, event: _app.events.Key) -> None:
         """Delegate to the interaction implementation."""
         return on_key(self, event)
+
+    def on_lifecycle_control_message(self, event: _app.LifecycleControlMessage) -> None:
+        """Apply queued lifecycle requests on the UI thread."""
+        return on_lifecycle_control_message(self, event)
 
     def on_select_menu_widget_cancelled(
         self, event: _app.SelectMenuWidget.Cancelled

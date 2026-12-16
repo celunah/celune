@@ -11,25 +11,20 @@ import platform
 import warnings
 import contextlib
 import subprocess
-from types import ModuleType, SimpleNamespace
-from typing import TYPE_CHECKING, NoReturn, Optional
-from pathlib import Path, PurePosixPath, PureWindowsPath
-from importlib import util, import_module
 from dataclasses import dataclass
 from collections.abc import Callable
+from importlib import util, import_module
+from types import ModuleType, SimpleNamespace
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import TYPE_CHECKING, Literal, NoReturn, Optional, cast
 
+from celune.i18n import string
+from celune.typing.common import Config
+from celune.terminal import set_terminal_status
 from celune import REVISION, __tagline__, __version__
 from celune.vcs import is_git_checkout, git_checkout_hint
-from celune.i18n import string
-from celune.paths import (
-    project_root,
-    runtime_root,
-    running_compiled,
-    migrate_legacy_app_data,
-    configure_huggingface_runtime,
-)
 from celune.config import config_log_level, normalize_log_level
-from celune.terminal import set_terminal_status
+from celune.exceptions import CEVoiceDependencyUnavailableError
 from celune.constants import (
     APP_NAME,
     APP_SLUG,
@@ -37,8 +32,13 @@ from celune.constants import (
     SUPPORTED_CUDA_VERSIONS,
     ExitCodes,
 )
-from celune.exceptions import CEVoiceDependencyUnavailableError
-from celune.typing.common import Config
+from celune.paths import (
+    project_root,
+    runtime_root,
+    running_compiled,
+    migrate_legacy_app_data,
+    configure_huggingface_runtime,
+)
 
 if TYPE_CHECKING:
     from celune.celune import Celune
@@ -1863,6 +1863,8 @@ def start(
                 )
                 headless_logging.startup_callback(string("cli.headless_entrypoints"))
                 ui_headless.run()
+                if ui_headless.return_code is not None:
+                    sys.exit(ui_headless.return_code)
             finally:
                 headless_logging.close()
         else:
@@ -2304,6 +2306,34 @@ def _print_help(program: str) -> None:
         print(string(key, program=program))
 
 
+def _handle_process_control(command: str, arguments: list[str], program: str) -> int:
+    """Send a graceful lifecycle request to a Celune process."""
+    if len(arguments) != 1:
+        print(string("cli.control_usage", program=program))
+        return EXIT_CODES.EXIT_UNKNOWN_ARGS.value
+
+    try:
+        pid = int(arguments[0])
+        if pid <= 0:
+            raise ValueError
+    except ValueError:
+        print(string("cli.control_usage", program=program))
+        return EXIT_CODES.EXIT_UNKNOWN_ARGS.value
+
+    try:
+        from celune.process_control import send_process_control
+
+        send_process_control(pid, cast(Literal["shutdown", "restart"], command))
+    except (OSError, ValueError) as exc:
+        print(
+            f"{string('cli.control_failed', action=command, app_name=APP_NAME, pid=pid)}: {exc}"
+        )
+        return EXIT_CODES.EXIT_FAILURE.value
+
+    print(string("cli.control_requested", action=command, app_name=APP_NAME, pid=pid))
+    return EXIT_CODES.EXIT_SUCCESS.value
+
+
 def main(argv: Optional[list[str]] = None) -> None:
     """Process arguments and perform an appropriate action.
 
@@ -2345,6 +2375,8 @@ def main(argv: Optional[list[str]] = None) -> None:
         from celune.cedts.worker import main as cedts_worker_main
 
         sys.exit(cedts_worker_main(args[1:]))
+    if args and args[0] in {"shutdown", "restart"}:
+        sys.exit(_handle_process_control(args[0], args[1:], resolved_argv[0]))
     if not args:
         start()
     elif args[0] in {"start", "run"}:
@@ -2410,6 +2442,14 @@ def main(argv: Optional[list[str]] = None) -> None:
             (
                 string("cli.help_start_command"),
                 string("cli.start_description", app_name=APP_NAME),
+            ),
+            (
+                string("cli.help_shutdown_command"),
+                string("cli.help_shutdown_description", app_name=APP_NAME),
+            ),
+            (
+                string("cli.help_restart_command"),
+                string("cli.help_restart_description", app_name=APP_NAME),
             ),
             (
                 string("cli.help_test_command"),

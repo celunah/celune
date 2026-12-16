@@ -8,9 +8,9 @@ import asyncio
 import logging
 import itertools
 import threading
-import queue as queue_module
 from pathlib import Path
 from io import TextIOWrapper
+import queue as queue_module
 from types import ModuleType
 from dataclasses import field, dataclass
 from collections.abc import Callable, Iterator, Awaitable
@@ -47,9 +47,9 @@ from textual import (
 )
 
 from .buttons import CeluneButton
-from .loading import CeluneLoadingScreen
 from .log import SelectableRichLog
 from ..i18n import string, tagged_string
+from .loading import CeluneLoadingScreen
 from ..typing.agent import AgentTaskState
 from ..typing.modes import OperationState
 from ..typing.registry import ModelMetadata
@@ -60,10 +60,11 @@ from ..watchdog import launcher_loss_requested
 from .compat import install_textual_timer_sleep
 from ..typing.config import AudioDeviceInfoValue
 from ..core.concurrency import run_in_daemon_thread
-from ..core.capabilities import speech_backend_capabilities
 from .terminal import SelectMenuOption, SelectMenuWidget
+from ..core.capabilities import speech_backend_capabilities
 from ..constants import BASE_SR, SIGTSTP, APP_NAME, ExitCodes
 from .theme import CELUNE_CSS, severity_color, with_brightness
+from ..process_control import LifecycleAction, WindowsControlEventListener
 from ..theme.defaults import default_theme_family, default_error_theme_family
 from ..typing.locks import (
     ComponentLockName,
@@ -937,6 +938,14 @@ class UILogMessage(Message):
         self.severity = severity
 
 
+class LifecycleControlMessage(Message):
+    """Deliver one external lifecycle request to the Textual thread."""
+
+    def __init__(self, action: LifecycleAction) -> None:
+        super().__init__()
+        self.action = action
+
+
 class ProgressLabel(Label):
     """Display playback time or general progress beside the progress bar."""
 
@@ -1083,6 +1092,8 @@ class CeluneUIInteractionState:
     border_pulse_widgets: dict[int, Widget] = field(default_factory=dict)
     runtime_shutdown_complete: bool = False
     runtime_shutdown_lock: threading.Lock = field(default_factory=threading.Lock)
+    lifecycle_action: Optional[LifecycleAction] = None
+    graceful_exit_started: bool = False
     tutorial_timers: list[Timer] = field(default_factory=list)
     vc_recording_buffered_frames: int = 0
     vc_recording_chunks: AudioChunks = field(default_factory=list)
@@ -1240,7 +1251,9 @@ class CeluneUI(
         self._test_completion_callback = test_completion_callback
         self._startup_dependency_help = startup_dependency_help
         self._runtime_intervals_started = False
+        self._process_control_enabled = False
         self._windows_signal_handler: Optional[Callable[[int], bool]] = None
+        self._control_event_listener: Optional[WindowsControlEventListener] = None
         self._active_menu: Optional[SelectMenuWidget] = None
         self._active_menu_overlay: Optional[SelectMenuOverlay] = None
         self._active_menu_kind: Optional[str] = None

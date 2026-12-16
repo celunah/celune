@@ -1023,6 +1023,7 @@ def run(
     """
     original_stderr = sys.__stderr__
     output_stream = self._prepare_terminal_output_stream()
+    self._process_control_enabled = True
 
     try:
         return _app.App.run(
@@ -1036,6 +1037,7 @@ def run(
             loop=loop,
         )
     finally:
+        self._process_control_enabled = False
         if output_stream is not None:
             sys.__stderr__ = original_stderr
             self._terminal_output_stream = None
@@ -1086,10 +1088,22 @@ def on_mount(self) -> None:
     """Prepare the UI and start deferred runtime initialization."""
     if os.name == "nt":
         self._install_windows_signal_handler()
+        if self._process_control_enabled:
+
+            def queue_control_request(action: _app.LifecycleAction) -> None:
+                self.post_message(_app.LifecycleControlMessage(action))
+
+            listener = _app.WindowsControlEventListener(queue_control_request)
+            listener.start()
+            self._control_event_listener = listener
     else:
         if _app.SIGTSTP is not None:
             signal.signal(_app.SIGTSTP, self._signal_handler)
         signal.signal(signal.SIGTERM, self._signal_handler)
+        for signal_name in ("SIGUSR1", "SIGUSR2"):
+            signum = getattr(signal, signal_name, None)
+            if signum is not None:
+                signal.signal(signum, self._signal_handler)
 
     self.set_interval(0.1, self._check_launcher_loss)
     self._debug_call_trace.sync_enabled()
