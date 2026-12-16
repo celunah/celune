@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterator
 from typing import Literal, Optional
 
 import numpy as np
+import pyrubberband as rb
 import soundfile as sf
 
 from ..constants import BASE_SR
@@ -89,6 +90,7 @@ def audio_bytes(
     chunks: SpeechStreamQueue,
     on_chunk: Optional[Callable[[int], None]] = None,
     output_format: Literal["flac", "wav", "mp3"] = "flac",
+    speed: float = 1.0,
 ) -> Iterator[bytes]:
     """Yield one encoded payload from queued 48 kHz stereo float32 chunks.
 
@@ -96,6 +98,7 @@ def audio_bytes(
         chunks: A queue of audio chunks.
         on_chunk: Optional callback invoked after each audio chunk is received.
         output_format: Container to use for the completed audio payload.
+        speed: Rubber Band speed for the completed waveform, applied in one pass.
 
     Returns:
         Iterator[bytes]: The audio chunk from the queue as raw bytes.
@@ -119,7 +122,11 @@ def audio_bytes(
             on_chunk(chunk_count)
 
     if audio_chunks:
-        yield audio_payload(np.concatenate(audio_chunks), output_format)
+        audio = np.concatenate(audio_chunks)
+        if speed != 1.0:
+            audio = rb.time_stretch(audio, BASE_SR, speed)
+            audio = np.ascontiguousarray(np.clip(audio, -1.0, 1.0), dtype=np.float32)
+        yield audio_payload(audio, output_format)
     else:
         yield audio_payload(np.empty((0, 2), dtype=np.float32), output_format)
 

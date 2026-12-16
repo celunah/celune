@@ -59,8 +59,11 @@ preinstallation desktop token, or another installed desktop voice, in that
 order. It never uses the Celune token as fallback. It also lets the native
 engine handle unsupported SAPI markup. The speed slider uses Celune's own speed
 processing. It maps the 21 SAPI settings to 0.80x through 1.20x in 0.02x
-increments, with 1.00x at the center. Rate applies to the next utterance and
-requires the updated Celune API as well as the DLL.
+increments, with 1.00x at the center. For this render-only route, Celune
+stretches the completed audio in one pass when Rubber Band is available, avoiding
+per-chunk speed artifacts. Rate applies to the next utterance and requires the
+updated Celune API as well as the DLL. The authenticated loopback hook is
+excluded from the API-client rate quota, as described in the [REST API guide](../API.md).
 
 This is a desktop SAPI 5 integration. It does not intercept Narrator,
 OneCore, or apps that explicitly select a different voice. The Celune route
