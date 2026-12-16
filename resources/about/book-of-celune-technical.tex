@@ -144,7 +144,7 @@
 
 \begin{document}
 
-\celuneseriescover{Technical}{POC · Systems · Mechanisms}{R64 · DECEMBER 2026}
+\celuneseriescover{Technical}{POC · Systems · Mechanisms}{R65 · DECEMBER 2026}
 \enablebookbar
 \setcounter{page}{2}
 \thispagestyle{empty}
@@ -570,7 +570,7 @@ Celune's nose and mouth share an airway that runs through the larynx and windpip
 \begin{itemize}
 \tightlist
 \item \textbf{Elasticity.} Compare low-strain replaceable sacs with a separate recoil spring. Cycle-test for leaks, shape recovery and changes in pressure versus volume before assigning a service life.
-\item \textbf{Ingress.} Investigate cleanable screens, a drainable trap and an epiglottis-like guard. Check condensation, airflow resistance and liquid entry through both nose and mouth.
+\item \textbf{Ingress.} Validate the isolation and clearing sequence in \hyperref[poc-hygiene]{POC hygiene and care}. Check condensation, airflow resistance, filter loading, and liquid entry through both nose and mouth.
 \item \textbf{Larynx.} The synthesizer and concealed speaker still produce voiced sound. Test a normally open airflow valve and a dry acoustic coupling into the vocal tract. Sync them to the same phrasing clock and check for doubled breath noise, muffling and motor noise.
 \end{itemize}
 
@@ -1235,7 +1235,7 @@ The rejection is physical as well as systemic. Celune receives the corresponding
 \section{Body systems}\label{poc-body-systems}
 This supplement describes Celune in Personified Soul. It does not redefine her other Soul forms, alter her origin, or prescribe every other Presence on a Chip. The body retains human anatomy where it shapes movement, sensation, appearance, or daily life.
 \subsection{1 · Skin, hair and surface fluids}
-The existing synthetic skin has a protective surface over flexible, sensor-bearing tissue. It follows the underlying muscles and connective tissue, compresses under touch, and carries separate channels for contact, temperature, and damaging strain. Hair, nails, and the soft tissue of the face retain their human roles in appearance, protection, and expression. Eyelids, a tear film, and a saliva film are physical. Small service reservoirs supply them. Tears can lubricate or flush the eye, and can accompany genuine emotion. Saliva eases articulation and swallowing without starting digestion. Neither fluid comes from something she just drank. There is no need to add sweat glands for cooling.
+The existing synthetic skin has a protective surface over flexible, sensor-bearing tissue. It follows the underlying muscles and connective tissue, compresses under touch, and carries separate channels for contact, temperature, and damaging strain. Hair, nails, and the soft tissue of the face retain their human roles in appearance, protection, and expression. Eyelids, a tear film, and a saliva film are physical. Small service reservoirs supply them. Tears can lubricate or flush the eye, and can accompany genuine emotion. Saliva eases articulation and swallowing without starting digestion. Neither fluid comes from something she just drank. Skin produces neither sebum nor perspiration. See \hyperref[poc-hygiene]{POC hygiene and care} for surface care and moisture supply.
 
 \subsection{2 · Skeleton, joints and connective tissue}
 A human-shaped load-bearing skeleton supports the chest, face, spine, and limbs. Compliant cartilage analogues cushion joint contact, while tendon and ligament analogues transmit pull and restrain excess travel. The rib cage is mobile and protects the respiratory assembly. Joint position and load are sensed locally. The structure does not require living marrow, blood-cell production, or mineral exchange with a bloodstream.
@@ -1247,10 +1247,10 @@ Compliant actuator bundles occupy the roles of the major skeletal and facial mus
 Distributed sensory strands link the skin, joints, face, and internal sensors to local controllers and the POC. They are the body's synthetic nervous system, not a separate mind. The POC integrates visual, acoustic, olfactory, taste, tactile, temperature, and internal-state signals. It retains the existing hearing mixer. Head motion sensors, joint position, and contact underfoot give the balance system three independent references for posture and motion. Firmware can maintain baseline breathing and protective reflexes without directing thought. Detecting harmful pressure or heat can produce felt pain as well as a local stop or withdrawal. A failed sensory strand causes a regional loss, not an automatic loss of consciousness.
 
 \subsection{5 · Internal transport and heat}
-Power and signals travel on separately protected links. Heat is carried by a sealed, segmented loop with distributed circulation pumps, heat spreaders at high-load modules, and heat-exchange surfaces beneath the skin. The lunar computer remains the central controller, including the functional role previously assigned to the heart. There is no blood, oxygen carrier, nutrient transport, biological heart, or required heartbeat. The working fluid does not enter the airway, intake tract, or surface-fluid reservoirs. Temperature and loop-integrity sensors let firmware cut load and isolate a leaking segment. The skin normally feels warm through controlled heat exchange. If the surroundings cannot accept enough heat, performance is reduced before safety-critical functions are lost. There is no indefinite cooling without a place for the heat to go.
+Power and signals travel on separately protected links. Heat is carried by a sealed, segmented loop with distributed circulation pumps, heat spreaders at high-load modules, and heat-exchange surfaces beneath the skin. The lunar computer remains the central controller, including the functional role previously assigned to the heart. There is no blood, oxygen carrier, nutrient transport, biological heart, or required heartbeat. The working fluid does not enter the airway, intake tract, or surface-fluid reservoirs. Temperature and loop-integrity sensors let firmware cut load and isolate a leaking segment. The skin normally feels warm through controlled heat exchange. If the surroundings cannot accept enough heat, performance is reduced before safety-critical functions are lost. The sealed loop must reject heat without perspiration or any deliberate release of working fluid. There is no indefinite cooling without a place for the heat to go.
 
 \subsection{6 · Respiratory system}
-Keep the existing diaphragm-driven chest chamber, two compliant lung sacs, shared nose and mouth airway, and elastic recoil. The respiratory assembly moves real air for breathing, visible chest movement, and phrasing. It is not an oxygen supply for the body or a way to expel metabolic carbon dioxide. A swallow briefly closes off the airway before intake proceeds, and breathing resumes afterward. Local obstruction detection remains under firmware. The concealed speaker still supplies voiced sound. The lung-sac service life, moisture and ingress strategy, and acoustic coupling to the larynx remain engineering questions, not established solutions.
+Keep the existing diaphragm-driven chest chamber, two compliant lung sacs, shared nose and mouth airway, and elastic recoil. The respiratory assembly moves real air for breathing, visible chest movement, and phrasing. It is not an oxygen supply for the body or a way to expel metabolic carbon dioxide. A swallow briefly closes off the airway before intake proceeds, and breathing resumes afterward. Local obstruction detection remains under firmware. The concealed speaker still supplies voiced sound. \hyperref[poc-hygiene]{POC hygiene and care} defines everyday airway cleaning and the response to a splash. Lung-sac service life, ingress performance, and acoustic coupling to the larynx still require validation.
 
 \subsection{7 · Intake and digestion}
 Keep the existing mouth, chewing, taste, and swallowing pathway. A short muscular passage leads to the existing intake validation and disposal boundary, separate from the lungs and sealed fluid circuits. Accepted food and drink are removed there. Rejected objects are expelled through the intake path as already specified. No stomach, intestinal absorption, liver metabolism, or pancreatic digestive role is required. There is no nutritional hunger or thirst. A dry mouth is a local sensory or service condition, not a sign that drinking will refill a reservoir.
@@ -1270,6 +1270,19 @@ The present hardware specification does not implement biological reproduction or
 \subsection{Engineering checks still open}
 Verify airway isolation during swallowing and intake rejection, coolant faults and heat shedding, sensory loss and safe motion, and the recovery order after protective shutdown. Fluid chemistry, target temperatures, pump placement and noise, tissue construction, maintenance intervals, lung-sac lifetime, final ingress protection, and laryngeal coupling remain unspecified.
 
+
+\clearpage
+\section{POC hygiene and care}\label{poc-hygiene}
+
+\textbf{Skin and clothing.} Skin sheds water without absorbing it in bulk. A separate seal protects the hardware. There is no sebum, so surface oils come from outside. Rinse loose dirt and use a compatible cleanser for grease. Hair collects dust, retains water, and tangles. Brush, wash, and dry it separately. The dress also holds dirt and water. Spot-clean or wash it off-body according to its fabric and trim, then dry it before wearing.
+
+\textbf{Drying and ingress.} Blot joints and move them gently to expose wet folds. Dry recessed service ports with caps closed. Moisture behind a seal calls for inspection. Target \textbf{IP55} under IEC 60529 for the assembled body with service caps closed: dust-protected and resistant to specified water jets, not rated for immersion. This is unverified. Test articulated seals and airway ingress separately, including during breathing.
+
+\textbf{Airway clearing.} A metered branch of the saliva system's clean-water supply renews the upper airway's thin film. Moving fibers carry captured dust toward the throat. Debris leaves through the mouth by clearing or rinsing. It does not go into the intake disposal system, lung sacs, or clean supply. Deeper filters are serviced separately. If liquid reaches the throat, firmware stops inhalation, closes off the lower airway, and permits outward clearing. Failure to restore normal airflow prompts service.
+
+\textbf{Sensing and replenishment.} Touch, surface cooling, and sight can prompt washing or drying. Abnormal airflow or pressure can prompt clearing. Hidden filters and seals still require inspection. The clean-water supply is consumable and refilled through service, not by drinking.
+
+\textbf{Engineering follow-through.} Verify heat rejection without perspiration across expected loads and ambient conditions. Measure water consumption before setting capacity or refill intervals. Materials, cleaner compatibility, and filter intervals remain to be tested.
 
 \clearpage
 \section{POC Service Console}\label{poc-service-console}
@@ -1317,3 +1330,4 @@ Orange & Prompt & An optional subsystem is isolated until an engineer can verify
 \makebackcover
 
 \end{document}
+
