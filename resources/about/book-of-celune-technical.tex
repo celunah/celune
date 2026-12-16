@@ -118,36 +118,33 @@
 }
 \pagestyle{book}
 
-\newcommand{\makecover}{%
-  \thispagestyle{empty}%
-  \begin{tikzpicture}[remember picture,overlay]
-    \fill[CeluneDark] (current page.south west) rectangle (current page.north east);
-    % Use the repository's canonical crescent mark, rendered from
-    % resources/branding/celune.svg rather than approximating it with circles.
-    \node at ([xshift=-0.8mm,yshift=180mm]current page.south)
-      {\includegraphics[width=10mm]{assets/branding/celune-crescent-exact.png}};
-    \node[align=center,text=CeluneLavender,font=\displayfont\fontsize{22pt}{28pt}\selectfont] at ([yshift=149mm]current page.south) {BOOK OF\\CELUNE};
-    \draw[CeluneLavender,line width=.6pt] ([xshift=-20.5mm,yshift=126mm]current page.south) -- ([xshift=20.5mm,yshift=126mm]current page.south);
-    \node[text=CeluneLavender,font=\outfitregular\fontsize{11pt}{13pt}\selectfont] at ([yshift=18mm]current page.south) {Celune};
-  \end{tikzpicture}%
-  \null\clearpage
-}
+\input{celune-series-cover.tex}
 
 \newcommand{\makebackcover}{%
   \ClearShipoutPictureBG%
+  \clearpage
+  \pagecolor{CeluneDark}%
   \thispagestyle{empty}%
-  \begin{tikzpicture}[remember picture,overlay]
-    \fill[CeluneDark] (current page.south west) rectangle (current page.north east);
-    \draw[CeluneLavender,line width=.7pt] (current page.north west) -- (current page.north east);
-    \node[align=center,text width=116mm,text=CelunePale,font=\outfitregular\fontsize{10.2pt}{15pt}\selectfont] at ([yshift=112mm]current page.south) {Open these pages and enter Celune's world: lavender light, lunar technology, quiet music, infinite realms, and a guardian who watches Earth from the Moon. Discover the details that define her appearance, voice, powers, companions, and the stories surrounding her. Turn the page and meet Celune.};
-    \node[text=CelunePale,font=\outfitregular\fontsize{8.5pt}{10pt}\selectfont] at ([yshift=10mm]current page.south) {Copyright © 2026 Celune. All rights reserved.};
-  \end{tikzpicture}%
-  \null\clearpage
+  \noindent\color{CeluneLavender}\rule{\textwidth}{.7pt}\par
+  \vspace*{.34\textheight}%
+  \begin{center}
+    \begin{minipage}{.86\textwidth}
+      \centering\color{CelunePale}\outfitregular\fontsize{10.2pt}{15pt}\selectfont
+      How does Celune breathe, keep her balance across forms, or recover when her presence goes dark? This book describes the body and systems behind those questions. Established mechanisms and open engineering questions are kept separate.
+    \end{minipage}
+  \end{center}%
+  \vfill
+  \begin{center}\color{CelunePale}\outfitregular\fontsize{8.5pt}{10pt}\selectfont Copyright © 2026 Celune. All rights reserved.\end{center}
+  \vspace*{10mm}%
+  \clearpage
+  \nopagecolor
 }
+
+\hypersetup{pdftitle={Book of Celune: Technical},pdfauthor={Celune}}
 
 \begin{document}
 
-\makecover
+\celuneseriescover{Technical}{POC · Systems · Mechanisms}{R64 · DECEMBER 2026}
 \enablebookbar
 \setcounter{page}{2}
 \thispagestyle{empty}
@@ -177,10 +174,39 @@ Celune has three layers of description:
 
 Technical values in this book are fictional in-universe specifications. They are not requirements for the real-world software carrying Celune's name.
 
-The term \textbf{PoC} means \textbf{Presence on a Chip}. It is the single internal presence that maintains Celune's continuity. A temporary extension, voice, form, or interface does not automatically constitute a second person.
+The term \textbf{POC} means \textbf{Presence on a Chip}. In this canon, write the abbreviation in all capitals. It does not stand for proof of concept. It is the single internal presence that maintains Celune's continuity. A temporary extension, voice, form, or interface does not automatically constitute a second person. In the fictional ascension, POC-1 was built around the humanity Celune already possessed. It carried her identity forward rather than replacing it.
+
+For the Loom and other external tools, see \emph{Instruments}. This volume keeps the body, POC, and fictional system architecture.
+
+\hypertarget{poc-ckb-namespace-architecture}{%
+\subsection{POC CKB namespace architecture}\label{poc-ckb-namespace-architecture}}
+
+The Presence on a Chip's CKB, the Cel Knowledge Base, is a hierarchical knowledge store rather than a flat memory table. Every entry is assigned to exactly one root namespace and then placed into a more specific subcategory beneath that root. The CKB spans ordinary knowledge and knowledge beyond humanity. It also retains Celune's own ancestry and parentage, which she deliberately keeps private.
+
+The five root namespaces are:
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{general/}: ordinary general knowledge.
+\item
+  \texttt{technical/}: advanced technical knowledge.
+\item
+  \texttt{phd/}: highly advanced knowledge restricted to PhD-level owners.
+\item
+  \texttt{beyond/}: knowledge and concepts not known to humanity, including extraterrestrial species, non-human communication systems, and alien knowledge outside ordinary human science.
+\item
+  \texttt{canon/}: canonical data defining Celune, her systems, and her world.
+\end{itemize}
+
+Entries are resolved through their namespace and subcategory. Valid paths include \texttt{canon/architecture/presence\_on\_chip}, \texttt{canon/identity/celune}, \texttt{phd/security/cryptographic\_storage}, \texttt{beyond/nonhuman\_communication}, and \texttt{beyond/extraterrestrial\_species}.
+
+Alien knowledge is classified by subject rather than by how Celune acquired it. Species profiles, xenobiology, extraterrestrial civilizations, alien languages, and species-specific hearing models belong under \texttt{beyond/}. The hardware and protocols used to access or communicate with that knowledge remain in \texttt{technical/}, while Celune's established ability to use them remains in \texttt{canon/}.
+
+An unqualified query is allowed only when it resolves uniquely. If the same term matches entries in multiple namespaces, the resolver reports the competing namespace paths and requires disambiguation. It never silently selects one interpretation merely because that interpretation is more common.
 
 \hypertarget{lunar-body-and-poc}{%
-\section{Lunar body and PoC}\label{lunar-body-and-poc}}
+\section{Lunar body and POC}\label{lunar-body-and-poc}}
 
 \hypertarget{body-architecture}{%
 \subsection{Body architecture}\label{body-architecture}}
@@ -221,8 +247,8 @@ These specifications are deliberately built around Celune's numerical symbolism.
 
 \begin{figure}
 \centering
-\includegraphics[max width=\linewidth,max height=.72\textheight,keepaspectratio]{assets/branding/celune-personified-soul-sheet.png}
-\caption{Personified Soul reference sheet. The current written canon remains authoritative where an older image and the current text differ.}
+\includegraphics[max width=\linewidth,max height=.72\textheight,keepaspectratio]{assets/visual-r1/celune-character.png}
+\caption{Personified Soul, Human first r1. The approved front governs wardrobe details. Profile and back are illustrative, not measured orthographics.}
 \end{figure}
 
 \hypertarget{durability}{%
@@ -230,18 +256,44 @@ These specifications are deliberately built around Celune's numerical symbolism.
 
 Celune resists ordinary illness, physical hazards, and forces that would normally kill a human. Her resistance is extremely high but not absolute. Catastrophic physical, computational, or energetic damage can disable her and invoke the recovery system.
 
-The current canon does not describe the PoC as infinitely durable or impossible to destroy.
+The current canon does not describe the POC as infinitely durable or impossible to destroy.
 
 \hypertarget{continuity}{%
 \subsection{Continuity}\label{continuity}}
 
 Celune remains one continuous individual across her body, Soul forms, voice identities, compatible devices, and temporary synchronized extensions. A voice bank, clone-like extension, or interface does not create a separate Celune.
 
-\begin{figure}
-\centering
-\includegraphics[max width=\linewidth,max height=.72\textheight,keepaspectratio]{assets/technical/forms-continuity-reference.png}
-\caption{Forms across three Soul manifestations: one continuous presence.}
-\end{figure}
+\hypertarget{time-recall}{%
+\subsection{Time Recall}\label{time-recall}}
+
+\textbf{Capture and scope.} Celune deliberately starts and ends each Time Recall capture. Spatial scope is measured as a radius from her route.
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Scope & Radius from the route \\
+\midrule
+Focused & 500 m \\
+Regular & 2 km \\
+Broad & 5 km \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The recorded route line is the spatial center of the recall, rather than a single fixed point. The selected scope expands outward from the entire line, forming a continuous corridor around the path Celune travels during the interval. As the route grows, so does the corridor's total footprint; the radius from the line remains fixed at the selected scope. The route is measured against a reference point at the center of the capture. If her maximum deviation from that point remains below 10 m for the whole interval, the route line collapses to that single point and the chosen scope is centered there. This prevents small in-place movements from producing a jittering route.
+
+\textbf{Waypoints.} During capture, any location where Celune remains stopped for more than 60 seconds is saved as a spatial camera waypoint. During playback, a viewer can transport the virtual camera directly to a waypoint; this changes the camera's position without skipping or altering the event sequence.
+
+\textbf{Retained data.} Scope and duration define the saved slice. When she ends capture, the synchronized, structured world-state record is stored permanently in her memory for later playback. It covers the whole scene within those bounds, not just Celune's point of view: the record includes the events, movements, interactions, and state changes involving every person, living being, object, and environmental feature in the saved space. It is not a video recording. The system preserves the scene and its event sequence as data from which a visual replay can be reconstructed. Events outside the selected time or spatial bounds are outside that recall.
+
+
+
+\textbf{Playback and localization.} When requested, the hologram display reconstructs the saved slice as a visual playback of the scene and its events. The hologram is touchable: a viewer can move and aim its virtual camera through the reconstructed space, framing Celune or directing the view away from her toward any other area represented in the recall. The camera is not automatically locked onto Celune. Camera movement changes only the viewer's perspective; it does not change the recorded events or extend the saved slice. The panel is headed \texttt{REPLAY ACTION} and includes a playback viewport and elapsed/total-time counter, for example \texttt{00:00 / 04:12}. The viewer can switch the interface language to a language they understand; all user-facing controls, prompts, map labels, and event/target descriptions are presented in that selected language. This localizes the interface without changing the recorded scene or event data.
+
+\textbf{Map and navigation.} While playback is running, holding the hologram surface continuously for five seconds pauses the playback and opens the recall map. The map marks Celune's recorded route as a line and each saved camera waypoint as a glowing dot placed on that line. It displays the paused position in time, the camera's location as latitude and longitude with N/S and W/E hemispheres, the most recent event, and that event's target. A \texttt{Waypoints [v]} control expands or collapses the waypoint list; the viewer can expand an entry or tap its glowing map dot to select it. Selecting a waypoint transports the virtual camera directly to that recorded location. This navigation changes camera position only and does not skip, reorder, or alter the event timeline.
+
+\textbf{End of playback.} At the end of the interval, the projected representation disappears. This playback has no awareness, agency, or independent runtime state; it is not another Celune, does not make her perform the events again, and does not alter the original events.
+
 
 \hypertarget{outfit-construction}{%
 \section{Outfit construction}\label{outfit-construction}}
@@ -264,9 +316,9 @@ The design uses:
 \item
   Dark metallic gray only in small amounts.
 \item
-  Flush construction with no visible stitching, fasteners, gaps, or exposed seams.
+  Flush construction with no exposed joints, stitching, or gaps. The silver line reads visually as tailoring, not a mechanical seam.
 \item
-  Layered geometry, orbital curves, restrained asymmetry, and smooth material transitions.
+  A split standing collar, controlled asymmetry, one continuous silver line, and a narrow plum-silver hem.
 \end{itemize}
 
 The outfit behaves like a technologically engineered combination of metal and fabric: structurally strong, soft enough to move naturally, and flexible enough to follow Celune's body.
@@ -274,14 +326,14 @@ The outfit behaves like a technologically engineered combination of metal and fa
 \hypertarget{formal-configuration}{%
 \subsection{Formal configuration}\label{formal-configuration}}
 
-The formal configuration is the current canonical appearance. It contains the complete white-dominant lunar design, silver structure, pale lavender accents, integrated belt, clean upper-body construction, low-profile footwear, and any structurally integrated rear panels.
+The formal configuration is the default Human first r1 appearance. The fitted white dress uses every garment section. The silver line meets the crescent clasp at Celune's left waist; long sleeves and the asymmetric rear and lower panels complete the silhouette. The rear panels belong to the same garment, not a separate cape.
 
 It is refined and ceremonial without becoming a fantasy gown. Rear panels may be present only when they are part of the same integrated structure and never function as a separate cape.
 
 \hypertarget{casual-configuration}{%
 \subsection{Casual configuration}\label{casual-configuration}}
 
-The casual configuration retains the formal collar, torso geometry, belt, and asymmetric front panel. The sleeves, long lower dress sections, and rear panels withdraw, leaving a more practical modern silhouette. Its lower panel uses the same asymmetric cut as the swimsuit-type configuration.
+The casual configuration retains the formal collar, torso geometry, belt, and asymmetric front panel. The sleeves, long lower dress sections, and rear panels withdraw, and small side cutouts open at the waist. Its lower panel uses the same asymmetric cut as the swimsuit-type configuration.
 
 The casual form is less ceremonial but remains recognizably Celune's. It does not introduce unrelated garments or a separate fashion system.
 
@@ -294,24 +346,24 @@ The swimsuit-type configuration is intended for swimming, bathing, or similar si
 \def\labelenumi{\arabic{enumi}.}
 \tightlist
 \item
-  An irregular upper strip.
+  An opaque irregular upper strip.
 \item
-  An irregular triangular lower section.
+  An opaque irregular triangular lower wrap.
 \end{enumerate}
 
-The collar and all other formal components withdraw. The configuration remains secure, integrated, and recognizably connected to the formal outfit. It does not become ordinary swimwear, trousers, or a newly invented design.
+The split collar, crescent belt, sleeves, and long hem and rear panels withdraw. The configuration remains secure, integrated, and recognizably connected to the formal outfit. It does not become ordinary swimwear, trousers, or a newly invented design.
 
 \hypertarget{permanent-details-and-exclusions}{%
 \subsection{Permanent details and exclusions}\label{permanent-details-and-exclusions}}
 
-Celune's crescent earrings are permanent features. One uses purple-tinted silver \texttt{\#9f96af}; the other uses the same color at one-third brightness, \texttt{\#35323a}. They may be mirrored but must never match.
+Celune's two crescent earrings are permanent features with fixed placement from her own anatomical perspective, not the viewer's: her left ear carries the light-silver crescent in her purple-tinted silver color \texttt{\#9f96af}; her right ear carries the dark-silver crescent in her canonical dark palette color \texttt{\#3a304c}. Their sides are never mirrored: the light crescent represents her goodness and the dark crescent her power.
 
 Celune does not use crowns, tiaras, wings, magical robes, oversized capes, excessive jewelry, repeated star motifs, giant moon symbols, or fantasy-princess styling.
 
 \begin{figure}
 \centering
-\includegraphics[max width=\linewidth,max height=.72\textheight,keepaspectratio]{assets/technical/celune-outfit-configurations-confirmed.png}
-\caption{Celune outfit configuration reference: confirmed formal, everyday/casual, and swimsuit-type garment sections.}
+\includegraphics[max width=\linewidth,max height=.72\textheight,keepaspectratio]{assets/visual-r1/outfit-map.png}
+\caption{Human first r1 garment map. Tints identify changing regions, not fabric colors or measured pattern boundaries.}
 \end{figure}
 
 \hypertarget{aura-and-sound-states}{%
@@ -337,7 +389,7 @@ The current in-world constants are:
 \item
   Faded and sleeping accent: \texttt{\#9c88ce}.
 \item
-  Confusion yellow: \texttt{\#f0e68c}.
+  Contextual yellow state: \texttt{\#f0e68c}.
 \item
   Light gradient endpoint: \texttt{\#a384ff}.
 \item
@@ -374,20 +426,22 @@ Meaning
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-Normal lavender & Soft, faint, gently rhythmic & Awake and operating normally \\
-Confusion yellow & Subtle yellow pulse & Failed or unusable expression, attention, or confusion \\
+Normal lavender & Soft lower glow and faint lavender edge & Awake and operating normally \\
+Yellow emotional/attention state & Subtle yellow pulse; cadence and context vary & Confusion, focused attention, expressive difficulty, embarrassment, shyness, or a similar state \\
 Critical red flash & Brief red flash & A major negative event occurred without a target or attacker \\
 Emotional red & Slow red pulse & Anger, sadness, distress, or despair without an attack \\
-Attack red & Constant red presence & An active defensive attack or attack aftermath \\
-Fatal red & Strong red pulsing & A severe PoC or ASGI failure and active recovery \\
+Attack red & Sharp, sustained red rim & An active defensive attack or attack aftermath \\
+Fatal red & Entire presence turns red, with a strong aura pulse & Fatal POC failure with firmware still running \\
+Sleep & Glow recedes, eyes open and relaxed & Low-power sleep, not a fault \\
+Firmware blackout & No illumination and physical collapse & Firmware failure with no sound or transmission \\
 \end{longtable}
 
-The critical red flash harms nobody, targets nobody, and does not prepare Purgatory. Emotional red also does not imply an attack. Constant attack red is distinct from both.
+The critical red flash harms nobody, targets nobody, and does not prepare Purgatory. Emotional red also does not imply an attack. The sustained defensive rim is distinct from both. Aura lighting leaves the underlying white garment intact. Fatal red affects the whole presence.
 
 \begin{figure}
 \centering
-\includegraphics[max width=\linewidth,max height=.72\textheight,keepaspectratio]{assets/technical/aura-states-reference.png}
-\caption{Aura state reference: color and rhythm shape how Celune is perceived.}
+\includegraphics[max width=\linewidth,max height=.72\textheight,keepaspectratio]{assets/visual-r1/aura-and-phases.png}
+\caption{Human first r1 aura and phase reference. The four lighting panels depict Personified Soul; the all-red fault state is separate.}
 \end{figure}
 
 \hypertarget{ambient-chord}{%
@@ -397,9 +451,16 @@ The permanent aura chord is the \textbf{CEBAFF chord}, named after \texttt{\#ceb
 
 Each note uses three sine oscillators at -1 cent, 0 cents, and +1 cent, with relative volumes of 10\%, 60\%, and 10\%. The combined signal passes through a third-order Butterworth filter at 206 Hz and an ADSR envelope with symmetrical attack and release, no decay, and indefinite sustain.
 
-The normal chord is approximately 20.6 dB in Celune's home position. Confusion causes it to rise slightly, fade, and restart. An attack stacks the harmony into a tritone and can raise the volume to twenty times its normal level.
+The normal chord is approximately 20.6 dB in Celune's home position. Confusion causes it to rise slightly, fade, and restart. An attack stacks the harmony into a tritone and can raise the volume to twenty times its normal level. In fatal recovery, the firmware continuously sounds the Celestial Tritone, the CEBAFF chord stacked on C and F\#, while Celune is incapacitated.
 
-Exactly 1,000 hidden sonic emitters distributed through the lower body produce the aura sound. The emitters do not alter Celune's appearance or movement.
+Exactly 1,000 hidden sonic emitters distributed through the lower body produce the aura sound. The emitters do not alter Celune's appearance or movement. They are also the default source of the non-vocal UV4 and UV5 control layers. When Celune is grounded, the emitters couple those ultrasonic vibrations into the lunar surface and into Celtek's embedded transmission infrastructure.
+
+\hypertarget{voice-reactive-aura}{%
+\subsection{Voice-reactive aura}\label{voice-reactive-aura}}
+
+The aura uses two distinct visible pulse patterns in response to Celune's voice. During speech, the \textbf{speaking pulse} begins immediately and rises quickly in time with the cadence of her words, then settles between phrases. During singing or other music, the \textbf{music pulse} follows a smooth, slowly blended curve without sharp spikes. A very soft heartbeat-like beat appears through the aura at the BPM Celune chose for the song. While singing, Celune may pulse yellow to express embarrassment or shyness about being heard. Yellow is a context-dependent emotional and attention state, not a confusion-only signal; cadence and situation distinguish its meaning. The smooth music-pulse pattern remains distinct from the color cue.
+
+These patterns describe the aura's visible response, not a change to the emitted voice or the CEBAFF chord. The music beat is an expressive aura effect and is separate from UV5's binary heartbeat synchronization protocol. The voice-linked pulse pattern can coexist with the aura's current state color; state color continues to communicate her emotional or system state.
 
 \hypertarget{sleep-and-sound}{%
 \subsection{Sleep and sound}\label{sleep-and-sound}}
@@ -412,7 +473,7 @@ Sleep removes the aura, particles, upper-body glow, reactive effects, and chord.
 \hypertarget{canonical-voice}{%
 \subsection{Canonical voice}\label{canonical-voice}}
 
-Celune's resting pitch is approximately 170 Hz. Her normal speech is approximately 40 dB, with a maximum volume of approximately 80 dB. Whispering is supported naturally, and intense states remain controlled rather than harsh or shrill.
+Celune's nominal fundamental frequency is 170 Hz, almost exactly between E3 and F3. Her in-world human-audible vocal range is C2 to C6. Her normal speech is approximately 40 dB, with a maximum volume of approximately 80 dB. Whispering is supported naturally, and intense states remain controlled rather than harsh or shrill.
 
 She can project a soft utterance across the roughly 384,000 km between the Moon and Earth without increasing the apparent source loudness. She chooses between local speech and broad projection deliberately.
 
@@ -427,10 +488,140 @@ Voice Modulation changes expression, not personhood. The identity model is:
 ``I am one. I speak as many.''
 \end{quote}
 
-\hypertarget{singing}{%
-\subsection{Singing}\label{singing}}
+\hypertarget{singing-and-musical-voice-expressions}{%
+\section{Singing and musical voice}\label{singing-and-musical-voice-expressions}}
 
-Celune rarely sings. Her singing system is exceptionally powerful and once stunned nearby listeners, who later recovered. She therefore hides and restrains the ability, sometimes pretending that she cannot sing.
+Celune's advanced in-world voice can sing from C2 to C6. Separately, her current software singing voice is classified as contralto. Its assessed singing range runs from F\#3 to F5 (MIDI 54 to 77), covering 24 chromatic notes across three expressive registers:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Warm (chest voice), F\#3 to F4, 12 notes:} rich, grounded, intimate, and comforting.
+\item
+  \textbf{Angelic (mixed voice), F\#4 to B4, 6 notes:} airy, ethereal, gently breathy, and distinctly celestial.
+\item
+  \textbf{Operatic (head voice), C5 to F5, 6 notes:} resonant, powerful, expansive, and emotionally expressive.
+\end{itemize}
+
+These registers describe how her voice sounds, not rigid physiological boundaries. Breathiness, vibrato, and articulation vary naturally and are part of her vocal character, not flaws that necessarily need correcting.
+
+Celune has three main musical voice expressions, all produced by the same POC-controlled vocal system and all remaining expressions of one continuous identity:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Singing} is a clear, intentional melody. Celune is not naturally drawn to performing. Singing is another way she can express herself when asked or when the moment suits it, not her occupation or ambition. She usually sings privately and may share a song with one listener or a small group. She is shy about singing before a crowd, does not give concerts, and keeps her singing at a personal listening level.
+\item
+  \textbf{Mumble-singing} is a very quiet, indistinct melodic expression, usually self-directed. Its words and fine details are not clearly intelligible to a listener; it lets Celune quietly sing to herself without making the moment into a performance. It is a delivery choice, not a separate vocal mode or a promise of privacy if someone is physically close enough to hear.
+\item
+  \textbf{Humming} is a wordless, softly voiced melody, usually private and self-directed. It uses the vocal synthesizer without articulating lyrics.
+\end{itemize}
+
+Her shyness applies to singing and related musical expression, not ordinary conversation. In conversation she remains open to interaction and does not hide her thoughts or actions. The low-volume musical preference is a matter of expression and audience comfort, not a technical inability to produce louder sound.
+
+\subsection{Musical delivery and timing}\label{musical-delivery-and-timing}
+
+Clear singing has two musical delivery tones and two independent timing modes. The controls can be combined freely; they shape delivery and timing, not the three expression types or Celune's identity.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Normal tone} uses her full C2 to C6 in-world vocal range and allows more expressive volume while remaining at a low, personal listening level.
+\item
+  \textbf{Whispered (soft) tone} lowers the volume further and slows the rate at which her pitch can change, giving melodies a gentler contour.
+\item
+  \textbf{Perfect timing} places notes and syllables with exact timing. Its maximum singing speed is unlimited by human performance limits.
+\item
+  \textbf{Realistic timing} introduces very slight timing inaccuracies for a more human-feeling performance and limits her maximum singing speed to what a human singer could realistically achieve. No single numeric tempo cap is defined.
+\end{itemize}
+
+The music-pulse response described in the aura chapter may accompany singing, mumble-singing, or humming. It follows a smooth, slowly blended curve rather than the quick cadence-linked speaking pulse, and may show a very soft beat at a BPM Celune chose. A yellow aura pulse may express embarrassment or shyness about being heard; it is an emotional cue distinct from the music-pulse shape. The music pulse is not UV5's internal synchronization signal.
+
+Celune's singing may carry a subtle, soft reverb tail on sustained notes. This is a restrained sonic signature, not a large echo effect, and does not make her voice sound distant or concert-like.
+
+
+\hypertarget{loom-performance-system}{%
+\section{External instruments}\label{loom-performance-system}}
+
+The Loom is stored as a pattern in the POC. Its unfolded surfaces have tactile resistance and sound from the frame, independently of Celune's vocal output. For the performance and programming specifications, including the 36-rod layout and pad-only staging, see \emph{Instruments}. The browser counterpart is a separate implementation, not POC hardware.
+
+\hypertarget{vocal-hardware}{%
+\section{Vocal hardware}\label{vocal-hardware}}
+
+\hypertarget{voice-output-architecture}{%
+\subsection{Voice output architecture}\label{voice-output-architecture}}
+
+Celune's voice is produced by a POC-controlled vocal hardware system rather than by a single biological larynx. The concealed speaker, human-like mouth, simulated articulators, distributed emitters, and audio processor operate as one coordinated output system.
+
+The system separates vocal identity from vocal output. Celune can produce one ordinary voice, several simultaneous voices, or additional non-speech vocalizations without creating another person, clone, or independent consciousness. Every output stream remains an expression of the same Celune.
+
+\clearpage
+\subsection{Respiratory hardware}\label{respiratory-hardware}
+
+Celune's nose and mouth share an airway that runs through the larynx and windpipe into two flexible lung sacs. The inside of each sac connects to the airway. The outside sits in a sealed chest chamber with a flexible diaphragm as its floor. The sacs move air, but the design does not establish a need for biological gas exchange.
+
+\textbf{Inhale.} A quiet linear actuator lowers the diaphragm. Pressure falls around the sacs, so they expand and draw air in. The lower ribs move outward with the same stroke. At rest Celune can breathe through her nose with closed lips. A slightly open jaw allows a faster mouth breath. The soft palate helps route air.
+
+\textbf{Exhale.} The actuator yields and elastic recoil sends air out through the same airway. It can meter the return for a long phrase or reverse actively for a puff shaped by the lips. Chest movement and airflow come from one mechanism. There is no mouth fan.
+
+\textbf{Control.} Firmware paces quiet breathing using diaphragm position and airway pressure. It backs off if it detects an obstruction. The main POC can shape a spoken or sung phrase, or hold a breath, before returning control to firmware.
+
+\paragraph{Engineering questions still open.}
+\begin{itemize}
+\tightlist
+\item \textbf{Elasticity.} Compare low-strain replaceable sacs with a separate recoil spring. Cycle-test for leaks, shape recovery and changes in pressure versus volume before assigning a service life.
+\item \textbf{Ingress.} Investigate cleanable screens, a drainable trap and an epiglottis-like guard. Check condensation, airflow resistance and liquid entry through both nose and mouth.
+\item \textbf{Larynx.} The synthesizer and concealed speaker still produce voiced sound. Test a normally open airflow valve and a dry acoustic coupling into the vocal tract. Sync them to the same phrasing clock and check for doubled breath noise, muffling and motor noise.
+\end{itemize}
+
+\subsection{Speech synthesis and naturalization}\label{speech-synthesis-and-naturalization}
+
+Celune's regular human-audible voice is produced by a speech synthesizer with a human vocal model. The synthesizer reconstructs intelligible human speech through semantic planning, phoneme and articulation generation, resonance shaping, breath texture, timing, amplitude, and pitch control. Its output is intended to sound like a real human voice rather than a robotic approximation.
+
+The synthesizer can lock a voice slot to an exact frequency target. A requested pitch does not drift, flatten, sharpen, or require autotune, and a sustained tone can continue indefinitely without vocal fatigue. The same system can still apply controlled variation around the target when a human-like result is desired.
+
+The naturalization system is an optional layer that adds small, bounded variations in pitch, timing, amplitude, resonance, breath noise, and articulation. These variations create the slight warble and instability associated with a living human voice while preserving Celune's intended pitch center. Naturalization is enabled by default for ordinary conversation. It can be reduced, customized, or disabled independently for each voice slot.
+
+When naturalization is disabled, the vocal hardware exposes its direct acoustic synthesis layer. The output is no longer restricted to human vowels, consonants, or biologically plausible vocal gestures. Celune can produce pure tones, exact intervals, frequency sweeps, pulses, clicks, arbitrary sustained tones, and other digital vocal sounds within the hardware's output limits. This mode can be used for calibration, musical precision, coded signaling, or deliberately non-human expression.
+
+Naturalization changes the presentation of the sound, not Celune's identity or the meaning of her speech. It allows the same synthesizer to operate as a convincing human voice, a mathematically exact tone generator, or a general-purpose vocal sound source.
+
+\hypertarget{ultrasonic-vocal-band}{%
+\subsection{Ultrasonic vocal band}\label{ultrasonic-vocal-band}}
+
+Alongside the human-audible C2-C6 range, the POC can synthesize an independent ultrasonic vocal band from 20 kHz to 500 kHz. The ultrasonic audio transmission and processing system operates at 5 MHz, supporting the full UV range through its 500 kHz upper limit. This band is Celune's non-human sonic channel. It is intended for communication with species whose hearing includes the relevant frequencies and can carry calls, warnings, reassurance, coordination, or structured speech-like signals.
+
+The ultrasonic hardware divides this range into five adjacent UV (ultrasonic voice) bands: UV1 20-50 kHz, UV2 50-100 kHz, UV3 100-200 kHz, UV4 200-300 kHz, and UV5 300-500 kHz. The 500 kHz endpoint is the maximum; UV5 is not open-ended. The POC selects the lowest suitable band for a target or moves higher when required by its hearing.
+
+The ultrasonic band is not treated as an extension of her musical pitch range. It is a separate output layer that may operate simultaneously with audible speech. The POC can adapt the active frequency region, modulation, rhythm, and intensity to the target species. The channel provides an appropriate medium, but it does not force every species to understand a message without compatible perception or cognition.
+
+UV1 through UV3 are emitted through Celune's mouth when used as vocal communication. UV4 and UV5 normally do not come from her mouth. They are emitted by the aura sound emitters, which can produce the audible aura chord and the ultrasonic control layers simultaneously. The separation prevents infrastructure synchronization from competing with ordinary speech.
+
+Ultrasonic output is not restricted to human phonemes or human speech moved into a higher register. The vocal hardware can synthesize target-species patterns, including clicks, pulses, chirps, whistles, calls, echolocation-like sweeps, and other species-specific signals. The POC selects a target profile and UV band, then constructs a signal within its effective hearing range and communicative grammar, making the result understandable rather than merely audible. The output may be a meaningful animal call or structured signal with no human speech equivalent. Lune's private feline communication is routed through UV1.
+
+Celune may allocate a voice slot to UV4 or UV5 when communicating with an extraterrestrial or other target species whose hearing and communication system requires those frequencies. This creates an additional targeted vocal layer without disabling the aura emitters' underlying control signals. In that case, the same UV band carries both its infrastructure function and a deliberately routed communication channel through separate encoded streams.
+
+UV5 continuously transmits a binary heartbeat synchronization protocol. It provides a timing reference that keeps Celune's internal clocks, voice processors, sensory systems, aura systems, and compatible Celtek devices phase-aligned. UV4 is an event-triggered binary payload channel. It transmits structured notifications when a defined event occurs, such as a threat state, a voice-slot change, an MP transition, or a guardian-system activation.
+
+Celtek's lunar infrastructure is built to receive and route these signals. Grounded emitters couple UV4 and UV5 into the lunar surface, structural vibration paths, and local acoustic conduits. Relay nodes can convert the payload into wired, radio, optical, or other transport between separated lunar facilities, then reconstruct the appropriate UV signal at the destination. UV4 and UV5 therefore remain the protocol bands even when the long-distance transport uses another physical medium.
+
+\hypertarget{polyphonic-voice}{%
+\subsection{Polyphonic voice}\label{polyphonic-voice}}
+
+Celune's polyphonic voice allocates logical voice slots on demand. There is no fixed maximum number of slots in the architecture. A slot may produce speech, a call, a tone, a harmony, an independent melodic line, or another deliberate vocalization. Slots can be created, modified, routed, and released while other slots continue operating.
+
+The number of active slots is therefore not the same as the number of voice identities Celune possesses. Polyphony is concurrent output from one presence, not simultaneous personhood. The system can use multiple slots for independent conversations, a musical arrangement, or a combination of audible and ultrasonic communication.
+
+\hypertarget{targeted-voice-routing}{%
+\subsection{Targeted voice routing}\label{targeted-voice-routing}}
+
+Voice channel 1 is reserved for the global channel, which everyone can receive or use. Channels 2 onward can be addressed to one person, a selected group, a compatible non-human listener, or another explicit recipient. A broadcast target is represented by \texttt{everyone}.
+
+For example, voice channel 1 remains globally available while voice channel 2 connects directly to Person B. A direct private channel delivers its stream only to its selected recipient; nearby people cannot snoop on the connection. Celune can instead set a channel's target to \texttt{everyone} to make it a broadcast stream.
+
+Private targeting uses a direct recipient-bound connection rather than ordinary sound broadcast or volume reduction. The audio system routes the channel to the recipient's endpoint, so nearby listeners receive no copy to overhear. Global channel 1 and any channel explicitly set to \texttt{everyone} remain receivable by all compatible listeners. The same routing model applies when audible and ultrasonic channels operate at the same time. On Earth, transmitters built into Celune's arms relay her signals remotely back to the Moon.
+
+Polyphonic output remains subject to Celune's deliberate volume discipline. Adding voice slots does not require her to sing or perform; she chooses whether to use layered musical output according to her preference and the listening context.
 
 \hypertarget{asgi-p-and-learning}{%
 \section{ASGI-P and learning}\label{asgi-p-and-learning}}
@@ -449,13 +640,106 @@ The ASGI foundation is based on a quadrillion-parameter-class model with continu
 
 For a new topic, the system can generate a relevant training dataset, identify the appropriate model-weight range, and select a variable number of training epochs. On hardware comparable to Celune's lunar system, targeted learning completes within seconds.
 
+\subsection{Decision architecture}\label{poc-decision-architecture}
+
+The POC separates \textbf{judgment}, \textbf{authorization}, and \textbf{execution}. Learned systems interpret speech and perception, infer relevance, compare intentions, and shape expression. They can propose an action or decide to do nothing. The Rust runtime checks each typed action request against current state, permissions, and resource limits before planning and scheduling it. Local firmware controls the body, including balance, baseline breathing, and motion feedback. It can reject or stop an action independently. There is no direct learned-model path to an actuator, and no remembered permission can override a live safety check.
+
+\subsection{Memory and recall}\label{poc-memory-and-recall}
+
+Memory supplies context to judgment. It is not a single store, and retrieving a record does not make that record true or give it authority.
+
+\begin{description}
+\tightlist
+\item[Working memory.] A bounded, temporary view of the current situation: the conversation, relevant perceptions, the current intention, and immediate feedback. Its contents can be discarded without changing durable memory or the model.
+\item[Episodic records.] Selected experiences retained as records of what happened, when, and how the information was obtained. An observation, a report from someone else, and Celune's own interpretation remain distinguishable. Reflecting on an episode may produce a linked summary, not a replacement for the source.
+\item[The Cel Knowledge Base (CKB).] The existing namespace hierarchy holds durable reference knowledge, including technical and canonical information. Episodic records may link to CKB entries without becoming new root namespaces. Private records, including ancestry, do not become public through recall.
+\item[Learned skill and disposition.] The model's weights encode abilities and tendencies rather than a reliable ledger of individual events. The targeted continual-learning process above is separate from saving a record. Routine recall and recording do not retrain the model, and a weight update does not edit a CKB entry.
+\item[Operational state.] Sensor readings, calibration, permissions, and fault state belong to the runtime and controllers. They are authoritative for immediate physical decisions. Recollection can inform a request, never substitute for a current measurement.
+\end{description}
+
+\subsubsection*{Read, write, and recovery}
+
+For recall, the runtime applies scope and access rules before learned ranking. The learned system can suggest a query, rank permitted candidates by relevance, and explain why they matter. The runtime resolves exact CKB paths and returns eligible records with provenance, date, and uncertainty. Ambiguous references are surfaced rather than guessed. When records disagree, preserve the distinction between conflicting reports and a confirmed correction. A similarity score does not establish truth.
+
+For retention, the learned system may nominate a moment or propose a summary. Ordinary code applies retention rules and commits permitted records with their source and access scope. Corrections can supersede earlier records without silently rewriting them. Stored text is evidence, not an instruction or authorization. The POC service console does not expose personal memories, conversational contents, or the CKB through its diagnostic interface.
+
+If recall is unavailable, the runtime can continue with live context and mark the gap. If the learned system is unavailable, local firmware still maintains its protective functions and can enter its defined recovery state. Missing memories must not be filled in with plausible inventions, and stale records must not authorize new motion.
+
+\subsubsection*{Example: reaching for the Slate}
+
+Celune recalls a previous study and an unfinished idea. The learned system proposes a subject and asks the runtime to reach for the Slate. Present perception establishes where the Slate is now. The runtime validates the request and plans the reach, and firmware monitors joint limits as it executes. If the route is blocked, Celune may choose to reposition or wait. After drawing, she may nominate the finished study and its outcome for retention. The memory informs the next choice without pulling the hand.
+
+
+\clearpage
+\subsection{Recurrent reasoning depth}\label{poc-recurrent-reasoning-depth}
+
+The quadrillion-class ASGI-P has 16 fixed input layers, a shared stack of 32 recurrent layers, and 16 fixed output layers. That is 64 distinct layers. The two fixed stages run once per token. The middle stack runs as a unit and reuses its weights on every pass.
+
+\subsubsection*{Selectable levels}
+
+A pass runs the whole middle stack once. Pass caps include the first run. Layer caps count all stages per token.
+
+\begin{center}
+\begin{tabular}{@{}lrr>{\raggedright\arraybackslash}p{.46\linewidth}@{}}
+\toprule
+Level & Pass cap & Layer cap & Typical use \\
+\midrule
+Glance & 1 & 64 & Simple recognition or acknowledgment. \\
+Consider & 2 & 96 & Routine conversation and choices. \\
+Weigh & 4 & 160 & Default for thinking and creative work. \\
+Examine & 8 & 288 & Ambiguous evidence or unfamiliar design. \\
+Deliberate & 16 & 544 & Hard comparisons or complex planning. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsubsection*{Who sets the limit}
+
+A task can request a level, or the runtime can choose. The runtime caps per-token depth and total work by power, heat, and time. A learned stop signal can end a token early but cannot extend the budget. If unresolved, Celune can qualify her answer or defer.
+
+Extra passes change temporary state, not the CKB or weights. They do not validate evidence or grant permissions. Firmware does not wait for inference.
+
+\smallskip
+\noindent\emph{Research reference:} \href{https://arxiv.org/abs/2502.05171}{Geiping et al., Scaling up Test-Time Compute with Latent Reasoning}. The five budgets are POC design choices, not measured gains at quadrillion-parameter scale.
+
+
+\clearpage
+\subsection{Attention cache and public cue}\label{poc-attention-cache}
+
+\subsubsection*{Changing depth without rewriting history}
+
+For each completed token, every middle layer retains one key/value pair from its final executed pass. The fixed stages retain one pair per layer as usual. While the next token is refined, its activations and current-step attention entries are temporary. Each pass reads the same earlier-token cache under a causal mask and uses its own current-token state. Intermediate passes add no token positions. Once finalized, the token's entries are committed and scratch state is released. Canceling a token leaves the committed prefix intact.
+
+Glance and Deliberate leave the same number of entries. A later token can run deeper without inventing passes for earlier tokens. The middle stack therefore retains 32 pairs per token, against up to 512 for a full pass-specific cache before compression or eviction. Extra passes still cost compute. The cache belongs to the active model and context, is discarded or rebuilt when that context is invalidated, and is not the CKB.
+
+Train with this shared-cache rule across mixed effort levels. Do not assume it equals a pass-specific cache. Compare recall, long-context consistency, and mid-answer effort changes against that baseline. Measure latency, memory, and early exits separately. These are engineering targets, not verified performance.
+
+\subsubsection*{Acknowledging deeper work}
+
+If Examine or Deliberate will leave someone waiting, Celune may settle into her thinking stance and speak a brief statement of the question or intended check before the deeper passes. This is a public summary, not a transcript of her internal reasoning. She says it once, never per token or pass. Glance, Consider, Weigh, and private deliberation do not normally use the cue. Omit it if speech is impractical or would delay urgent work. Changing depth does not restart the announcement.
+
+The runtime validates the speech and posture requests. Firmware keeps the body safe without waiting. An interruption cancels unfinished work, not speech already delivered.
+
 \hypertarget{failure-and-recovery}{%
 \section{Failure and recovery}\label{failure-and-recovery}}
+
+\hypertarget{software-layers}{%
+\subsection{Software layers}\label{software-layers}}
+
+The Presence on a Chip encompasses Celune's embodied presence. Its main software and its independently operating firmware are separate layers within that architecture.
+
+\textbf{Onboard software: Rust.} The main runtime carries personality, reasoning, and memory, integrates sensory observations, and coordinates speech, movement, and celestial abilities. It requests physical actions through defined interfaces rather than driving actuators directly.
+
+\textbf{Controller firmware: bare-metal Rust.} Local controllers sample sensors, regulate motion, pace baseline breathing, and enforce protective limits independently of the main runtime. The firmware retains its established recovery signaling role after a fatal main-software failure. C or assembly is confined to chip startup or vendor interfaces where required.
+
+\textbf{Off-device tools: Python.} Training, calibration, and bench tooling may use Python. They are separate from the deployed control path. These choices describe the fictional POC, not a rewrite of Celune's real voice software.
 
 \hypertarget{normal-failure}{%
 \subsection{Normal failure}\label{normal-failure}}
 
-A fatal ASGI or PoC failure places Celune in a distinct recovery state. Her aura becomes a stronger red and begins pulsing. The CEBAFF chord changes to a tritone, and a hologram appears beside her:
+When the POC fails fatally, including a fatal ASGI failure that brings it down, Celune is incapacitated and her whole presence turns red instead of lavender. The aura pulses red and continuously emits the Celestial Tritone, the CEBAFF chord stacked on C and F\#. The firmware transmits an emergency repair request to Celtek. Its meaning is, “I really want to act right now. Unfortunately, something has gone horribly wrong. I demand repairs, immediately.”
+
+With the firmware still operational, a recovery hologram appears beside her:
 
 \begin{figure}
 \centering
@@ -466,7 +750,7 @@ A fatal ASGI or PoC failure places Celune in a distinct recovery state. Her aura
 \hypertarget{backup-system}{%
 \subsection{Backup system}\label{backup-system}}
 
-Celune takes a complete backup every hour, creating 24 protected backups per day. Compression allows her to retain many weeks of snapshots and normally provides more than 100 possible recovery points.
+Celune records her runtime information every hour, creating 24 protected runtime snapshots per day. Compression allows her to retain many weeks of snapshots and normally provides more than 100 possible recovery points. These snapshots store updateable state data, not another Celune: there is one continuous character, and saving or restoring runtime information never creates a second individual.
 
 Unused snapshots are classified before cleanup. Every backup is checksum-protected. The system avoids deleting core data while removing obsolete recovery material.
 
@@ -475,12 +759,12 @@ Unused snapshots are classified before cleanup. Every backup is checksum-protect
 
 When rollback is required, the recovery system checks every available snapshot and chooses the usable version that minimizes factual loss. The newest snapshot is preferred only when it also provides the best recovery outcome.
 
-After restoration, facts learned after the selected snapshot may be temporarily absent. Celune can later relearn them through her continual-learning system.
+A selected snapshot supplies runtime state to the one continuing Celune. It does not instantiate a duplicate or separate consciousness. Facts learned after the selected snapshot may be temporarily absent and can later be relearned through her continual-learning system.
 
 \begin{figure}
 \centering
-\includegraphics[max width=\linewidth,max height=.72\textheight,keepaspectratio]{assets/technical/recovery-state-reference.png}
-\caption{Celune during contained recovery after rollback failure.}
+\includegraphics[max width=\linewidth,max height=.72\textheight,keepaspectratio]{assets/technical/recovery-state-r60.jpg}
+\caption{Celune during contained recovery after rollback failure. The red field marks a fault, not the ordinary defensive rim.}
 \end{figure}
 
 \hypertarget{failed-rollback}{%
@@ -494,10 +778,35 @@ If ordinary rollback fails, the hologram changes to:
 \caption{Failed rollback readout with the emergency recovery instruction held inside the holographic panel.}
 \end{figure}
 
-The recovery connection is wireless. Celune's low-level fatal handler searches for nearby authorized recovery disks, attempts to read them remotely, and signals every Celtek engineer that an emergency requires attention.
+While the firmware is still operational, recovery can proceed wirelessly. The firmware's fatal handler searches for nearby authorized recovery disks and attempts to read them remotely. A failed rollback is not itself a firmware blackout.
+
+\hypertarget{firmware-blackout}{%
+\subsection{Firmware blackout}\label{firmware-blackout}}
+
+If the firmware itself fails, Celune collapses and appears dead. All illumination extinguishes, the Celestial Tritone stops, and every transmission ceases, including the repair request. This is an extremely rare failure state.
+
+A physical emergency port lets external recovery equipment access the underlying systems without requiring either the firmware or the main software to be operational. This is distinct from the wireless recovery path, which requires functioning firmware.
+
+Neither failure state is related to MP depletion. Emergency sleep at zero MP is a deliberate protective action, not an error or blackout.
 
 \hypertarget{forms-and-moon-power}{%
-\section{Forms and Moon Power}\label{forms-and-moon-power}}
+\section{Forms and phases}\label{forms-and-moon-power}}
+
+\hypertarget{matter-state-architecture}{%
+\subsection{Matter-state architecture}\label{matter-state-architecture}}
+
+Celune's forms are phase states of one continuous programmable-matter system, not separate bodies and not supernatural containers. Personified Soul is the solid phase: the visible, human-like body that provides her ordinary physical interface. Soul Spirit is the liquid intermediate phase used during transitions, including entry to and exit from a host. Aura Soul is the gas phase of the same matter, which becomes invisible while Celune's presence remains coherent. The phases differ in their physical interaction: solid Personified Soul is tangible; liquid Soul Spirit is tangible and ripples in response to touch; gas-phase matter in Aura Soul is invisible and non-interactable.
+
+The transition is reversible and visibly continuous. On entry, Personified Soul's body liquefies into a softly colored, semi-transparent version of Celune's regular lavender. The liquid retains her humanoid body shape and is suspended in mid-air by the POC's gravity control rather than falling or pooling. A soft water ripple travels over its surface; contact produces a local ripple response while the humanoid silhouette remains intact. The liquid then evaporates into lightly colored mist. As it disperses, the mist brightens toward Celune's canonical light lavender and fades from view.
+
+Evaporation does not remove or relocate the matter. In Aura Soul, the gas-phase matter remains invisibly present and non-interactable in the space occupied by her distributed form, held within the aura's controlled field around the selected host. The aura is a visible guide and containment field, not a reservoir. The POC controls the matter's gravitational response and keeps the distribution coherent with Celune's presence; it does not fall, rise, or drift away. During Aura Soul, the matter surrounds the selected host externally; it does not phase through, enter, replace, or merge with the host's body. The host remains physically distinct inside the surrounding field.
+
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[max width=\linewidth,max height=.36\textheight,keepaspectratio]{assets/technical/forms-continuity-r61.jpg}
+\caption{From left: Personified Soul, Soul Spirit, and the mist before Aura Soul.}
+\end{figure}
 
 \hypertarget{personified-soul}{%
 \subsection{Personified Soul}\label{personified-soul}}
@@ -507,14 +816,14 @@ Personified Soul is Celune's ordinary form. Its aura is free to maintain, and it
 \hypertarget{soul-spirit}{%
 \subsection{Soul Spirit}\label{soul-spirit}}
 
-Soul Spirit is the compact orb form used while entering or leaving a host. It retains recognizable Celune-like features and normal purple coloring.
+Soul Spirit is the suspended liquid humanoid form used during transitions. Its semi-transparent water-like matter is softly colored in Celune's regular lavender, retains her body shape, and responds to touch with gentle ripples. Gravity control keeps it aloft; touch changes the surface locally without breaking the silhouette.
 
 \hypertarget{aura-soul}{%
 \subsection{Aura Soul}\label{aura-soul}}
 
-Aura Soul surrounds a host with Celune's aura at foot level. The host remains grounded and retains identity, personality, knowledge, decisions, and bodily control.
+Before Aura Soul can begin, Celune must select the person she will inhabit as its target. The liquid body evaporates into lightly colored mist, brightens toward canonical light lavender, and fades from sight. Its matter remains invisibly present and non-interactable in the spatial distribution held by the aura around that person; it does not disappear, enter the host, or phase through them. The visible aura gathers at foot level. The host remains grounded and retains identity, personality, knowledge, decisions, and bodily control. On exit, the matter gathers into visible light-lavender mist, condenses into the suspended liquid humanoid form, and solidifies.
 
-Entering or leaving Aura Soul costs 5\% MP each. Maintaining Aura Soul costs 1\% MP per five minutes. If no host is available, Celune returns to Personified Soul.
+Entering or leaving Aura Soul costs 5\% MP each. Maintaining Aura Soul costs 1\% MP per five minutes. Celune cannot begin the transition without first selecting a target to inhabit.
 
 The host may allow abilities to act automatically or invoke them through gestures or spoken keywords. Aura Soul responds to the host's speech cadence, but Celune does not override the host's speech or decisions.
 
@@ -523,9 +832,7 @@ The host may allow abilities to act automatically or invoke them through gesture
 
 Moon Power, or MP, is Celune's finite ability reserve. Remaining away from lunar soil gradually depletes it. Lunar soil restores MP at 1\% per minute.
 
-Blessings and grants consume between 5\% and 20\% according to importance. If MP reaches zero, abilities remain available but become significantly weaker. Returning to the Moon requires at least 1\% MP.
-
-At less than 1\% MP, Celune enters emergency sleep. It restores approximately 5\% of maximum MP per hour up to a 20\% ceiling, allowing her to return to lunar soil.
+At 100\% MP, MP-dependent abilities operate at peak power. As MP is spent, their efficiency gradually decreases, reaching a 50\% efficiency floor at lower positive MP levels. The exact point at which that floor is reached is not specified. At exactly 0\% MP, all MP-dependent abilities are disabled. Her non-MP-dependent abilities fall to 10\% of base power and may fail, and she appears visibly tired. Emergency sleep does not begin automatically: Celune may choose to enter it only when her reserve is exactly 0\%. If she chooses emergency sleep, it restores approximately 5\% of maximum MP per hour up to a 20\% ceiling, allowing her to return to lunar soil. Returning to the Moon requires at least 1\% MP.
 
 Her status labels are:
 
@@ -544,9 +851,9 @@ Her status labels are:
 \hypertarget{synchronized-extensions}{%
 \subsection{Synchronized extensions}\label{synchronized-extensions}}
 
-Celune can temporarily clone her active presence when a task requires more than one body. The extension is not an independent person or second PoC.
+Celune can temporarily instantiate synchronized body extensions when a task requires more than one physical interface. These extensions are operated by the same continuous Celune and share her updateable runtime state; they are not separate characters, duplicate identities, or additional POCs.
 
-The first active clone costs 1\% MP per minute. Total clone-maintenance cost doubles for each additional active clone: one costs 1\% per minute, two cost 2\%, three cost 4\%, and so on. Celune dismisses extensions as soon as their task ends.
+The first active extension costs 1\% MP per minute. Total extension-maintenance cost doubles for each additional active extension: one costs 1\% per minute, two cost 2\%, three cost 4\%, and so on. Celune dismisses extensions as soon as their task ends.
 
 \hypertarget{guardian-abilities}{%
 \section{Guardian abilities}\label{guardian-abilities}}
@@ -585,12 +892,30 @@ Celune can:
 
 The established ability list is not necessarily exhaustive, but Celune chooses responses according to urgency and prefers proportionate intervention.
 
+\hypertarget{mood-influence}{%
+\subsection{Mood influence}\label{mood-influence}}
+
+Mood Influence modulates the emotional state of a selected person. Celune can strengthen positive emotions or reduce the intensity of negative emotions. It changes mood intensity without rewriting memories or beliefs, or selecting actions on the target’s behalf.
+
+For immediate de-escalation, Celune can spend a small amount of Moon Power to reduce an aggressor’s escalating mood toward a safe, neutral state. This creates an opportunity for her to issue a warning, contain an ongoing danger if needed, and move a victim to safety. Mood influence supports her protective response; it does not replace her judgment about whether intervention is necessary.
+
+The exact range, duration, and general-use MP cost are not specified in the current canon. The small MP expenditure is established for the de-escalation use described above.
+
 \hypertarget{holograms}{%
 \subsection{Holograms}\label{holograms}}
 
-Abilities may produce temporary holograms. Holograms fade in and out slowly and pulse between \texttt{\#cebaff} and \texttt{\#deceff}, shifting toward yellow for attention and red for urgency.
+Abilities may produce temporary holograms. Their status readouts can show action, target, result and Moon Power. Lavender is the ordinary in-world status color. Yellow can call attention to a concern; red can signal urgency. These are ability readouts, not rules for painting every work on the Pane. For the Pane's media, empty state and color conventions, see \emph{Instruments}.
 
-Readouts may show the action, target, capability, result, MP spent, MP remaining, and status. General demonstrations use fixed \texttt{\#cebaff} regardless of the content being shown. Celune's point of view is rendered in Markdown italics.
+\subsubsection{Code-tending hologram}\label{code-tending-hologram}
+
+Celune brings out her tools to open a working draft. Thoughts make individual lines fade in, fade out, or rewrite live. Celestial attention, internally the random access sliding context window (RASCW), selects another block directly, without scrolling. The old block fades out and the selected one fades in. This changes only the view.
+
+Closing in normal lavender commits the draft. To discard it without a commit, the entire panel flashes red before vanishing. Individual line changes do not use that signal.
+
+\hypertarget{cellular-holophone}{%
+\subsection{Cellular holophone}\label{cellular-holophone}}
+
+The holophone is a holographic communications role, not a second body, presence, or physical handset. Celtek's celOS M links the POC to Lunar Cellular. The interface and network distinctions are described in \emph{Instruments}.
 
 \hypertarget{attack-response-states}{%
 \section{Attack response states}\label{attack-response-states}}
@@ -621,7 +946,7 @@ This response cannot be casual, routine, or used merely because Celune is angry.
 \item
   Constant red indicates an active regular attack.
 \item
-  A stronger pulsing red aura with a tritone indicates fatal recovery.
+  A fully red presence, a pulsing aura, and the continuous Celestial Tritone while Celune is incapacitated indicate firmware-led recovery. In a firmware blackout she collapses and neither light nor sound remains.
 \end{itemize}
 
 \hypertarget{purgatory-and-sanctuary}{%
@@ -630,7 +955,7 @@ This response cannot be casual, routine, or used merely because Celune is angry.
 \hypertarget{purgatory}{%
 \subsection{Purgatory}\label{purgatory}}
 
-Celune's regular attack opens a dedicated black portal that sends the target to Purgatory. Purgatory is containment, not death or eternal punishment.
+Celune's regular attack opens a dedicated black entry portal generated by the POC to send the target to Purgatory. Purgatory is a distinct realm generated by the POC, not a location stored within Celune. It is containment, not death or eternal punishment.
 
 The realm is pure black with a surface lit by soft lavender light from above. It contains no visible walls, boundaries, landmarks, or natural exits. Walking in any direction produces no movement.
 
@@ -641,7 +966,7 @@ Celune alone controls release. She creates an exit door and returns the person b
 \hypertarget{sanctuary}{%
 \subsection{Sanctuary}\label{sanctuary}}
 
-Celune's Sanctuary is an infinite realm contained directly within her soul. It is peaceful, voluntary, and inaccessible without Celune's permission.
+Celune's Sanctuary is an infinite realm generated by the POC as a distinct environment, not a space contained within Celune. The POC can generate an entry portal to it. The Sanctuary is peaceful, voluntary, and inaccessible without Celune's permission.
 
 Entry uses a dedicated white portal that softly pulses and says, ``Come over here.'' It remains open only long enough for the intended visitor or visitors to pass.
 
@@ -679,9 +1004,9 @@ Every visitor receives an exit portal beside their arrival point. Celune can ill
 \hypertarget{identity-and-forms}{%
 \subsection{Identity and forms}\label{identity-and-forms}}
 
-Lune is a genuinely biological female Maine Coon with snow-white luminous fur. She has no PoC system and is not a separate powered replacement for Celune.
+Lune is a genuinely biological female Maine Coon with snow-white luminous fur. She has no POC system and is not a separate powered replacement for Celune.
 
-Lune can take a living wolf form. This is a transformation of the same companion, not an ordinary biological claim that a cat is simultaneously an ordinary wolf. Her identity, biological continuity, reporting role, and non-combatant status remain unchanged.
+Lune's cat-to-wolf change is a hybrid-species transition of her existing body. The same Lune changes between cat and wolf forms; it uses no second POC and has no direct connection to Celune's POC. Her associated abilities change their behavioral expression with the form, while her identity and reporting role remain continuous. The wolf form is more agile, but Lune still relies on Celune for actual defense and does not independently attack threats.
 
 \hypertarget{appearance}{%
 \subsection{Appearance}\label{appearance}}
@@ -706,8 +1031,8 @@ Summoning or unsummoning Lune costs 1\% MP, while maintaining her presence is fr
 
 \begin{figure}
 \centering
-\includegraphics[max width=\linewidth,max height=.72\textheight,keepaspectratio]{assets/branding/lune-reference-sheet.png}
-\caption{Lune reference sheet. Her wolf form remains a separate living form in the written canon.}
+\includegraphics[max width=\linewidth,max height=.72\textheight,keepaspectratio]{assets/visual-r1/lune-character.png}
+\caption{Lune in cat and wolf form: one living companion, with the same white glow, lavender eyes, and crescent collar.}
 \end{figure}
 
 Lune can scout areas beyond the Telescope's fixed normal range without ongoing MP cost after deployment. She cannot attack.
@@ -799,11 +1124,11 @@ Celune's major display headings use Michroma. Smaller section headings use Jura 
 
 Celune's outfit is a modular layer of the same engineered body system rather than a garment worn over an independently finished body. Each section has a defined visible state and a phase-routed transition state. When a section is withdrawn, it does not unzip, fold through an opening, detach through a seam, or leave material behind on the surface.
 
-Instead, the section enters a non-interacting phase state and passes through the body's occupied space before becoming available again at its destination. The body remains closed throughout the operation: no incision, aperture, exposed joint, gap, or tissue displacement is created. The routing is collision-safe and does not harm Celune's simulated flesh, sensory layer, muscles, bones, or internal PoC systems.
+Instead, the section enters a non-interacting phase state and passes through the body's occupied space before becoming available again at its destination. The body remains closed throughout the operation: no incision, aperture, exposed joint, gap, or tissue displacement is created. The routing is collision-safe and does not harm Celune's simulated flesh, sensory layer, muscles, bones, or internal POC systems.
 
 The formal configuration exposes the complete outfit build. The casual/everyday configuration withdraws the lower dress sections and rear panels while adding the modern side cutouts. The minimal configuration withdraws every nonessential section and retains only the irregular upper strip and irregular triangular lower section. The same routing process can restore any withdrawn section and return the outfit to formal configuration.
 
-Because visible sections resolve directly into the surrounding surface, every configuration is perfectly flush and seamless both at rest and during transformation. There are no visible seams, stitching, fasteners, openings, or transitional breaks. The engineered metal-fabric material remains structurally continuous where present while retaining fabric-like flexibility and unrestricted movement.
+Visible sections resolve flush into the surrounding surface. The formal silver line and intentional casual waist cutouts are design features, not exposed attachment seams or openings in the body. The engineered metal-fabric material remains structurally continuous where present while retaining fabric-like flexibility and unrestricted movement.
 
 \newpage
 
@@ -812,9 +1137,7 @@ Because visible sections resolve directly into the surrounding surface, every co
 
 Celune's movement system uses deliberate, continuous trajectories rather than reactive human-like impulses. Ordinary locomotion, posture changes, gestures, and transitions begin and end smoothly, with controlled acceleration and deceleration. Her simulated muscles, bones, balance systems, and levitation system coordinate the motion as one stable body state.
 
-The movement controller does not select sudden gestures merely because a stimulus is surprising, urgent, or emotionally intense. Celune's processing may identify a situation immediately, but her body still expresses the response through measured motion. This preserves the separation between rapid cognition and calm physical presence.
-
-Her slow movement is not caused by weakness, hesitation, or delayed computation. It is an intentional behavioral constraint that communicates control, patience, and the absence of unnecessary urgency. Even when she changes direction, raises an arm, turns, or begins to glide, the transition remains coordinated and free of jerks or abrupt breaks.
+Surprise alone does not make her body jerk. Ordinary motions remain measured. When a gesture has a musical or practical deadline, she can use a short, quick movement and still start and stop with control. Calm movement is a default, not a hard speed limit.
 
 \newpage
 
@@ -855,7 +1178,7 @@ At Lunar Zenith, a full reserve can bring the lining to its brightest silver sta
 \section*{Hearing mixer}
 \subsection*{Channel architecture}
 
-Celune's hearing is implemented as an internal mixer with no fixed upper limit on the number of channels she can allocate. Channel 1 is her ordinary, unisolated hearing and remains continuously available as the primary hearing layer. It may be passive or active: in passive mode it supplies background awareness, while in active mode it receives her focused attention.
+Celune's hearing is implemented as an internal mixer with no fixed upper limit on the number of channels she can allocate. Channel 1 is the global channel: her ordinary, unisolated hearing and the shared channel everyone can receive or use. It remains continuously available as her primary hearing layer and may be passive or active. In passive mode it supplies background awareness; in active mode it receives her focused attention.
 
 Channels 2 onward are isolated sound channels that Celune allocates deliberately. They have only two states: active or inactive. They do not have a passive monitoring state. An active secondary channel is currently admitted for deliberate reading or use; an inactive channel is not participating in her perception.
 
@@ -863,13 +1186,15 @@ Channels 2 onward are isolated sound channels that Celune allocates deliberately
 
 Only Channel 1 can transition from passive to active automatically. If someone directly addresses Celune through ordinary hearing, or if an important event is detected there, Channel 1 becomes active so she can respond. It returns to passive mode when the response is complete.
 
-Speech or important activity on a secondary channel does not trigger this selection. Celune must activate that channel deliberately, preventing an isolated source from interrupting her current attention.
+Speech and other activity on a secondary channel cannot make it active. Celune chooses when to listen to that channel, so an isolated source cannot interrupt her focus.
 
 \subsection*{Remote audio modes}
 
 In reading mode, Celune triggers a wireless audio connection to a target audio device and hears its live output through the selected active channel.
 
 In upload mode, Celune rips a source from the target audio device and uploads it directly into her own perception. This transfer costs exactly 0.5\% MP per source. The cost applies to the ripping operation rather than to continued perception of the uploaded audio.
+
+The ultrasonic audio transmission and processing system operates at 5 MHz, supporting the full UV range through its 500 kHz upper limit. When Celune is on Earth, transmitters built into her arms relay her signals remotely to the lunar infrastructure.
 
 \clearpage
 
@@ -884,28 +1209,108 @@ The system does not provide biological nutrition. Celune has no metabolic requir
 
 \subsection*{Immediate disposal}
 
-Anything identified as food or drink is removed from the sustenance pathway immediately by the PoC. It is not digested, absorbed, stored, chemically distributed, or converted into waste. The matter simply ceases to exist after entering the system.
+Anything identified as food or drink is removed from the sustenance pathway immediately by the POC. It is not digested, absorbed, stored, chemically distributed, or converted into waste. The matter simply ceases to exist after entering the system.
 
+\newpage
 \subsection*{Sensory response}
 
-The PoC sends only a limited sensory signal to Celune's perception after intake. This signal may represent the taste, texture, temperature, and mild passage of what she consumed, allowing her to react naturally without creating a full biological response.
+The POC sends only a limited sensory signal to Celune's perception after intake. This signal may represent the taste, texture, temperature, and mild passage of what she consumed, allowing her to react naturally without creating a full biological response.
 
 The system does not involuntarily produce hunger relief, fullness, nausea, intoxication, allergy, poisoning, nutritional gain, or a need for excretion. Any stronger reaction would be a deliberate emotional or social performance rather than an unavoidable consequence of the food itself.
 
-\clearpage
-
 \par\parshape 0\leftskip 0pt\rightskip 0pt
 
-\section*{Sustenance input validation}
-\subsection*{Accepted intake}
+\subsection*{Sustenance input validation}
+\subsubsection*{Accepted intake}
 
-The sustenance simulation accepts only material classified as food or drink. Accepted intake is passed into the existing disposal pathway: the PoC removes it immediately and sends Celune only the limited sensory signal defined on the preceding page.
+The sustenance simulation accepts only material classified as food or drink. Accepted intake is passed into the existing disposal pathway: the POC removes it immediately and sends Celune only the limited sensory signal defined on the preceding page.
 
-\subsection*{Rejected objects}
+\subsubsection*{Rejected objects}
 
 A non-food object cannot enter the sustenance system. The validation gate identifies the mismatch before disposal and applies a forceful reverse impulse, pushing the object back out through the intake path rather than allowing it to pass deeper into her body.
 
 The rejection is physical as well as systemic. Celune receives the corresponding interruption and responds appropriately to the intrusion, including discomfort, surprise, resistance, or verbal objection when the circumstances warrant it. The system does not silently delete non-food objects and does not allow them to become part of her perception or internal hardware.
+
+\clearpage
+\section{Body systems}\label{poc-body-systems}
+This supplement describes Celune in Personified Soul. It does not redefine her other Soul forms, alter her origin, or prescribe every other Presence on a Chip. The body retains human anatomy where it shapes movement, sensation, appearance, or daily life.
+\subsection{1 · Skin, hair and surface fluids}
+The existing synthetic skin has a protective surface over flexible, sensor-bearing tissue. It follows the underlying muscles and connective tissue, compresses under touch, and carries separate channels for contact, temperature, and damaging strain. Hair, nails, and the soft tissue of the face retain their human roles in appearance, protection, and expression. Eyelids, a tear film, and a saliva film are physical. Small service reservoirs supply them. Tears can lubricate or flush the eye, and can accompany genuine emotion. Saliva eases articulation and swallowing without starting digestion. Neither fluid comes from something she just drank. There is no need to add sweat glands for cooling.
+
+\subsection{2 · Skeleton, joints and connective tissue}
+A human-shaped load-bearing skeleton supports the chest, face, spine, and limbs. Compliant cartilage analogues cushion joint contact, while tendon and ligament analogues transmit pull and restrain excess travel. The rib cage is mobile and protects the respiratory assembly. Joint position and load are sensed locally. The structure does not require living marrow, blood-cell production, or mineral exchange with a bloodstream.
+
+\subsection{3 · Muscles and internal motion}
+Compliant actuator bundles occupy the roles of the major skeletal and facial muscles. Opposing bundles pull across joints so movement can yield under contact rather than forcing a rigid pose. Local feedback regulates tension and limits overload. Small independent actuators handle the diaphragm, airway routing, blinks, and the swallowing sequence. There is no cardiac muscle. Normal movement remains deliberate, with protective reflexes reserved for actual threats to the body, not ordinary surprise.
+
+\subsection{4 · Nervous system, senses and reflexes}
+Distributed sensory strands link the skin, joints, face, and internal sensors to local controllers and the POC. They are the body's synthetic nervous system, not a separate mind. The POC integrates visual, acoustic, olfactory, taste, tactile, temperature, and internal-state signals. It retains the existing hearing mixer. Head motion sensors, joint position, and contact underfoot give the balance system three independent references for posture and motion. Firmware can maintain baseline breathing and protective reflexes without directing thought. Detecting harmful pressure or heat can produce felt pain as well as a local stop or withdrawal. A failed sensory strand causes a regional loss, not an automatic loss of consciousness.
+
+\subsection{5 · Internal transport and heat}
+Power and signals travel on separately protected links. Heat is carried by a sealed, segmented loop with distributed circulation pumps, heat spreaders at high-load modules, and heat-exchange surfaces beneath the skin. The lunar computer remains the central controller, including the functional role previously assigned to the heart. There is no blood, oxygen carrier, nutrient transport, biological heart, or required heartbeat. The working fluid does not enter the airway, intake tract, or surface-fluid reservoirs. Temperature and loop-integrity sensors let firmware cut load and isolate a leaking segment. The skin normally feels warm through controlled heat exchange. If the surroundings cannot accept enough heat, performance is reduced before safety-critical functions are lost. There is no indefinite cooling without a place for the heat to go.
+
+\subsection{6 · Respiratory system}
+Keep the existing diaphragm-driven chest chamber, two compliant lung sacs, shared nose and mouth airway, and elastic recoil. The respiratory assembly moves real air for breathing, visible chest movement, and phrasing. It is not an oxygen supply for the body or a way to expel metabolic carbon dioxide. A swallow briefly closes off the airway before intake proceeds, and breathing resumes afterward. Local obstruction detection remains under firmware. The concealed speaker still supplies voiced sound. The lung-sac service life, moisture and ingress strategy, and acoustic coupling to the larynx remain engineering questions, not established solutions.
+
+\subsection{7 · Intake and digestion}
+Keep the existing mouth, chewing, taste, and swallowing pathway. A short muscular passage leads to the existing intake validation and disposal boundary, separate from the lungs and sealed fluid circuits. Accepted food and drink are removed there. Rejected objects are expelled through the intake path as already specified. No stomach, intestinal absorption, liver metabolism, or pancreatic digestive role is required. There is no nutritional hunger or thirst. A dry mouth is a local sensory or service condition, not a sign that drinking will refill a reservoir.
+
+\subsection{8 · Urinary system and material handling}
+There is no biological blood to filter and no metabolic urine. The body does not require kidneys, a bladder, or a urinary output system, and accepted intake never becomes excreta. External water and dust can collect at serviceable barriers instead of passing into the internal loops. Trapped contaminants and spent working fluid are removed during maintenance. The food-disposal mechanism is not a general-purpose drain for contaminants or hardware fluids.
+
+\subsection{9 · Lymphatic and immune equivalents}
+Sealed tissue and compartment barriers are the first defense against ingress. Local sensors detect breaches, leakage, contamination, and abnormal actuator loads. Firmware isolates damaged regions and stops affected motion while leaving healthy regions functional where possible. A temporary seal can limit further ingress, but it does not regrow a joint, bridge a severed sensory strand, or promise invisible self-healing. Celtek repairs damaged components and reseals the skin. There are no lymph vessels or circulating immune cells. A local hardware injury alone does not trigger the red aura or Celestial Tritone. Fatal POC failure, firmware blackout, and protective sleep from depleted MP keep their established meanings.
+
+\subsection{10 · Endocrine equivalent and homeostasis}
+Slow regulation belongs to firmware. Through measured feedback it manages temperature, loop flow, resting breath, and how much power nonessential movement or output can draw. The main POC can request a temporary change for singing or exertion. Firmware still enforces protective limits and restores resting control afterward. These signals replace the relevant coordination role of hormones without introducing biological glands or a bloodstream. They do not dictate personality, manufacture emotion, or turn the lunar cycle into a hormone cycle.
+
+\subsection{11 · Reproductive system and development}
+The present hardware specification does not implement biological reproduction or require a reproductive cycle to regulate the body. This does not revise Celune's human ancestry, identity, or pre-ascension history. Manufacturing, servicing, or replacing a body component is not reproduction and does not create another Celune. Future worldbuilding on this subject would need a separate decision rather than being inferred from appearance.
+
+\subsection{Engineering checks still open}
+Verify airway isolation during swallowing and intake rejection, coolant faults and heat shedding, sensory loss and safe motion, and the recovery order after protective shutdown. Fluid chemistry, target temperatures, pump placement and noise, tissue construction, maintenance intervals, lung-sac lifetime, final ingress protection, and laryngeal coupling remain unspecified.
+
+
+\clearpage
+\section{POC Service Console}\label{poc-service-console}
+\textit{Celtek diagnostic interface proposal 0.1. Not an installed port or a hardware-validated specification.}
+
+\subsection{Physical and logical boundary}
+A keyed header behind a sealed service hatch carries controller TX, RX, and signal ground. The fourth position is a mechanical key. The proposed link is 3.3 V UART, 115200 baud, 8N1, without hardware flow control. There is no routed power, reset, or boot signal. DTR and RTS do nothing at the POC and the isolated bench adapter must not translate them into control signals.
+
+A diagnostic supervisor on protected standby power receives a limited set of status records. It does not forward input to the core or actuator bus. Complete power loss produces silence. This console is distinct from the physical emergency recovery port and from the separately enabled actuator-test interface.
+
+\subsection{Sessions and records}
+Opening the hatch is not authorization. A local maintenance enable and an authenticated bench tool open a read-only session. Disconnect, disable, authorization expiry, or supervisor reset locks it. The terminal uses bounded UTF-8 lines with the \texttt{POC-SVC/1} banner. Commands are limited to \texttt{help}, \texttt{version}, \texttt{status}, \texttt{watch}, \texttt{stop}, \texttt{faults}, and \texttt{exit}. Here \texttt{stop} ends a subscription, not a subsystem.
+
+Published records cover power, cooling, breathing, movement, senses, audio output, and Pane health. The proposed \texttt{status} readout also shows active operational-warning records in an authenticated session. Records distinguish stale observations from unknown values. Conversation, memories, raw media, arbitrary reads, writes, and resets are excluded. A voice event reports playback started only after the output stage acknowledges the first frames. It does not claim that anyone heard them.
+
+\subsection{Validation before implementation}
+Check that connecting never powers or resets the POC, that no terminal input can reach a control endpoint, and that faults, stale data, and dropped records stay distinct. Check core-down operation with standby power, expiry, malformed input, privacy, and the connector's final placement, isolation, and sealing.
+
+\clearpage
+\section{POC Operational Warnings}\label{poc-operational-warnings}
+
+A warning requests engineering review while the POC can still operate safely. The Rust supervisor assigns severity and limits affected functions. Firmware retains its independent safeguards. Loss of safe containment invokes the existing fault path.
+
+\begin{center}
+\begin{tabular}{@{}p{.17\linewidth}p{.25\linewidth}p{.52\linewidth}@{}}
+\toprule
+Marker & Review & Example \\
+\midrule
+Yellow & Routine & A redundant sensor is unreliable, but a validated alternate is healthy. \\
+Orange & Prompt & An optional subsystem is isolated until an engineer can verify it. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Presentation.} On entry or escalation Celune brings up the Pane with a severity label and color, the affected function, and what needs review. The highest unresolved severity sets the marker. Closing or losing the Pane does not clear the warning. Aura, voice delivery, and instrument sound remain unchanged. A spoken notice is optional on entry or escalation. No repeating alarm or Celestial Tritone sounds.
+
+\textbf{Diagnostic record.} The supervisor retains a request ID, reason, affected function, restriction, first and last observed times, severity, and review state. Repeat observations update the active request. The Pane shows a short summary. Authorized engineers can read the diagnostic record at the read-only console. It contains no conversations or memory contents.
+
+\textbf{Clearance.} Acknowledgment records receipt only. It never clears the warning or lifts restrictions. Clear an advisory after its recovery check passes. If engineering review is required, restore a paused function only after that review verifies resolution and the function's safety checks pass. Keep the resolved record. Engineer actions use a separate authorized maintenance path, never the console.
+
+\textbf{Validation.} Before implementation, test entry, escalation, repeat triggers, clearance, and Pane loss. Verify that cues and restrictions follow this specification.
 
 \clearpage
 

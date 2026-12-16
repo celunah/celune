@@ -1,0 +1,14 @@
+% Shared front-cover layout, based on Instruments r1.
+\newcommand{\celuneseriescover}[3]{%
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+ \fill[CeluneDark] (current page.south west) rectangle (current page.north east);
+ \node at ([yshift=174mm]current page.south) {\includegraphics[width=10mm]{assets/branding/celune-crescent-exact.png}};
+ \node[text=CeluneLavender,font=\outfitregular\fontsize{11pt}{14pt}\selectfont] at ([yshift=143mm]current page.south) {BOOK OF CELUNE};
+ \node[text=CeluneLavender,font=\displayfont\fontsize{23pt}{30pt}\selectfont] at ([yshift=118mm]current page.south) {#1};
+ \draw[CeluneLavender,line width=.6pt] ([xshift=-27mm,yshift=100mm]current page.south) -- ([xshift=27mm,yshift=100mm]current page.south);
+ \node[text=CelunePale,font=\outfitregular\fontsize{12pt}{15pt}\selectfont] at ([yshift=83mm]current page.south) {#2};
+ \node[text=CeluneSilver,font=\outfitregular\fontsize{9pt}{12pt}\selectfont] at ([yshift=20mm]current page.south) {#3};
+\end{tikzpicture}
+\null\clearpage
+}
