@@ -33,8 +33,11 @@ jobs:
   python-checks:
     name: ${{ matrix.component }}
     needs: python-check-matrix
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -45,7 +48,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Install system dependencies
-        if: matrix.kind == 'core'
+        if: matrix.kind == 'core' && matrix.runner != 'windows-latest'
         run: python3 scripts/ci_warnings.py -- bash -c "sudo apt-get update && sudo apt-get install portaudio19-dev"
 
       - name: Install uv
@@ -56,52 +59,52 @@ jobs:
       - name: Sync dependencies
         if: matrix.kind == 'core'
         run: >-
-          python3 scripts/ci_warnings.py -- uv sync --dev --extra api
+          python scripts/ci_warnings.py -- uv sync --dev --extra api
           --extra captions --extra cechar4-openzl --extra cu132
 
       - name: Sync backend analysis dependencies
         if: matrix.kind == 'backend'
         run: >-
-          python3 scripts/ci_warnings.py -- uv sync --only-group dev
+          python scripts/ci_warnings.py -- uv sync --only-group dev
           --no-install-project --python "${{ matrix.python }}"
 
       - name: Check backend code quality
         if: matrix.kind == 'backend'
         run: >-
-          python3 scripts/ci_warnings.py -- uv run --only-group dev --no-sync
+          python scripts/ci_warnings.py -- uv run --only-group dev --no-sync
           python scripts/ci_backend.py --backend "${{ matrix.backend_id }}"
           --environment-root "$RUNNER_TEMP/celune-backend-environments"
 
       - name: Verify formatting
         if: matrix.kind == 'core'
-        run: python3 scripts/ci_warnings.py -- uv run --no-sync ruff format --check .
+        run: python scripts/ci_warnings.py -- uv run --no-sync ruff format --check .
 
       - name: Run lint
         if: matrix.kind == 'core'
-        run: python3 scripts/ci_warnings.py -- uv run --no-sync pylint -j 0 celune tests main.py
+        run: python scripts/ci_warnings.py -- uv run --no-sync pylint -j 0 celune tests main.py
 
       - name: Type check
         if: matrix.kind == 'core'
-        run: python3 scripts/ci_warnings.py -- uv run --no-sync pyrefly check
+        run: python scripts/ci_warnings.py -- uv run --no-sync pyrefly check
 
       - name: Check shared backend code
         if: matrix.kind == 'core'
         run: |
-          python3 scripts/ci_warnings.py -- uv run --no-sync ruff check \
+          python scripts/ci_warnings.py -- uv run --no-sync ruff check \
             celune/backends/tts/__init__.py \
             celune/backends/tts/base.py \
             celune/backends/tts/contracts.py \
             celune/backends/tts/quantization.py \
             celune/backends/vc/__init__.py \
             celune/backends/vc/base.py
-          python3 scripts/ci_warnings.py -- uv run --no-sync pylint -j 0 --ignore-paths='^$' \
+          python scripts/ci_warnings.py -- uv run --no-sync pylint -j 0 --ignore-paths='^$' \
             celune/backends/tts/__init__.py \
             celune/backends/tts/base.py \
             celune/backends/tts/contracts.py \
             celune/backends/tts/quantization.py \
             celune/backends/vc/__init__.py \
             celune/backends/vc/base.py
-          python3 scripts/ci_warnings.py -- uv run --no-sync pyrefly check \
+          python scripts/ci_warnings.py -- uv run --no-sync pyrefly check \
             celune/backends/tts/__init__.py \
             celune/backends/tts/base.py \
             celune/backends/tts/contracts.py \
@@ -112,17 +115,17 @@ jobs:
       - name: Check docstring coverage
         if: matrix.kind == 'core'
         run: |
-          python3 scripts/ci_warnings.py -- uv run --no-sync docstr-coverage -i -P --fail-under 80 celune tests main.py || {
+          python scripts/ci_warnings.py -- uv run --no-sync docstr-coverage -i -P --fail-under 80 celune tests main.py || {
             echo "::warning::Docstring coverage is below 80%. Try adding more missing docstrings."
           }
 
       - name: Run unit tests
         if: matrix.kind == 'core'
-        run: python3 scripts/ci_warnings.py -- uv run --no-sync poe test_basic
+        run: python scripts/ci_warnings.py -- uv run --no-sync poe test_basic
 
       - name: Import smoke test
         if: matrix.kind == 'core'
-        run: python3 scripts/ci_warnings.py -- uv run --no-sync python -c "import celune; print(dir(celune))"
+        run: python scripts/ci_warnings.py -- uv run --no-sync python -c "import celune; print(dir(celune))"
 
   semgrep-ce:
     name: Semgrep CE
