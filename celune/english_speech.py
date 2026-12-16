@@ -114,9 +114,10 @@ _ENGLISH_SPEECH_DICTIONARY = {
     "poc-2": "P O C two",
     "rocm": "rock em",
     "sapi5": "sappy five",
+    "zip": "zip",
 }
 _WORD_PRONUNCIATION = re.compile(
-    r"(?<!\w)(CUDA|JSON|ROCm|SAPI5|POC-2|ASGI-P|FFmpeg)(?!\w)", re.IGNORECASE
+    r"(?<!\w)(CUDA|JSON|ROCm|SAPI5|POC-2|ASGI-P|FFmpeg|ZIP)(?!\w)", re.IGNORECASE
 )
 
 

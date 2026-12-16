@@ -125,6 +125,16 @@ def test_technical_dictionary_preserves_initialisms_and_known_word_readings() ->
     )
 
 
+def test_zip_is_pronounced_as_a_word() -> None:
+    """Speak ZIP as a word rather than spelling its uppercase letters."""
+    source = "The ZIP archive is ready."
+    spoken = prepare_english_speech_text(source)
+    assert spoken == "The zip archive is ready."
+    assert normalize_special_characters(spoken, for_tts=True) == (
+        "The zip archive is ready."
+    )
+
+
 def test_homographs_and_plain_prose_are_not_globally_replaced() -> None:
     """Keep bass, lead, read, and Celune canon text for the model's context."""
     source = (
