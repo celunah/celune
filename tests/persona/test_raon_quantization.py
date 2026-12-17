@@ -7,7 +7,7 @@ import pytest
 import torch
 from torch import nn
 
-from celune.persona.raon_quantization import quantize_raon_per_layer_table
+from celune.persona.quantization import quantize_raon_per_layer_table
 
 
 class _FakePerLayerInputs(nn.Module):

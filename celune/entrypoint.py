@@ -2321,7 +2321,7 @@ def _handle_process_control(command: str, arguments: list[str], program: str) ->
         return EXIT_CODES.EXIT_UNKNOWN_ARGS.value
 
     try:
-        from celune.process_control import send_process_control
+        from celune.process.control import send_process_control
 
         send_process_control(pid, cast(Literal["shutdown", "restart"], command))
     except (OSError, ValueError) as exc:

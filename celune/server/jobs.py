@@ -14,7 +14,7 @@ from ..audio.encoding import audio_bytes
 from ..utils import format_error_message
 from ..typing.pipeline import SpeechStreamQueue
 from .session import ServerSession, server_session
-from ..event_bus import runtime_event_bus
+from ..events.bus import runtime_event_bus
 from .constants import (
     MAX_TASK_SUBSCRIPTIONS_PER_JOB,
 )

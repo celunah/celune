@@ -27,7 +27,7 @@ from ...registry.consent import (
     require_model_consent,
 )
 from ...utils import discard, available, custom_assert
-from ...registry.audio_cpp import audio_cpp_model_artifact
+from ...registry.audio.cpp import audio_cpp_model_artifact
 from ...registry.tts import TTS_DEFAULT_VOICE, VOXCPM2_VOICE_MODELS
 from ...paths import huggingface_progress, huggingface_hub_cache_dir
 from ...modeling import QuantizedKVCacheMode, quantized_kv_cache_mode
@@ -39,7 +39,7 @@ from .base import (
 from .base import (
     to_numpy_audio as normalize_streamed_audio,
 )
-from .audio_cpp import (
+from .audio.cpp import (
     AudioCppRuntime,
     ensure_audio_cpp_server,
     load_audio_cpp_tts_model,

@@ -473,7 +473,7 @@ def mock_dotstts_backend():
             "dots_tts.runtime": runtime_module,
         },
     ):
-        dotstts = importlib.import_module("celune.backends.tts.dotstts")
+        dotstts = importlib.import_module("celune.backends.tts.dots.tts")
         yield dotstts.DotsTtsMF
 
 

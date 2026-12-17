@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 from celune import api, mcp
 from celune.celune import Celune
-from celune.event_bus import runtime_event_bus
+from celune.events.bus import runtime_event_bus
 from celune.cedts.vpipe import VBackendPipe
 from celune.typing.pipeline import SpeechStreamQueue
 

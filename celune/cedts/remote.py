@@ -48,7 +48,7 @@ from ..terminal import (
     RUNTIME_LOG_FILTER_MESSAGES,
     infer_log_severity,
 )
-from ..event_bus import runtime_event_bus
+from ..events.bus import runtime_event_bus
 from ..exceptions import (
     CEDTSError,
     BackendError,
@@ -85,7 +85,7 @@ from ..dataclasses.pipeline import AudioOutput, VoiceConversionRequest
 __all__ = ["RemoteBackendProxy", "RemoteModelHandle", "RemoteVCBackendProxy"]
 
 if TYPE_CHECKING:
-    from ..backends.tts.audio_cpp import AudioCppServerLease
+    from ..backends.tts.audio.cpp import AudioCppServerLease
 
 
 def _publish_cedts_packet(direction: str, packet: WorkerMessage) -> None:
@@ -449,7 +449,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         try:
             if effective_mode == "audio_cpp":
                 try:
-                    from ..backends.tts.audio_cpp import (
+                    from ..backends.tts.audio.cpp import (
                         acquire_shared_audio_cpp_server,
                     )
 

@@ -51,14 +51,14 @@ from celune.backends.tts.base import CeluneBackend
 from celune.backends.vc.seedvc import CeluneSeedVCBackend
 from celune.extensions.manager import CeluneExtensionManager
 from celune.dataclasses.pipeline import VoiceConversionRequest
-from celune.backends.tts.fireredtts3 import (
+from celune.backends.tts.firered import (
     FireRedTTS3,
     FireRedModel,
     FireRedRedAE,
     FireRedIncrementalDecoder,
     create_firered_model,
 )
-from celune.backends.tts.soulxsinger import (
+from celune.backends.tts.soulx.singer import (
     SoulXSinger,
     decode_score,
     pitch_to_midi,
@@ -113,7 +113,7 @@ class TestBackend:
         notation = "[bpm:120,key:c,scale:major][lang:en][a4:4][ɑ] Ah"
 
         with mock.patch(
-            "celune.backends.tts.soulxsinger.resolve_active_singer",
+            "celune.backends.tts.soulx.singer.resolve_active_singer",
             return_value=singer,
         ):
             section = decode_score(backend.cesn_to_model(notation))[0]
@@ -146,11 +146,11 @@ class TestBackend:
 
             with (
                 mock.patch(
-                    "celune.backends.tts.soulxsinger.backend_environments_dir",
+                    "celune.backends.tts.soulx.singer.backend_environments_dir",
                     return_value=environment_root,
                 ),
                 mock.patch(
-                    "celune.backends.tts.soulxsinger.exclusive_lock",
+                    "celune.backends.tts.soulx.singer.exclusive_lock",
                     side_effect=lambda *_args, **_kwargs: (
                         other_worker_installs_source()
                     ),
@@ -177,7 +177,7 @@ class TestBackend:
         notation = "[bpm:120,key:c,scale:major][lang:en][a4:4][ɑ] Ah"
 
         with mock.patch(
-            "celune.backends.tts.soulxsinger.resolve_active_singer",
+            "celune.backends.tts.soulx.singer.resolve_active_singer",
             return_value=singer,
         ):
             converted = backend.cesn_to_model(notation)
@@ -685,16 +685,16 @@ class TestBackend:
         incremental_decoder.finish.return_value = (None, 0)
         with (
             mock.patch(
-                "celune.backends.tts.fireredtts3.default_loader",
+                "celune.backends.tts.firered.default_loader",
                 return_value=loader,
             ),
             mock.patch(
-                "celune.backends.tts.fireredtts3.torchaudio.load",
+                "celune.backends.tts.firered.torchaudio.load",
                 return_value=(torch.zeros(1, 0), 24000),
             ),
-            mock.patch("celune.backends.tts.fireredtts3.torch.autocast") as autocast,
+            mock.patch("celune.backends.tts.firered.torch.autocast") as autocast,
             mock.patch(
-                "celune.backends.tts.fireredtts3.FireRedIncrementalDecoder",
+                "celune.backends.tts.firered.FireRedIncrementalDecoder",
                 return_value=incremental_decoder,
             ),
         ):
@@ -1694,7 +1694,7 @@ class TestBackend:
                     dotstts_cls, "_truncate_reference", side_effect=lambda path: path
                 ),
                 mock.patch(
-                    "celune.backends.tts.dotstts.default_loader", return_value=loader
+                    "celune.backends.tts.dots.tts.default_loader", return_value=loader
                 ),
             ):
                 backend = dotstts_cls(log=lambda _msg, _severity="info": None)
@@ -1715,7 +1715,7 @@ class TestBackend:
                 ),
             )
             with mock.patch(
-                "celune.backends.tts.dotstts.AutoTokenizer.from_pretrained",
+                "celune.backends.tts.dots.tts.AutoTokenizer.from_pretrained",
                 return_value=tokenizer,
             ) as load_tokenizer:
                 dotstts_cls._fix_checkpoint_tokenizer(model)
@@ -1760,7 +1760,7 @@ class TestBackend:
             with (
                 mock.patch.object(dotstts_cls, "_validate_refs"),
                 mock.patch(
-                    "celune.backends.tts.dotstts.default_loader", return_value=loader
+                    "celune.backends.tts.dots.tts.default_loader", return_value=loader
                 ),
                 mock.patch.object(dotstts_cls, "_truncate_reference") as truncate,
             ):
@@ -1807,7 +1807,7 @@ class TestBackend:
                     dotstts_cls, "_truncate_reference", side_effect=lambda path: path
                 ),
                 mock.patch(
-                    "celune.backends.tts.dotstts.default_loader", return_value=loader
+                    "celune.backends.tts.dots.tts.default_loader", return_value=loader
                 ),
             ):
                 backend = dotstts_cls(log=lambda _msg, _severity="info": None)
@@ -1825,7 +1825,7 @@ class TestBackend:
             loader = make_voice_loader("calm", {})
             fatal = mock.Mock()
             with mock.patch(
-                "celune.backends.tts.dotstts.default_loader", return_value=loader
+                "celune.backends.tts.dots.tts.default_loader", return_value=loader
             ):
                 dotstts_cls(log=lambda _msg, _severity="info": None, fatal=fatal)
 
@@ -1837,7 +1837,9 @@ class TestBackend:
 
         with (
             mock_dotstts_backend() as dotstts_cls,
-            mock.patch("celune.backends.tts.dotstts.default_loader", return_value=None),
+            mock.patch(
+                "celune.backends.tts.dots.tts.default_loader", return_value=None
+            ),
         ):
             fatal = mock.Mock()
             dotstts_cls(log=lambda _msg, _severity="info": None, fatal=fatal)
@@ -1900,7 +1902,7 @@ class TestBackend:
                     dotstts_cls, "_truncate_reference", side_effect=lambda path: path
                 ),
                 mock.patch(
-                    "celune.backends.tts.dotstts.default_loader", return_value=loader
+                    "celune.backends.tts.dots.tts.default_loader", return_value=loader
                 ),
             ):
                 backend = dotstts_cls(log=lambda _msg, _severity="info": None)
@@ -1921,7 +1923,7 @@ class TestBackend:
         with mock_dotstts_backend() as dotstts_cls:
             fake_loguru = mock.Mock()
             with (
-                mock.patch("celune.backends.tts.dotstts.loguru.logger", fake_loguru),
+                mock.patch("celune.backends.tts.dots.tts.loguru.logger", fake_loguru),
                 dotstts_cls.suppress_backend_output(),
             ):
                 fake_loguru.disable.assert_called_once_with("dots_tts")

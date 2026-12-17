@@ -13,7 +13,7 @@ import pytest
 
 import main as app_main
 from tests.platform import WINDOWS_ONLY
-from celune.process_control import (
+from celune.process.control import (
     LifecycleAction,
     WindowsControlEventListener,
     send_process_control,
@@ -29,7 +29,7 @@ entrypoint = app_main.load_entrypoint_module()
 def test_cli_sends_a_process_control_request(command: str, action: str) -> None:
     """Expose shutdown and restart through the existing CLI dispatcher."""
     with (
-        mock.patch("celune.process_control.send_process_control") as send_request,
+        mock.patch("celune.process.control.send_process_control") as send_request,
         pytest.raises(SystemExit) as exit_info,
     ):
         entrypoint.main(["celune", command, "1234"])
@@ -65,9 +65,9 @@ def test_linux_cli_control_uses_user_signals(
 ) -> None:
     """Map CLI lifecycle commands to the Linux user signals."""
     with (
-        mock.patch("celune.process_control.sys.platform", "linux"),
+        mock.patch("celune.process.control.sys.platform", "linux"),
         mock.patch.object(signal, signal_name, expected_signal, create=True),
-        mock.patch("celune.process_control.os.kill") as kill,
+        mock.patch("celune.process.control.os.kill") as kill,
     ):
         send_process_control(1234, action)
 
@@ -105,7 +105,7 @@ import os
 import sys
 import threading
 from pathlib import Path
-from celune.process_control import WindowsControlEventListener
+from celune.process.control import WindowsControlEventListener
 
 result_path = Path(sys.argv[1])
 received = threading.Event()

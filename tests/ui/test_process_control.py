@@ -11,7 +11,7 @@ import pytest
 from celune.celune import Celune
 from celune.constants import ExitCodes
 from celune.ui.headless import CeluneHeadlessUI
-from celune.process_control import LifecycleAction
+from celune.process.control import LifecycleAction
 from celune.ui.app import CeluneUI, LifecycleControlMessage
 from tests.ui.fixtures import reset_ui_singletons
 

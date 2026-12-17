@@ -22,7 +22,7 @@ from ...paths import (
     huggingface_progress,
     huggingface_hub_cache_dir,
 )
-from .audio_cpp import (
+from .audio.cpp import (
     AudioCppRuntime,
     archive_sha256,
     runtime_assets,

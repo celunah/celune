@@ -20,7 +20,7 @@ from ...utils import discard, custom_assert
 from ...typing.backends import BackendArgumentValue
 from ...cevoice import CEVoiceLoader, default_loader
 from ...registry.consent import require_model_consent
-from ...registry.audio_cpp import audio_cpp_model_artifact
+from ...registry.audio.cpp import audio_cpp_model_artifact
 from ...registry.tts import TTS_DEFAULT_VOICE, QWEN3_DEFAULT_MODEL_ID
 from .base import CeluneBackend, local_hf_offline_mode, cached_hf_snapshot_path
 from ...paths import (
@@ -28,7 +28,7 @@ from ...paths import (
     configure_numba_cache,
     huggingface_hub_cache_dir,
 )
-from .audio_cpp import (
+from .audio.cpp import (
     AudioCppRuntime,
     ensure_audio_cpp_server,
     load_audio_cpp_tts_model,

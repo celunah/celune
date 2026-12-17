@@ -30,7 +30,7 @@ from transformers import (
 
 from ..typing.common import JSONSerializable
 from .capabilities import PersonaCapabilities
-from .raon_quantization import quantize_raon_per_layer_table
+from .quantization import quantize_raon_per_layer_table
 from ..exceptions import ModelConsentRequired
 from ..utils import normalize_special_characters
 from ..modeling import create_quantized_kv_cache

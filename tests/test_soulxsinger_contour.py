@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from celune.cesn import CESNVibrato
-from celune.backends.tts.soulxsinger import _ScoreEvent, _natural_f0_contour
+from celune.backends.tts.soulx.singer import _ScoreEvent, _natural_f0_contour
 
 
 def test_natural_f0_contour_recenters_each_note_and_keeps_expression() -> None:

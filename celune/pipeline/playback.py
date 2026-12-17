@@ -56,7 +56,7 @@ from .buffering import (
 )
 from ..audio.dsp import error_signal, working_signal, sleeping_signal, readiness_signal
 from ..constants import BASE_SR, APP_NAME
-from ..event_bus import runtime_event_bus
+from ..events.bus import runtime_event_bus
 from .sequencing import get_speech_sequencer
 from ..exceptions import NotAvailableError
 from ..typing.common import JSON

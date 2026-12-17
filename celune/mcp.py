@@ -25,7 +25,7 @@ from .cesn import validate_singing_notation
 from .constants import APP_NAME
 from .i18n import string
 from .cevoice import CEVoice, bundled_voices_dir
-from .event_bus import EventSubscription, runtime_event_bus
+from .events.bus import EventSubscription, runtime_event_bus
 from .exceptions import CEVoiceError
 from .backends.vc import VC_BACKENDS
 from .backends.tts import BACKENDS

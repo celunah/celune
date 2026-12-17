@@ -11,7 +11,7 @@ import pytest
 
 from celune import cesn
 from celune.cesn import CESNSinger
-from celune.backends.tts.soulxsinger import (
+from celune.backends.tts.soulx.singer import (
     SoulXSinger,
     _ScoreEvent,
     decode_score,
@@ -120,11 +120,11 @@ def test_streamed_inference_crossfades_shared_note_context(
 
     with (
         mock.patch(
-            "celune.backends.tts.soulxsinger.resolve_active_singer",
+            "celune.backends.tts.soulx.singer.resolve_active_singer",
             return_value=singer,
         ),
         mock.patch(
-            "celune.backends.tts.soulxsinger.bundle_character_name",
+            "celune.backends.tts.soulx.singer.bundle_character_name",
             return_value="Test Singer",
         ),
         mock.patch.object(backend, "_apply_seed"),
@@ -145,7 +145,7 @@ def test_streamed_inference_crossfades_shared_note_context(
             ),
         ),
         mock.patch(
-            "celune.backends.tts.soulxsinger.to_numpy_audio",
+            "celune.backends.tts.soulx.singer.to_numpy_audio",
             side_effect=lambda audio: audio,
         ),
     ):

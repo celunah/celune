@@ -16,7 +16,7 @@ from celune.celune import Celune
 from celune.chroma import AudioRGBGlow
 from celune.pipeline import buffering, generation
 from celune.constants import BASE_SR, PipelineStates
-from celune.event_bus import runtime_event_bus
+from celune.events.bus import runtime_event_bus
 from celune.typing.pipeline import SpeechStreamQueue
 from celune.core.concurrency import InferencePriority, PriorityInferenceScheduler
 from celune.pipeline.captions import (

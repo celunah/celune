@@ -16,24 +16,24 @@ from transformers import AutoTokenizer
 from dots_tts.runtime import DotsTtsRuntime
 from huggingface_hub import snapshot_download
 
-from ...i18n import string
-from ...utils import discard, custom_assert
-from ...cevoice import CEVoiceLoader, default_loader
-from ...typing.aliases import AudioChunk, AudioChunks
-from ...registry.consent import require_model_consent
-from ...registry.audio_cpp import audio_cpp_model_artifact
-from ...typing.backends import LoguruLogger, BackendArgumentValue
-from ...registry.tts import TTS_DEFAULT_VOICE, DOTS_TTS_VOICE_MODELS
-from ...paths import huggingface_progress, huggingface_hub_cache_dir
-from .base import (
+from ....i18n import string
+from ....utils import discard, custom_assert
+from ....cevoice import CEVoiceLoader, default_loader
+from ....typing.aliases import AudioChunk, AudioChunks
+from ....registry.consent import require_model_consent
+from ....registry.audio.cpp import audio_cpp_model_artifact
+from ....typing.backends import LoguruLogger, BackendArgumentValue
+from ....registry.tts import TTS_DEFAULT_VOICE, DOTS_TTS_VOICE_MODELS
+from ....paths import huggingface_progress, huggingface_hub_cache_dir
+from ..base import (
     CeluneBackend,
     local_hf_offline_mode,
     cached_hf_snapshot_path,
 )
-from .base import (
+from ..base import (
     to_numpy_audio as normalize_streamed_audio,
 )
-from .audio_cpp import (
+from ..audio.cpp import (
     AudioCppRuntime,
     ensure_audio_cpp_server,
     load_audio_cpp_tts_model,

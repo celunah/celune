@@ -20,7 +20,7 @@ import gradio as gr
 from ..audio.encoding import audio_bytes, flac_bytes, normalized_audio, stream_headers
 from ..ui import resources as ui_resources
 from ..i18n import string
-from ..event_bus import runtime_event_bus
+from ..events.bus import runtime_event_bus
 from ..paths import runtime_root, main_window_log_path
 from ..theme import colors
 from ..utils import available, format_error_message

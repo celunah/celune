@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 from tempfile import TemporaryDirectory
 
-from celune.backends.tts import soulxsinger
+from celune.backends.tts.soulx import singer as soulxsinger
 
 
 def test_soulxsinger_source_clones_into_revision_directory() -> None:
@@ -25,7 +25,7 @@ def test_soulxsinger_source_clones_into_revision_directory() -> None:
 
         with (
             mock.patch(
-                "celune.backends.tts.soulxsinger.backend_environments_dir",
+                "celune.backends.tts.soulx.singer.backend_environments_dir",
                 return_value=source_parent.parent,
             ),
             mock.patch("git.Repo") as repository_type,

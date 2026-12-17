@@ -28,21 +28,21 @@ from collections.abc import Callable, Iterator
 import numpy as np
 from huggingface_hub import hf_hub_download
 
-from ...paths import (
+from ....paths import (
     app_data_dir,
     temp_data_dir,
     huggingface_progress,
     huggingface_hub_cache_dir,
     temp_directory_environment,
 )
-from ...i18n import string
-from ...registry.audio_cpp import (
+from ....i18n import string
+from ....registry.audio.cpp import (
     AUDIOCPP_GGUF_REPO,
     AUDIOCPP_GGUF_REVISION,
     AudioCppModelArtifact,
 )
-from ...typing import JSONSerializable
-from ...typing.aliases import AudioChunk
+from ....typing import JSONSerializable
+from ....typing.aliases import AudioChunk
 
 _AUDIOCPP_RELEASE = "v0.9.8-mr3-acemusic"
 _AUDIOCPP_RELEASE_URL = (

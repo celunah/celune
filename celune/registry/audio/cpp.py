@@ -4,7 +4,7 @@
 from typing import Optional
 from dataclasses import dataclass
 
-from .tts import (
+from ..tts import (
     VOXCPM2_MODEL_ID,
     DOTS_TTS_MODEL_ID,
     POCKET_TTS_MODEL_ID,

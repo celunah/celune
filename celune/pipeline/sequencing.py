@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from collections import OrderedDict, abc, deque
 from dataclasses import field, replace, dataclass
 
-from ..event_bus import runtime_event_bus
+from ..events.bus import runtime_event_bus
 from ..typing.common import JSON
 from ..dataclasses.pipeline import SpeechRequest
 

@@ -64,7 +64,7 @@ from .terminal import SelectMenuOption, SelectMenuWidget
 from ..core.capabilities import speech_backend_capabilities
 from ..constants import BASE_SR, SIGTSTP, APP_NAME, ExitCodes
 from .theme import CELUNE_CSS, severity_color, with_brightness
-from ..process_control import LifecycleAction, WindowsControlEventListener
+from ..process.control import LifecycleAction, WindowsControlEventListener
 from ..theme.defaults import default_theme_family, default_error_theme_family
 from ..typing.locks import (
     ComponentLockName,

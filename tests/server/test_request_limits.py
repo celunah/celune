@@ -6,7 +6,7 @@ from typing import cast
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from celune.server.request_limits import UploadRequestBodyLimitMiddleware
+from celune.server.limits import UploadRequestBodyLimitMiddleware
 
 
 def test_chunked_upload_is_rejected_before_the_body_is_fully_consumed() -> None:

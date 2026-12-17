@@ -6,7 +6,7 @@ import threading
 from types import SimpleNamespace
 from typing import cast
 
-from celune.event_bus import RuntimeEventBus, runtime_event_bus
+from celune.events.bus import RuntimeEventBus, runtime_event_bus
 from celune.celune import Celune
 from celune.dataclasses.events import StateChangedEvent
 from celune.extensions.events import EventDispatcher

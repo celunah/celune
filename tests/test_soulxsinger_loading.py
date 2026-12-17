@@ -8,7 +8,7 @@ from unittest import mock
 import pytest
 
 from celune.exceptions import BackendError, InvalidCharacterError
-from celune.backends.tts import soulxsinger
+from celune.backends.tts.soulx import singer as soulxsinger
 from celune.backends.tts.base import CeluneBackend
 
 

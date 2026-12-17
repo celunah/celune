@@ -4,7 +4,7 @@
 import pytest
 
 from celune.utils import normalize_special_characters
-from celune.english_speech import prepare_english_speech_text
+from celune.english.speech import prepare_english_speech_text
 
 
 @pytest.mark.parametrize(

@@ -24,8 +24,8 @@ import torch
 import numpy.typing as npt
 from huggingface_hub import snapshot_download
 
-from .base import CeluneBackend, to_numpy_audio, cached_hf_snapshot_path
-from ...cesn import (
+from ..base import CeluneBackend, to_numpy_audio, cached_hf_snapshot_path
+from ....cesn import (
     CESNSection,
     CESNVibrato,
     CESNNotePair,
@@ -36,14 +36,14 @@ from ...cesn import (
     resolve_active_singer,
     contains_cesn_note_event,
 )
-from ...paths import (
+from ....paths import (
     temp_data_dir,
     huggingface_progress,
     backend_environments_dir,
     huggingface_hub_cache_dir,
 )
-from ...utils import discard
-from ...cevoice import (
+from ....utils import discard
+from ....cevoice import (
     V5_VERSION,
     SINGING_VOICE_NAME,
     CEVoice,
@@ -51,8 +51,8 @@ from ...cevoice import (
     default_loader,
     bundle_character_name,
 )
-from ...constants import DEFAULT_TARGET_CHUNK_LENGTH_SECONDS
-from ...exceptions import (
+from ....constants import DEFAULT_TARGET_CHUNK_LENGTH_SECONDS
+from ....exceptions import (
     BackendError,
     CESNIPAError,
     CEVoiceError,
@@ -62,18 +62,18 @@ from ...exceptions import (
     CESNBackendFormatError,
     CESNUnsupportedFeatureError,
 )
-from ..environment import exclusive_lock
-from ...registry.tts import (
+from ...environment import exclusive_lock
+from ....registry.tts import (
     TTS_DEFAULT_VOICE,
     SOULX_SINGER_MODEL_ID,
     SOULX_SINGER_REVISION,
     SOULX_SINGER_CODE_REVISION,
     SOULX_SINGER_CODE_REPOSITORY,
 )
-from ...typing.common import JSON
-from ...registry.other import SOULX_SINGER_RMVPE_MODEL_ID
-from ...typing.aliases import AudioChunk
-from ...registry.consent import require_model_consent
+from ....typing.common import JSON
+from ....registry.other import SOULX_SINGER_RMVPE_MODEL_ID
+from ....typing.aliases import AudioChunk
+from ....registry.consent import require_model_consent
 
 __all__ = [
     "SoulXSinger",

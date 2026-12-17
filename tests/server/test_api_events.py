@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from celune import api
-from celune.event_bus import runtime_event_bus
+from celune.events.bus import runtime_event_bus
 
 
 def test_runtime_event_websocket_filters_and_streams_events() -> None:

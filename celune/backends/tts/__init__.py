@@ -26,12 +26,12 @@ __all__ = [
 BACKENDS = {
     "mini": ("celune.backends.tts.mini", "Mini"),
     "qwen3": ("celune.backends.tts.qwen3", "Qwen3"),
-    "fireredtts3": ("celune.backends.tts.fireredtts3", "FireRedTTS3"),
-    "dotstts": ("celune.backends.tts.dotstts", "DotsTtsMF"),
+    "fireredtts3": ("celune.backends.tts.firered", "FireRedTTS3"),
+    "dotstts": ("celune.backends.tts.dots.tts", "DotsTtsMF"),
     "voxcpm2": ("celune.backends.tts.voxcpm2", "VoxCPM2"),
     "ming3": ("celune.backends.tts.ming3", "Ming3"),
     "zonos3": ("celune.backends.tts.zonos3", "Zonos3"),
-    "soulxsinger": ("celune.backends.tts.soulxsinger", "SoulXSinger"),
+    "soulxsinger": ("celune.backends.tts.soulx.singer", "SoulXSinger"),
 }
 
 

@@ -22,11 +22,11 @@ from celune.registry.tts import (
     QWEN3_TTS_0_6B_MODEL_ID,
     QWEN3_TTS_1_7B_MODEL_ID,
 )
-from celune.registry.audio_cpp import (
+from celune.registry.audio.cpp import (
     AUDIOCPP_GGUF_REVISION,
     audio_cpp_model_artifact,
 )
-from celune.backends.tts.audio_cpp import (
+from celune.backends.tts.audio.cpp import (
     _AUDIOCPP_RELEASE,
     _AUDIOCPP_RELEASE_URL,
     AudioCppRuntime,
@@ -146,9 +146,9 @@ def test_audio_cpp_runtime_assets_match_pinned_release(
         "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.8-mr3-acemusic"
     )
     with (
-        mock.patch("celune.backends.tts.audio_cpp.sys.platform", system),
+        mock.patch("celune.backends.tts.audio.cpp.sys.platform", system),
         mock.patch(
-            "celune.backends.tts.audio_cpp.platform.machine",
+            "celune.backends.tts.audio.cpp.platform.machine",
             return_value="x86_64",
         ),
     ):
@@ -260,19 +260,19 @@ def test_audio_cpp_loader_uses_artifact_filename_and_pinned_metadata(
     )
     with (
         mock.patch(
-            "celune.backends.tts.audio_cpp.ensure_audio_cpp_server",
+            "celune.backends.tts.audio.cpp.ensure_audio_cpp_server",
             return_value=server_path,
         ),
         mock.patch(
-            "celune.backends.tts.audio_cpp.download_verified_gguf",
+            "celune.backends.tts.audio.cpp.download_verified_gguf",
             return_value=cached_path,
         ) as download,
         mock.patch(
-            "celune.backends.tts.audio_cpp.materialize_audio_cpp_gguf",
+            "celune.backends.tts.audio.cpp.materialize_audio_cpp_gguf",
             return_value=model_path,
         ) as materialize,
         mock.patch(
-            "celune.backends.tts.audio_cpp.start_audio_cpp_server",
+            "celune.backends.tts.audio.cpp.start_audio_cpp_server",
             return_value=runtime,
         ) as start,
     ):
@@ -324,7 +324,7 @@ def test_audio_cpp_materializes_hub_blob_with_gguf_extension(tmp_path: Path) -> 
     cache_root = tmp_path / "appdata"
 
     with mock.patch(
-        "celune.backends.tts.audio_cpp.app_data_dir",
+        "celune.backends.tts.audio.cpp.app_data_dir",
         return_value=cache_root,
     ):
         path = materialize_audio_cpp_gguf(blob_path, test_artifact, "mini")
@@ -375,7 +375,7 @@ def test_audio_cpp_stream_converts_sse_pcm_to_normalized_float32(
         precision="Q8_0",
     )
     with mock.patch(
-        "celune.backends.tts.audio_cpp.urllib.request.urlopen",
+        "celune.backends.tts.audio.cpp.urllib.request.urlopen",
         return_value=response,
     ):
         chunks = list(

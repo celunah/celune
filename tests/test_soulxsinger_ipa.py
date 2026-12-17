@@ -26,7 +26,7 @@ from celune.exceptions import (
     CESNBackendFormatError,
 )
 from celune.typing.common import JSON
-from celune.backends.tts.soulxsinger import (
+from celune.backends.tts.soulx.singer import (
     SoulXSinger,
     _score_event,
     decode_score,
@@ -120,11 +120,11 @@ def test_generate_stream_uses_or_rejects_explicit_ipa(
 
     with (
         mock.patch(
-            "celune.backends.tts.soulxsinger.resolve_active_singer",
+            "celune.backends.tts.soulx.singer.resolve_active_singer",
             return_value=singer,
         ),
         mock.patch(
-            "celune.backends.tts.soulxsinger.bundle_character_name",
+            "celune.backends.tts.soulx.singer.bundle_character_name",
             return_value="Test Singer",
         ),
         mock.patch.object(backend, "_apply_seed"),
@@ -140,7 +140,7 @@ def test_generate_stream_uses_or_rejects_explicit_ipa(
         ),
         mock.patch.object(SoulXSinger, "_prompt_data", return_value={}),
         mock.patch(
-            "celune.backends.tts.soulxsinger.to_numpy_audio",
+            "celune.backends.tts.soulx.singer.to_numpy_audio",
             side_effect=lambda audio: audio,
         ),
         mock.patch.dict(
@@ -211,7 +211,7 @@ def test_generate_stream_preserves_captions_across_bounded_audio_frames(
 ) -> None:
     """Keep one CESN caption span across multiple transport-sized audio frames."""
     monkeypatch.setattr(
-        "celune.backends.tts.soulxsinger._SOULX_MAX_OUTPUT_CHUNK_BYTES",
+        "celune.backends.tts.soulx.singer._SOULX_MAX_OUTPUT_CHUNK_BYTES",
         96000,
     )
     backend = object.__new__(SoulXSinger)
@@ -250,11 +250,11 @@ def test_generate_stream_preserves_captions_across_bounded_audio_frames(
     with (
         mock.patch.object(backend, "_apply_seed"),
         mock.patch(
-            "celune.backends.tts.soulxsinger.resolve_active_singer",
+            "celune.backends.tts.soulx.singer.resolve_active_singer",
             return_value=singer,
         ),
         mock.patch(
-            "celune.backends.tts.soulxsinger.bundle_character_name",
+            "celune.backends.tts.soulx.singer.bundle_character_name",
             return_value="Test Singer",
         ),
         mock.patch.object(
@@ -269,7 +269,7 @@ def test_generate_stream_preserves_captions_across_bounded_audio_frames(
         ),
         mock.patch.object(SoulXSinger, "_prompt_data", return_value={}),
         mock.patch(
-            "celune.backends.tts.soulxsinger.to_numpy_audio",
+            "celune.backends.tts.soulx.singer.to_numpy_audio",
             side_effect=lambda audio: audio,
         ),
     ):
@@ -321,7 +321,7 @@ def test_high_precision_prompt_metadata_contains_frame_aligned_f0(
     )
 
     with mock.patch(
-        "celune.backends.tts.soulxsinger.bundle_character_name",
+        "celune.backends.tts.soulx.singer.bundle_character_name",
         return_value="Test Singer",
     ):
         SoulXSinger._prompt_data(
@@ -346,7 +346,7 @@ def test_slurred_cesn_keeps_distinct_syllables_as_note_events() -> None:
     singer = CESNSinger("Test Singer", Path("singer.cevoice"))
     notation = "[lang:en][slur:2][c4:4,d4:4][ˈtʃɛl.oʊ]cello."
     with mock.patch(
-        "celune.backends.tts.soulxsinger.resolve_active_singer",
+        "celune.backends.tts.soulx.singer.resolve_active_singer",
         return_value=singer,
     ):
         score_text = backend.cesn_to_model(notation)
@@ -396,7 +396,7 @@ def test_time_signature_survives_backend_score_serialization() -> None:
     singer = CESNSinger("Test Singer", Path("singer.cevoice"))
     notation = "[lang:en][u:8,m:6][c4:8,d4:8][ɑ.ɑ]Two notes"
     with mock.patch(
-        "celune.backends.tts.soulxsinger.resolve_active_singer",
+        "celune.backends.tts.soulx.singer.resolve_active_singer",
         return_value=singer,
     ):
         score_text = backend.cesn_to_model(notation)
@@ -454,7 +454,7 @@ def test_vibrato_survives_backend_score_serialization() -> None:
     notation = "[lang:en][v:0,5,60][c4:2][ɑ]Ah"
 
     with mock.patch(
-        "celune.backends.tts.soulxsinger.resolve_active_singer",
+        "celune.backends.tts.soulx.singer.resolve_active_singer",
         return_value=singer,
     ):
         score_text = backend.cesn_to_model(notation)
@@ -508,7 +508,7 @@ def test_slurred_repeated_phones_use_soulx_continuation_type() -> None:
     singer = CESNSinger("Test Singer", Path("singer.cevoice"))
     notation = "[lang:en][slur:2][c4:4,d4:4][ˈlɑ.ˈlɑ]lala."
     with mock.patch(
-        "celune.backends.tts.soulxsinger.resolve_active_singer",
+        "celune.backends.tts.soulx.singer.resolve_active_singer",
         return_value=singer,
     ):
         score_text = backend.cesn_to_model(notation)
@@ -534,7 +534,7 @@ def test_tied_notes_use_soulx_continuation_type() -> None:
     singer = CESNSinger("Test Singer", Path("singer.cevoice"))
     notation = "[lang:en][c4:4,j,c4:4][ɑ]Ah"
     with mock.patch(
-        "celune.backends.tts.soulxsinger.resolve_active_singer",
+        "celune.backends.tts.soulx.singer.resolve_active_singer",
         return_value=singer,
     ):
         score_text = backend.cesn_to_model(notation)
@@ -564,7 +564,7 @@ def test_slide_shorthand_continues_vowel_after_one_consonant_onset() -> None:
     singer = CESNSinger("Test Singer", Path("singer.cevoice"))
     notation = "[lang:en][slide:lA,c4:1,d4:1,e4:1,f4:1]la"
     with mock.patch(
-        "celune.backends.tts.soulxsinger.resolve_active_singer",
+        "celune.backends.tts.soulx.singer.resolve_active_singer",
         return_value=singer,
     ):
         score_text = backend.cesn_to_model(notation)
@@ -617,7 +617,7 @@ def test_cesn_preprocessing_uses_the_selected_singers_pitch_range() -> None:
     singer = CESNSinger("Celune", Path("singer.cevoice"), (54, 77))
     notation = "[lang:en][bpm:120,key:f#,scale:major][f3:4][æ]Ah."
     with mock.patch(
-        "celune.backends.tts.soulxsinger.resolve_active_singer",
+        "celune.backends.tts.soulx.singer.resolve_active_singer",
         return_value=singer,
     ):
         with pytest.raises(CESNRangeError) as error:
@@ -646,7 +646,7 @@ def test_cesn_preprocessing_allows_a_different_characters_pitch_range() -> None:
     backend = object.__new__(SoulXSinger)
     singer = CESNSinger("Nova", Path("nova.cevoice"), (48, 84))
     with mock.patch(
-        "celune.backends.tts.soulxsinger.resolve_active_singer",
+        "celune.backends.tts.soulx.singer.resolve_active_singer",
         return_value=singer,
     ):
         payload = backend.cesn_to_model("[lang:en][f5:4][ɛ]Ah.")

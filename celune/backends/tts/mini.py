@@ -23,12 +23,12 @@ from ...cevoice import CEVoiceLoader, default_loader
 from ...typing.aliases import AudioChunk, AudioChunks
 from ...registry.consent import require_model_consent
 from .base import CeluneBackend, cached_hf_snapshot_path
-from ...registry.audio_cpp import audio_cpp_model_artifact
+from ...registry.audio.cpp import audio_cpp_model_artifact
 from ...typing.backends import MiniModel, MiniPromptState, BackendArgumentValue
 from ...paths import temp_data_dir, huggingface_progress, huggingface_hub_cache_dir
 
 
-from .audio_cpp import (
+from .audio.cpp import (
     AudioCppRuntime,
     ensure_audio_cpp_server,
     load_audio_cpp_tts_model,

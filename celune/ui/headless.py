@@ -17,7 +17,7 @@ from ..utils import discard
 from ..watchdog import launcher_loss_requested
 from ..constants import SIGTSTP, APP_NAME, ExitCodes
 from ..terminal import clear_terminal_status, supports_ansi
-from ..process_control import LifecycleAction, WindowsControlEventListener
+from ..process.control import LifecycleAction, WindowsControlEventListener
 
 
 @final

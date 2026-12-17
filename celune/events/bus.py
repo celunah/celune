@@ -12,7 +12,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Optional
 
-from .typing.common import JSON, JSONSerializable
+from ..typing.common import JSON, JSONSerializable
 
 _EVENT_HISTORY_SIZE = 512
 _SUBSCRIBER_QUEUE_SIZE = 256

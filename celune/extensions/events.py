@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal, TypeVar, Optional, cast, overload
 
 from ..utils import format_error_message
-from ..event_bus import event_payload, runtime_event_bus
+from ..events.bus import event_payload, runtime_event_bus
 from ..typing.aliases import LogLevel, DispatcherCallback
 from ..typing.events import (
     EventName,

@@ -138,14 +138,14 @@ def _qwen3_constructor() -> abc.Callable[..., BackendRuntime]:
 
 def _fireredtts3_constructor() -> abc.Callable[..., BackendRuntime]:
     """Load the approved FireRedTTS3 backend constructor on demand."""
-    from ..backends.tts.fireredtts3 import FireRedTTS3
+    from ..backends.tts.firered import FireRedTTS3
 
     return cast(abc.Callable[..., BackendRuntime], FireRedTTS3)
 
 
 def _dotstts_constructor() -> abc.Callable[..., BackendRuntime]:
     """Load the approved DotsTTS backend constructor on demand."""
-    from ..backends.tts.dotstts import DotsTtsMF
+    from ..backends.tts.dots.tts import DotsTtsMF
 
     return cast(abc.Callable[..., BackendRuntime], DotsTtsMF)
 
@@ -173,7 +173,7 @@ def _zonos3_constructor() -> abc.Callable[..., BackendRuntime]:
 
 def _soulxsinger_constructor() -> abc.Callable[..., BackendRuntime]:
     """Load the approved SoulX-Singer backend constructor on demand."""
-    from ..backends.tts.soulxsinger import SoulXSinger
+    from ..backends.tts.soulx.singer import SoulXSinger
 
     return cast(abc.Callable[..., BackendRuntime], SoulXSinger)
 
