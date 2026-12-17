@@ -74,7 +74,7 @@ class TestApiSing:
         try:
             with mock.patch.object(api, "validate_singing_notation", return_value=None):
                 response = api.sing(
-                    api.SpeakRequest(content="[c4:4][a] Ah", save=False)
+                    api.SpeakRequest(content="[c4:4][a] Ah", save=False, speed=1.2)
                 )
             payload = asyncio.run(api_response_bytes(response))
         finally:
@@ -83,7 +83,7 @@ class TestApiSing:
         assert response.status_code == 200
         assert response.media_type == "audio/flac"
         assert payload[:4] == b"fLaC"
-        engine.say_stream.assert_called_once_with("[c4:4][a] Ah", save=False)
+        engine.say_stream.assert_called_once_with("[c4:4][a] Ah", save=False, speed=1.2)
 
 
 async def api_response_bytes(response: Response) -> bytes:

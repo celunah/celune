@@ -10,14 +10,11 @@ from unittest import mock
 from dataclasses import replace
 from types import SimpleNamespace
 from collections.abc import Iterator
-from typing import Self, Optional, cast
+from typing import Optional, Self, cast
 
 import pytest
 import numpy as np
 
-from celune.typing.registry import ModelMetadata
-from celune.exceptions import ModelConsentRequired
-from celune.backends.tts.base import CeluneBackend
 from celune.registry.tts import (
     VOXCPM2_MODEL_ID,
     DOTS_TTS_MODEL_ID,
@@ -25,15 +22,21 @@ from celune.registry.tts import (
     QWEN3_TTS_0_6B_MODEL_ID,
     QWEN3_TTS_1_7B_MODEL_ID,
 )
-from celune.backends.tts.audio_cpp import (
-    AudioCppRuntime,
-    load_audio_cpp_tts_model,
-    materialize_audio_cpp_gguf,
-)
 from celune.registry.audio_cpp import (
     AUDIOCPP_GGUF_REVISION,
     audio_cpp_model_artifact,
 )
+from celune.backends.tts.audio_cpp import (
+    _AUDIOCPP_RELEASE,
+    _AUDIOCPP_RELEASE_URL,
+    AudioCppRuntime,
+    load_audio_cpp_tts_model,
+    materialize_audio_cpp_gguf,
+    runtime_assets,
+)
+from celune.typing.registry import ModelMetadata
+from celune.backends.tts.base import CeluneBackend
+from celune.exceptions import ModelConsentRequired
 
 
 @pytest.mark.parametrize(
@@ -104,6 +107,52 @@ def test_audio_cpp_model_artifacts_are_pinned(
     assert len(artifact.sha256) == 64
     assert artifact.model_id == model_id
     assert AUDIOCPP_GGUF_REVISION == "73ce4162f6cce370dd533c6782b772135c1b2a8e"
+
+
+@pytest.mark.parametrize(
+    ("system", "expected_assets"),
+    (
+        (
+            "win32",
+            (
+                (
+                    "audio-v0.9.8-mr3-acemusic-bin-windows-x64-cuda13.3.zip",
+                    "4483603b89947f53c26b85a94a23dd4281ded7e20a105741b98bdef5760920e9",
+                ),
+                (
+                    "audio-v0.9.8-mr3-acemusic-cudart-windows-x64-cuda13.3.zip",
+                    "995d2dc2525d7672cb3b763efa6448939a5a0ad9bd23b8ddf977f03a0a993472",
+                ),
+            ),
+        ),
+        (
+            "linux",
+            (
+                (
+                    "audio-v0.9.8-mr3-acemusic-bin-ubuntu-x64-cuda12.8-colab.tar.gz",
+                    "509b75baeb8473c02f117c2dcf58433f8c44f9097e16834b99bf6ca64fd9a7e7",
+                ),
+            ),
+        ),
+    ),
+)
+def test_audio_cpp_runtime_assets_match_pinned_release(
+    system: str,
+    expected_assets: tuple[tuple[str, str], ...],
+) -> None:
+    """Select only the verified platform archives from the current release."""
+    assert _AUDIOCPP_RELEASE == "v0.9.8-mr3-acemusic"
+    assert _AUDIOCPP_RELEASE_URL == (
+        "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.8-mr3-acemusic"
+    )
+    with (
+        mock.patch("celune.backends.tts.audio_cpp.sys.platform", system),
+        mock.patch(
+            "celune.backends.tts.audio_cpp.platform.machine",
+            return_value="x86_64",
+        ),
+    ):
+        assert runtime_assets() == expected_assets
 
 
 def test_audio_cpp_resolver_rejects_unverified_models_and_languages() -> None:

@@ -52,17 +52,27 @@ class TestApiAudio:
         sf.write(buffer, audio, sample_rate, format="WAV")
         return buffer.getvalue()
 
+    @pytest.mark.parametrize(
+        ("save", "expected_generation_speed"),
+        ((False, 1.0), (True, 0.75)),
+    )
     @pytest.mark.e2e
     @celtest("E2E: API accepts speech and serves the completed audio job")
-    def test_async_speak_returns_accepted_job_and_later_audio(self) -> None:
-        """Submit speech over HTTP and retrieve its completed FLAC job."""
+    def test_async_speak_returns_accepted_job_and_later_audio(
+        self,
+        save: bool,
+        expected_generation_speed: float,
+    ) -> None:
+        """Retrieve async audio with render-only speed applied after collection."""
         chunks: SpeechStreamQueue = queue.Queue()
         chunks.put(np.zeros((2, 8), dtype=np.float32))
+        chunks.put(np.full((2, 8), 0.25, dtype=np.float32))
         chunks.put(None)
         previous_celune = api.server_session.bound_celune
         previous_auth_token = api.server_session.auth_token
         model_ready = threading.Event()
         model_ready.set()
+        say_stream = mock.Mock(return_value=chunks)
 
         try:
             api.server_session.auth_token = None
@@ -75,11 +85,33 @@ class TestApiAudio:
                     say_lock=threading.Lock(),
                     locked=False,
                     cur_state="idle",
-                    say_stream=lambda content, save=True, **_kwargs: chunks,
+                    speed=1.0,
+                    can_use_rubberband=True,
+                    say_stream=say_stream,
                 ),
             )
-            with TestClient(api.api) as client:
-                response = client.post("/v1/speak/async", json={"content": "hello"})
+
+            def stretch_audio(
+                audio: np.ndarray,
+                sample_rate: int,
+                speed: float,
+            ) -> np.ndarray:
+                assert audio.shape == (16, 2)
+                assert sample_rate == 48000
+                assert speed == 0.75
+                return audio[:4]
+
+            with (
+                TestClient(api.api) as client,
+                mock.patch(
+                    "celune.audio.encoding.rb.time_stretch",
+                    side_effect=stretch_audio,
+                ) as time_stretch,
+            ):
+                response = client.post(
+                    "/v1/speak/async",
+                    json={"content": "hello", "save": save, "speed": 0.75},
+                )
                 payload = response.json()
 
                 assert response.status_code == 202
@@ -106,7 +138,12 @@ class TestApiAudio:
                     dtype="float32",
                 )
                 assert sample_rate == 48000
-                assert audio.shape == (8, 2)
+                assert audio.shape == ((16, 2) if save else (4, 2))
+                assert say_stream.call_args.kwargs["speed"] == expected_generation_speed
+                if save:
+                    time_stretch.assert_not_called()
+                else:
+                    time_stretch.assert_called_once()
         finally:
             api.server_session.bound_celune = previous_celune
             api.server_session.auth_token = previous_auth_token
@@ -211,6 +248,10 @@ class TestApiAudio:
         """Reject oversized text and chat item collections during model validation."""
         with pytest.raises(ValueError):
             api.SpeakRequest(content="x" * 65_537)
+        assert api.SpeakRequest(content="hello").speed is None
+        for speed in (True, 0.2, 4.1, float("nan"), float("inf")):
+            with pytest.raises(ValueError):
+                api.SpeakRequest(content="hello", speed=speed)
         with pytest.raises(ValueError):
             api.OpenAISpeechRequest(
                 model="celune",

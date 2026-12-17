@@ -67,9 +67,6 @@ voice_bundle: default
 # `debug` = every event logged + a debug menu (press ^B)
 log_level: info
 
-# Set to true to bypass the special Celine name-day startup pause.
-ignore_celine_day: false
-
 # Locale settings
 #
 # `null` = auto-detect from the current system locale
