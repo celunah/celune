@@ -37,10 +37,10 @@ import time
 import tomllib
 import warnings
 import threading
-from pathlib import Path
-from dataclasses import dataclass, field
-from collections.abc import Callable, Generator, Mapping
 from typing import TypeVar, Optional, Protocol, ParamSpec, cast
+from pathlib import Path
+from dataclasses import field, dataclass
+from collections.abc import Mapping, Callable, Generator
 
 import pytest
 import pytest_timeout
@@ -1062,12 +1062,10 @@ def pytest_report_teststatus(
 def pytest_collectreport(report: pytest.CollectReport) -> None:
     """Record collection failures for the concise fatal-error presentation."""
     if report.failed:
-        _state.collection_errors.append(
-            (
-                report.nodeid or report.fspath,
-                _failure_message(report),
-            )
-        )
+        nodeid = str(report.nodeid or report.path)
+        if not _collection_name(nodeid):
+            nodeid = str(report.path)
+        _state.collection_errors.append((nodeid, _failure_message(report)))
 
 
 @pytest.hookimpl(tryfirst=True)
