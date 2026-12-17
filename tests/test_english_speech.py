@@ -125,6 +125,33 @@ def test_technical_dictionary_preserves_initialisms_and_known_word_readings() ->
     )
 
 
+def test_uppercase_identifiers_are_segmented_into_words() -> None:
+    """Speak common words inside uppercase constants and technical names."""
+    source = (
+        "Read the README. Set PYTHONDONTWRITEBYTECODE, PYTHONPATH, SAVEFILE, "
+        "XDG_CACHE_HOME, HTTPSTATUS, CEVOICE, and CECHAR."
+    )
+    prepared = prepare_english_speech_text(source)
+    assert prepared == (
+        "Read the read me. Set Python don't write byte code, Python path, "
+        "save file, XDG cache home, HTTP status, C E voice, and C E char."
+    )
+    assert normalize_special_characters(prepared, for_tts=True) == (
+        "Read the read me. Set Python don't write byte code, Python path, "
+        "save file, X D G cache home, H T T P status, C E voice, and C E char."
+    )
+
+
+def test_initialism_plurals_keep_the_letters_and_plural_sound() -> None:
+    """Spell pluralized initialisms instead of blending them into words."""
+    source = "POCs and APIs, plus POC and POC-2."
+    prepared = prepare_english_speech_text(source)
+    assert prepared == "P O C's and A P I's, plus POC and P O C two."
+    assert normalize_special_characters(prepared, for_tts=True) == (
+        "P O C's and A P I's, plus P O C and P O C two."
+    )
+
+
 def test_zip_is_pronounced_as_a_word() -> None:
     """Speak ZIP as a word rather than spelling its uppercase letters."""
     source = "The ZIP archive is ready."
