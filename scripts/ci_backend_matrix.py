@@ -89,9 +89,22 @@ def _backend_components() -> list[dict[str, Union[str, int]]]:
 def _matrix_json() -> str:
     """Serialize the core and backend rows as a GitHub Actions matrix."""
     components = [
-        {"component": "Core engine", "kind": "core", "timeout": 30},
+        {
+            "component": "Core engine (Linux)",
+            "kind": "core",
+            "runner": "ubuntu-24.04",
+            "timeout": 30,
+        },
+        {
+            "component": "Core engine (Windows)",
+            "kind": "core",
+            "runner": "windows-latest",
+            "timeout": 30,
+        },
         *_backend_components(),
     ]
+    for component in components:
+        component.setdefault("runner", "ubuntu-24.04")
     return json.dumps({"include": components}, separators=(",", ":"))
 
 

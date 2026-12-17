@@ -10,31 +10,22 @@ import textwrap
 import importlib
 import threading
 import contextlib
+from types import ModuleType, SimpleNamespace
+from typing import Union, Optional, cast
 from pathlib import Path
 from unittest import mock
 from collections import abc as cabc
 from collections.abc import Iterator
-from typing import Union, Optional, cast
-from types import ModuleType, SimpleNamespace
 
+import numpy as np
 import torch
 import pytest
-import numpy as np
 import soundfile as sf
 
-
-from celune.i18n import string
-from celune.celune import Celune
-from celune.utils import discard
 from celune.cesn import CESNSinger
-from celune.typing.aliases import AudioChunk
-from celune.backends.tts.base import CeluneBackend
-from celune.backends.vc.seedvc import CeluneSeedVCBackend
-from celune.extensions.manager import CeluneExtensionManager
-from celune.dataclasses.pipeline import VoiceConversionRequest
-from celune.extensions.base import CeluneContext, CeluneExtension
-from celune.backends.tts import BACKEND_MANIFESTS, resolve_backend
-from celune.registry.tts import QWEN3_DEFAULT_MODEL_ID, SOULX_SINGER_CODE_REVISION
+from celune.i18n import string
+from celune.utils import discard
+from celune.celune import Celune
 from celune.registry import MODEL_BY_ID
 from celune.exceptions import (
     CESNValidationError,
@@ -47,11 +38,19 @@ from celune.backends.vc import (
 from celune.backends.vc import (
     resolve_vc_backend,
 )
+from celune.backends.tts import BACKEND_MANIFESTS, resolve_backend
+from celune.registry.tts import QWEN3_DEFAULT_MODEL_ID, SOULX_SINGER_CODE_REVISION
+from celune.typing.aliases import AudioChunk
+from celune.extensions.base import CeluneContext, CeluneExtension
 from celune.typing.backends import (
     BackendModel,
     SeedVCModelValue,
     SeedVCRealtimeModule,
 )
+from celune.backends.tts.base import CeluneBackend
+from celune.backends.vc.seedvc import CeluneSeedVCBackend
+from celune.extensions.manager import CeluneExtensionManager
+from celune.dataclasses.pipeline import VoiceConversionRequest
 from celune.backends.tts.fireredtts3 import (
     FireRedTTS3,
     FireRedModel,
@@ -1118,7 +1117,7 @@ class TestBackend:
                 backend._get_live_runtime()
                 backend._get_live_runtime()
 
-        assert captured["cwd"] == source_root
+        assert captured["cwd"].resolve() == source_root.resolve()
         assert Path.cwd() == original_cwd
         assert load_count == 1
         assert captured_stdout.getvalue() == ""

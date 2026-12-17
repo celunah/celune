@@ -38,6 +38,9 @@ from textual import (
     containers,
 )
 from textual import (
+    message as textual_message,
+)
+from textual import (
     validation as textual_validation,
 )
 from rich.text import Text
@@ -1032,6 +1035,18 @@ _COMPONENT_ACRONYMS = frozenset(
 )
 
 
+class DebugInvocationFinished(textual_message.Message):
+    """Return a background invocation result to the inspector's message loop."""
+
+    __slots__ = ("detail", "generation")
+
+    def __init__(self, generation: int, detail: str) -> None:
+        """Create a completion message for one invocation generation."""
+        super().__init__()
+        self.generation = generation
+        self.detail = detail
+
+
 class _DebugCallTable(widgets.DataTable):
     """Call table that can reposition its hidden cursor without auto-scrolling."""
 
@@ -1805,6 +1820,13 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
         if isinstance(focused, widgets.Button):
             focused.blur()
 
+    def on_debug_invocation_finished(
+        self,
+        event: DebugInvocationFinished,
+    ) -> None:
+        """Finish a background invocation on the inspector's UI thread."""
+        self._finish_invocation(event.generation, event.detail)
+
     def on_button_pressed(self, event: widgets.Button.Pressed) -> None:
         """Apply inspector controls and glow-effect actions."""
         if event.button.id == "debug-pause":
@@ -1907,8 +1929,7 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
                 )
             detail = f"{string('debug.invoke_result')}\n{rendered_result}"
 
-        with contextlib.suppress(RuntimeError):
-            self.app.call_from_thread(self._finish_invocation, generation, detail)
+        self.post_message(DebugInvocationFinished(generation, detail))
 
     def _finish_invocation(self, generation: int, detail: str) -> None:
         """Display an invocation result if it belongs to the current request."""

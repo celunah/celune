@@ -119,7 +119,10 @@ def test_streamed_inference_crossfades_shared_note_context(
     notation = "[lang:en][c4:1,d4:1][ɑ.ɑ]Nocturne"
 
     with (
-        mock.patch("celune.cesn.resolve_active_singer", return_value=singer),
+        mock.patch(
+            "celune.backends.tts.soulxsinger.resolve_active_singer",
+            return_value=singer,
+        ),
         mock.patch(
             "celune.backends.tts.soulxsinger.bundle_character_name",
             return_value="Test Singer",
