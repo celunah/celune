@@ -1,6 +1,6 @@
 [project]
 name = "celune"
-version = "5.3.1"
+version = "5.4.0"
 description = "\"Your voice, your way.\""
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
@@ -9,56 +9,64 @@ authors = [
 ]
 
 dependencies = [
-    # AI stack
     # PyTorch is now a selectable index, you must install one before running Celune.
+    #
+    # Hugging Face stack
     # If not installed, Hugging Face falls back to the older Git LFS way of downloading models.
     "hf-xet",
-    "qwen-vl-utils",
     "huggingface-hub>=1.0.0,<3.0.0",
+    "transformers>=5.0.0,<6.0.0",
+    # Other AI dependencies
     "safetensors",
     "sentencepiece",
-    "transformers>=5.16.1,<6.0.0",
+    # For allowing her to view images and video.
+    "qwen-vl-utils",
     # Audio processing
     "numpy",
     "scipy",
-    # Pedalboard 0.9.20 and above require AVX-512
-    "pedalboard==0.9.26",
+    "librosa",
+    # For the native reverb effect.
+    # Older versions of Pedalboard may crash with an "Illegal instruction" error on certain systems.
+    "pedalboard>=0.9.26",
+    # For slowing/speeding up her voice.
     "pyrubberband",
+    # For managing artifacts and devices.
     "soundfile",
     "sounddevice",
+    # For zstd-compressed CECHAR v5 packs.
     "zstandard",
-    # Explicitly used by the self-analysis pass, used as a dependency elsewhere.
-    "librosa",
 
     # UX & UI
     "textual",
     "rich",
-    # Presence-only Discord integration through the local IPC pipe.
-    "pypresence==4.6.2",
-    # Early terminal selectors need this library.
+    # For display her status on your Discord Rich Presence.
+    "pypresence",
+    # For display the early ANSI-only selection menus before Textual starts.
     "readchar",
-    # "You do want me to glow, do you?" - she says.
-    # Install this package and set up OpenRGB. You'll thank me later, or rather, her.
+    # For letting her glow up your machine while she speaks.
     "openrgb-python",
-    # For voice assessment graphs
+    # For plotting her voice stats on a cool-looking graph.
     "matplotlib",
 
     # Others
+    # For detecting if she is already running.
     "psutil",
+    # For managing her runtime directories.
     "platformdirs",
     "pyyaml",
     # For signature verification.
+    # Broken signatures will not start on signed copies of Celune.
     "cryptography",
-    # Used to get repository information.
+    # For obtaining repository metadata.
     # The Celune repository is used to update the software in place as needed.
     "GitPython",
     "httpx",
     # Used to detect language of input.
     "lingua-language-detector",
     "iso639-lang",
-    # She can also play literal [music].
+    # For playing YouTube audio asynchronously with her speech.
     "yt-dlp[default]",
-    # Lua runtime for running Celune extensions
+    # For Lua-based Celune extensions.
     "lupa",
 ]
 
