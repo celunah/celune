@@ -91,15 +91,26 @@ _MONTH_DAY = re.compile(
     r"\b(" + "|".join(_MONTHS) + r")\s+(\d{1,2})(?!\w)", re.IGNORECASE
 )
 _TIME = re.compile(r"(?<!\w)(\d{1,2}):(\d{2})(?!\w)")
-_QUANTITY = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*(kHz|ms|s)\b", re.IGNORECASE)
-_MULTIPLIER = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*×")
+_INTEGER_VALUE = r"(?:\d{1,3}(?:,\d{3})+|\d+)"
+_NUMBER_VALUE = rf"{_INTEGER_VALUE}(?:\.\d+)?"
+_QUANTITY = re.compile(rf"(?<![\w.])({_NUMBER_VALUE})\s*(kHz|ms|s)\b", re.IGNORECASE)
+_MULTIPLIER = re.compile(rf"(?<![\w.])({_NUMBER_VALUE})\s*×")
 _VERSION = re.compile(
     r"\b(version|release|build)\s+(\d+(?:\.\d+){1,})\b", re.IGNORECASE
 )
 _DATE_SLASH_SEQUENCE = re.compile(r"(?<![\w./])(\d{1,2})/(\d{1,2})/(\d{2,4})(?![\w/])")
-_MULTI_PART_NUMBER = re.compile(r"(?<![\w.])(\d+(?:\.\d+){2,})(?!\w|\.\d)")
-_DECIMAL = re.compile(r"(?<![\w.])(\d+)\.(\d+)(?!\w|\.\d)")
-_NUMBER_SLASH_NUMBER = re.compile(r"(?<![\w./])(\d+)(\s*)/(\s*)(\d+)(?![\w/])")
+_MULTI_PART_NUMBER = re.compile(
+    r"(?<![\w.])(" + _INTEGER_VALUE + r"(?:\.\d+){2,})(?!\w|\.\d)"
+)
+_DECIMAL = re.compile(r"(?<![\w.])(" + _INTEGER_VALUE + r")\.(\d+)(?!\w|\.\d)")
+_GROUPED_INTEGER = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+)(?!\w|\.\d|,\d)")
+_NUMBER_SLASH_NUMBER = re.compile(
+    r"(?<![\w./])(" + _INTEGER_VALUE + r")(\s*)/(\s*)(" + _INTEGER_VALUE + r")(?![\w/])"
+)
+_COMMIT_HASH = re.compile(
+    r"(?<!\w)(?=[0-9A-Fa-f]{7,64}(?!\w))(?=[0-9A-Fa-f]*[A-Fa-f])"
+    r"([0-9A-Fa-f]{7,64})(?!\w)"
+)
 _MUSICAL_NOTE = re.compile(r"(?<!\w)([A-G])([#♯b♭]?)(\d{1,2})(?!\w)")
 _MUSICAL_SLASH = re.compile(r"(?<!\w)([A-G][#♯b♭]?)/([A-G][#♯b♭]?)(?!\w)")
 _CELESTIAL_CHORD = re.compile(
@@ -412,6 +423,7 @@ def prepare_english_speech_text(text: str) -> str:
         lambda match: _replace_display_symbol(text, match), text
     )
     prepared = _replace_musical_symbols(prepared)
+    prepared = _COMMIT_HASH.sub(_replace_commit_hash, prepared)
     prepared = _MONTH_DAY.sub(_replace_named_date, prepared)
     prepared = _TIME.sub(_replace_time, prepared)
     prepared = _QUANTITY.sub(_replace_quantity, prepared)
@@ -425,6 +437,7 @@ def prepare_english_speech_text(text: str) -> str:
         lambda match: _replace_number_slash(prepared, match), prepared
     )
     prepared = _DECIMAL.sub(_replace_decimal, prepared)
+    prepared = _GROUPED_INTEGER.sub(_replace_grouped_integer, prepared)
     prepared = _UPPERCASE_IDENTIFIER.sub(_replace_uppercase_identifier, prepared)
     prepared = _INITIALISM_PLURAL.sub(_replace_initialism_plural, prepared)
     return _WORD_PRONUNCIATION.sub(_replace_word_pronunciation, prepared)
@@ -607,8 +620,8 @@ def _replace_date_slash_sequence(text: str, match: re.Match[str]) -> str:
 
 def _replace_number_slash(text: str, match: re.Match[str]) -> str:
     """Resolve a numeric slash only from local context, otherwise name it."""
-    numerator = int(match.group(1))
-    denominator = int(match.group(4))
+    numerator = int(match.group(1).replace(",", ""))
+    denominator = int(match.group(4).replace(",", ""))
     context = _sentence_context(text, match.start(), match.end()).casefold()
     numerator_words = _integer_words(numerator)
     denominator_words = _integer_words(denominator)
@@ -635,9 +648,22 @@ def _replace_number_slash(text: str, match: re.Match[str]) -> str:
     return f"{numerator_words} slash {denominator_words}"
 
 
+def _replace_grouped_integer(match: re.Match[str]) -> str:
+    """Read a comma-grouped integer as one cardinal number."""
+    return _integer_words(int(match.group(1).replace(",", "")))
+
+
 def _replace_decimal(match: re.Match[str]) -> str:
     """Speak decimal digits individually so precision and the point remain."""
     return _number_words(match.group(0))
+
+
+def _replace_commit_hash(match: re.Match[str]) -> str:
+    """Spell a hexadecimal commit identifier character by character."""
+    return " ".join(
+        _DIGITS[int(character)] if character.isdigit() else character.upper()
+        for character in match.group(1)
+    )
 
 
 def _replace_word_pronunciation(match: re.Match[str]) -> str:
@@ -730,9 +756,9 @@ def _sentence_context(text: str, start: int, end: int) -> str:
 
 def _number_words(value: str) -> str:
     """Return an integer or dotted numeric value in spoken English."""
-    components = value.split(".")
+    components = value.replace(",", "").split(".")
     if len(components) == 1:
-        return _integer_words(int(value))
+        return _integer_words(int(components[0]))
     spoken_components = [_integer_words(int(components[0]))]
     spoken_components.extend(
         " ".join(_DIGITS[int(digit)] for digit in component)

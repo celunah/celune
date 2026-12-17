@@ -11,6 +11,11 @@ from celune.english.speech import prepare_english_speech_text
     ("source", "expected"),
     [
         ("Decimal 6.6.", "Decimal six point six."),
+        ("The value is 1.1.", "The value is one point one."),
+        (
+            "The count is 1,869.",
+            "The count is one thousand eight hundred sixty nine.",
+        ),
         (
             "Only 1.6 speed with that one.",
             "Only one point six speed with that one.",
@@ -150,6 +155,15 @@ def test_initialism_plurals_keep_the_letters_and_plural_sound() -> None:
     assert normalize_special_characters(prepared, for_tts=True) == (
         "P O C's and A P I's, plus P O C and P O C two."
     )
+
+
+def test_commit_hashes_are_spelled_character_by_character() -> None:
+    """Spell hexadecimal commit identifiers like abbreviations."""
+    source = "Commit c33ce073 is ready."
+    prepared = prepare_english_speech_text(source)
+    expected = "Commit C three three C E zero seven three is ready."
+    assert prepared == expected
+    assert normalize_special_characters(prepared, for_tts=True) == expected
 
 
 def test_zip_is_pronounced_as_a_word() -> None:

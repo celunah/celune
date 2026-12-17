@@ -120,12 +120,14 @@ remain in the loading screen or main log.
 2. The engine validates the current mode and component locks.
 3. Text is normalized/segmented and placed in the bounded text queue.
 4. English speech requests receive context-specific preparation in
-   `celune/english/speech.py`; it changes synthesis text only. Recognized
-   uppercase identifiers are segmented into words (for example, `README` and
-   `PYTHONDONTWRITEBYTECODE`), while unknown tokens retain letter spelling.
-   CEVOICE and CECHAR receive component readings, and recognized acronym plurals
-   retain their spoken suffix. Captions, `SpeechRequest.display_text`, and CEMETA
-   `display_text` retain the source.
+   `celune/english/speech.py`; it changes synthesis text only. Grouped numbers
+   and decimals are spoken as cardinal values and point-separated digits, while
+   hexadecimal commit identifiers are spelled character by character.
+   Recognized uppercase identifiers are segmented into words (for example,
+   `README` and `PYTHONDONTWRITEBYTECODE`), while unknown tokens retain letter
+   spelling. CEVOICE and CECHAR receive component readings, and recognized
+   acronym plurals retain their spoken suffix. Captions,
+   `SpeechRequest.display_text`, and CEMETA `display_text` retain the source.
 5. The backend generates chunks, locally or through a CEDTS worker.
 6. The smart buffer and contention monitor decide when to start and how much
    output reserve to maintain.

@@ -1088,7 +1088,8 @@ class TestPipelineAsync:
         engine = make_pipeline_engine()
         raw_text = (
             "  The Loom shows [?] while waiting; [C?] means C is a possible root, "
-            "and [Cc] means it recognizes C Celestial.\nA score uses 6/6.  "
+            "and [Cc] means it recognizes C Celestial.\nA score uses 6/6. "
+            "The count is 1,869 and the ratio is 1.1. Commit c33ce073.  "
         )
 
         with mock.patch(
@@ -1108,7 +1109,9 @@ class TestPipelineAsync:
         assert request.text == (
             "The Loom shows question mark while waiting; C question mark means C is "
             "a possible root, and C celestial means it recognizes C Celestial.\n"
-            "A score uses six out of six."
+            "A score uses six out of six. The count is one thousand eight hundred "
+            "sixty nine and the ratio is one point one. Commit C three three C E "
+            "zero seven three."
         )
         assert request.display_text == raw_text
 
