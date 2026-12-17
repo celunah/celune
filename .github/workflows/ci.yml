@@ -56,11 +56,17 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Sync dependencies
-        if: matrix.kind == 'core'
+      - name: Sync dependencies (Linux)
+        if: matrix.kind == 'core' && matrix.runner != 'windows-latest'
         run: >-
           python scripts/ci_warnings.py -- uv sync --dev --extra api
           --extra captions --extra cechar4-openzl --extra cu132
+
+      - name: Sync dependencies (Windows)
+        if: matrix.kind == 'core' && matrix.runner == 'windows-latest'
+        run: >-
+          python scripts/ci_warnings.py -- uv sync --dev --extra api
+          --extra cu132
 
       - name: Sync backend analysis dependencies
         if: matrix.kind == 'backend'
