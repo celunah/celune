@@ -182,11 +182,11 @@ The JSON models are intentionally small:
 number, not a boolean. The supported formats are `flac` and `wav`.
 `ThinkRequest` has `content`. `VoiceRequest` has `voice_name`.
 
-Optional `speed` overrides the speech or singing speed for that request,
-from 0.25 to 4.0, without changing the configured default. Render-only
-asynchronous speech jobs stretch their completed waveform in one pass when
-Rubber Band is available, avoiding per-chunk speed artifacts.
-
+`speed` defaults to the configured Celune speed. When provided, it overrides
+speech or singing speed for that request from 0.25 to 4.0 without changing the
+configured default. Render-only asynchronous speech jobs stretch their completed
+waveform in one pass when Rubber Band is available, avoiding per-chunk speed
+artifacts.
 Synchronous speech returns `audio/flac` or `audio/wav` according to
 `response_format`. Audio is encoded as signed 24-bit PCM at 48 kHz. Set
 `non_blocking` to `true` on `/v1/speak` to accept a queued job and return

@@ -332,7 +332,14 @@ def test_inspector_remains_usable_without_an_attached_core() -> None:
             assert inspector._selected_call_id == 10
             assert inspector._shown_call_detail_id == 10
             assert calls.scroll_y == 0
-            calls.scroll_to(y=8, animate=False, force=True)
+            row_tops = {
+                int(row.key.value): sum(
+                    preceding_row.height for preceding_row in calls.ordered_rows[:index]
+                )
+                for index, row in enumerate(calls.ordered_rows)
+                if row.key.value is not None
+            }
+            calls.scroll_to(y=row_tops[10], animate=False, force=True)
             scroll_anchor_id: Optional[int] = None
             for _ in range(300):
                 await pilot.pause(0.01)

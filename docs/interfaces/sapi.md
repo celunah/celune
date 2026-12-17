@@ -73,12 +73,14 @@ returns audio without emitting word timings.
 
 Select Celune in a SAPI 5 app and preview with the local API available.
 Close Celune or stop its API and preview again. The second preview should
-use the installed Windows voice, rather than play nothing. The SDK smoke test can
-check both paths with no audible output, using a local test double for the
-active route. The test uses an independent loopback port:
+use the installed Windows voice, rather than play nothing. The SDK smoke test
+checks both paths with no audible output, using a local loopback test double for
+the active route. After building the adapter, run it
+from the canonical test suite with its build directory configured:
 
 ```powershell
-python launcher/windows/sapi/test_bridge.py launcher/windows/sapi/build/x64/Release
+$env:CELUNE_SAPI_BUILD_DIR = "launcher/windows/sapi/build/x64/Release"
+uv run --no-sync poe test_sapi_bridge
 ```
 
 Select another voice in the app and as your SAPI default if applicable.
