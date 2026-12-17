@@ -46,6 +46,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/pipeline/output.py`     | Saved speech/SFX output and output metadata helpers.                                              |
 | `celune/pipeline/timing.py`     | Shared speech-pipeline timing constants.                                                          |
 | `celune/english/speech.py`      | English-only text preparation for speech backend input.                                           |
+| `celune/english/numbers.py`     | Context-aware English number, date, and identifier pronunciation.                                 |
 | `celune/audio/server.py`        | Host audio-server recovery.                                                                       |
 | `celune/audio/resampling.py`    | Sample-rate conversion at boundaries.                                                             |
 | `celune/audio/dsp.py`           | Pitch/speed support, readiness signals, silence detection, and streaming reverb.                  |
