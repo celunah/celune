@@ -303,7 +303,9 @@ class TestCEVoice:
             default.voices[voice]["cesn"] is None for voice in default.voice_order
         )
         assert default.voices["calm"]["reference_text"] == (
-            "Take your time. We can let things settle before we decide what to do next."
+            "Take your time. There’s no need to have an answer yet. We can let "
+            "things settle for a moment. Then, when you’re ready, we can talk "
+            "through what comes next."
         )
         assert default.voices["bold"]["reference_text"] == (
             "Wait. That wasn't supposed to happen. Show me what changed."

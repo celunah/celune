@@ -1,15 +1,18 @@
 # Voice samples
 
-This page is for listeners comparing Celune's current and historical voice
-demonstrations. It provides native audio players for every current voice and the
-archived voice recordings kept in `demos/`.
+This page documents archived backend-comparison recordings and historical
+voice demonstrations kept in `demos/`. The recordings remain useful for
+comparing backends, but do not necessarily reflect the current voice pack.
 
-## Current recordings
+## Backend comparison recordings
 
-The current set was generated on 30 September 2026 from the POC-2 pack
-(`voices/poc2.cevoice`). Each backend uses the same four voice
-identities, introduction text, and narration text. The recordings are 24-bit, 48
-kHz mono FLAC files without playback DSP.
+The comparison set was generated on 30 September 2026 from the
+`voices/default.cevoice` snapshot recorded in `demos/samples.json` (SHA-256
+`73f4bb6479ba679f91dc2416254d506207dc302c7982feeb6c2a802391193336`).
+It predates the current POC-2 reference texts. Each backend uses the same four
+voice identities, introduction text, and narration text. The recordings are
+24-bit, 48 kHz mono FLAC files without playback DSP. Current POC-2 reference
+transcripts are listed in [Voice design](../VOICES.md).
 
 The players below are standard HTML audio controls. They load the
 repository-hosted recording directly and do not depend on an external player
@@ -974,9 +977,9 @@ The repository currently contains Balanced, Calm, and Bold pairs for this set.
 
 ## Text and metadata
 
-The current introduction and narration passages, reference voice hashes, model
-revisions, inference settings, output measurements, and recognition checks are
-recorded in
+The generation-time introduction and narration passages, source-pack hash,
+reference voice hashes, model revisions, inference settings, output
+measurements, and recognition checks are recorded in
 [`demos/samples.json`](https://github.com/celunah/celune/blob/main/demos/samples.json).
 The filename convention is `{voice}_{length}_{backend}.{format}`, where `sc` is
 the short introduction and `lc` is the long narration.
