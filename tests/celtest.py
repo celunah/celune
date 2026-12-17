@@ -653,6 +653,20 @@ def _collection_name(nodeid: str) -> str:
     return re.split(r"[\\/]", nodeid.rsplit("::", 1)[0])[-1]
 
 
+def _collection_nodeid(report: pytest.CollectReport) -> str:
+    """Return a collection report's node ID or its failing source path."""
+    if report.nodeid:
+        return report.nodeid
+
+    path = getattr(report, "path", None) or getattr(report, "fspath", None)
+    if not path and isinstance(report.longrepr, tuple):
+        path = report.longrepr[0]
+    if not path:
+        crash = getattr(report.longrepr, "reprcrash", None)
+        path = getattr(crash, "path", None)
+    return str(path) if path else "pytest collection"
+
+
 def _warning_text(
     warning_message: warnings.WarningMessage,
     nodeid: Optional[str],
@@ -1062,9 +1076,7 @@ def pytest_report_teststatus(
 def pytest_collectreport(report: pytest.CollectReport) -> None:
     """Record collection failures for the concise fatal-error presentation."""
     if report.failed:
-        nodeid = str(report.nodeid or report.path)
-        if not _collection_name(nodeid):
-            nodeid = str(report.path)
+        nodeid = _collection_nodeid(report)
         _state.collection_errors.append((nodeid, _failure_message(report)))
 
 

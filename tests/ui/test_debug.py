@@ -409,7 +409,7 @@ def test_invoke_mode_runs_calls_off_thread_and_restores_trace_controls() -> None
 
     def slow_call() -> str:
         started.set()
-        release.wait(timeout=3.0)
+        release.wait()
         return "invoke complete"
 
     def fail() -> None:
@@ -441,6 +441,21 @@ def test_invoke_mode_runs_calls_off_thread_and_restores_trace_controls() -> None
             assert invoke_toggle.region.y == special_methods.region.y
             assert invoke_toggle.region.x < special_methods.region.x
 
+            invocation_finished = asyncio.Event()
+            finish_invocation = inspector._finish_invocation
+
+            def on_invocation_finished(generation: int, detail: str) -> None:
+                """Signal after the inspector has applied a worker result."""
+                finish_invocation(generation, detail)
+                invocation_finished.set()
+
+            inspector._finish_invocation = on_invocation_finished
+
+            async def wait_for_invocation() -> None:
+                """Wait for the UI-thread completion handler, with a deadline."""
+                await asyncio.wait_for(invocation_finished.wait(), timeout=15.0)
+                assert not inspector._invoke_running
+
             source_input.value = "celune.audio"
             await pilot.click("#debug-invoke-mode")
             assert not trace_controls.display
@@ -460,12 +475,9 @@ def test_invoke_mode_runs_calls_off_thread_and_restores_trace_controls() -> None
             assert trace_controls.display
             assert not invoke_controls.display
             assert source_input.value == "celune.audio"
+            invocation_finished.clear()
             release.set()
-            for _ in range(300):
-                await pilot.pause(0.01)
-                if not inspector._invoke_running:
-                    break
-            assert not inspector._invoke_running
+            await wait_for_invocation()
 
             await pilot.click(invoke_toggle)
             inspector._refresh_live_calls(force=True)
@@ -477,13 +489,10 @@ def test_invoke_mode_runs_calls_off_thread_and_restores_trace_controls() -> None
                 invoke_input.value = expression
                 await pilot.pause()
                 previous_generation = inspector._invoke_generation
+                invocation_finished.clear()
                 inspector._start_invocation()
                 assert inspector._invoke_generation == previous_generation + 1
-                for _ in range(300):
-                    await pilot.pause(0.01)
-                    if not inspector._invoke_running:
-                        break
-                assert not inspector._invoke_running
+                await wait_for_invocation()
                 return str(detail.content)
 
             parse_error = await invoke_and_read("abs(")

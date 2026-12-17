@@ -225,7 +225,7 @@ jobs:
 
   launcher-build-windows:
     name: Windows Launcher Build
-    runs-on: windows-latest
+    runs-on: windows-2022
 
     steps:
       - name: Checkout repository
