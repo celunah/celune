@@ -1,14 +1,15 @@
 # CLI
 
-The `celune` command starts Celune or runs management operations. Help, version,
-configuration, voice-pack, doctor, and UI test commands avoid loading the full
-inference runtime. Agent test mode loads the configured engine and integrations.
+The `celune` command starts Celune, speaks one request from standard input, or
+runs management operations. Help, version, configuration, voice-pack, doctor,
+and UI test commands avoid loading the full inference runtime. Agent test mode
+loads the configured engine and integrations.
 
 ## Commands
 
 | Command                                                            | Behavior                                                        |
 |--------------------------------------------------------------------|-----------------------------------------------------------------|
-| `celune`                                                           | Start Celune with the active configuration.                     |
+| `celune`                                                           | Start Celune interactively, or speak piped input once.          |
 | packaged `celune --root <path>`                                    | Start from a validated Celune root, bypassing automatic lookup. |
 | `celune start` / `celune run`                                      | Start explicitly.                                               |
 | `celune start --verbose` / `-v`                                    | Start with verbose startup diagnostics.                         |
@@ -39,6 +40,26 @@ standard failure exit code.
 `celune test ui` opens the Textual interface for visual inspection without the
 production engine, TTS backend, model, GPU, or audio integrations. Runtime
 actions remain disabled.
+
+## One-shot speech from a pipe
+
+When non-empty standard input is piped and no command is given, `celune` reads
+it to EOF, then speaks it through the configured TTS backend and exits after
+playback. Plain text is spoken as-is. A JSON object may provide `text` and
+optionally `pack` and `voice`. Empty text, whitespace-only input, unknown fields,
+or an invalid voice fail without starting the interactive application. A pipe
+that reaches EOF without any input keeps the normal startup behavior.
+
+```bash
+echo "Text goes here." | celune
+echo '{"pack":"poc2","voice":"balanced","text":"Text goes here."}' | celune
+```
+
+The request's `pack` overrides `voice_bundle` for that run, and `voice` must
+name an available voice in the selected pack. Output files are not saved. This
+mode loads the speech backend and playback pipeline only. It does not start the
+TUI, glows, Persona, the normalizer, captions, API, extensions, readiness cues,
+or Discord presence. Diagnostics are written to standard error.
 
 ## Lifecycle control
 
@@ -181,9 +202,10 @@ report on a system where the feature probe is available.
 
 The launcher uses typed exit codes for success, generic failure, unknown
 arguments, already-running instances, no ANSI-capable terminal, launcher loss,
-pending updates, and an unsupported CPU. A normal interactive start should use
-the launcher so process-loss, CPU compatibility, and update handoff behavior
-are preserved.
+pending updates, and an unsupported CPU. Invalid piped input returns code `5`,
+missing dependencies return code `4`, and speech or cleanup failures return
+code `1`. A normal interactive start should use the launcher so process-loss,
+CPU compatibility, and update handoff behavior are preserved.
 Press ^C during the initial backend picker to interrupt startup. The
 launcher reports the interruption.
 

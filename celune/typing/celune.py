@@ -391,7 +391,7 @@ class CeluneStateAccessors:
     _closed: bool
     is_in_tutorial: bool
     extension_manager: Optional[CeluneExtensionManager]
-    glow: AudioRGBGlow
+    glow: Optional[AudioRGBGlow]
     vision: Optional[PersonaClient]
     persona_emotion_analyzer: Optional[PersonaEmotionAnalyzer]
     persona_memory_store: Optional[PersonaMemoryStore]

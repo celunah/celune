@@ -106,6 +106,14 @@ def _warn_on_celine_day(
         print(string("cli.celine_day_warning"))
 
 
+def _stdin_is_piped() -> bool:
+    """Return whether standard input is available for a one-shot request."""
+    try:
+        return not sys.stdin.isatty()
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
 def _check_torch() -> tuple[bool, Optional[tuple[int, int]]]:
     try:
         import torch
@@ -2378,6 +2386,12 @@ def main(argv: Optional[list[str]] = None) -> None:
     if args and args[0] in {"shutdown", "restart"}:
         sys.exit(_handle_process_control(args[0], args[1:], resolved_argv[0]))
     if not args:
+        if _stdin_is_piped():
+            piped_input = sys.stdin.read()
+            if piped_input:
+                from celune.cli import run_piped_speech
+
+                sys.exit(run_piped_speech(piped_input))
         start()
     elif args[0] in {"start", "run"}:
         allowed_args = {"--verbose", "-v", "--debug", "--test", "-t"}
@@ -2484,6 +2498,7 @@ def main(argv: Optional[list[str]] = None) -> None:
         for command, description in command_help:
             print(f"{command:<{command_column}}{description}")
         print()
+        print(string("cli.help_piped_input", program=resolved_argv[0]))
         print(string("cli.help_parameter_note", program=resolved_argv[0]))
         print(string("cli.help_subcommand_note", program=resolved_argv[0]))
         print()

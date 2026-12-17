@@ -2394,6 +2394,7 @@ class TestUIInteractions:
         )
 
         ui.wrap_runtime_fatal_glow()
+        assert ui.celune.glow is not None
         ui.celune.glow.fatal()
 
         assert ui._fatal_error_active
@@ -2409,6 +2410,7 @@ class TestUIInteractions:
         )
 
         ui.wrap_runtime_fatal_glow()
+        assert ui.celune.glow is not None
         ui.celune.glow.fatal()
         ui.safe_status("Idle")
         ui.safe_status("Speaking")

@@ -211,6 +211,18 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
             raise NotAvailableError("no voices are available")
         return False
 
+    voice_override = self.config.get("_one_shot_voice")
+    if self.backend_mode == "one_shot" and isinstance(voice_override, str):
+        if voice_override not in self.voices:
+            message = string("celune.unknown_voice", voice=voice_override)
+            self.fatal(semi_fatal=True)
+            self.log(message, "error")
+            self.error_callback(message)
+            if raise_on_error:
+                raise NotAvailableError(f"Error: {message}")
+            return False
+        self.current_voice = voice_override
+
     voice_backend = self.backend or self.right_backend
     if voice_backend is not None and voice_backend.uses_voice_bundles:
         announced_character = announce_default_bundle(self.log)
@@ -254,7 +266,7 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
             log=log_runtime,
             error=report_runtime_error,
             set_state=lambda state: setattr(self, "cur_state", state),
-            glow_connect_failed=self.glow.connect_failed,
+            glow_connect_failed=getattr(self.glow, "connect_failed", False),
             format_error=format_error,
             log_level=self.log_level,
             backend_name=lifecycle.active_runtime_backend_name(self),
@@ -341,8 +353,10 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
         try:
             self.backend.preload_models()
             self.log(string("celune.all_voices_available"))
-            self.model = self.backend.load_default_model()
             active_voice = self.current_voice or self.voices[0]
+            if self.backend_mode == "one_shot":
+                self.backend.model_name = self.backend.model_id_for_voice(active_voice)
+            self.model = self.backend.load_default_model()
             self.model_name = self.backend.model_id_for_voice(active_voice)
             left_model_loaded = True
         except (ModelConsentRequired, PermissionError):
@@ -430,14 +444,20 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
     self.loaded = True
     self._model_ready.set()
     self.release_pipeline()
-    self.glow.enter()  # Celune has entered your PC
+    if self.glow is not None:
+        self.glow.enter()
 
-    lifecycle.start_persona_background_load(self)
+    if self.backend_mode != "one_shot":
+        lifecycle.start_persona_background_load(self)
 
-    if self.use_normalization and self.backend is not None:
+    if (
+        self.backend_mode != "one_shot"
+        and self.use_normalization
+        and self.backend is not None
+    ):
         self.load_normalizer()
 
-    if self.config.get("captions") is True:
+    if self.backend_mode != "one_shot" and self.config.get("captions") is True:
         from ..pipeline.captions import preload_caption_aligner
 
         preload_caption_aligner(self.log, self.log_level)
@@ -445,7 +465,11 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
     if self.backend_mode == "normal":
         _start_configured_api(self)
 
-    if persona_enabled(self.config) and self.vision is None:
+    if (
+        self.backend_mode == "normal"
+        and persona_enabled(self.config)
+        and self.vision is None
+    ):
         self.log(
             string("celune.personas_unavailable", app_name=APP_NAME),
             "warning",
@@ -454,8 +478,9 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
     if self.backend_mode == "normal":
         _play_readiness_signal_after_persona_load(self)
     self.emit_event("ready", ReadyEvent(celune=self))
-    lifecycle.start_discord_presence(self)
-    if supports_ansi():
+    if self.backend_mode == "normal":
+        lifecycle.start_discord_presence(self)
+    if self.backend_mode != "one_shot" and supports_ansi():
         set_terminal_status(
             (
                 APP_NAME,

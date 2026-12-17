@@ -120,6 +120,36 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
                 target_chunk_length=0.65,
             )
 
+    def test_one_shot_constructor_skips_glow_and_persona_initialization(
+        self,
+        request: pytest.FixtureRequest,
+    ) -> None:
+        """Keep optional integrations inactive in the dedicated pipe runtime."""
+        with (
+            mock.patch("celune.core.lifecycle.AudioRGBGlow") as glow,
+            mock.patch("celune.core.lifecycle.default_loader") as default_loader,
+            mock.patch("celune.core.lifecycle.persona_conn") as persona_conn,
+        ):
+            celune = Celune(
+                config={
+                    "vram": "low",
+                    "persona": {"enabled": True},
+                    "use_normalizer": True,
+                    "captions": True,
+                },
+                tts_backend=FakeBackend,
+                backend_mode="one_shot",
+            )
+            request.addfinalizer(partial(self._close_celune, celune))
+
+        assert celune.glow is None
+        assert celune.vision is None
+        assert not celune.use_normalization
+        glow.assert_not_called()
+        default_loader.assert_not_called()
+        persona_conn.assert_not_called()
+        celune.close()
+
     def test_fatal_operation_state_distinguishes_configuration_failures(
         self, request: pytest.FixtureRequest
     ) -> None:
@@ -468,6 +498,42 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
                 backend=FakeVCBackend,
                 vc_backend=FakeVCBackend,
             )
+
+    def test_one_shot_load_selects_requested_voice_before_loading_model(
+        self,
+        request: pytest.FixtureRequest,
+    ) -> None:
+        """Load the JSON-requested voice without starting optional services."""
+        celune = self._make_celune(
+            request,
+            {"vram": "low", "use_normalizer": True, "captions": True},
+        )
+        celune.backend_mode = "one_shot"
+        celune.config["_one_shot_voice"] = "bold"
+
+        with (
+            mock.patch("celune.core.voice.play_signal", return_value=False),
+            mock.patch(
+                "celune.core.loading.lifecycle.start_persona_background_load"
+            ) as load_persona,
+            mock.patch(
+                "celune.core.loading.lifecycle.start_discord_presence"
+            ) as start_discord,
+            mock.patch("celune.core.loading._start_configured_api") as start_api,
+            mock.patch(
+                "celune.pipeline.captions.preload_caption_aligner"
+            ) as preload_captions,
+            mock.patch.object(celune, "load_normalizer") as load_normalizer,
+        ):
+            assert celune.load(skip_runtime_check=True)
+
+        assert celune.current_voice == "bold"
+        assert celune.model_name == "fake/bold"
+        load_persona.assert_not_called()
+        start_discord.assert_not_called()
+        start_api.assert_not_called()
+        preload_captions.assert_not_called()
+        load_normalizer.assert_not_called()
 
     def test_load_seeds_historical_generated_speech_seconds_from_outputs(
         self, request: pytest.FixtureRequest
@@ -1460,6 +1526,7 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
         celune.locked = False
         celune.cur_state = "idle"
         celune._ready_announced = True
+        assert celune.glow is not None
 
         celune.glow.fatal()
 

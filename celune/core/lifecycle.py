@@ -149,7 +149,7 @@ def initialize(
     # noinspection PyProtectedMember
     if type(self)._instance is not None:
         raise RuntimeError(f"can only instantiate {self.__class__.__name__} once")
-    if backend_mode not in {"normal", "ui_test", "agent_test"}:
+    if backend_mode not in {"normal", "ui_test", "agent_test", "one_shot"}:
         raise ValueError(f"unknown Celune backend mode: '{backend_mode}'")
 
     self._startup_log_buffer = []
@@ -352,23 +352,26 @@ def initialize(
     self._runtime_preflight_done = False
 
     glow_color = "#cebaff"
-    loader = default_loader()
-    if loader is not None:
-        theme = loader.bundle.metadata.get("theme")
-        if isinstance(theme, dict):
-            accent = theme.get("accent")
-            if isinstance(accent, str):
-                glow_color = accent
+    if backend_mode != "one_shot":
+        loader = default_loader()
+        if loader is not None:
+            theme = loader.bundle.metadata.get("theme")
+            if isinstance(theme, dict):
+                accent = theme.get("accent")
+                if isinstance(accent, str):
+                    glow_color = accent
 
-            configured_glow = theme.get("glow_color")
-            if isinstance(configured_glow, str):
-                glow_color = configured_glow
+                configured_glow = theme.get("glow_color")
+                if isinstance(configured_glow, str):
+                    glow_color = configured_glow
 
-    self.glow = AudioRGBGlow(celune=self, color=glow_color)
-    _wrap_fatal_glow(self)
-    self.glow.start()
-    if self.glow.connect_failed:
-        self.log(string("runtime.openrgb_unavailable"), "warning")
+    self.glow = None
+    if backend_mode != "one_shot":
+        self.glow = AudioRGBGlow(celune=self, color=glow_color)
+        _wrap_fatal_glow(self)
+        self.glow.start()
+        if self.glow.connect_failed:
+            self.log(string("runtime.openrgb_unavailable"), "warning")
 
     self._backend_spec = (
         cast(Union[str, type[CeluneBackend]], tts_backend)
@@ -569,9 +572,11 @@ def initialize(
 
     self.language = language
     self.log_level = normalize_log_level(log_level)
-    self.use_normalization = config_bool(config, "CELUNE_NORMALIZE", "use_normalizer")
+    self.use_normalization = backend_mode != "one_shot" and config_bool(
+        config, "CELUNE_NORMALIZE", "use_normalizer"
+    )
 
-    self.vision = persona_conn(self)
+    self.vision = None if backend_mode == "one_shot" else persona_conn(self)
 
     from ..registry.consent import set_commercial_mode
 
@@ -851,8 +856,10 @@ def _stop_test_runtime(self) -> list[str]:
         )
 
     try:
-        self.glow.leave()
-        self.glow.finished.wait(timeout=5)
+        glow = self.glow
+        if glow is not None:
+            glow.leave()
+            glow.finished.wait(timeout=5)
     except Exception as exc:
         errors.append(
             format_error_message(
@@ -1103,17 +1110,18 @@ def _resolve_core_backend_specs(
 
 def _wrap_fatal_glow(self) -> None:
     """Ensure fatal glow paths also stamp Celune's runtime state."""
-    if getattr(self.glow, "_celune_fatal_wrapped", False):
+    glow = self.glow
+    if glow is None or getattr(glow, "_celune_fatal_wrapped", False):
         return
 
-    original_fatal = self.glow.fatal
+    original_fatal = glow.fatal
 
     def wrapped_fatal() -> None:
         _enter_fatal_error_state(self)
         original_fatal()
 
-    self.glow.fatal = wrapped_fatal
-    self.glow._celune_fatal_wrapped = True
+    glow.fatal = wrapped_fatal
+    glow._celune_fatal_wrapped = True
 
 
 def is_voice_conversion_mode(self) -> bool:
@@ -1545,8 +1553,10 @@ def _close_speech_pipeline(self) -> None:
     manager = getattr(self, "component_locks", None)
     try:
         close_stream(self, abort=True)
-        self.glow.leave()
-        self.glow.finished.wait(timeout=5)
+        glow = self.glow
+        if glow is not None:
+            glow.leave()
+            glow.finished.wait(timeout=5)
     finally:
         if manager is not None:
             manager.release_all()
@@ -1643,12 +1653,15 @@ def fatal(self, *, semi_fatal: bool = False) -> None:
         )
     self.loaded = False
     self.cur_state = "error"
-    self.glow.fatal()
-    from .voice import try_play_signal
+    glow = self.glow
+    if glow is not None:
+        glow.fatal()
+    if self.backend_mode != "one_shot":
+        from .voice import try_play_signal
 
-    if not try_play_signal(self, "error"):
-        self.log(
-            string("ui.error_signal_unavailable"),
-            "warning",
-            loglevel="verbose",
-        )
+        if not try_play_signal(self, "error"):
+            self.log(
+                string("ui.error_signal_unavailable"),
+                "warning",
+                loglevel="verbose",
+            )

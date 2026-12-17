@@ -2398,6 +2398,7 @@ class TestApiWebUI:
         )
 
         api.wrap_celune_callbacks(celune)
+        assert celune.glow is not None
         celune.glow.fatal()
 
         assert api.server_session.bound_celune is None

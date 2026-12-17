@@ -1539,9 +1539,11 @@ async def playback_worker_job(engine: Celune) -> None:
                 if engine.utterance_force_stop.is_set():
                     await force_stop_playback()
                     break
-                if speech_active:
-                    _begin_glow_speaking(engine)
-                engine.glow.schedule(mixed)
+                glow = engine.glow
+                if glow is not None:
+                    if speech_active:
+                        _begin_glow_speaking(engine)
+                    glow.schedule(mixed)
                 writer.submit(mixed, tuple(ready_ids), tuple(timings_to_log))
                 for source_id in ready_ids:
                     publish_source_event(source_id)
