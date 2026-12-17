@@ -1,14 +1,14 @@
 # Voice Design
 
-Updated: Sep 30, 2026 (Classic Remastered)
+Updated: Dec 17, 2026 (POC-2 Calm reference update)
 
 This document describes how Celune's voice identities were created, selected,
 and refined.
 
 > [!NOTE]
 >
-> Nol's voice summary is not included in this document.
-> Give him a rest, he just came recently.
+> Nol is a separate character and is not covered by this Celune voice-design
+> document.
 
 ## Who is Celune
 
@@ -57,35 +57,35 @@ Refer to the following models for details:
 
 ## Reference text
 
-These scripts are what Celune says in the reference audio:
-
-Non-verbal tags are included for improved expression in her delivery.
+These are the current speaking-reference transcripts from
+`voices/poc2.cevoice`:
 
 > Calm:
 >
 > ```text
-> [sigh] There are moments in life, which need... just a little bit of calmness,
-> right?
+> Take your time. There’s no need to have an answer yet. We can let things settle for a moment. Then, when you’re ready, we can talk through what comes next.
 > ```
 >
 > Balanced:
 >
 > ```text
-> I feel like something good is about to happen. Really, it's just bound to
-> come.
+> I feel like something good is about to happen. Really, it's just bound to come.
 > ```
 >
 > Bold:
 >
 > ```text
-> [gasp] Wait, what the hell just happened? Why?
+> Wait. That wasn't supposed to happen. Show me what changed.
 > ```
 >
 > Upbeat:
 >
 > ```text
-> [laughter] Now THAT is what I call "funny".
+> You found it. I thought we'd have to wait until tomorrow.
 > ```
+
+The audio gallery's backend comparisons are archived from an earlier pack
+snapshot and do not use all of these current reference lines.
 
 ## Reference prompts
 

@@ -111,12 +111,12 @@ The event bus is available at `ws://localhost:2060/events`.
 
 Celune's voice samples are available in the
 [voice sample
-gallery](https://celune.readthedocs.io/en/latest/development/samples/),
-including both new and old recordings of her voice, and details on how it was
-created.
+gallery](https://celune.readthedocs.io/en/latest/development/samples/), which
+preserves archived backend comparisons and their generation details.
 
-The current examples are recorded with the POC-1.5 voice pack,
-with old recordings still available for reference. They will be updated soon.
+The gallery retains backend-comparison recordings from an earlier default-pack
+snapshot. They do not reflect all current POC-2 references. The current voice
+transcripts are listed in the [voice design guide](docs/VOICES.md).
 
 ## Voice packs
 
@@ -143,8 +143,8 @@ The default packs are:
 <sub><sup>**"POC" is an in-lore specification series defining Celune's
 character.</sup></sub>
 
-Browse the `demos` directory for demonstration content from the current version
-of Celune, as well as any past releases.
+Browse `demos/` for archived backend comparisons, generation metadata, and
+historical voice samples.
 
 > [!CAUTION]
 > Do not use markup or unknown tags (e.g. `<...>`).
@@ -277,6 +277,7 @@ bin\celune
 REM PowerShell
 .\bin\celune.exe
 ```
+
 ```bash
 # Linux
 ./bin/celune.AppImage
@@ -466,7 +467,7 @@ For an example, see the [Lua extension](./extensions/test.lua) or the
 
 The aforementioned extension defines a basic usage case for Celune extensions.
 
-Celune extensions can be made in either Python or Lua. 
+Celune extensions can be made in either Python or Lua.
 
 Lua extensions use Celune's singleton objects and do not require additional
 imports to run.
