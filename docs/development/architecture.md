@@ -120,7 +120,7 @@ remain in the loading screen or main log.
 2. The engine validates the current mode and component locks.
 3. Text is normalized/segmented and placed in the bounded text queue.
 4. English speech requests receive context-specific preparation in
-   `celune/english_speech.py`; it changes synthesis text only. Recognized
+   `celune/english/speech.py`; it changes synthesis text only. Recognized
    uppercase identifiers are segmented into words (for example, `README` and
    `PYTHONDONTWRITEBYTECODE`), while unknown tokens retain letter spelling.
    CEVOICE and CECHAR receive component readings, and recognized acronym plurals
@@ -162,7 +162,7 @@ signal is still released and Celune remains asleep so the wake path can recover.
 
 ## Async coordination and blocking boundaries
 
-The global runtime event bus lives in `celune.event_bus`. Core typed events,
+The global runtime event bus lives in `celune.events.bus`. Core typed events,
 API callbacks, playback boundaries, speech-task transitions, and CEDTS packet
 metadata publish into its bounded, process-local history. The `/events`
 WebSocket and MCP `wait_for` tool subscribe to the same bus. Subscribers own

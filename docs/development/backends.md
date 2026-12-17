@@ -51,12 +51,12 @@ for the timeout and invalid-client conditions.
 |---------------|------|-------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|
 | `mini`        | TTS  | `celune.backends.tts.mini:Mini`                 | `pocket-tts>=3.2.0`                                                                                                                         |
 | `qwen3`       | TTS  | `celune.backends.tts.qwen3:Qwen3`               | `faster-qwen3-tts>=0.2.4`                                                                                                                   |
-| `fireredtts3` | TTS  | `celune.backends.tts.fireredtts3:FireRedTTS3`   | FireRedTTS3 source, Transformers 5.6.2, and TorchCodec 0.16.0. BF16 transformer path with PyTorch SDPA and latent streaming.                |
-| `dotstts`     | TTS  | `celune.backends.tts.dotstts:DotsTtsMF`         | Celune's `dots.tts` fork. Python 3.13.                                                                                                      |
+| `fireredtts3` | TTS  | `celune.backends.tts.firered:FireRedTTS3`       | FireRedTTS3 source, Transformers 5.6.2, and TorchCodec 0.16.0. BF16 transformer path with PyTorch SDPA and latent streaming.                |
+| `dotstts`     | TTS  | `celune.backends.tts.dots.tts:DotsTtsMF`        | Celune's `dots.tts` fork. Python 3.13.                                                                                                      |
 | `voxcpm2`     | TTS  | `celune.backends.tts.voxcpm2:VoxCPM2`           | Celune's VoxCPM `fix/latent-consistency` branch. Python 3.13.                                                                               |
 | `ming3`       | TTS  | `celune.backends.tts.ming3:Ming3`               | Multilingual Ming 3.0 voice cloning through audio.cpp v0.9.8-mr3-acemusic's native streaming CUDA server.                                   |
 | `zonos3`      | TTS  | `celune.backends.tts.zonos3:Zonos3`             | ZONOS3-Mini reference model with progressive PCM callbacks. Python 3.13 and PyTorch 2.9.1 CUDA 12.8.                                        |
-| `soulxsinger` | TTS  | `celune.backends.tts.soulxsinger:SoulXSinger`   | Score-conditioned singing. Python 3.13, pinned upstream source and Transformers 4.45.2, `iso639-lang` for CESN, explicit English IPA, CUDA. |
+| `soulxsinger` | TTS  | `celune.backends.tts.soulx.singer:SoulXSinger`  | Score-conditioned singing. Python 3.13, pinned upstream source and Transformers 4.45.2, `iso639-lang` for CESN, explicit English IPA, CUDA. |
 | `seed-vc`     | VC   | `celune.backends.vc.seedvc:CeluneSeedVCBackend` | Celune's Seed-VC fork.                                                                                                                      |
 
 Most workers share a compatibility baseline that includes GitPython for

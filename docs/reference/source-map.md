@@ -9,7 +9,8 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 |-------------------------------|-------------------------------------------------------------------------------------------------------------------|
 | `celune/__init__.py`          | Lazy package exports and build metadata.                                                                          |
 | `celune/exceptions.py`        | Canonical Celune-owned exception hierarchy and structured failure metadata.                                       |
-| `celune/event_bus.py`         | Bounded, thread-safe runtime event history and async subscriber fan-out.                                          |
+| `celune/events/bus.py`        | Bounded, thread-safe runtime event history and async subscriber fan-out.                                          |
+| `celune/process/control.py`   | OS-specific requests and listeners for graceful process shutdown and restart.                                     |
 | `celune/celune.py`            | Concrete singleton façade, state properties, constructor, and declared public calls.                              |
 | `celune/core/lifecycle.py`    | Engine construction, shutdown, cleanup, worker startup, Persona lifecycle, and callbacks.                         |
 | `celune/core/loading.py`      | Runtime loading, warmup, normalizer loading, and normalization.                                                   |
@@ -44,6 +45,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/pipeline/captions.py`   | Caption alignment, playback-source tracking, and completion state.                                |
 | `celune/pipeline/output.py`     | Saved speech/SFX output and output metadata helpers.                                              |
 | `celune/pipeline/timing.py`     | Shared speech-pipeline timing constants.                                                          |
+| `celune/english/speech.py`      | English-only text preparation for speech backend input.                                           |
 | `celune/audio/server.py`        | Host audio-server recovery.                                                                       |
 | `celune/audio/resampling.py`    | Sample-rate conversion at boundaries.                                                             |
 | `celune/audio/dsp.py`           | Pitch/speed support, readiness signals, silence detection, and streaming reverb.                  |
@@ -62,9 +64,12 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/backends/tts/quantization.py` | GPU capability selection and contract-approved TorchAO weight quantization. |
 | `celune/backends/tts/mini.py`         | Pocket TTS adapter.                                                         |
 | `celune/backends/tts/qwen3.py`        | Qwen3 streaming voice-cloning adapter.                                      |
-| `celune/backends/tts/fireredtts3.py`  | FireRedTTS3 CEDTS adapter, source bootstrap, and BF16 loading.              |
+| `celune/backends/tts/firered.py`      | FireRedTTS3 CEDTS adapter, source bootstrap, and BF16 loading.              |
 | `celune/backends/tts/voxcpm2.py`      | VoxCPM2 streaming adapter and CFG metadata.                                 |
-| `celune/backends/tts/dotstts.py`      | Celune's forked dots.tts adapter.                                           |
+| `celune/backends/tts/dots/tts.py`     | Celune's forked dots.tts adapter.                                           |
+| `celune/backends/tts/audio/cpp.py`    | Shared runtime, download, and streaming support for audio.cpp backends.     |
+| `celune/registry/audio/cpp.py`        | Verified audio.cpp GGUF artifacts, checksums, and compatibility metadata.   |
+| `celune/backends/tts/soulx/singer.py` | Score-conditioned SoulX-Singer adapter.                                     |
 | `celune/backends/tts/ming3.py`        | Native-streaming Ming 3.0 voice-cloning adapter backed by audio.cpp.        |
 | `celune/backends/vc/base.py`          | Voice-conversion backend contract.                                          |
 | `celune/backends/vc/seedvc.py`        | Seed-VC file and live conversion adapter.                                   |
@@ -90,6 +95,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/cevoice/registry.py`     | Repository-bundled default pack names and accepted SHA-256 checksums.                      |
 | `celune/cesn.py`                 | CESN parsing, X-SAMPA conversion, singing validation/preparation, and canonical rendering. |
 | `celune/persona/runtime.py`      | Model loading, quantization, generation, and context capacity.                             |
+| `celune/persona/quantization.py` | Memory-efficient Raon PLE lookup-table quantization.                                       |
 | `celune/persona/cache.py`        | Device-aware INT8/FP8 Persona KV-cache storage and dynamic-cache fallback boundary.        |
 | `celune/persona/impl.py`         | Configured Persona client and engine integration.                                          |
 | `celune/persona/conversation.py` | Persona prompt construction, context, history, memory extraction, and request helpers.     |
@@ -124,6 +130,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/server/session.py`                                         | Shared typed API/WebUI session state.                                                                        |
 | `celune/server/auth.py`                                            | API authentication and rate limiting.                                                                        |
 | `celune/server/jobs.py`                                            | Speech jobs, task subscriptions, and transport audio helpers.                                                |
+| `celune/server/limits.py`                                          | Request-body limits for audio uploads.                                                                       |
 | `celune/webui/`                                                    | Gradio presentation, actions, and command handlers.                                                          |
 | `celune/ui/commands.py`                                            | Slash-command parser and command behavior.                                                                   |
 | `celune/ui/app.py`                                                 | Textual application composition and presentation hooks.                                                      |

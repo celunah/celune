@@ -122,7 +122,7 @@ requires audio.cpp.
 
 The enabled streaming adapters use the exact GGUF filenames, sizes, SHA-256
 digests, model IDs, quantization labels, and package revision recorded in
-`celune/registry/audio_cpp_models.py`. All package files come from
+`celune/registry/audio/cpp.py`. All package files come from
 `audio-cpp/audio.cpp-gguf` revision
 `73ce4162f6cce370dd533c6782b772135c1b2a8e`. Each downloaded file is checked
 against its pinned size and SHA-256 before the runtime can load it. The runtime

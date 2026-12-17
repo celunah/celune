@@ -39,7 +39,11 @@ browser UI, API, and extension surfaces.
   third-party, and local imports in separate groups. Sort statements in each
   group from shortest to longest, preserve multiline imports, prefer relative
   local imports, and keep Pylint `C0412` clean without ignore directives.
-  At task end, sort and verify imports in each modified Python file.
+  At task end, sort and verify imports in each modified Python file. Keep Python
+  module names under `celune/` to one word each. When a responsibility needs a
+  compound name, use a focused subpackage with one-word path components instead
+  of an underscored or concatenated module name. Preserve Python special module
+  names such as `__init__.py` and `__main__.py`.
   Format exceptions in Python style (`Error: error description`), reuse matching
   exceptions from `celune.exceptions`, and define new Celune-specific
   categories there.

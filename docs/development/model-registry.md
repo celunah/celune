@@ -9,14 +9,14 @@ consent required before a restricted, unknown, or unreviewed model can load.
 `celune.registry` is the source of truth for built-in model metadata and runtime
 selections. Catalogs are grouped by major type:
 
-| Module                             | Contents                                                                                                      |
-|------------------------------------|---------------------------------------------------------------------------------------------------------------|
-| `celune.registry.tts`              | TTS models, voice selections, model contracts, and related runtime pins.                                      |
-| `celune.registry.audio_cpp_models` | Verified audio.cpp GGUF packages, checksums, and backend compatibility.                                       |
-| `celune.registry.gguf`             | Pinned Persona GGUF model and projector packages, plus the Raon GGUF artifact inventory.                      |
-| `celune.registry.llm`              | Persona and agent language models, tiers, and revisions.                                                      |
-| `celune.registry.asr`              | Speech recognition models and revisions.                                                                      |
-| `celune.registry.other`            | Singleton support models such as alignment, embeddings, emotion, normalization, Needle, and voice conversion. |
+| Module                      | Contents                                                                                                      |
+|-----------------------------|---------------------------------------------------------------------------------------------------------------|
+| `celune.registry.tts`       | TTS models, voice selections, model contracts, and related runtime pins.                                      |
+| `celune.registry.audio.cpp` | Verified audio.cpp GGUF packages, checksums, and backend compatibility.                                       |
+| `celune.registry.gguf`      | Pinned Persona GGUF model and projector packages, plus the Raon GGUF artifact inventory.                      |
+| `celune.registry.llm`       | Persona and agent language models, tiers, and revisions.                                                      |
+| `celune.registry.asr`       | Speech recognition models and revisions.                                                                      |
+| `celune.registry.other`     | Singleton support models such as alignment, embeddings, emotion, normalization, Needle, and voice conversion. |
 
 Shared registry metadata types live in `celune.typing.registry`. Each
 `ModelMetadata` entry records its model ID, display name, category, immutable
@@ -29,7 +29,7 @@ even if a license identifier exists.
 
 `KRAFTON/Raon-1-nano` is pinned as a non-vision Persona model and loads through
 Transformers' `AutoModelForCausalLM` path. During native four-bit or eight-bit
-loading, `celune.persona.raon_quantization.quantize_raon_per_layer_table(model,
+loading, `celune.persona.quantization.quantize_raon_per_layer_table(model,
 bits)` replaces Raon's raw per-layer embedding parameter with signed group-wise
 storage, using 128-value groups and per-group FP16 scales. It returns the bytes
 saved and dequantizes only the rows requested by each forward pass. The helper
