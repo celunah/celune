@@ -94,7 +94,9 @@ __all__ = (
     "cancel_tutorial",
     "config_label",
     "consume_buffer",
+    "enter_audition_workspace",
     "error",
+    "exit_audition_workspace",
     "finish_tutorial",
     "graceful_exit",
     "iter_config_values",
@@ -110,6 +112,7 @@ __all__ = (
     "open_voice_menu",
     "process_command",
     "request_agent_test_response",
+    "set_audition_cleanup",
     "show_toast",
     "split_command_input",
     "stop_vc_debug_capture",
@@ -783,7 +786,8 @@ def _config_autocomplete(
         ),
         ("log_level",): ("info", "verbose", "debug"),
         ("inference_mode",): ("native", "gguf"),
-        ("mode",): OPERATION_MODES,
+        ("mode",): (*OPERATION_MODES, "audition"),
+        ("audition", "return_mode"): OPERATION_MODES,
         ("theme",): ("dark", "light"),
         ("vram",): ("low", "medium", "high", "xhigh"),
         ("audio_api",): (None, "wasapi", "directsound"),
@@ -1549,6 +1553,72 @@ def action_toggle_debug_inspector(self) -> None:
         self.push_screen(_app.DebugInspectorScreen(self, self._debug_call_trace))
 
 
+def enter_audition_workspace(self) -> None:
+    """Enter Audition while preserving the active engine mode and voice.
+
+    Raises:
+        RuntimeError: Celune's engine has not been initialized.
+    """
+    if self.active_workspace == "audition":
+        return
+    if self.celune is None:
+        raise RuntimeError("Audition requires an initialized Celune engine")
+
+    self.audition_return_mode = self.celune.mode
+    self._audition_stop_preview = None
+    self._audition_cancel_generation = None
+    self.active_workspace = "audition"
+
+
+def set_audition_cleanup(
+    self,
+    *,
+    stop_preview: Optional[Callable[[], None]] = None,
+    cancel_generation: Optional[Callable[[], None]] = None,
+) -> None:
+    """Register the active Audition preview and generation cleanup actions.
+
+    Args:
+        stop_preview: Action called first when leaving Audition.
+        cancel_generation: Nonblocking action that cancels active generation.
+
+    Raises:
+        RuntimeError: No Audition workspace is active.
+    """
+    if self.active_workspace != "audition":
+        raise RuntimeError("Audition cleanup requires the Audition workspace")
+    self._audition_stop_preview = stop_preview
+    self._audition_cancel_generation = cancel_generation
+
+
+def exit_audition_workspace(self) -> bool:
+    """Stop Audition work and return to speech without changing the engine.
+
+    Returns:
+        bool: Whether an active Audition workspace was exited.
+    """
+    if self.active_workspace != "audition":
+        return False
+
+    cleanups = (self._audition_stop_preview, self._audition_cancel_generation)
+    self._audition_stop_preview = None
+    self._audition_cancel_generation = None
+    for cleanup in cleanups:
+        if cleanup is None:
+            continue
+        try:
+            cleanup()
+        except Exception as cleanup_error:
+            self.safe_log(
+                f"Audition cleanup failed: {cleanup_error}",
+                "warning",
+            )
+
+    self.active_workspace = "speech"
+    self.audition_return_mode = None
+    return True
+
+
 def on_key(self, event: _app.events.Key) -> None:
     """Accept input and send text to Celune.
 
@@ -1563,6 +1633,12 @@ def on_key(self, event: _app.events.Key) -> None:
             event.prevent_default()
             event.stop()
             self._reveal_main_ui()
+            return
+
+        if event.key == "escape" and self.active_workspace == "audition":
+            event.prevent_default()
+            event.stop()
+            self.exit_audition_workspace()
             return
 
         if event.key == "ctrl+q":
@@ -2294,6 +2370,27 @@ class InteractionHooks:
     def action_toggle_debug_inspector(self) -> None:
         """Delegate the debug-inspector binding to the interaction module."""
         return action_toggle_debug_inspector(self)
+
+    def enter_audition_workspace(self) -> None:
+        """Delegate Audition entry to the interaction implementation."""
+        return enter_audition_workspace(self)
+
+    def exit_audition_workspace(self) -> bool:
+        """Delegate Audition cleanup and return to the speech workspace."""
+        return exit_audition_workspace(self)
+
+    def set_audition_cleanup(
+        self,
+        *,
+        stop_preview: Optional[Callable[[], None]] = None,
+        cancel_generation: Optional[Callable[[], None]] = None,
+    ) -> None:
+        """Delegate Audition preview and generation cleanup registration."""
+        return set_audition_cleanup(
+            self,
+            stop_preview=stop_preview,
+            cancel_generation=cancel_generation,
+        )
 
     def begin_tutorial(self) -> None:
         """Delegate to the interaction implementation."""

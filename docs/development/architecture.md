@@ -25,6 +25,12 @@ events, model readiness, and shutdown. Persona and agent requests enter the
 same speech pipeline used by direct TTS. Voice conversion enters the same
 playback path through an audio-input request.
 
+The TUI workspace is separate from `OperationMode`. `mode: audition` resolves
+the engine mode from `audition.return_mode`, while interactive entry captures
+the current mode. Escape runs preview-stop and generation-cancel hooks, then
+returns to the speech workspace without reloading the engine or changing its
+active voice. The three engine operation modes remain unchanged.
+
 ## Ownership and dependency direction
 
 `celune.celune.Celune` is the concrete public façade. It owns singleton

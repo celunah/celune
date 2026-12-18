@@ -291,8 +291,13 @@ class TestVram:
 
             agent_config = dict(config)
             agent_config["mode"] = "agent"
+            audition_agent_config = dict(agent_config)
+            audition_agent_config["mode"] = "audition"
+            audition_agent_config["audition"] = {"return_mode": "agent"}
             with mock.patch("celune.vram.agent_vram_compatible", return_value=True):
                 agent_key = vram_profile_key(agent_config)
+                audition_agent_key = vram_profile_key(audition_agent_config)
+            assert agent_key == audition_agent_key
             assert agent_key[-1].startswith("needle-revision:")
             assert agent_key not in VRAM_PROFILES
 

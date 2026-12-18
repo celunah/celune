@@ -56,6 +56,44 @@ class TestUIInteractions:
         yield
         reset_ui_singletons()
 
+    def test_audition_startup_retains_the_configured_return_mode(self) -> None:
+        """Initialize workspace state without adding an engine operation mode."""
+        ui = CeluneUI(
+            initial_workspace="audition",
+            audition_return_mode="performance",
+        )
+
+        assert ui.active_workspace == "audition"
+        assert ui.audition_return_mode == "performance"
+
+    def test_escape_exits_audition_after_cleanup_without_reloading_voice(self) -> None:
+        """Stop preview and generation while preserving the engine and active voice."""
+        ui = CeluneUI()
+        voice = object()
+        engine = SimpleNamespace(mode="agent", voice=voice, config={})
+        ui.celune = cast(Celune, engine)
+        ui.enter_audition_workspace()
+        cleanup_order: list[str] = []
+        ui.set_audition_cleanup(
+            stop_preview=lambda: cleanup_order.append("preview"),
+            cancel_generation=lambda: cleanup_order.append("generation"),
+        )
+        event = SimpleNamespace(
+            key="escape",
+            prevent_default=mock.Mock(),
+            stop=mock.Mock(),
+        )
+
+        ui.on_key(cast(events.Key, event))
+
+        assert cleanup_order == ["preview", "generation"]
+        assert ui.active_workspace == "speech"
+        assert ui.audition_return_mode is None
+        assert engine.mode == "agent"
+        assert engine.voice is voice
+        event.prevent_default.assert_called_once_with()
+        event.stop.assert_called_once_with()
+
     def test_tts_queue_availability_keeps_controls_locked_until_playback_ends(
         self,
     ) -> None:

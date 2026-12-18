@@ -1785,6 +1785,7 @@ def start(
 
         if not headless and runtime.supports_ansi():
             from celune.ui import CeluneUI
+            from celune.modes import resolve_audition_return_mode, resolve_workspace
 
             if csystem != "truecolor":
                 print(
@@ -1818,11 +1819,19 @@ def start(
                     startup_callback=_report_startup_progress,
                 )
 
+            initial_workspace = resolve_workspace(config)
+            audition_return_mode = (
+                resolve_audition_return_mode(config)
+                if initial_workspace == "audition"
+                else None
+            )
             ui = CeluneUI(
                 startup_loader=prepare_interactive_runtime,
                 startup_messages=_STARTUP_DIAGNOSTICS,
                 startup_log_level=active_log_level,
                 startup_dependency_help=_missing_dependency_startup_help(),
+                initial_workspace=initial_workspace,
+                audition_return_mode=audition_return_mode,
             )
             _STARTUP_DIAGNOSTIC_SINK = ui.receive_startup_diagnostic
             try:

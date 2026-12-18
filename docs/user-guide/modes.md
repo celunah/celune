@@ -1,8 +1,9 @@
 # Modes
 
-Celune has three operation modes and a separate legacy input-mode layer. The
-operation mode decides how text is routed. The input mode decides whether the
-engine accepts text or audio.
+Celune has three engine operation modes and a separate legacy input-mode
+layer. The operation mode decides how text is routed. The input mode decides
+whether the engine accepts text or audio. Audition is a TUI workspace over an
+ordinary operation mode, not a fourth engine mode.
 
 ## Modes
 
@@ -24,6 +25,23 @@ configurations that use the former name `speak` continue to resolve to
 `voice_conversion`, and `revoice` remain accepted when older integrations
 construct the runtime. They are normalized internally and should not be used
 as new public configuration.
+
+## Audition workspace
+
+Set `mode: audition` to select the TUI workspace. The engine retains the
+operation mode in `audition.return_mode`, which defaults to `performance`:
+
+```yaml
+mode: audition
+audition:
+  return_mode: performance
+```
+
+Entering Audition interactively captures the current engine mode instead. Escape
+stops a preview, cancels active generation, and returns to the speech workspace
+without restarting Celune or changing the active voice. Audition changes the
+interface workspace only; the engine keeps using the captured or configured
+operation mode.
 
 ## Text-to-speech flow
 

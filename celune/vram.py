@@ -15,6 +15,7 @@ import psutil
 from torch import nn
 
 from .i18n import string
+from .modes import resolve_operation_mode
 from .registry.other import NORMALIZER_MODEL_ID
 from .registry.asr import DEFAULT_PERSONA_SPEECH_MODEL_ID
 from .registry.revisions import remote_code_model_revision
@@ -160,8 +161,7 @@ def vram_profile_key(
         if isinstance(backend_value, str) and backend_value.strip()
         else preset.default_backend
     )
-    mode = values.get("mode")
-    mode_name = mode.strip().lower() if isinstance(mode, str) else "converse"
+    mode_name = resolve_operation_mode(config)
     model_id = persona.get("model_id")
     model_id = model_id.strip() if isinstance(model_id, str) else "default"
     resolved_model_id = model_id

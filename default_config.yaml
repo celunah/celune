@@ -155,11 +155,18 @@ captions: false
 # true = IPA is treated as is
 ipa: false
 
-# Global operation mode:
+# Global operation mode or TUI workspace:
 # `performance` - manual voice operation, no Persona, agentic features, or other autonomous actions
 # `converse` - Persona conversation without agentic features, singing unavailable
 # `agent` - automatic Persona/agent routing, singing unavailable
+# `audition` - voice design workspace over the configured audition return mode
 mode: performance
+
+# Operation mode to retain while the Audition workspace is active
+# Interactive entry remembers the currently active operation mode instead
+# `performance`, `converse`, or `agent`
+audition:
+  return_mode: performance
 
 # Agent settings
 # Celune can act autonomously when set to `agent` mode

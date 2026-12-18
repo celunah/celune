@@ -1064,6 +1064,7 @@
     "ui.settings_explanation.api.rate_limit_per_minute": "Limit how many API generations may start in one minute.",
     "ui.settings_explanation.api.token": "Set the API token for requests. Null generates and stores a key.",
     "ui.settings_explanation.audio_api": "Choose the audio host API used to resolve sound devices.",
+    "ui.settings_explanation.audition.return_mode": "Choose the engine mode retained while the Audition workspace is active.",
     "ui.settings_explanation.celune.inference_mode": "Choose native libraries or GGUF inference where supported. Changes apply after restart.",
     "ui.settings_explanation.backend": "Choose the speech backend {app_name} should use.",
     "ui.settings_explanation.captions": "Show time-aligned speech captions. Requires espeak-ng.",

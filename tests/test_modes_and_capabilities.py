@@ -5,13 +5,20 @@ from typing import cast
 from unittest import mock
 from types import SimpleNamespace
 
+import pytest
+
 from celune.typing.common import Config
 from celune.celune import agent_task_config
 from celune.persona.runtime import PersonaBackend
 from celune.persona.capabilities import PersonaCapabilities
 from celune.agent import AgentOutput, agent_mode_enabled
 from celune.persona.impl import persona_enabled, persona_context_size
-from celune.modes import resolve_operation_mode, has_explicit_operation_mode
+from celune.modes import (
+    resolve_audition_return_mode,
+    resolve_operation_mode,
+    resolve_workspace,
+    has_explicit_operation_mode,
+)
 from celune.typing.persona import PersonaModel, PersonaProcessor, PersonaTokenizer
 
 
@@ -32,6 +39,29 @@ class TestOperationMode:
     def test_legacy_input_mode_does_not_change_global_mode(self) -> None:
         """Verify legacy input-mode values remain compatible with the new switch."""
         assert resolve_operation_mode({"mode": "voice_conversion"}) == "converse"
+
+    def test_audition_is_a_workspace_over_a_configured_operation_mode(self) -> None:
+        """Resolve Audition separately while preserving its underlying mode."""
+        config: Config = {
+            "mode": "audition",
+            "audition": {"return_mode": "agent"},
+        }
+
+        assert resolve_workspace(config) == "audition"
+        assert resolve_workspace({"mode": "converse"}) == "speech"
+        assert resolve_audition_return_mode(config) == "agent"
+        assert resolve_operation_mode(config) == "agent"
+        assert resolve_audition_return_mode(config, current_mode="converse") == (
+            "converse"
+        )
+        assert resolve_operation_mode({"mode": "audition"}) == "performance"
+
+    def test_audition_rejects_non_operation_return_modes(self) -> None:
+        """Keep the Audition return mode inside the engine's existing mode set."""
+        with pytest.raises(ValueError, match="unknown Celune Audition return mode"):
+            resolve_operation_mode(
+                {"mode": "audition", "audition": {"return_mode": "tts"}}
+            )
 
     def test_vram_presets_gate_persona_and_agent_features(self) -> None:
         """Verify Persona and standard agent mode require the high VRAM tier."""

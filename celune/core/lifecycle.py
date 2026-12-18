@@ -223,7 +223,7 @@ def initialize(
         self.agent_tool_schemas = production_agent_tool_schemas(
             include_local_management=local_management,
         )
-        if local_management and config.get("mode") == "agent":
+        if local_management and self.mode == "agent":
             self.log(
                 "\n".join(
                     (

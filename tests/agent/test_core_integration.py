@@ -490,7 +490,8 @@ class TestAgentCoreIntegration:
         ):
             core = Celune(
                 config={
-                    "mode": "agent",
+                    "mode": "audition",
+                    "audition": {"return_mode": "agent"},
                     "vram": "xhigh",
                     "agent": {"fs_tools": True},
                 },
@@ -498,6 +499,7 @@ class TestAgentCoreIntegration:
                 log_callback=capture_log,
             )
         request.addfinalizer(core.close)
+        assert core.mode == "agent"
         assert "local_system_info" in core._agent_tool_schemas
 
         with (

@@ -6,6 +6,7 @@ from typing import Literal
 
 type BackendMode = Literal["normal", "ui_test", "agent_test", "one_shot"]
 type OperationMode = Literal["performance", "converse", "agent"]
+type UIWorkspace = Literal["speech", "audition"]
 
 OPERATION_MODES: tuple[OperationMode, ...] = ("performance", "converse", "agent")
 

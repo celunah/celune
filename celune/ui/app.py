@@ -51,7 +51,7 @@ from .log import SelectableRichLog
 from ..i18n import string, tagged_string
 from .loading import CeluneLoadingScreen
 from ..typing.agent import AgentTaskState
-from ..typing.modes import OperationState
+from ..typing.modes import OperationMode, OperationState, UIWorkspace
 from ..typing.registry import ModelMetadata
 from ..typing.common import JSONSerializable
 
@@ -1054,6 +1054,8 @@ class CeluneUIBindingState:
     input_locked: bool = True
     persona_available: bool = False
     persona_probe_running: bool = False
+    active_workspace: UIWorkspace = "speech"
+    audition_return_mode: Optional[OperationMode] = None
 
 
 @dataclass
@@ -1154,6 +1156,8 @@ class CeluneUIInteractionState:
     agent_max_loops: int = 0
     agent_busy_components: tuple[ComponentLockName, ...] = ()
     agent_status_signature: Optional[tuple[str, ...]] = None
+    audition_stop_preview: Optional[Callable[[], None]] = None
+    audition_cancel_generation: Optional[Callable[[], None]] = None
 
 
 def _forward_ui_property(container_name: str, field_name: str) -> property:
@@ -1215,7 +1219,20 @@ class CeluneUI(
             Callable[[Celune, bool, Optional[str]], None]
         ] = None,
         startup_dependency_help: Optional[str] = None,
+        initial_workspace: UIWorkspace = "speech",
+        audition_return_mode: Optional[OperationMode] = None,
     ) -> None:
+        """Initialize the TUI and its startup workspace.
+
+        Args:
+            startup_loader: Deferred callback that constructs the Celune engine.
+            startup_messages: Startup diagnostics queued before the UI mounts.
+            startup_log_level: Active logging threshold during startup.
+            test_completion_callback: Callback for explicit UI or agent test completion.
+            startup_dependency_help: Help text shown for missing core dependencies.
+            initial_workspace: Workspace selected by application configuration.
+            audition_return_mode: Engine mode retained for a startup Audition session.
+        """
         super().__init__()
 
         if CeluneUI._instance is not None:
@@ -1229,7 +1246,11 @@ class CeluneUI(
             themes=themes,
             active_theme_name=active_theme_name,
         )
-        self._binding_state = CeluneUIBindingState(celune_voices=itertools.cycle(()))
+        self._binding_state = CeluneUIBindingState(
+            celune_voices=itertools.cycle(()),
+            active_workspace=initial_workspace,
+            audition_return_mode=audition_return_mode,
+        )
         self._log_capture_state = CeluneUILogCaptureState(
             old_stdout=sys.stdout,
             old_stderr=sys.stderr,
@@ -1295,6 +1316,10 @@ class CeluneUI(
 
     celune = _forward_ui_property("_binding_state", "celune")
     celune_ready = _forward_ui_property("_binding_state", "celune_ready")
+    active_workspace = _forward_ui_property("_binding_state", "active_workspace")
+    audition_return_mode = _forward_ui_property(
+        "_binding_state", "audition_return_mode"
+    )
     celune_styles = _forward_ui_property("_binding_state", "celune_styles")
     celune_voices = _forward_ui_property("_binding_state", "celune_voices")
     style_index = _forward_ui_property("_binding_state", "style_index")
@@ -1376,6 +1401,12 @@ class CeluneUI(
     )
     _border_pulse_widgets = _forward_ui_property(
         "_interaction_state", "border_pulse_widgets"
+    )
+    _audition_stop_preview = _forward_ui_property(
+        "_interaction_state", "audition_stop_preview"
+    )
+    _audition_cancel_generation = _forward_ui_property(
+        "_interaction_state", "audition_cancel_generation"
     )
     _tutorial_timers = _forward_ui_property("_interaction_state", "tutorial_timers")
     _vc_recording_chunks = _forward_ui_property(
