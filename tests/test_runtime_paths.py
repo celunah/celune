@@ -22,6 +22,7 @@ from textual.widgets import RichLog
 from celune.paths import (
     outputs_dir,
     app_data_dir,
+    audition_drafts_dir,
     project_root,
     runtime_root,
     voices_data_dir,
@@ -230,6 +231,32 @@ print(json.dumps({
 
         with mock.patch("celune.paths.user_data_dir", return_value="C:/runtime-data"):
             assert voices_data_dir() == expected
+
+    def test_audition_drafts_use_a_dedicated_app_data_directory(self) -> None:
+        """Keep voice-design drafts separate from installed voice packs."""
+        expected_root = Path("C:/runtime-data")
+
+        with mock.patch("celune.paths.user_data_dir", return_value=str(expected_root)):
+            assert audition_drafts_dir() == expected_root / "audition" / "drafts"
+
+    def test_audition_drafts_dir_creates_its_nested_directory(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Create the dedicated Audition draft storage path on demand."""
+
+        def app_data_root(create: bool = False) -> Path:
+            """Stand in for Celune app data without writing outside the test."""
+            del create
+            return tmp_path
+
+        monkeypatch.setattr("celune.paths.app_data_dir", app_data_root)
+
+        path = audition_drafts_dir(create=True)
+
+        assert path == tmp_path / "audition" / "drafts"
+        assert path.is_dir()
 
     def test_runtime_and_environment_dirs_use_organized_app_data_paths(self) -> None:
         """Verify loose runtime data and backend environments use dedicated folders."""

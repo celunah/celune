@@ -53,6 +53,7 @@ class AuditionScreen(ModalScreen[None]):
         ),
         Binding("f2", "toggle_details", string("audition.details")),
         Binding("f5", "generate", string("audition.generate")),
+        Binding("f6", "save_draft", string("audition.save_draft")),
     ]
     DEFAULT_CSS = """
     AuditionScreen {
@@ -146,11 +147,13 @@ class AuditionScreen(ModalScreen[None]):
         color: $foreground;
         overflow-y: auto;
     }
+    #audition-draft-name-label,
     #audition-language-label {
         height: 1;
         color: $primary;
         text-style: bold;
     }
+    #audition-draft-name,
     #audition-language {
         height: 3;
         border: round $secondary;
@@ -176,10 +179,14 @@ class AuditionScreen(ModalScreen[None]):
         content-align: left middle;
     }
     #audition-actions {
+        height: 6;
+        layout: vertical;
+    }
+    .audition-action-row {
         height: 3;
         align: left middle;
     }
-    #audition-actions Button {
+    .audition-action-row Button {
         width: 1fr;
         min-width: 12;
         height: 3;
@@ -203,6 +210,8 @@ class AuditionScreen(ModalScreen[None]):
         self._generator: Optional[VoiceDesignGenerator] = None
         self._generation_thread: Optional[threading.Thread] = None
         self._generation_cancelled = threading.Event()
+        self._draft_saving = False
+        self._draft_thread: Optional[threading.Thread] = None
         self._preview_stop = threading.Event()
         self._preview_thread: Optional[threading.Thread] = None
         self._preview_active = False
@@ -229,6 +238,15 @@ class AuditionScreen(ModalScreen[None]):
                     yield TextArea(
                         id="audition-script",
                         placeholder=string("audition.script_placeholder"),
+                    )
+                    yield Static(
+                        string("audition.draft_name_label"),
+                        id="audition-draft-name-label",
+                    )
+                    yield Input(
+                        value=string("audition.draft_name_default"),
+                        id="audition-draft-name",
+                        placeholder=string("audition.draft_name_placeholder"),
                     )
                     yield Static(
                         string("audition.language_label"),
@@ -265,13 +283,22 @@ class AuditionScreen(ModalScreen[None]):
                     show_eta=False,
                 )
             yield Static(string("audition.status_ready"), id="audition-status")
-            with Horizontal(id="audition-actions"):
-                yield CeluneButton(string("audition.generate"), id="audition-generate")
-                yield CeluneButton(string("audition.preview"), id="audition-preview")
-                yield CeluneButton(
-                    string("audition.details"), id="audition-details-button"
-                )
-                yield CeluneButton(string("audition.return"), id="audition-return")
+            with Vertical(id="audition-actions"):
+                with Horizontal(classes="audition-action-row"):
+                    yield CeluneButton(
+                        string("audition.generate"), id="audition-generate"
+                    )
+                    yield CeluneButton(
+                        string("audition.preview"), id="audition-preview"
+                    )
+                    yield CeluneButton(
+                        string("audition.details"), id="audition-details-button"
+                    )
+                with Horizontal(classes="audition-action-row"):
+                    yield CeluneButton(
+                        string("audition.save_draft"), id="audition-save-draft"
+                    )
+                    yield CeluneButton(string("audition.return"), id="audition-return")
             yield Static(string("audition.help"), id="audition-help")
 
     def on_mount(self) -> None:
@@ -283,6 +310,7 @@ class AuditionScreen(ModalScreen[None]):
         self._refresh_delivery()
         self._refresh_takes()
         self.query_one("#audition-preview", CeluneButton).disabled = True
+        self.query_one("#audition-save-draft", CeluneButton).disabled = True
         self.set_focus(self.query_one("#audition-brief", TextArea))
 
     def on_unmount(self) -> None:
@@ -305,6 +333,7 @@ class AuditionScreen(ModalScreen[None]):
             "audition-generate": self.action_generate,
             "audition-preview": self.action_preview,
             "audition-details-button": self.action_toggle_details,
+            "audition-save-draft": self.action_save_draft,
             "audition-return": self.action_return_to_speech,
         }
         action = actions.get(button_id)
@@ -321,6 +350,8 @@ class AuditionScreen(ModalScreen[None]):
 
     def action_generate(self) -> None:
         """Start a seeded three-take generation on a daemon worker thread."""
+        if self._draft_saving:
+            return
         if self._generation_thread is not None and self._generation_thread.is_alive():
             return
         engine = self._ui.celune
@@ -363,6 +394,29 @@ class AuditionScreen(ModalScreen[None]):
             daemon=True,
         )
         self._generation_thread.start()
+
+    def action_save_draft(self) -> None:
+        """Persist the selected take without creating or activating a pack."""
+        if self._draft_saving:
+            return
+        batch = self._batch
+        if batch is None:
+            self._set_status(string("audition.no_take"))
+            return
+        name = self.query_one("#audition-draft-name", Input).value.strip()
+        if not name or len(name) > 80:
+            self._set_status(string("audition.draft_name_required"))
+            return
+
+        self._set_draft_saving(True)
+        self._set_status(string("audition.draft_saving"))
+        self._draft_thread = threading.Thread(
+            target=self._save_draft_in_worker,
+            args=(batch, self._selected_index, name),
+            name="celune-audition-draft-save",
+            daemon=True,
+        )
+        self._draft_thread.start()
 
     def action_preview(self) -> None:
         """Preview the selected take or request the active preview to stop."""
@@ -439,6 +493,25 @@ class AuditionScreen(ModalScreen[None]):
             self._dispatch(self._generation_finished, None, error)
         else:
             self._dispatch(self._generation_finished, batch, None)
+
+    def _save_draft_in_worker(
+        self,
+        batch: VoiceDesignBatch,
+        take_index: int,
+        name: str,
+    ) -> None:
+        """Persist a selected take away from Textual's event loop."""
+        from ..audition.drafts import save_voice_design_draft
+
+        label = batch.takes[take_index].label
+        try:
+            directory = save_voice_design_draft(batch, take_index, name)
+        except Exception as error:
+            self._ui.safe_log(f"Audition draft save failed: {error}", "error")
+            self._dispatch(self._draft_finished, name, label, None, error)
+        else:
+            self._ui.safe_log(string("audition.draft_path_saved", path=directory))
+            self._dispatch(self._draft_finished, name, label, str(directory), None)
 
     def _preview_in_worker(self, engine: Celune, take: VoiceDesignTake) -> None:
         """Queue the take in real-time chunks through Celune's shared SFX pipeline."""
@@ -533,6 +606,23 @@ class AuditionScreen(ModalScreen[None]):
         self.query_one("#audition-preview", CeluneButton).disabled = False
         self._set_status(string("audition.status_complete"))
 
+    def _draft_finished(
+        self,
+        name: str,
+        label: str,
+        directory: Optional[str],
+        error: Optional[Exception],
+    ) -> None:
+        """Report the saved draft and restore the workspace controls."""
+        if not self.is_mounted:
+            return
+        self._draft_thread = None
+        self._set_draft_saving(False)
+        if error is not None or directory is None:
+            self._set_status(string("audition.draft_save_failed"))
+            return
+        self._set_status(string("audition.draft_saved", label=label, name=name))
+
     def _show_generation_progress(self, progress: VoiceDesignProgress) -> None:
         """Show the current take and its elapsed audio duration."""
         seconds = progress.generated_samples / progress.sample_rate
@@ -615,6 +705,9 @@ class AuditionScreen(ModalScreen[None]):
                 )
                 button.disabled = False
             button.set_class(index == self._selected_index, "selected")
+        self.query_one("#audition-save-draft", CeluneButton).disabled = (
+            self._batch is None or self._draft_saving
+        )
         self._refresh_details()
 
     def _refresh_details(self) -> None:
@@ -655,17 +748,30 @@ class AuditionScreen(ModalScreen[None]):
 
     def _set_generation_running(self, running: bool) -> None:
         """Disable form mutation and update generation progress state."""
-        self.query_one("#audition-generate", CeluneButton).disabled = running
+        self.query_one("#audition-generate", CeluneButton).disabled = (
+            running or self._draft_saving
+        )
         self.query_one("#audition-brief", TextArea).disabled = running
         self.query_one("#audition-script", TextArea).disabled = running
         self.query_one("#audition-language", Input).disabled = running
         self.query_one("#audition-preview", CeluneButton).disabled = (
             running or self._batch is None
         )
+        self.query_one("#audition-save-draft", CeluneButton).disabled = (
+            running or self._draft_saving or self._batch is None
+        )
         self.query_one("#audition-progress-bar", ProgressBar).update(
             progress=0 if running else (3 if self._batch is not None else 0)
         )
         self.query_one("#audition-progress", Static).update("")
+
+    def _set_draft_saving(self, saving: bool) -> None:
+        """Disable operations that would race the selected-draft write."""
+        self._draft_saving = saving
+        self.query_one("#audition-generate", CeluneButton).disabled = saving
+        self.query_one("#audition-save-draft", CeluneButton).disabled = (
+            saving or self._batch is None
+        )
 
     def _set_preview_button(self, previewing: bool) -> None:
         """Update the visible preview action and its enabled state."""

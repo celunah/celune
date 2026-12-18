@@ -681,6 +681,21 @@ def voices_data_dir(create: bool = False) -> Path:
     return path
 
 
+def audition_drafts_dir(create: bool = False) -> Path:
+    """Return the user-local directory containing Audition voice drafts.
+
+    Args:
+        create: Whether the directory should be created before being returned.
+
+    Returns:
+        Path: Celune's Audition draft directory inside app data.
+    """
+    path = app_data_dir(create=create) / "audition" / "drafts"
+    if create:
+        path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def backend_environments_dir(create: bool = False) -> Path:
     """Return the directory containing isolated backend environments.
 

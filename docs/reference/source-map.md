@@ -22,8 +22,9 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/core/agent.py`        | Engine-specific agent coordination and result delivery.                                                           |
 | `celune/core/callbacks.py`    | State, callback, status, and event publication helpers.                                                           |
 | `celune/core/concurrency.py`  | Shared component ownership locks and daemon-thread async bridging.                                                |
+| `celune/audition/drafts.py`     | Collision-safe local draft folders with request provenance and PCM24 FLAC audio.                                  |
 | `celune/audition/generation.py` | Isolated Qwen3 VoiceDesign generation, A/B/C seeding, cancellation, and worker cleanup.                            |
-| `celune/audition/types.py`    | Audition request, settings, progress, take, and batch records.                                                    |
+| `celune/audition/types.py`      | Audition request, settings, progress, take, and batch records.                                                    |
 | `celune/entrypoint.py`        | CLI dispatch, CEVOICE pack commands, startup, doctor, config commands, updates, and headless/interactive handoff. |
 | `celune/updater.py`           | Signed compiled updates, Git updates, and launcher handoff.                                                       |
 | `celune/signature.py`         | Ed25519 manifest verification and appended keyring handling.                                                      |
@@ -32,7 +33,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/constants.py`         | Names, sample-rate/VRAM/context constants, release-keyring trust anchor, and exit codes.                          |
 | `celune/terminal.py`          | TTY capability, terminal title, and runtime log handling.                                                         |
 | `celune/modes.py`             | Operation-mode resolution and mode capability predicates.                                                         |
-| `celune/paths.py`             | User data, cache, runtime, pack, output, config, and migration paths.                                             |
+| `celune/paths.py`             | User data, cache, runtime, draft, pack, output, config, and migration paths.                                      |
 | `celune/runtime.py`           | Lazy runtime imports and shared test/headless runtime assembly.                                                   |
 | `celune/test.py`              | Lightweight UI test runtime and live agent diagnostics.                                                           |
 
@@ -137,7 +138,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/webui/`                                                    | Gradio presentation, actions, and command handlers.                                                          |
 | `celune/ui/commands.py`                                            | Slash-command parser and command behavior.                                                                   |
 | `celune/ui/app.py`                                                 | Textual application composition and presentation hooks.                                                      |
-| `celune/ui/audition.py`                                            | Audition screen, background generation, and preview controls.                                                |
+| `celune/ui/audition.py`                                            | Audition screen, background generation, draft saving, and preview controls.                                   |
 | `celune/ui/capture.py`, `runtime.py`, `interaction.py`, `theme.py` | Textual recording, startup/runtime, interaction, and theme workflows.                                        |
 | `celune/ui/headless.py`                                            | Non-interactive log/status surface.                                                                          |
 

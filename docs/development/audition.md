@@ -9,8 +9,9 @@ backend or voice.
 `celune.audition.generation.VoiceDesignGenerator` owns one generation batch and
 its dedicated CEDTS worker. `celune.audition.types` defines the request, settings,
 progress, take, and batch records. `celune.backends.tts.qwen3` handles the
-VoiceDesign-only inference mode. The service does not call the active engine's
+VoiceDesign-only inference mode. Generation does not call the active engine's
 backend, alter its selected voice, write audio files, or install a voice pack.
+`celune.audition.drafts` owns the separate, explicit persistence operation.
 
 The Qwen3 VoiceDesign worker uses native inference with quantization disabled.
 Its constructor requires the pinned
@@ -24,11 +25,12 @@ captures the current engine mode when Audition is entered interactively. Escape
 and the return button first stop preview, then cancel generation, and restore
 the speech workspace without rebuilding the engine.
 
-The screen runs generation on a daemon thread and marshals progress and results
-back to Textual's event loop. Preview audio is RMS-matched in a separate
-float32 copy, then queued in chunks through the existing SFX playback path.
-Take selection and details are read-only. The UI holds generated audio in
-memory and does not persist or install a voice pack.
+The screen runs generation and draft writes on daemon threads and marshals
+progress and results back to Textual's event loop. Preview audio is RMS-matched
+in a separate float32 copy, then queued in chunks through the existing SFX
+playback path. Take selection and details are read-only. Generated audio stays
+in memory until the user explicitly saves one selected take as a draft. Saving
+does not create or install a voice pack.
 
 ## Request and result
 
@@ -69,6 +71,27 @@ stream. If cancellation happens during model setup or another non-streaming
 worker operation, the isolated worker is aborted. A cancelled batch raises
 `InterruptedError` and is not returned as a complete A/B/C result.
 
+## Draft persistence
+
+`save_voice_design_draft(batch: VoiceDesignBatch, take_index: int, name: str)
+-> Path` writes one selected take as a draft directory under
+`app_data_dir() / "audition" / "drafts"`. The path helper
+`celune.paths.audition_drafts_dir(create=False) -> Path` resolves this location
+in portable and user-local installations. A draft contains `draft.json` and `voice.flac`.
+The JSON manifest has `format: "CELUNE_AUDITION_DRAFT"`, version 1, the draft
+name and timestamps, model ID/revision/license, the complete generation request
+and settings, selected label/seed/source rate/duration, and the audio file's
+format, subtype, sample rate, and channel count. The waveform is resampled to
+48 kHz stereo and written as PCM24 FLAC. Each save uses a unique directory, and
+the finished directory is published only after both files are complete.
+
+Arguments are the completed batch, its zero-based selected-take index, and a
+1-to-80-character human-readable name. The function returns the published
+folder path. It raises `TypeError` for wrong argument types, `ValueError` for an
+invalid name, index, rate, or waveform. It raises `OSError` for filesystem
+failures and `RuntimeError` when FLAC encoding fails. It does not create a
+CEVOICE pack, invoke CAC, install a pack, or change the active voice.
+
 ## Model, consent, cache, and VRAM
 
 The model is registered in `celune.registry.tts` at immutable revision
@@ -90,8 +113,8 @@ backend, CPU inference, or an unpinned repository.
 
 Seeds and settings make a comparison reproducible at the request level. GPU
 kernels are not guaranteed to produce bit-identical audio across hardware,
-driver, or library versions. Preserve the model revision and the full request
-metadata when saving a draft.
+driver, or library versions. Draft manifests preserve the model revision and
+full request metadata.
 
 ## Errors and side effects
 
@@ -104,18 +127,20 @@ indicates that the installed Qwen adapter lacks the required streaming method.
 Model access may raise `ModelConsentRequired` or `ModelConsentDeclined` from the
 shared registry gate. Cancellation raises `InterruptedError`.
 
-The service may create or reuse the Qwen backend environment, download the
-pinned model into Celune's Hugging Face cache after the registry check, and
-allocate CUDA memory in its isolated worker. Stream cancellation is cooperative
-between audio chunks. Cancellation during a non-streaming model operation
-aborts the worker. Environment provisioning may finish before the worker
-exists and becomes cancellable. The service unloads and closes the worker on
-success, failure, and cancellation. Generated samples are not persisted by this
-service.
+The generation service may create or reuse the Qwen backend environment,
+download the pinned model into Celune's Hugging Face cache after the registry
+check, and allocate CUDA memory in its isolated worker. Stream cancellation is
+cooperative between audio chunks. Cancellation during a non-streaming model
+operation aborts the worker. Environment provisioning may finish before the
+worker exists and becomes cancellable. The service unloads and closes the worker
+on success, failure, and cancellation. Generated samples are not persisted by
+the generation service. Draft saving writes one explicit selection under app
+data and never changes the active speech runtime.
 
 ## Example
 
 ```python
+from celune.audition.drafts import save_voice_design_draft
 from celune.audition.generation import VoiceDesignGenerator
 from celune.audition.types import VoiceDesignRequest, VoiceDesignSettings
 
@@ -133,6 +158,8 @@ batch = generator.generate(
         settings=VoiceDesignSettings(max_new_tokens=512),
     )
 )
+draft_folder = save_voice_design_draft(batch, take_index=1, name="Celeste warm")
+print(draft_folder / "draft.json")
 ```
 
 ## Verification and recovery
@@ -143,12 +170,14 @@ Run the focused automated coverage through the canonical project CI command:
 python scripts/run_ci.py
 ```
 
-For this GPU-backed feature, also verify the CEDTS worker can preload the pinned
-model, stream a non-empty A/B/C batch, cancel a take, unload the model, and
-leave the active voice unchanged. Do not start a live inference while another
-workload is using the GPU. If the VRAM preflight fails, close or unload other
-GPU workloads and retry. A declined license decision or unavailable model must
-not be bypassed.
+The automated suite verifies draft metadata, collision-safe publication, FLAC
+format/sample rate, invalid-input rejection, and cleanup after an encoder
+failure. For this GPU-backed feature, also verify the CEDTS worker can preload
+the pinned model, stream a non-empty A/B/C batch, cancel a take, unload the
+model, and leave the active voice unchanged. Do not start a live inference
+while another workload is using the GPU. If the VRAM preflight fails, close or
+unload other GPU workloads and retry. A declined license decision or
+unavailable model must not be bypassed.
 
 ## See also
 

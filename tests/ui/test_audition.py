@@ -3,6 +3,7 @@
 
 import asyncio
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional, cast
 from collections.abc import Callable, Mapping
@@ -92,8 +93,10 @@ def test_audition_screen_returns_to_speech_without_changing_voice() -> None:
             assert screen.query_one("#audition-brief", TextArea)
             assert screen.query_one("#audition-script", TextArea)
             assert screen.query_one("#audition-language")
+            assert screen.query_one("#audition-draft-name", Input)
             assert screen.query_one("#audition-generate", CeluneButton)
             assert screen.query_one("#audition-preview", CeluneButton).disabled
+            assert screen.query_one("#audition-save-draft", CeluneButton).disabled
 
             ui.set_audition_cleanup(
                 stop_preview=lambda: cleanup_order.append("preview"),
@@ -123,6 +126,7 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
     """Collect inputs and update the take cards from a background result."""
     generated_request: Optional[VoiceDesignRequest] = None
     generated = threading.Event()
+    saved_drafts: list[tuple[VoiceDesignBatch, int, str]] = []
 
     class FakeGenerator:
         """Stand in for the already-tested VoiceDesign service."""
@@ -246,6 +250,81 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
             assert "Preview (Space)" in str(
                 screen.query_one("#audition-preview", CeluneButton).label
             )
+
+            def save_draft(
+                batch: VoiceDesignBatch,
+                take_index: int,
+                name: str,
+            ) -> Path:
+                """Record the selected result without writing a real draft."""
+                saved_drafts.append((batch, take_index, name))
+                return Path("saved-drafts") / "draft"
+
+            monkeypatch.setattr(
+                "celune.audition.drafts.save_voice_design_draft",
+                save_draft,
+            )
+            await pilot.click("#audition-take-b")
+            assert screen.query_one("#audition-take-b", CeluneButton).has_class(
+                "selected"
+            )
+            screen.query_one("#audition-draft-name", Input).value = "Celeste warm"
+            await pilot.press("f6")
+            for _ in range(20):
+                await pilot.pause(0.05)
+                if (
+                    saved_drafts
+                    and not screen.query_one(
+                        "#audition-save-draft", CeluneButton
+                    ).disabled
+                ):
+                    break
+
+            assert saved_drafts[0][1:] == (1, "Celeste warm")
+            assert saved_drafts[0][0].takes[1].seed == 502
+            assert "Saved take B" in str(
+                screen.query_one("#audition-status", Static).render()
+            )
+
+            screen.query_one("#audition-draft-name", Input).value = "Celeste alt"
+            await pilot.click("#audition-save-draft")
+            for _ in range(20):
+                await pilot.pause(0.05)
+                if (
+                    len(saved_drafts) == 2
+                    and not screen.query_one(
+                        "#audition-save-draft", CeluneButton
+                    ).disabled
+                ):
+                    break
+            assert saved_drafts[1][1:] == (1, "Celeste alt")
+
+            def fail_save(
+                batch: VoiceDesignBatch,
+                take_index: int,
+                name: str,
+            ) -> Path:
+                """Simulate a local filesystem failure for the status path."""
+                del batch
+                del take_index
+                del name
+                raise OSError("read-only storage")
+
+            monkeypatch.setattr(
+                "celune.audition.drafts.save_voice_design_draft",
+                fail_save,
+            )
+            await pilot.press("f6")
+            for _ in range(20):
+                await pilot.pause(0.05)
+                if not screen.query_one("#audition-save-draft", CeluneButton).disabled:
+                    break
+            assert "Draft could not be saved" in str(
+                screen.query_one("#audition-status", Static).render()
+            )
+            assert ui.celune is not None
+            assert ui.celune.mode == "agent"
+            assert ui.celune.current_voice == "celeste"
             ui.celune = None
 
     try:
