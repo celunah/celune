@@ -472,6 +472,7 @@ def test_invoke_mode_runs_calls_off_thread_and_restores_trace_controls() -> None
             assert host.screen.query_one("#debug-invoke-call", Button).disabled
 
             await pilot.click("#debug-invoke-mode")
+            await pilot.pause()
             assert trace_controls.display
             assert not invoke_controls.display
             assert source_input.value == "celune.audio"

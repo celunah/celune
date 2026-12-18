@@ -659,11 +659,23 @@ def _collection_nodeid(report: pytest.CollectReport) -> str:
         return report.nodeid
 
     path = getattr(report, "path", None) or getattr(report, "fspath", None)
-    if not path and isinstance(report.longrepr, tuple):
-        path = report.longrepr[0]
+    location = getattr(report, "location", None)
+    if not path and isinstance(location, tuple) and location:
+        path = location[0]
+    longrepr = report.longrepr
+    if not path and isinstance(longrepr, tuple):
+        path = longrepr[0]
     if not path:
-        crash = getattr(report.longrepr, "reprcrash", None)
+        crash = getattr(longrepr, "reprcrash", None)
         path = getattr(crash, "path", None)
+    if not path:
+        traceback = getattr(longrepr, "reprtraceback", None)
+        entries = getattr(traceback, "reprentries", ())
+        for entry in reversed(entries):
+            file_location = getattr(entry, "reprfileloc", None)
+            path = getattr(file_location, "path", None)
+            if path:
+                break
     return str(path) if path else "pytest collection"
 
 
