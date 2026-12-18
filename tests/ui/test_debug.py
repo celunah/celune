@@ -291,7 +291,7 @@ def test_inspector_remains_usable_without_an_attached_core() -> None:
                 f"scroll_y={calls.scroll_y}, max_scroll_y={calls.max_scroll_y}"
             )
             assert " ms running" in calls.render_line(1).text
-            calls.move_cursor(row=9, column=0, animate=False, scroll=False)
+            calls.move_cursor(row=9, column=0, animate=False, scroll=True)
             for _ in range(300):
                 await pilot.pause(0.01)
                 if (

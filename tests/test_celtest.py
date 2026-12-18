@@ -761,6 +761,34 @@ def test_unstarted():
 
         assert collection_errors[0][0] == str(test_file)
 
+    def test_celtest_collection_report_uses_single_file_argument_without_metadata(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Use pytest's single file argument when a collection report omits paths."""
+        test_file = tmp_path / "test_broken.py"
+        test_file.write_text("def test_broken(:\n    pass\n", encoding="utf-8")
+        session = SimpleNamespace(config=SimpleNamespace(args=[str(test_file)]))
+        report = SimpleNamespace(
+            failed=True,
+            nodeid="",
+            path=None,
+            fspath=None,
+            location=("", None, ""),
+            longrepr="SyntaxError: invalid syntax",
+        )
+        previous_state = celtest_plugin._state
+        celtest_plugin._state = celtest_plugin._PluginState(
+            session=cast(pytest.Session, session)
+        )
+        try:
+            celtest_plugin.pytest_collectreport(cast(pytest.CollectReport, report))
+            collection_errors = celtest_plugin._state.collection_errors
+        finally:
+            celtest_plugin._state = previous_state
+
+        assert collection_errors[0] == (str(test_file), "SyntaxError: invalid syntax")
+
     def test_celtest_formats_collection_failure_without_traceback(
         self,
         tmp_path: Path,
