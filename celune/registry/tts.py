@@ -40,6 +40,8 @@ __all__ = [
     "QWEN3_TTS_0_6B_REVISION",
     "QWEN3_TTS_1_7B_MODEL_ID",
     "QWEN3_TTS_1_7B_REVISION",
+    "QWEN3_VOICEDESIGN_MODEL_ID",
+    "QWEN3_VOICEDESIGN_REVISION",
     "SOULX_SINGER_CODE_REPOSITORY",
     "SOULX_SINGER_CODE_REVISION",
     "SOULX_SINGER_MODEL_ID",
@@ -293,6 +295,7 @@ _FIRERED_REDAE_INVENTORY = _inventory(
 _POCKET_REVISION = "d03cd73415a8d46d8eb115c7b524aebb0a729f4a"
 _QWEN06_REVISION = "5d83992436eae1d760afd27aff78a71d676296fc"
 _QWEN17_REVISION = "fd4b254389122332181a7c3db7f27e918eec64e3"
+QWEN3_VOICEDESIGN_REVISION = "5ecdb67327fd37bb2e042aab12ff7391903235d3"
 _DOTS_REVISION = "c28105adc8228143392b4e346994ff613ee48a06"
 _VOX_REVISION = "32279effe8c19989596f05d353d1447f51d9e915"
 _FIRERED_REVISION = "dcf1bdcd1b8b25b382fa84c3e34eb82e3054a610"
@@ -307,6 +310,7 @@ SOULX_SINGER_CODE_REVISION = "81aeb3ae772c70093c3de74dc23c92d983801ae4"
 POCKET_TTS_MODEL_ID = "lunahr/pocket-tts-ungated"
 QWEN3_TTS_0_6B_MODEL_ID = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
 QWEN3_TTS_1_7B_MODEL_ID = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+QWEN3_VOICEDESIGN_MODEL_ID = "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
 QWEN3_06B_MODEL_ID = QWEN3_TTS_0_6B_MODEL_ID
 QWEN3_17B_MODEL_ID = QWEN3_TTS_1_7B_MODEL_ID
 DOTS_TTS_MODEL_ID = "rednote-hilab/dots.tts-mf"
@@ -392,6 +396,19 @@ TTS_MODELS: tuple[ModelMetadata, ...] = (
         research_only=False,
         repository_url="https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base",
         roles=("voice-cloning",),
+        tier="smart",
+    ),
+    ModelMetadata(
+        model_id=QWEN3_VOICEDESIGN_MODEL_ID,
+        display_name="Qwen3-TTS 12Hz 1.7B VoiceDesign",
+        category="tts",
+        revision=QWEN3_VOICEDESIGN_REVISION,
+        license_id="apache-2.0",
+        license_url="https://www.apache.org/licenses/LICENSE-2.0",
+        non_commercial=False,
+        research_only=False,
+        repository_url=("https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"),
+        roles=("voice-design",),
         tier="smart",
     ),
     ModelMetadata(

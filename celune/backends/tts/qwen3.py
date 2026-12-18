@@ -9,6 +9,7 @@ from pathlib import Path
 from collections.abc import Callable, Iterator
 
 import torch
+import numpy as np
 from huggingface_hub import snapshot_download
 from faster_qwen3_tts import FasterQwen3TTS
 from faster_qwen3_tts import __version__ as qwen3_ver
@@ -21,7 +22,11 @@ from ...typing.backends import BackendArgumentValue
 from ...cevoice import CEVoiceLoader, default_loader
 from ...registry.consent import require_model_consent
 from ...registry.audio.cpp import audio_cpp_model_artifact
-from ...registry.tts import TTS_DEFAULT_VOICE, QWEN3_DEFAULT_MODEL_ID
+from ...registry.tts import (
+    QWEN3_DEFAULT_MODEL_ID,
+    QWEN3_VOICEDESIGN_MODEL_ID,
+    TTS_DEFAULT_VOICE,
+)
 from .base import CeluneBackend, local_hf_offline_mode, cached_hf_snapshot_path
 from ...paths import (
     huggingface_progress,
@@ -180,6 +185,7 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
         fatal: Optional[Callable[[], None]] = None,
         quantize: bool = True,
         quantize_kv_cache: bool = True,
+        voice_design_only: bool = False,
     ) -> None:
         super().__init__(
             log=log,
@@ -188,9 +194,19 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
             quantize_kv_cache=quantize_kv_cache,
         )
         self.x_vector_only = x_vector_only
-        self.model_name = clone_model_id or self.clone_model
-        self._validate_refs()
-        self.clone_model_id = clone_model_id or self.clone_model
+        self.voice_design_only = voice_design_only
+        selected_model_id = clone_model_id or (
+            QWEN3_VOICEDESIGN_MODEL_ID if voice_design_only else self.clone_model
+        )
+        if voice_design_only and selected_model_id != QWEN3_VOICEDESIGN_MODEL_ID:
+            raise ValueError(
+                "Qwen3 VoiceDesign requires the registered VoiceDesign model"
+            )
+        self.model_name = selected_model_id
+        self.uses_voice_bundles = not voice_design_only
+        if not voice_design_only:
+            self._validate_refs()
+        self.clone_model_id = selected_model_id
 
     @staticmethod
     def _get_default_loader() -> Optional[CEVoiceLoader]:
@@ -285,6 +301,18 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
             self.fallback_audio_cpp_to_native(error)
         if self.effective_inference_mode == "native":
             super().preload_models()
+
+    def cuda_memory_info(self) -> dict[str, Union[bool, int]]:
+        """Return dedicated CUDA memory available to a VoiceDesign worker."""
+        if not torch.cuda.is_available():
+            return {"available": False, "free_bytes": 0, "total_bytes": 0}
+
+        free_bytes, total_bytes = torch.cuda.mem_get_info(torch.cuda.current_device())
+        return {
+            "available": True,
+            "free_bytes": int(free_bytes),
+            "total_bytes": int(total_bytes),
+        }
 
     def model_is_available_locally(
         self, model: str, lang: Optional[str] = None
@@ -404,8 +432,23 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
             Iterator[tuple[AudioChunk, int, Optional[dict]]]: An iterator of Qwen3 streaming audio chunks.
 
         Raises:
+            NotImplementedError: The installed Qwen package lacks VoiceDesign streaming.
+            TypeError: The VoiceDesign flag has an invalid runtime type.
             ValueError: The requested voice is unsupported, or input text is empty.
         """
+        voice_design = kwargs.pop("voice_design", False)
+        if not isinstance(voice_design, bool):
+            raise TypeError("voice_design must be a boolean")
+        if self.voice_design_only and not voice_design:
+            raise ValueError("the Qwen3 VoiceDesign worker only supports voice design")
+        if voice_design:
+            if not self.voice_design_only:
+                raise ValueError("voice design requires a dedicated Qwen3 worker")
+            if isinstance(model, AudioCppRuntime):
+                raise ValueError("Qwen3 VoiceDesign requires native inference")
+            yield from self._generate_voice_design_stream(model, kwargs)
+            return
+
         if not kwargs.get("text", None):
             raise ValueError("expected text to say")
 
@@ -500,6 +543,85 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
                     close_stream()
             if cache_target is not None and original_talker_forward is not None:
                 cache_target[0].forward = original_talker_forward
+
+    def _generate_voice_design_stream(
+        self,
+        model: FasterQwen3TTS,
+        kwargs: dict[str, BackendArgumentValue],
+    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+        """Stream one seeded voice-design sample from the dedicated model."""
+        text = kwargs.pop("text", None)
+        instruction = kwargs.pop("instruct", None)
+        language = kwargs.pop("language", None)
+        seed = kwargs.pop("seed", None)
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("expected text to say")
+        if not isinstance(instruction, str) or not instruction.strip():
+            raise ValueError("expected a voice-design instruction")
+        if not isinstance(language, str) or not language.strip():
+            raise ValueError("expected a language for voice design")
+        if (
+            not isinstance(seed, int)
+            or isinstance(seed, bool)
+            or not 0 <= seed <= 0xFFFFFFFF
+        ):
+            raise ValueError("voice-design seed must be an unsigned 32-bit integer")
+
+        base_model = getattr(getattr(model, "model", None), "model", None)
+        if getattr(base_model, "tts_model_type", None) != "voice_design":
+            raise ValueError("the loaded Qwen3 model does not support voice design")
+
+        generator = getattr(model, "generate_voice_design_streaming", None)
+        if not callable(generator):
+            raise NotImplementedError(
+                "faster-qwen3-tts does not provide VoiceDesign streaming"
+            )
+        stream_generator = cast(
+            Callable[
+                ...,
+                Iterator[tuple[AudioChunk, int, Optional[dict]]],
+            ],
+            generator,
+        )
+
+        previous_seed = self.current_seed
+        previous_random_seed = self.random_seed
+        self.current_seed = seed
+        self.random_seed = False
+        stream = None
+        try:
+            self._apply_seed()
+            stream = stream_generator(
+                text=text,
+                instruct=instruction,
+                language=language,
+                **kwargs,
+            )
+            for audio, sample_rate, timing in stream:
+                audio_array = np.asarray(audio, dtype=np.float32).reshape(-1)
+                if audio_array.size == 0:
+                    continue
+                if not np.isfinite(audio_array).all():
+                    raise RuntimeError("Qwen3 VoiceDesign returned non-finite audio")
+                if (
+                    not isinstance(sample_rate, int)
+                    or isinstance(sample_rate, bool)
+                    or sample_rate < 1
+                ):
+                    raise RuntimeError(
+                        "Qwen3 VoiceDesign returned an invalid sample rate"
+                    )
+                audio_array = np.ascontiguousarray(
+                    np.clip(audio_array, np.float32(-1.0), np.float32(1.0))
+                )
+                yield cast(AudioChunk, audio_array), sample_rate, timing
+        finally:
+            close_stream = getattr(stream, "close", None)
+            if callable(close_stream):
+                with contextlib.suppress(Exception):
+                    close_stream()
+            self.current_seed = previous_seed
+            self.random_seed = previous_random_seed
 
     def _generate_audio_cpp_stream(
         self,

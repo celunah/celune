@@ -161,6 +161,7 @@ _PROTOCOL_OPERATIONS = frozenset(
 _UI_OPERATIONS = frozenset({"ui_timed_update"})
 _VALID_OPERATIONS = SUPPORTED_OPERATIONS | _PROTOCOL_OPERATIONS | _UI_OPERATIONS
 CALL_ARGUMENT_SCHEMAS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
+    "cuda_memory_info": (frozenset({"method"}), frozenset()),
     "disable_runtime_quantization": (frozenset({"method"}), frozenset()),
     "runtime_quantization_active": (frozenset({"method"}), frozenset()),
     "vram_report": (frozenset({"method"}), frozenset()),

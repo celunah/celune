@@ -182,7 +182,7 @@ BACKEND_MANIFESTS = {
         requirements=(
             *_TTS_PYTORCH_REQUIREMENTS,
             *_WORKER_HUGGINGFACE_REQUIREMENTS,
-            "faster-qwen3-tts>=0.2.4",
+            "faster-qwen3-tts>=0.3.2,<0.4.0",
         ),
         backend_module="celune.backends.tts.qwen3",
         backend_class="Qwen3",

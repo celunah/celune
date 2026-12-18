@@ -22,6 +22,8 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/core/agent.py`        | Engine-specific agent coordination and result delivery.                                                           |
 | `celune/core/callbacks.py`    | State, callback, status, and event publication helpers.                                                           |
 | `celune/core/concurrency.py`  | Shared component ownership locks and daemon-thread async bridging.                                                |
+| `celune/audition/generation.py` | Isolated Qwen3 VoiceDesign generation, A/B/C seeding, cancellation, and worker cleanup.                            |
+| `celune/audition/types.py`    | Audition request, settings, progress, take, and batch records.                                                    |
 | `celune/entrypoint.py`        | CLI dispatch, CEVOICE pack commands, startup, doctor, config commands, updates, and headless/interactive handoff. |
 | `celune/updater.py`           | Signed compiled updates, Git updates, and launcher handoff.                                                       |
 | `celune/signature.py`         | Ed25519 manifest verification and appended keyring handling.                                                      |
@@ -64,7 +66,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/backends/tts/contracts.py`    | Pinned TTS model revisions, weight inventories, and validation helpers.     |
 | `celune/backends/tts/quantization.py` | GPU capability selection and contract-approved TorchAO weight quantization. |
 | `celune/backends/tts/mini.py`         | Pocket TTS adapter.                                                         |
-| `celune/backends/tts/qwen3.py`        | Qwen3 streaming voice-cloning adapter.                                      |
+| `celune/backends/tts/qwen3.py`        | Qwen3 voice-cloning and isolated VoiceDesign streaming adapter.              |
 | `celune/backends/tts/firered.py`      | FireRedTTS3 CEDTS adapter, source bootstrap, and BF16 loading.              |
 | `celune/backends/tts/voxcpm2.py`      | VoxCPM2 streaming adapter and CFG metadata.                                 |
 | `celune/backends/tts/dots/tts.py`     | Celune's forked dots.tts adapter.                                           |
