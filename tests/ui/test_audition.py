@@ -10,7 +10,7 @@ from collections.abc import Callable, Mapping
 
 import pytest
 import numpy as np
-from textual.widgets import Input, Static, TextArea
+from textual.widgets import Input, Label, Static, TextArea
 
 from celune.celune import Celune
 from celune.ui.app import CeluneUI
@@ -87,9 +87,29 @@ def test_audition_screen_returns_to_speech_without_changing_voice() -> None:
             await pilot.pause()
 
             screen = cast(AuditionScreen, ui.screen)
-            delivery = screen.query_one("#audition-delivery", Static)
-            assert "qwen3" in str(delivery.render())
-            assert "celeste" in str(delivery.render())
+            header = screen.query_one("#audition-header", Label)
+            assert str(header.render()) == "Voice Design Audition"
+            intro = screen.query_one("#audition-intro", Static)
+            assert str(intro.render()) == (
+                "Describe a voice and sample, then generate three takes."
+            )
+            assert not screen.query("#audition-delivery")
+            assert str(screen.query_one("#audition-status", Static).render()) == ""
+            take_buttons = [
+                screen.query_one(f"#audition-take-{label}", CeluneButton)
+                for label in ("a", "b", "c")
+            ]
+            assert all(button.disabled for button in take_buttons)
+            assert all(
+                button.styles.border.top[0] == "round" for button in take_buttons
+            )
+            results_panel = screen.query_one("#audition-results-panel")
+            assert all(
+                button.region.height == 3
+                and results_panel.region.y < button.region.y
+                and button.region.bottom < results_panel.region.bottom
+                for button in take_buttons
+            )
             brief_label = screen.query_one("#audition-brief-label", Static)
             input_panel = screen.query_one("#audition-input-panel")
             assert input_panel.region.y <= brief_label.region.y
@@ -98,6 +118,7 @@ def test_audition_screen_returns_to_speech_without_changing_voice() -> None:
             assert screen.query_one("#audition-script", TextArea)
             assert screen.query_one("#audition-language")
             assert screen.query_one("#audition-draft-name", Input)
+            action_buttons = []
             for button_id, label in (
                 ("audition-generate", "Generate"),
                 ("audition-preview", "Preview"),
@@ -108,6 +129,19 @@ def test_audition_screen_returns_to_speech_without_changing_voice() -> None:
                 button = screen.query_one(f"#{button_id}", CeluneButton)
                 assert str(button.label) == label
                 assert button.region.width == 14
+                action_buttons.append(button)
+            assert len({button.region.y for button in action_buttons}) == 1
+            assert [button.region.x for button in action_buttons] == sorted(
+                button.region.x for button in action_buttons
+            )
+            assert action_buttons[-1].region.right <= 108
+            help_line = screen.query_one("#audition-help", Static)
+            assert str(help_line.render()) == (
+                "F5 Generate ・ Space Preview ・ F2 Details ・ "
+                "F6 Save Draft ・ Esc Return"
+            )
+            assert help_line.region.right == 108
+            assert help_line.region.bottom == 31
             assert screen.query_one("#audition-preview", CeluneButton).disabled
             assert screen.query_one("#audition-save-draft", CeluneButton).disabled
 
@@ -115,6 +149,23 @@ def test_audition_screen_returns_to_speech_without_changing_voice() -> None:
                 stop_preview=lambda: cleanup_order.append("preview"),
                 cancel_generation=lambda: cleanup_order.append("generation"),
             )
+            await pilot.press("tab")
+            assert screen.focused is screen.query_one("#audition-script", TextArea)
+            await pilot.press("tab")
+            assert screen.focused is screen.query_one("#audition-draft-name", Input)
+            await pilot.press("tab")
+            assert screen.focused is screen.query_one("#audition-language", Input)
+            generate_button = screen.query_one("#audition-generate", CeluneButton)
+            generate_border = generate_button.styles.border.top[1]
+            await pilot.press("tab")
+            assert screen.focused is generate_button
+            assert generate_button.styles.border.top[1] != generate_border
+            await pilot.press("tab")
+            assert screen.focused is screen.query_one(
+                "#audition-details-button", CeluneButton
+            )
+            await pilot.press("tab")
+            assert screen.focused is screen.query_one("#audition-return", CeluneButton)
             await pilot.press("f2")
             assert screen.query_one("#audition-details-panel", Static).display
             await pilot.press("escape")
@@ -124,6 +175,58 @@ def test_audition_screen_returns_to_speech_without_changing_voice() -> None:
             assert cleanup_order == ["preview", "generation"]
             assert ui.celune is not None
             assert ui.celune.mode == "agent"
+            assert ui.celune.current_voice == "celeste"
+            ui.celune = None
+
+    try:
+        asyncio.run(run())
+    finally:
+        reset_ui_singletons()
+
+
+def test_audition_layout_remains_usable_at_narrow_terminal_width() -> None:
+    """Keep both panes, the action row, and footer within a narrow terminal."""
+    ui = CeluneUI()
+
+    async def run() -> None:
+        async with ui.run_test(size=(80, 24)) as pilot:
+            ui.celune = _engine()
+            ui.celune_ready = True
+            await pilot.press("f4")
+            await pilot.pause()
+            screen = cast(AuditionScreen, ui.screen)
+
+            input_panel = screen.query_one("#audition-input-panel")
+            results_panel = screen.query_one("#audition-results-panel")
+            assert input_panel.region.width > 0
+            assert results_panel.region.width > 0
+            assert input_panel.region.right <= results_panel.region.x
+
+            action_buttons = [
+                screen.query_one(f"#{button_id}", CeluneButton)
+                for button_id in (
+                    "audition-generate",
+                    "audition-preview",
+                    "audition-details-button",
+                    "audition-save-draft",
+                    "audition-return",
+                )
+            ]
+            assert len({button.region.y for button in action_buttons}) == 1
+            assert all(button.region.width == 14 for button in action_buttons)
+            assert action_buttons[-1].region.right <= 78
+            help_line = screen.query_one("#audition-help", Static)
+            assert help_line.region.right == 78
+            assert help_line.region.bottom == 23
+
+            generate_border = action_buttons[0].styles.border.top[1]
+            await pilot.click("#audition-generate")
+            assert screen.focused is action_buttons[0]
+            assert action_buttons[0].styles.border.top[1] != generate_border
+            assert not action_buttons[0].disabled
+            assert action_buttons[1].disabled
+            assert action_buttons[3].disabled
+            assert ui.celune is not None
             assert ui.celune.current_voice == "celeste"
             ui.celune = None
 
@@ -277,10 +380,12 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
                 "celune.audition.drafts.save_voice_design_draft",
                 save_draft,
             )
+            take_b = screen.query_one("#audition-take-b", CeluneButton)
+            take_b_border = take_b.styles.border.top[1]
             await pilot.click("#audition-take-b")
-            assert screen.query_one("#audition-take-b", CeluneButton).has_class(
-                "selected"
-            )
+            assert screen.focused is take_b
+            assert take_b.styles.border.top[1] != take_b_border
+            assert take_b.has_class("selected")
             screen.query_one("#audition-draft-name", Input).value = "Celeste warm"
             await pilot.press("f6")
             for _ in range(20):

@@ -13,7 +13,7 @@ from textual.app import ComposeResult
 from textual.screen import ModalScreen
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Button, Input, ProgressBar, Static, TextArea
+from textual.widgets import Button, Input, Label, ProgressBar, Static, TextArea
 
 from ..i18n import string
 from .buttons import CeluneButton
@@ -41,6 +41,19 @@ _PREVIEW_MAX_GAIN = 8.0
 _PREVIEW_CHUNK_SECONDS = 0.25
 
 
+def _shortcut_help() -> str:
+    """Build the localized keyboard legend with Celune's standard separator."""
+    return string("ui.menu_hint_separator").join(
+        (
+            f"F5 {string('audition.generate')}",
+            f"Space {string('audition.preview')}",
+            f"F2 {string('audition.details')}",
+            f"F6 {string('audition.save_draft')}",
+            f"Esc {string('audition.return')}",
+        )
+    )
+
+
 class AuditionScreen(ModalScreen[None]):
     """Edit one voice brief and preview three isolated model takes."""
 
@@ -64,18 +77,28 @@ class AuditionScreen(ModalScreen[None]):
     #audition-frame {
         width: 100%;
         height: 100%;
-        padding: 1 2;
+        padding: 0 2;
         background: $background;
     }
-    #audition-title {
-        height: 2;
+    #audition-header-container {
+        height: 1;
+        width: 1fr;
+        layout: horizontal;
+        align: center middle;
+        margin-left: 2;
+        margin-right: 2;
+        margin-bottom: 1;
+        margin-top: 1;
+    }
+    #audition-header {
+        width: auto;
+        content-align: center middle;
         color: $primary;
         text-style: bold;
-        border-bottom: solid $secondary;
-        margin-bottom: 1;
+        padding: 0 2;
     }
-    #audition-delivery {
-        height: 2;
+    #audition-intro {
+        height: 1;
         color: $foreground;
         margin-bottom: 1;
     }
@@ -129,9 +152,6 @@ class AuditionScreen(ModalScreen[None]):
         border: round $primary;
         color: $primary;
     }
-    .audition-take:disabled {
-        text-opacity: 0.7;
-    }
     .audition-take-summary {
         height: 1;
         margin-left: 1;
@@ -179,17 +199,40 @@ class AuditionScreen(ModalScreen[None]):
         content-align: left middle;
     }
     #audition-actions {
-        height: 6;
-        layout: vertical;
+        height: 3;
+        layout: horizontal;
     }
     .audition-action-row {
         height: 3;
         align: center middle;
     }
+    .audition-action-row Button:disabled,
+    .audition-take:disabled {
+        text-opacity: 0.6;
+        pointer: not-allowed;
+    }
+    Button.audition-take:disabled {
+        border: round $secondary;
+        background: $surface;
+        color: $foreground;
+    }
+    Button.audition-take:disabled.selected {
+        border: round $primary;
+        color: $primary;
+    }
+    Button.audition-take:focus {
+        border: round $foreground;
+        background: $background;
+        background-tint: transparent;
+        tint: transparent;
+    }
     #audition-help {
+        dock: bottom;
+        width: 1fr;
         height: 1;
+        margin-bottom: 1;
         color: $secondary;
-        text-align: center;
+        text-align: right;
     }
     """
 
@@ -212,8 +255,11 @@ class AuditionScreen(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         """Build the voice brief, shared script, takes, and visible controls."""
         with Vertical(id="audition-frame"):
-            yield Static(string("audition.title"), id="audition-title")
-            yield Static("", id="audition-delivery", markup=False)
+            with Horizontal(id="audition-header-container"):
+                yield Label("", classes="line")
+                yield Label(string("audition.title"), id="audition-header")
+                yield Label("", classes="line")
+            yield Static(string("audition.status_ready"), id="audition-intro")
             with Horizontal(id="audition-content"):
                 with Vertical(id="audition-input-panel"):
                     yield Static(
@@ -273,32 +319,25 @@ class AuditionScreen(ModalScreen[None]):
                     show_percentage=False,
                     show_eta=False,
                 )
-            yield Static(string("audition.status_ready"), id="audition-status")
-            with Vertical(id="audition-actions"):
-                with Horizontal(classes="audition-action-row"):
-                    yield CeluneButton(
-                        string("audition.generate"), id="audition-generate"
-                    )
-                    yield CeluneButton(
-                        string("audition.preview"), id="audition-preview"
-                    )
-                    yield CeluneButton(
-                        string("audition.details"), id="audition-details-button"
-                    )
-                with Horizontal(classes="audition-action-row"):
-                    yield CeluneButton(
-                        string("audition.save_draft"), id="audition-save-draft"
-                    )
-                    yield CeluneButton(string("audition.return"), id="audition-return")
-            yield Static(string("audition.help"), id="audition-help")
+            yield Static("", id="audition-status")
+            with Horizontal(id="audition-actions", classes="audition-action-row"):
+                yield CeluneButton(string("audition.generate"), id="audition-generate")
+                yield CeluneButton(string("audition.preview"), id="audition-preview")
+                yield CeluneButton(
+                    string("audition.details"), id="audition-details-button"
+                )
+                yield CeluneButton(
+                    string("audition.save_draft"), id="audition-save-draft"
+                )
+                yield CeluneButton(string("audition.return"), id="audition-return")
+            yield Static(_shortcut_help(), id="audition-help")
 
     def on_mount(self) -> None:
-        """Register Escape cleanup and show the unchanged active delivery."""
+        """Register Escape cleanup and initialize the available take controls."""
         self._ui.set_audition_cleanup(
             stop_preview=self.stop_preview,
             cancel_generation=self.cancel_generation,
         )
-        self._refresh_delivery()
         self._refresh_takes()
         self.query_one("#audition-preview", CeluneButton).disabled = True
         self.query_one("#audition-save-draft", CeluneButton).disabled = True
@@ -654,21 +693,6 @@ class AuditionScreen(ModalScreen[None]):
         self._refresh_details()
         take = self._batch.takes[index]
         self._set_status(string("audition.take_selected", label=take.label))
-
-    def _refresh_delivery(self) -> None:
-        """Display active delivery identifiers without offering mutation controls."""
-        engine = self._ui.celune
-        if engine is None:
-            backend = string("audition.unknown")
-            voice = string("audition.unknown")
-        else:
-            backend = getattr(engine, "tts_backend", None) or string("audition.unknown")
-            voice = getattr(engine, "current_voice", None) or string(
-                "audition.default_voice"
-            )
-        self.query_one("#audition-delivery", Static).update(
-            string("audition.active_delivery", backend=backend, voice=voice)
-        )
 
     def _refresh_takes(self) -> None:
         """Refresh take labels, sample summaries, and selection styling."""
