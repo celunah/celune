@@ -1077,6 +1077,11 @@ def compose() -> _app.ComposeResult:
                 id="vc-mode",
                 actions=_app.ButtonActions(press=False),
             )
+            yield _app.Button(
+                _app.string("audition.enter"),
+                id="audition-button",
+                tooltip=_app.string("audition.enter_tooltip"),
+            )
         with _app.Horizontal(id="bottom"):
             yield _app.Label("", id="status")
             yield _app.Label("", id="resources")

@@ -1196,6 +1196,12 @@ class CeluneUI(
             string("ui.log_source_binding"),
             priority=True,
         ),
+        binding.Binding(
+            "f4",
+            "toggle_audition_workspace",
+            string("audition.enter"),
+            priority=True,
+        ),
     ]
     CSS = CELUNE_CSS
     _instance: ClassVar[Optional[CeluneUI]] = None
@@ -1917,7 +1923,13 @@ class CeluneUI(
                 self.safe_log(string("ui.tutorial_prompt", app_name=APP_NAME))
                 self._schedule_sleep_timer()
                 self._set_terminal_status("ready", string("osc.action_idle"))
-                self._dismiss_loading_screen()
+                self._dismiss_loading_screen(
+                    on_complete=(
+                        self.open_audition_workspace
+                        if self.active_workspace == "audition"
+                        else None
+                    )
+                )
             else:
                 self.cur_state = "error"
                 self.change_input_state(

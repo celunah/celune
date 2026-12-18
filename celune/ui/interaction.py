@@ -89,6 +89,7 @@ __all__ = (
     "_submit_text",
     "action_help_quit",
     "action_quit",
+    "action_toggle_audition_workspace",
     "action_toggle_debug_inspector",
     "begin_tutorial",
     "cancel_tutorial",
@@ -108,6 +109,7 @@ __all__ = (
     "on_text_area_changed",
     "on_unmount",
     "on_voice_button_held",
+    "open_audition_workspace",
     "open_settings_menu",
     "open_voice_menu",
     "process_command",
@@ -1553,6 +1555,32 @@ def action_toggle_debug_inspector(self) -> None:
         self.push_screen(_app.DebugInspectorScreen(self, self._debug_call_trace))
 
 
+def open_audition_workspace(self) -> None:
+    """Push the Audition screen after the engine is ready for interaction."""
+    from .audition import AuditionScreen
+
+    if self.celune is None or not self.celune_ready:
+        self.safe_status(_app.string("audition.runtime_not_ready"), "warning")
+        return
+    if self.active_workspace != "audition":
+        self.enter_audition_workspace()
+    if isinstance(self.screen, AuditionScreen):
+        return
+    self.push_screen(AuditionScreen(self))
+
+
+def action_toggle_audition_workspace(self) -> None:
+    """Open Audition or return to speech while preserving engine state."""
+    from .audition import AuditionScreen
+
+    if self.active_workspace == "audition":
+        self.exit_audition_workspace()
+        if isinstance(self.screen, AuditionScreen):
+            self.pop_screen()
+        return
+    self.open_audition_workspace()
+
+
 def enter_audition_workspace(self) -> None:
     """Enter Audition while preserving the active engine mode and voice.
 
@@ -1742,12 +1770,16 @@ def on_key(self, event: _app.events.Key) -> None:
 
 
 def on_button_pressed(self, event: _app.Button.Pressed) -> None:
-    """Change Celune's tone.
+    """Change Celune's tone or open the Audition workspace.
 
     Args:
         event: The button press event emitted by Textual.
     """
     if self.cur_state == "exiting":
+        return
+    if event.button.id == "audition-button":
+        event.stop()
+        self.action_toggle_audition_workspace()
         return
 
     celune = self.celune
@@ -2370,6 +2402,14 @@ class InteractionHooks:
     def action_toggle_debug_inspector(self) -> None:
         """Delegate the debug-inspector binding to the interaction module."""
         return action_toggle_debug_inspector(self)
+
+    def action_toggle_audition_workspace(self) -> None:
+        """Delegate the Audition workspace binding to the interaction module."""
+        return action_toggle_audition_workspace(self)
+
+    def open_audition_workspace(self) -> None:
+        """Delegate Audition screen creation to the interaction implementation."""
+        return open_audition_workspace(self)
 
     def enter_audition_workspace(self) -> None:
         """Delegate Audition entry to the interaction implementation."""

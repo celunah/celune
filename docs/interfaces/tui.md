@@ -20,10 +20,34 @@ post-frame worker and report failures on the loading overlay.
 | `^T`                 | Toggle dark/light themes and persist the selection.                                                  |
 | `^R`                 | Wake from sleep, start/stop Persona speech capture, or start/stop live VC capture depending on mode. |
 | `^B`                 | Open or close the debug inspector when `log_level` is `debug`.                                       |
+| `F4`                 | Open Audition, or return to speech when Audition is active.                                           |
+| `F5` in Audition     | Generate three voice-design takes from the current brief and shared script.                          |
+| `F2` in Audition     | Show or hide the selected take's model, license, seed, and request details.                          |
+| `Space` in Audition  | Preview or stop the selected take, unless focus is in an editor or button.                            |
+| `ESC` in Audition    | Stop preview, cancel generation, and return to the speech workspace.                                  |
 | `ESC` during startup | Reveal the main interface when the loading footer offers this action.                                |
 
 Pressing `^C` displays a temporary toast at the bottom of the interface:
 `You pressed ^C. Press ^Q to exit.`
+
+## Audition workspace
+
+Open Audition with the visible **Audition** button or `F4`. It is a temporary
+voice-design workspace, not a fourth engine operation mode. The screen shows
+the active delivery read-only, accepts a voice brief, shared sample script, and
+language, then generates three takes with the same request settings. Click A,
+B, or C to select a take. Use **Preview** or `Space` to listen through Celune's
+shared playback path, and use **Details** or `F2` to inspect its seed, model
+revision, license, brief, and script. The editors keep `Space` for typing while
+focused.
+
+Generation may request model-license consent and download the pinned VoiceDesign
+model. It needs a supported CUDA device and sufficient free VRAM. Previewing,
+returning, and canceling do not switch the active speech backend or voice. The
+takes remain in memory; this workspace does not create or install a voice pack.
+Press `ESC` or **Return to speech** to stop preview, cancel active generation,
+and leave Audition. See the [Audition service reference](../development/audition.md)
+for the model, memory, and lifecycle requirements.
 
 Core code can request a transient message with
 `Celune.toast(msg: str, severity: str = "info", *, duration: Optional[float] =

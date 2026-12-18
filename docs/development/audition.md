@@ -17,6 +17,19 @@ Its constructor requires the pinned
 `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` model and does not bind an active CEVOICE
 bundle. The active TTS worker and its model remain separate.
 
+`celune/ui/audition.py` owns the Textual screen. `celune/ui/app.py` exposes it
+through the visible Audition button and `F4`, and opens startup-configured
+Audition only after the speech runtime is ready. `celune/ui/interaction.py`
+captures the current engine mode when Audition is entered interactively. Escape
+and the return button first stop preview, then cancel generation, and restore
+the speech workspace without rebuilding the engine.
+
+The screen runs generation on a daemon thread and marshals progress and results
+back to Textual's event loop. Preview audio is RMS-matched in a separate
+float32 copy, then queued in chunks through the existing SFX playback path.
+Take selection and details are read-only. The UI holds generated audio in
+memory and does not persist or install a voice pack.
+
 ## Request and result
 
 `VoiceDesignGenerator(config, log, *, startup_progress_callback=None,

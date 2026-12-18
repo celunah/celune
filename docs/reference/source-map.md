@@ -137,6 +137,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/webui/`                                                    | Gradio presentation, actions, and command handlers.                                                          |
 | `celune/ui/commands.py`                                            | Slash-command parser and command behavior.                                                                   |
 | `celune/ui/app.py`                                                 | Textual application composition and presentation hooks.                                                      |
+| `celune/ui/audition.py`                                            | Audition screen, background generation, and preview controls.                                                |
 | `celune/ui/capture.py`, `runtime.py`, `interaction.py`, `theme.py` | Textual recording, startup/runtime, interaction, and theme workflows.                                        |
 | `celune/ui/headless.py`                                            | Non-interactive log/status surface.                                                                          |
 

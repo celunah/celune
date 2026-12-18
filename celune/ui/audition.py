@@ -1,0 +1,703 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Textual workspace for isolated Audition voice design."""
+
+from __future__ import annotations
+
+import math
+import threading
+from collections.abc import Callable
+from typing import TYPE_CHECKING, ClassVar, Optional
+
+from textual import events
+from textual.app import ComposeResult
+from textual.screen import ModalScreen
+from textual.binding import Binding, BindingType
+from textual.containers import Horizontal, Vertical
+from textual.widgets import Button, Input, ProgressBar, Static, TextArea
+
+from ..i18n import string
+from .buttons import CeluneButton
+
+if TYPE_CHECKING:
+    import numpy as np
+    import numpy.typing as npt
+
+    from .app import CeluneUI
+    from ..celune import Celune
+    from ..audition.types import (
+        VoiceDesignBatch,
+        VoiceDesignProgress,
+        VoiceDesignRequest,
+        VoiceDesignTake,
+    )
+    from ..audition.generation import VoiceDesignGenerator
+
+__all__ = ["AuditionScreen", "level_matched_preview"]
+
+_LABELS = ("A", "B", "C")
+_PREVIEW_TARGET_RMS = 0.1
+_PREVIEW_PEAK_CEILING = 0.95
+_PREVIEW_MAX_GAIN = 8.0
+_PREVIEW_CHUNK_SECONDS = 0.25
+
+
+class AuditionScreen(ModalScreen[None]):
+    """Edit one voice brief and preview three isolated model takes."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding(
+            "escape",
+            "return_to_speech",
+            string("audition.return"),
+            priority=True,
+        ),
+        Binding("f2", "toggle_details", string("audition.details")),
+        Binding("f5", "generate", string("audition.generate")),
+    ]
+    DEFAULT_CSS = """
+    AuditionScreen {
+        align: center middle;
+        background: $background;
+        color: $foreground;
+    }
+    #audition-frame {
+        width: 100%;
+        height: 100%;
+        padding: 1 2;
+        background: $background;
+    }
+    #audition-title {
+        height: 2;
+        color: $primary;
+        text-style: bold;
+        border-bottom: solid $secondary;
+        margin-bottom: 1;
+    }
+    #audition-delivery {
+        height: 2;
+        color: $foreground;
+        margin-bottom: 1;
+    }
+    #audition-content {
+        height: 1fr;
+        min-height: 10;
+    }
+    #audition-input-panel,
+    #audition-results-panel {
+        height: 1fr;
+        border: round $secondary;
+        padding: 1;
+        overflow-y: auto;
+    }
+    #audition-input-panel {
+        width: 42%;
+        min-width: 28;
+        margin-right: 1;
+    }
+    #audition-results-panel {
+        width: 1fr;
+    }
+    #audition-brief-label,
+    #audition-script-label,
+    #audition-takes-heading {
+        height: 1;
+        color: $primary;
+        text-style: bold;
+    }
+    #audition-brief,
+    #audition-script {
+        width: 1fr;
+        height: 1fr;
+        min-height: 4;
+        border: round $secondary;
+        margin-bottom: 1;
+        background: $background;
+    }
+    #audition-takes-heading {
+        margin-bottom: 1;
+    }
+    .audition-take {
+        width: 1fr;
+        height: 3;
+        margin-bottom: 1;
+        border: round $secondary;
+        background: $surface;
+        color: $foreground;
+    }
+    .audition-take.selected {
+        border: round $primary;
+        color: $primary;
+    }
+    .audition-take:disabled {
+        text-opacity: 0.7;
+    }
+    .audition-take-summary {
+        height: 1;
+        margin-left: 1;
+        color: $secondary;
+    }
+    #audition-details-panel {
+        display: none;
+        height: auto;
+        max-height: 8;
+        margin-top: 1;
+        padding: 1;
+        border: round $primary;
+        color: $foreground;
+        overflow-y: auto;
+    }
+    #audition-language-label {
+        height: 1;
+        color: $primary;
+        text-style: bold;
+    }
+    #audition-language {
+        height: 3;
+        border: round $secondary;
+        margin-bottom: 1;
+        background: $background;
+    }
+    #audition-progress-row {
+        height: 1;
+        layout: horizontal;
+    }
+    #audition-progress {
+        width: 1fr;
+        height: 1;
+        color: $secondary;
+    }
+    #audition-progress-bar {
+        width: 20;
+        height: 1;
+    }
+    #audition-status {
+        height: 2;
+        color: $primary;
+        content-align: left middle;
+    }
+    #audition-actions {
+        height: 3;
+        align: left middle;
+    }
+    #audition-actions Button {
+        width: 1fr;
+        min-width: 12;
+        height: 3;
+        margin-right: 1;
+        border: round $primary;
+        background: $background;
+        color: $primary;
+    }
+    #audition-help {
+        height: 1;
+        color: $secondary;
+        text-align: center;
+    }
+    """
+
+    def __init__(self, ui: CeluneUI) -> None:
+        """Store the owner UI and initialize transient workspace state."""
+        super().__init__()
+        self._ui = ui
+        self._batch: Optional[VoiceDesignBatch] = None
+        self._generator: Optional[VoiceDesignGenerator] = None
+        self._generation_thread: Optional[threading.Thread] = None
+        self._generation_cancelled = threading.Event()
+        self._preview_stop = threading.Event()
+        self._preview_thread: Optional[threading.Thread] = None
+        self._preview_active = False
+        self._selected_index = 0
+        self._details_visible = False
+
+    def compose(self) -> ComposeResult:
+        """Build the voice brief, shared script, takes, and visible controls."""
+        with Vertical(id="audition-frame"):
+            yield Static(string("audition.title"), id="audition-title")
+            yield Static("", id="audition-delivery", markup=False)
+            with Horizontal(id="audition-content"):
+                with Vertical(id="audition-input-panel"):
+                    yield Static(
+                        string("audition.brief_label"), id="audition-brief-label"
+                    )
+                    yield TextArea(
+                        id="audition-brief",
+                        placeholder=string("audition.brief_placeholder"),
+                    )
+                    yield Static(
+                        string("audition.script_label"), id="audition-script-label"
+                    )
+                    yield TextArea(
+                        id="audition-script",
+                        placeholder=string("audition.script_placeholder"),
+                    )
+                    yield Static(
+                        string("audition.language_label"),
+                        id="audition-language-label",
+                    )
+                    yield Input(
+                        value=string("audition.language_default"),
+                        id="audition-language",
+                        placeholder=string("audition.language_placeholder"),
+                    )
+                with Vertical(id="audition-results-panel"):
+                    yield Static(
+                        string("audition.takes_heading"),
+                        id="audition-takes-heading",
+                    )
+                    for label in _LABELS:
+                        yield CeluneButton(
+                            string("audition.take_waiting", label=label),
+                            id=f"audition-take-{label.lower()}",
+                            classes="audition-take",
+                        )
+                        yield Static(
+                            string("audition.take_pending"),
+                            id=f"audition-take-summary-{label.lower()}",
+                            classes="audition-take-summary",
+                        )
+                    yield Static("", id="audition-details-panel", markup=False)
+            with Horizontal(id="audition-progress-row"):
+                yield Static("", id="audition-progress", markup=False)
+                yield ProgressBar(
+                    id="audition-progress-bar",
+                    total=3,
+                    show_percentage=False,
+                    show_eta=False,
+                )
+            yield Static(string("audition.status_ready"), id="audition-status")
+            with Horizontal(id="audition-actions"):
+                yield CeluneButton(string("audition.generate"), id="audition-generate")
+                yield CeluneButton(string("audition.preview"), id="audition-preview")
+                yield CeluneButton(
+                    string("audition.details"), id="audition-details-button"
+                )
+                yield CeluneButton(string("audition.return"), id="audition-return")
+            yield Static(string("audition.help"), id="audition-help")
+
+    def on_mount(self) -> None:
+        """Register Escape cleanup and show the unchanged active delivery."""
+        self._ui.set_audition_cleanup(
+            stop_preview=self.stop_preview,
+            cancel_generation=self.cancel_generation,
+        )
+        self._refresh_delivery()
+        self._refresh_takes()
+        self.query_one("#audition-preview", CeluneButton).disabled = True
+        self.set_focus(self.query_one("#audition-brief", TextArea))
+
+    def on_unmount(self) -> None:
+        """Stop the transient preview and cancel any generation still in flight."""
+        self.stop_preview()
+        self.cancel_generation()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        """Handle take selection and the visible workspace controls."""
+        button_id = event.button.id
+        if button_id is None:
+            return
+        event.stop()
+        if button_id.startswith("audition-take-"):
+            label = button_id.rsplit("-", maxsplit=1)[-1].upper()
+            if label in _LABELS:
+                self._select_take(_LABELS.index(label))
+            return
+        actions = {
+            "audition-generate": self.action_generate,
+            "audition-preview": self.action_preview,
+            "audition-details-button": self.action_toggle_details,
+            "audition-return": self.action_return_to_speech,
+        }
+        action = actions.get(button_id)
+        if action is not None:
+            action()
+
+    def on_key(self, event: events.Key) -> None:
+        """Preview the selected take with Space outside text editors and buttons."""
+        if event.key != "space" or isinstance(self.focused, (Input, TextArea, Button)):
+            return
+        event.prevent_default()
+        event.stop()
+        self.action_preview()
+
+    def action_generate(self) -> None:
+        """Start a seeded three-take generation on a daemon worker thread."""
+        if self._generation_thread is not None and self._generation_thread.is_alive():
+            return
+        engine = self._ui.celune
+        if engine is None or not self._ui.celune_ready:
+            self._set_status(string("audition.runtime_not_ready"))
+            return
+
+        if self._preview_active:
+            self.stop_preview()
+        brief = self.query_one("#audition-brief", TextArea).text.strip()
+        script = self.query_one("#audition-script", TextArea).text.strip()
+        language = self.query_one("#audition-language", Input).value.strip()
+        if not brief or not script or not language:
+            self._set_status(string("audition.input_required"))
+            return
+
+        from ..audition.generation import VoiceDesignGenerator
+        from ..audition.types import VoiceDesignRequest, VoiceDesignSettings
+
+        request = VoiceDesignRequest(
+            brief=brief,
+            script=script,
+            language=language,
+            settings=VoiceDesignSettings(max_new_tokens=512),
+        )
+        self._batch = None
+        self._generation_cancelled.clear()
+        self._generator = VoiceDesignGenerator(
+            engine.config,
+            self._ui.safe_log,
+            startup_progress_callback=self._startup_progress,
+        )
+        self._set_generation_running(True)
+        self._set_status(string("audition.status_starting"))
+        self._refresh_takes()
+        self._generation_thread = threading.Thread(
+            target=self._generate_in_worker,
+            args=(request,),
+            name="celune-audition-generation",
+            daemon=True,
+        )
+        self._generation_thread.start()
+
+    def action_preview(self) -> None:
+        """Preview the selected take or request the active preview to stop."""
+        if self._preview_active:
+            self.stop_preview()
+            self._set_status(string("audition.preview_stopping"))
+            return
+        if self._batch is None:
+            self._set_status(string("audition.no_take"))
+            return
+        engine = self._ui.celune
+        if engine is None:
+            self._set_status(string("audition.runtime_not_ready"))
+            return
+        if engine.locked or not engine.playback_done.is_set():
+            self._set_status(string("audition.playback_busy"))
+            return
+
+        take = self._batch.takes[self._selected_index]
+        self._preview_stop.clear()
+        self._preview_active = True
+        self._set_preview_button(True)
+        self._set_status(string("audition.preview_starting", label=take.label))
+        self._preview_thread = threading.Thread(
+            target=self._preview_in_worker,
+            args=(engine, take),
+            name="celune-audition-preview",
+            daemon=True,
+        )
+        self._preview_thread.start()
+
+    def action_toggle_details(self) -> None:
+        """Show or hide reproducibility metadata for the selected take."""
+        panel = self.query_one("#audition-details-panel", Static)
+        self._details_visible = not self._details_visible
+        panel.display = self._details_visible
+        self._refresh_details()
+
+    def action_return_to_speech(self) -> None:
+        """Return to the existing speech UI without changing its voice or mode."""
+        self._ui.action_toggle_audition_workspace()
+
+    def stop_preview(self) -> None:
+        """Signal the preview producer to finish its shared playback source."""
+        self._preview_stop.set()
+
+    def cancel_generation(self) -> None:
+        """Request cancellation from the isolated generation service."""
+        if self._generation_cancelled.is_set():
+            return
+        self._generation_cancelled.set()
+        generator = self._generator
+        if generator is not None:
+            try:
+                generator.cancel()
+            except Exception as error:
+                self._ui.safe_log(f"Audition cancellation failed: {error}", "warning")
+
+    def _generate_in_worker(self, request: VoiceDesignRequest) -> None:
+        """Run model setup and A/B/C inference away from Textual's event loop."""
+        generator = self._generator
+        if generator is None or self._generation_cancelled.is_set():
+            self._dispatch(self._generation_finished, None, None)
+            return
+        try:
+            batch = generator.generate(
+                request,
+                progress_callback=self._generation_progress,
+            )
+        except InterruptedError:
+            self._dispatch(self._generation_finished, None, None)
+        except Exception as error:
+            self._ui.safe_log(f"Audition generation failed: {error}", "error")
+            self._dispatch(self._generation_finished, None, error)
+        else:
+            self._dispatch(self._generation_finished, batch, None)
+
+    def _preview_in_worker(self, engine: Celune, take: VoiceDesignTake) -> None:
+        """Queue the take in real-time chunks through Celune's shared SFX pipeline."""
+        from ..pipeline.submission import (
+            finish_streaming_sfx_audio,
+            queue_streaming_sfx_audio,
+        )
+
+        audio = level_matched_preview(take.audio)
+        frames_per_chunk = max(1, int(take.sample_rate * _PREVIEW_CHUNK_SECONDS))
+        source_id: Optional[int] = None
+        generation = getattr(engine, "_playback_generation", 0)
+        error: Optional[Exception] = None
+        try:
+            for start in range(0, audio.size, frames_per_chunk):
+                if self._preview_stop.is_set():
+                    break
+                end = min(start + frames_per_chunk, audio.size)
+                source_id = queue_streaming_sfx_audio(
+                    engine,
+                    audio[start:end],
+                    take.sample_rate,
+                    string("audition.preview_label", label=take.label),
+                    source_id=source_id,
+                    generation=generation,
+                    low_latency=True,
+                    reset_ready_announcement=False,
+                )
+                if source_id is None:
+                    raise RuntimeError("Celune could not queue the Audition preview")
+                if self._preview_stop.wait((end - start) / take.sample_rate):
+                    break
+        except Exception as preview_error:
+            error = preview_error
+            self._ui.safe_log(f"Audition preview failed: {preview_error}", "error")
+        finally:
+            try:
+                finish_streaming_sfx_audio(engine, source_id)
+            except Exception as finish_error:
+                error = error or finish_error
+                self._ui.safe_log(
+                    f"Audition preview cleanup failed: {finish_error}", "warning"
+                )
+            self._dispatch(self._preview_finished, error)
+
+    def _generation_progress(self, progress: VoiceDesignProgress) -> None:
+        """Marshal one streamed-take update onto Textual's event loop."""
+        self._dispatch(self._show_generation_progress, progress)
+
+    def _startup_progress(self, message: str) -> None:
+        """Log environment setup while keeping the workspace status localized."""
+        self._ui.safe_log(message)
+        self._dispatch(
+            self._set_status,
+            string("audition.status_preparing"),
+        )
+
+    def _dispatch(self, callback: Callable[..., None], *args: object) -> None:
+        """Schedule a worker result on the owning Textual event loop."""
+        if not self.is_mounted:
+            return
+        try:
+            self._ui.call_from_thread(callback, *args)
+        except RuntimeError:
+            return
+
+    def _generation_finished(
+        self,
+        batch: Optional[VoiceDesignBatch],
+        error: Optional[Exception],
+    ) -> None:
+        """Store a completed batch and restore interactive controls."""
+        if not self.is_mounted:
+            return
+        self._generation_thread = None
+        self._generator = None
+        self._set_generation_running(False)
+        if self._generation_cancelled.is_set():
+            self._set_status(string("audition.status_cancelled"))
+            return
+        if error is not None:
+            self._set_status(string("audition.status_failed"))
+            return
+        if batch is None:
+            self._set_status(string("audition.status_cancelled"))
+            return
+        self._batch = batch
+        self._selected_index = 0
+        self._refresh_takes()
+        self.query_one("#audition-progress", Static).update("")
+        self.query_one("#audition-progress-bar", ProgressBar).update(progress=3)
+        self.query_one("#audition-preview", CeluneButton).disabled = False
+        self._set_status(string("audition.status_complete"))
+
+    def _show_generation_progress(self, progress: VoiceDesignProgress) -> None:
+        """Show the current take and its elapsed audio duration."""
+        seconds = progress.generated_samples / progress.sample_rate
+        status = string(
+            "audition.status_progress",
+            label=progress.label,
+            index=progress.take_index,
+            count=progress.take_count,
+            seconds=f"{seconds:.1f}",
+        )
+        if not self.is_mounted:
+            return
+        self.query_one("#audition-progress", Static).update(status)
+        self.query_one("#audition-progress-bar", ProgressBar).update(
+            progress=max(0.0, float(progress.take_index - 1))
+        )
+
+    def _preview_finished(self, error: Optional[Exception]) -> None:
+        """Restore the preview control after its source finishes or stops."""
+        if not self.is_mounted:
+            return
+        self._preview_active = False
+        self._preview_thread = None
+        self._set_preview_button(False)
+        if error is not None:
+            self._set_status(string("audition.preview_failed"))
+        elif self._preview_stop.is_set():
+            self._set_status(string("audition.preview_stopped"))
+        else:
+            self._set_status(string("audition.preview_complete"))
+
+    def _select_take(self, index: int) -> None:
+        """Select one generated take and refresh its read-only metadata."""
+        if self._batch is None or not 0 <= index < len(self._batch.takes):
+            return
+        self._selected_index = index
+        self._refresh_takes()
+        self._refresh_details()
+        take = self._batch.takes[index]
+        self._set_status(string("audition.take_selected", label=take.label))
+
+    def _refresh_delivery(self) -> None:
+        """Display active delivery identifiers without offering mutation controls."""
+        engine = self._ui.celune
+        if engine is None:
+            backend = string("audition.unknown")
+            voice = string("audition.unknown")
+        else:
+            backend = getattr(engine, "tts_backend", None) or string("audition.unknown")
+            voice = getattr(engine, "current_voice", None) or string(
+                "audition.default_voice"
+            )
+        self.query_one("#audition-delivery", Static).update(
+            string("audition.active_delivery", backend=backend, voice=voice)
+        )
+
+    def _refresh_takes(self) -> None:
+        """Refresh take labels, sample summaries, and selection styling."""
+        for index, label in enumerate(_LABELS):
+            button = self.query_one(f"#audition-take-{label.lower()}", CeluneButton)
+            summary = self.query_one(f"#audition-take-summary-{label.lower()}", Static)
+            if self._batch is None:
+                button.label = string("audition.take_waiting", label=label)
+                summary.update(string("audition.take_pending"))
+                button.disabled = True
+            else:
+                take = self._batch.takes[index]
+                duration = take.audio.size / take.sample_rate
+                button.label = string(
+                    "audition.take_ready",
+                    label=label,
+                    duration=f"{duration:.2f}",
+                )
+                summary.update(
+                    string(
+                        "audition.take_summary",
+                        seed=take.seed,
+                        sample_rate=take.sample_rate,
+                    )
+                )
+                button.disabled = False
+            button.set_class(index == self._selected_index, "selected")
+        self._refresh_details()
+
+    def _refresh_details(self) -> None:
+        """Render reproducibility metadata when the details pane is open."""
+        if not self._details_visible:
+            return
+        panel = self.query_one("#audition-details-panel", Static)
+        if self._batch is None:
+            panel.update(string("audition.details_waiting"))
+            return
+        take = self._batch.takes[self._selected_index]
+        panel.update(
+            "\n".join(
+                (
+                    string(
+                        "audition.details_take",
+                        label=take.label,
+                        seed=take.seed,
+                        sample_rate=take.sample_rate,
+                        duration=f"{take.audio.size / take.sample_rate:.2f}",
+                    ),
+                    string("audition.details_model", model=self._batch.model_id),
+                    string(
+                        "audition.details_revision",
+                        revision=self._batch.model_revision,
+                    ),
+                    string(
+                        "audition.details_license",
+                        license=self._batch.license_id or string("audition.unknown"),
+                    ),
+                    string("audition.details_brief", brief=self._batch.request.brief),
+                    string(
+                        "audition.details_script", script=self._batch.request.script
+                    ),
+                )
+            )
+        )
+
+    def _set_generation_running(self, running: bool) -> None:
+        """Disable form mutation and update generation progress state."""
+        self.query_one("#audition-generate", CeluneButton).disabled = running
+        self.query_one("#audition-brief", TextArea).disabled = running
+        self.query_one("#audition-script", TextArea).disabled = running
+        self.query_one("#audition-language", Input).disabled = running
+        self.query_one("#audition-preview", CeluneButton).disabled = (
+            running or self._batch is None
+        )
+        self.query_one("#audition-progress-bar", ProgressBar).update(
+            progress=0 if running else (3 if self._batch is not None else 0)
+        )
+        self.query_one("#audition-progress", Static).update("")
+
+    def _set_preview_button(self, previewing: bool) -> None:
+        """Update the visible preview action and its enabled state."""
+        button = self.query_one("#audition-preview", CeluneButton)
+        button.label = string(
+            "audition.stop_preview" if previewing else "audition.preview"
+        )
+        button.disabled = self._batch is None
+
+    def _set_status(self, message: str) -> None:
+        """Update the workspace status line when its screen is mounted."""
+        if self.is_mounted:
+            self.query_one("#audition-status", Static).update(message)
+
+
+def level_matched_preview(
+    audio: npt.NDArray[np.float32],
+) -> npt.NDArray[np.float32]:
+    """Return a preview-only RMS-matched float32 copy with a safe peak ceiling."""
+    import numpy as np
+
+    preview = np.asarray(audio, dtype=np.float32).reshape(-1).copy()
+    if preview.size == 0 or not np.isfinite(preview).all():
+        return preview
+    rms = math.sqrt(float(np.mean(np.square(preview, dtype=np.float64))))
+    peak = float(np.max(np.abs(preview)))
+    if rms <= 0.0 or peak <= 0.0:
+        return preview
+    gain = min(_PREVIEW_TARGET_RMS / rms, _PREVIEW_MAX_GAIN)
+    gain = min(gain, _PREVIEW_PEAK_CEILING / peak)
+    return np.clip(
+        preview * np.float32(gain),
+        np.float32(-_PREVIEW_PEAK_CEILING),
+        np.float32(_PREVIEW_PEAK_CEILING),
+    ).astype(np.float32, copy=False)
