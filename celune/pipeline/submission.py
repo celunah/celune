@@ -58,7 +58,7 @@ from ..audio.dsp import split, resample_audio, is_silent_utterance
 from ..constants import BASE_SR, APP_NAME
 from .sequencing import get_speech_sequencer
 from ..exceptions import NotAvailableError
-from ..english.speech import prepare_english_speech_text
+from ..normalization.en import prepare_english_speech_text
 from ..typing.aliases import AudioChunk, AudioChunks
 from ..typing.pipeline import SpeechStreamQueue
 from ..core.concurrency import run_in_daemon_thread

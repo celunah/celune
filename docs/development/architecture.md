@@ -120,14 +120,15 @@ remain in the loading screen or main log.
 2. The engine validates the current mode and component locks.
 3. Text is normalized/segmented and placed in the bounded text queue.
 4. English speech requests receive context-specific preparation in
-   `celune/english/speech.py` and `celune/english/numbers.py`; it changes
-   synthesis text only. It reads cardinal values, decimal digits, signs,
-   percentages, currencies, dates, units, and numeric ranges. IPv4 address
-   separators are spoken as "point", and likely Git hashes are spelled character
-   by character. Recognized uppercase identifiers such as `README` and
-   `PYTHONDONTWRITEBYTECODE` are segmented into words. Unknown tokens retain
-   letter spelling. CEVOICE and CECHAR receive component readings, and
-   recognized acronym plurals retain their spoken suffix. Captions,
+   `celune/normalization/en.py`; language modules use ISO 639-1 codes such as
+   `en.py`. It changes synthesis text only and reads cardinal values, decimal
+   digits, signs, percentages, currencies, dates,
+   units, and numeric ranges. IPv4 address separators are spoken as "point",
+   and likely Git hashes are spelled character by character. Recognized
+   uppercase identifiers such as `README` and `PYTHONDONTWRITEBYTECODE` are
+   segmented into words. Unknown tokens retain letter spelling. CEVOICE and
+   CECHAR receive component readings, VRAM is spoken as "v ram", and recognized
+   acronym plurals retain their spoken suffix. Captions,
    `SpeechRequest.display_text`, and CEMETA `display_text` retain the source.
 5. The backend generates chunks, locally or through a CEDTS worker.
 6. The smart buffer and contention monitor decide when to start and how much

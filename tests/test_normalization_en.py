@@ -4,7 +4,7 @@
 import pytest
 
 from celune.utils import normalize_special_characters
-from celune.english.speech import prepare_english_speech_text
+from celune.normalization.en import prepare_english_speech_text
 
 
 @pytest.mark.parametrize(
@@ -216,6 +216,13 @@ def test_technical_dictionary_preserves_initialisms_and_known_word_readings() ->
         "koo duh, jay sun, rock em, sappy five, P O C two, A S G I P, "
         "G G U F, eff eff em peg, A P I, and T T S."
     )
+
+
+def test_vram_is_pronounced_as_v_ram() -> None:
+    """Use a word reading for VRAM instead of spelling its letters."""
+    spoken = prepare_english_speech_text("VRAM")
+    assert spoken == "v ram"
+    assert normalize_special_characters(spoken, for_tts=True) == "v ram"
 
 
 def test_uppercase_identifiers_are_segmented_into_words() -> None:
