@@ -90,11 +90,24 @@ def test_audition_screen_returns_to_speech_without_changing_voice() -> None:
             delivery = screen.query_one("#audition-delivery", Static)
             assert "qwen3" in str(delivery.render())
             assert "celeste" in str(delivery.render())
+            brief_label = screen.query_one("#audition-brief-label", Static)
+            input_panel = screen.query_one("#audition-input-panel")
+            assert input_panel.region.y <= brief_label.region.y
+            assert brief_label.region.bottom <= input_panel.region.bottom
             assert screen.query_one("#audition-brief", TextArea)
             assert screen.query_one("#audition-script", TextArea)
             assert screen.query_one("#audition-language")
             assert screen.query_one("#audition-draft-name", Input)
-            assert screen.query_one("#audition-generate", CeluneButton)
+            for button_id, label in (
+                ("audition-generate", "Generate"),
+                ("audition-preview", "Preview"),
+                ("audition-details-button", "Details"),
+                ("audition-save-draft", "Save Draft"),
+                ("audition-return", "Return"),
+            ):
+                button = screen.query_one(f"#{button_id}", CeluneButton)
+                assert str(button.label) == label
+                assert button.region.width == 14
             assert screen.query_one("#audition-preview", CeluneButton).disabled
             assert screen.query_one("#audition-save-draft", CeluneButton).disabled
 
@@ -247,7 +260,7 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
             await pilot.pause()
             assert queued_chunks
             assert finished_sources == [42]
-            assert "Preview (Space)" in str(
+            assert "Preview" in str(
                 screen.query_one("#audition-preview", CeluneButton).label
             )
 

@@ -215,7 +215,8 @@ CELUNE_CSS = """
         min-width: 0;
     }
 
-    #style, #vc-mode, #audition-button, #model-consent-actions Button {
+    #style, #vc-mode, #audition-button, #model-consent-actions Button,
+    .audition-action-row Button {
         width: 14;
         height: 3;
         border: round $primary;
@@ -241,6 +242,9 @@ CELUNE_CSS = """
     #style:focus, #style:hover, #style.-active,
     #vc-mode:focus, #vc-mode:hover, #vc-mode.-active,
     #audition-button:focus, #audition-button:hover, #audition-button.-active,
+    .audition-action-row Button:focus,
+    .audition-action-row Button:hover,
+    .audition-action-row Button.-active,
     #model-consent-actions Button:focus,
     #model-consent-actions Button:hover,
     #model-consent-actions Button.-active,

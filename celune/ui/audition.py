@@ -108,7 +108,7 @@ class AuditionScreen(ModalScreen[None]):
     #audition-brief,
     #audition-script {
         width: 1fr;
-        height: 1fr;
+        height: 6;
         min-height: 4;
         border: round $secondary;
         margin-bottom: 1;
@@ -184,16 +184,7 @@ class AuditionScreen(ModalScreen[None]):
     }
     .audition-action-row {
         height: 3;
-        align: left middle;
-    }
-    .audition-action-row Button {
-        width: 1fr;
-        min-width: 12;
-        height: 3;
-        margin-right: 1;
-        border: round $primary;
-        background: $background;
-        color: $primary;
+        align: center middle;
     }
     #audition-help {
         height: 1;
