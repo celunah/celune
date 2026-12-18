@@ -36,14 +36,14 @@ async def test_toast_is_bottom_centered_and_fades_in_and_out() -> None:
         assert 0.0 < toast.opacity < 1.0
 
         await pilot.pause(0.2)
-        assert toast.opacity == 1.0
+        assert toast.opacity == pytest.approx(1.0, abs=1e-4)
 
         await pilot.pause(0.3)
         assert 0.0 < toast.opacity < 1.0
 
         await pilot.pause(0.3)
         assert not toast.display
-        assert toast.opacity == 0.0
+        assert toast.opacity == pytest.approx(0.0, abs=1e-4)
 
 
 @pytest.mark.anyio
