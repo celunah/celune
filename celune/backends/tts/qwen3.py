@@ -310,8 +310,8 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
         free_bytes, total_bytes = torch.cuda.mem_get_info(torch.cuda.current_device())
         return {
             "available": True,
-            "free_bytes": int(free_bytes),
-            "total_bytes": int(total_bytes),
+            "free_bytes": free_bytes,
+            "total_bytes": total_bytes,
         }
 
     def model_is_available_locally(
@@ -614,7 +614,7 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
                 audio_array = np.ascontiguousarray(
                     np.clip(audio_array, np.float32(-1.0), np.float32(1.0))
                 )
-                yield cast(AudioChunk, audio_array), sample_rate, timing
+                yield audio_array, sample_rate, timing
         finally:
             close_stream = getattr(stream, "close", None)
             if callable(close_stream):

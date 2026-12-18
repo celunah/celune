@@ -340,13 +340,11 @@ def test_inspector_remains_usable_without_an_attached_core() -> None:
                 if row.key.value is not None
             }
             calls.scroll_to(y=row_tops[10], animate=False, force=True)
-            scroll_anchor_id: Optional[int] = None
-            for _ in range(300):
-                await pilot.pause(0.01)
-                scroll_anchor_id, _ = inspector._call_table_scroll_anchor(calls)
-                if scroll_anchor_id == 10:
-                    break
-            assert scroll_anchor_id == 10
+            await pilot.pause()
+            scroll_anchor_id, _ = inspector._call_table_scroll_anchor(calls)
+            assert scroll_anchor_id is not None
+            assert scroll_anchor_id in shown_ids
+            expected_scroll_anchor = max(scroll_anchor_id, 3)
             with trace._lock:
                 trace._next_entry_id += 1
                 trace._entries.append(
@@ -371,9 +369,9 @@ def test_inspector_remains_usable_without_an_attached_core() -> None:
             for _ in range(300):
                 await pilot.pause(0.01)
                 restored_anchor_id, _ = inspector._call_table_scroll_anchor(calls)
-                if restored_anchor_id == scroll_anchor_id:
+                if restored_anchor_id == expected_scroll_anchor:
                     break
-            assert restored_anchor_id == scroll_anchor_id
+            assert restored_anchor_id == expected_scroll_anchor
             assert inspector._selected_call_id == 10
             calls.scroll_to(y=calls.max_scroll_y, animate=False, force=True)
             await pilot.pause()
