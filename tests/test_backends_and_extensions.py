@@ -258,6 +258,16 @@ class TestBackend:
                     "model_is_available_locally",
                     side_effect=[(True, "cached"), (False, None), (False, None)],
                 ),
+                mock.patch.object(
+                    voxcpm_module,
+                    "snapshot_download",
+                    return_value="downloaded",
+                ) as download_model,
+                mock.patch.object(
+                    voxcpm_module,
+                    "huggingface_hub_cache_dir",
+                    return_value=Path("cache"),
+                ),
                 mock.patch.object(voxcpm_module, "install_voxcpm_quantized_cache"),
             ):
                 assert backend.load_model("openbmb/VoxCPM2") is model
@@ -267,6 +277,11 @@ class TestBackend:
                 {"load_denoiser": False, "optimize": False},
                 {"load_denoiser": False, "optimize": False},
             ]
+            download_model.assert_called_once_with(
+                repo_id="openbmb/VoxCPM2",
+                revision=MODEL_BY_ID["openbmb/VoxCPM2"].revision,
+                cache_dir="cache",
+            )
 
     def test_voxcpm2_quantization_loads_on_cpu_before_cuda_transfer(self) -> None:
         """Quantize VoxCPM2 before its single transfer to CUDA."""

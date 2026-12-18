@@ -679,6 +679,21 @@ def _collection_nodeid(report: pytest.CollectReport) -> str:
     return str(path) if path else "pytest collection"
 
 
+def _collection_argument_path() -> Optional[Path]:
+    """Return a single file target from pytest's invocation when reports omit it."""
+    session = _state.session
+    if session is None:
+        return None
+
+    files = []
+    for argument in session.config.args:
+        if isinstance(argument, str):
+            path = Path(argument)
+            if path.is_file():
+                files.append(path)
+    return files[0] if len(files) == 1 else None
+
+
 def _warning_text(
     warning_message: warnings.WarningMessage,
     nodeid: Optional[str],
@@ -1089,6 +1104,10 @@ def pytest_collectreport(report: pytest.CollectReport) -> None:
     """Record collection failures for the concise fatal-error presentation."""
     if report.failed:
         nodeid = _collection_nodeid(report)
+        if nodeid == "pytest collection":
+            path = _collection_argument_path()
+            if path is not None:
+                nodeid = str(path)
         _state.collection_errors.append((nodeid, _failure_message(report)))
 
 
