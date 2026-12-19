@@ -82,14 +82,17 @@ class AuditionScreen(ModalScreen[None]):
         background: $background;
     }
     #audition-header-container {
-        height: 1;
+        height: 3;
         width: 1fr;
         layout: horizontal;
         align: center middle;
         margin-left: 2;
         margin-right: 2;
-        margin-bottom: 1;
         margin-top: 1;
+    }
+    #audition-header-spacer {
+        width: 12;
+        height: 1;
     }
     #audition-header {
         width: auto;
@@ -101,7 +104,6 @@ class AuditionScreen(ModalScreen[None]):
     #audition-intro {
         height: 1;
         color: $foreground;
-        margin-bottom: 1;
     }
     #audition-content {
         height: auto;
@@ -138,7 +140,6 @@ class AuditionScreen(ModalScreen[None]):
         min-height: 3;
         max-height: 8;
         border: round $secondary;
-        margin-bottom: 1;
         background: $background;
     }
     #audition-brief .text-area--placeholder,
@@ -187,7 +188,6 @@ class AuditionScreen(ModalScreen[None]):
     #audition-language {
         height: 3;
         border: round $secondary;
-        margin-bottom: 1;
         background: $background;
     }
     #audition-progress-row {
@@ -208,11 +208,29 @@ class AuditionScreen(ModalScreen[None]):
         color: $primary;
         content-align: left middle;
     }
-    #audition-actions {
+    #audition-generate {
+        width: 1fr;
+        height: 3;
+        border: round $primary;
+        margin-top: 1;
+        text-align: center;
+        background: $background;
+    }
+    #audition-return {
+        width: 12;
+        height: 3;
+        border: round $secondary;
+        color: $secondary;
+        text-align: center;
+        background: $background;
+    }
+    #audition-take-actions {
         height: 3;
         layout: horizontal;
+        align: right middle;
+        margin-bottom: 1;
     }
-    #audition-actions Button {
+    #audition-take-actions Button {
         width: auto;
         min-width: 0;
         height: 3;
@@ -220,10 +238,6 @@ class AuditionScreen(ModalScreen[None]):
         margin-left: 1;
         text-align: center;
         background: $background;
-    }
-    .audition-action-row {
-        height: 3;
-        align: center middle;
     }
     .audition-action-row Button:disabled,
     .audition-take:disabled {
@@ -275,9 +289,11 @@ class AuditionScreen(ModalScreen[None]):
         """Build the voice brief, shared script, takes, and visible controls."""
         with Vertical(id="audition-frame"):
             with Horizontal(id="audition-header-container"):
+                yield Static("", id="audition-header-spacer")
                 yield Label("", classes="line")
                 yield Label(string("audition.title"), id="audition-header")
                 yield Label("", classes="line")
+                yield CeluneButton(string("audition.return"), id="audition-return")
             yield Static(string("audition.status_ready"), id="audition-intro")
             with Horizontal(id="audition-content"):
                 with Vertical(id="audition-input-panel"):
@@ -313,11 +329,26 @@ class AuditionScreen(ModalScreen[None]):
                         id="audition-language",
                         placeholder=string("audition.language_placeholder"),
                     )
+                    yield CeluneButton(
+                        string("audition.generate"), id="audition-generate"
+                    )
                 with Vertical(id="audition-results-panel"):
                     yield Static(
                         string("audition.takes_heading"),
                         id="audition-takes-heading",
                     )
+                    with Horizontal(
+                        id="audition-take-actions", classes="audition-action-row"
+                    ):
+                        yield CeluneButton(
+                            string("audition.preview"), id="audition-preview"
+                        )
+                        yield CeluneButton(
+                            string("audition.details"), id="audition-details-button"
+                        )
+                        yield CeluneButton(
+                            string("audition.save_draft"), id="audition-save-draft"
+                        )
                     for label in _LABELS:
                         yield CeluneButton(
                             string("audition.take_waiting", label=label),
@@ -339,16 +370,6 @@ class AuditionScreen(ModalScreen[None]):
                     show_eta=False,
                 )
             yield Static("", id="audition-status")
-            with Horizontal(id="audition-actions", classes="audition-action-row"):
-                yield CeluneButton(string("audition.generate"), id="audition-generate")
-                yield CeluneButton(string("audition.preview"), id="audition-preview")
-                yield CeluneButton(
-                    string("audition.details"), id="audition-details-button"
-                )
-                yield CeluneButton(
-                    string("audition.save_draft"), id="audition-save-draft"
-                )
-                yield CeluneButton(string("audition.return"), id="audition-return")
             yield Static(_shortcut_help(), id="audition-help")
 
     def on_mount(self) -> None:
@@ -368,10 +389,10 @@ class AuditionScreen(ModalScreen[None]):
         self._fit_content_height(event.size.height)
 
     def _fit_content_height(self, screen_height: int) -> None:
-        """Cap the input and result panels so footer actions remain visible."""
+        """Keep panels short enough to leave the progress and help visible."""
         content = self.query_one("#audition-content", Horizontal)
-        # Reserve five heading rows and eight rows for progress, actions, and help.
-        max_height = max(1, screen_height - 13)
+        # Reserve five heading rows and five rows for progress, status, and help.
+        max_height = max(1, screen_height - 10)
         content.styles.max_height = max_height
         content.styles.min_height = min(10, max_height)
 
