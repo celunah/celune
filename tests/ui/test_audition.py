@@ -128,8 +128,13 @@ def test_audition_screen_returns_to_speech_without_changing_voice() -> None:
             ):
                 button = screen.query_one(f"#{button_id}", CeluneButton)
                 assert str(button.label) == label
-                assert button.region.width == 14
                 action_buttons.append(button)
+            assert len({button.region.width for button in action_buttons}) > 1
+            assert screen.query_one("#audition-preview", CeluneButton).region.width < 14
+            assert (
+                screen.query_one("#audition-details-button", CeluneButton).region.width
+                < 14
+            )
             assert len({button.region.y for button in action_buttons}) == 1
             assert [button.region.x for button in action_buttons] == sorted(
                 button.region.x for button in action_buttons
@@ -137,8 +142,7 @@ def test_audition_screen_returns_to_speech_without_changing_voice() -> None:
             assert action_buttons[-1].region.right <= 108
             help_line = screen.query_one("#audition-help", Static)
             assert str(help_line.render()) == (
-                "F5 Generate ・ Space Preview ・ F2 Details ・ "
-                "F6 Save Draft ・ Esc Return"
+                "F5 Generate ・Space Preview ・F2 Details ・F6 Save Draft ・Esc Return"
             )
             assert help_line.region.right == 108
             assert help_line.region.bottom == 31
@@ -184,6 +188,36 @@ def test_audition_screen_returns_to_speech_without_changing_voice() -> None:
         reset_ui_singletons()
 
 
+def test_audition_text_areas_expand_from_a_single_line() -> None:
+    """Keep empty editors compact and grow them as the user adds lines."""
+    ui = CeluneUI()
+
+    async def run() -> None:
+        async with ui.run_test(size=(110, 32)) as pilot:
+            ui.celune = _engine()
+            ui.celune_ready = True
+            await pilot.press("f4")
+            await pilot.pause()
+            screen = cast(AuditionScreen, ui.screen)
+            brief = screen.query_one("#audition-brief", TextArea)
+            script = screen.query_one("#audition-script", TextArea)
+
+            assert brief.region.height == 3
+            assert script.region.height == 3
+            brief.insert(
+                "A voice with clear diction\nand a relaxed pace\nwith a warm finish"
+            )
+            await pilot.pause()
+            assert brief.region.height > 3
+            assert brief.region.height <= 8
+            ui.celune = None
+
+    try:
+        asyncio.run(run())
+    finally:
+        reset_ui_singletons()
+
+
 def test_audition_layout_remains_usable_at_narrow_terminal_width() -> None:
     """Keep both panes, the action row, and footer within a narrow terminal."""
     ui = CeluneUI()
@@ -213,7 +247,9 @@ def test_audition_layout_remains_usable_at_narrow_terminal_width() -> None:
                 )
             ]
             assert len({button.region.y for button in action_buttons}) == 1
-            assert all(button.region.width == 14 for button in action_buttons)
+            assert len({button.region.width for button in action_buttons}) > 1
+            assert action_buttons[1].region.width < 14
+            assert action_buttons[2].region.width < 14
             assert action_buttons[-1].region.right <= 78
             help_line = screen.query_one("#audition-help", Static)
             assert help_line.region.right == 78

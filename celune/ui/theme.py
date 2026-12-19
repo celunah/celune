@@ -215,8 +215,7 @@ CELUNE_CSS = """
         min-width: 0;
     }
 
-    #style, #vc-mode, #audition-button, #model-consent-actions Button,
-    .audition-action-row Button {
+    #style, #vc-mode, #audition-button, #model-consent-actions Button {
         width: 14;
         height: 3;
         border: round $primary;

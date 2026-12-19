@@ -42,8 +42,9 @@ _PREVIEW_CHUNK_SECONDS = 0.25
 
 
 def _shortcut_help() -> str:
-    """Build the localized keyboard legend with Celune's standard separator."""
-    return string("ui.menu_hint_separator").join(
+    """Build the localized keyboard legend without trailing separator padding."""
+    separator = string("ui.menu_hint_separator").rstrip()
+    return separator.join(
         (
             f"F5 {string('audition.generate')}",
             f"Space {string('audition.preview')}",
@@ -103,12 +104,14 @@ class AuditionScreen(ModalScreen[None]):
         margin-bottom: 1;
     }
     #audition-content {
-        height: 1fr;
+        height: auto;
         min-height: 10;
+        max-height: 1fr;
     }
     #audition-input-panel,
     #audition-results-panel {
-        height: 1fr;
+        height: auto;
+        max-height: 1fr;
         border: round $secondary;
         padding: 1;
         overflow-y: auto;
@@ -131,11 +134,18 @@ class AuditionScreen(ModalScreen[None]):
     #audition-brief,
     #audition-script {
         width: 1fr;
-        height: 6;
-        min-height: 4;
+        height: auto;
+        min-height: 3;
+        max-height: 8;
         border: round $secondary;
         margin-bottom: 1;
         background: $background;
+    }
+    #audition-brief .text-area--placeholder,
+    #audition-script .text-area--placeholder,
+    #audition-draft-name .input--placeholder,
+    #audition-language .input--placeholder {
+        color: $secondary;
     }
     #audition-takes-heading {
         margin-bottom: 1;
@@ -201,6 +211,15 @@ class AuditionScreen(ModalScreen[None]):
     #audition-actions {
         height: 3;
         layout: horizontal;
+    }
+    #audition-actions Button {
+        width: auto;
+        min-width: 0;
+        height: 3;
+        border: round $primary;
+        margin-left: 1;
+        text-align: center;
+        background: $background;
     }
     .audition-action-row {
         height: 3;
@@ -334,6 +353,7 @@ class AuditionScreen(ModalScreen[None]):
 
     def on_mount(self) -> None:
         """Register Escape cleanup and initialize the available take controls."""
+        self._fit_content_height(self.size.height)
         self._ui.set_audition_cleanup(
             stop_preview=self.stop_preview,
             cancel_generation=self.cancel_generation,
@@ -342,6 +362,18 @@ class AuditionScreen(ModalScreen[None]):
         self.query_one("#audition-preview", CeluneButton).disabled = True
         self.query_one("#audition-save-draft", CeluneButton).disabled = True
         self.set_focus(self.query_one("#audition-brief", TextArea))
+
+    def on_resize(self, event: events.Resize) -> None:
+        """Keep the content within the space left by the action footer."""
+        self._fit_content_height(event.size.height)
+
+    def _fit_content_height(self, screen_height: int) -> None:
+        """Cap the input and result panels so footer actions remain visible."""
+        content = self.query_one("#audition-content", Horizontal)
+        # Reserve five heading rows and eight rows for progress, actions, and help.
+        max_height = max(1, screen_height - 13)
+        content.styles.max_height = max_height
+        content.styles.min_height = min(10, max_height)
 
     def on_unmount(self) -> None:
         """Stop the transient preview and cancel any generation still in flight."""
