@@ -57,9 +57,11 @@ echo '{"pack":"poc2","voice":"balanced","text":"Text goes here."}' | celune
 
 The request's `pack` overrides `voice_bundle` for that run, and `voice` must
 name an available voice in the selected pack. Output files are not saved. This
-mode loads the speech backend and playback pipeline only. It does not start the
-TUI, glows, Persona, the normalizer, captions, API, extensions, readiness cues,
-or Discord presence. Diagnostics are written to standard error.
+mode requires a working local output device, waits for the utterance to finish
+playing, and reports device or playback errors as failures. It loads only the
+speech backend and playback pipeline. It does not start the TUI, glows, Persona,
+the normalizer, captions, API, extensions, readiness cues, or Discord presence.
+Diagnostics are written to standard error.
 
 ## Lifecycle control
 

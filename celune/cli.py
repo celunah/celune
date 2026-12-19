@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Optional
 
@@ -131,6 +132,13 @@ def run_piped_speech(payload: str) -> int:
         from .logging import HeadlessLogging
 
         headless_logging = HeadlessLogging(log_level)
+        speech_error = threading.Event()
+
+        def report_speech_error(message: str) -> None:
+            """Record runtime speech errors while preserving headless logging."""
+            speech_error.set()
+            headless_logging.error_callback(message)
+
         engine_class = _load_engine_class()
         configured_backend = os.getenv("CELUNE_BACKEND") or config.get("backend")
         if isinstance(configured_backend, str):
@@ -143,7 +151,7 @@ def run_piped_speech(payload: str) -> int:
             input_mode="text_to_speech",
             tts_backend=configured_backend,
             log_callback=headless_logging.log_callback,
-            error_callback=headless_logging.error_callback,
+            error_callback=report_speech_error,
             log_level=log_level,
             backend_mode="one_shot",
             startup_callback=headless_logging.startup_callback,
@@ -153,13 +161,18 @@ def run_piped_speech(payload: str) -> int:
         if not engine.say(request.text, save=False):
             raise RuntimeError(string("cli.pipe_speech_rejected", app_name=APP_NAME))
 
-        while not engine.wait_until_idle(timeout=30, wait_for_speech=True):
+        while True:
+            speech_finished = engine.speech_sequencer.wait_until_empty(timeout=0.1)
             if (
-                not engine.loaded
+                speech_error.is_set()
+                or engine.audio_unavailable
+                or not engine.loaded
                 or engine.exit_requested
                 or engine.cur_state == "error"
             ):
                 raise RuntimeError(string("cli.pipe_speech_failed", app_name=APP_NAME))
+            if speech_finished:
+                break
 
     except ModuleNotFoundError as error:
         if error.name is not None:

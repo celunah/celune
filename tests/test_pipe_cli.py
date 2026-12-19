@@ -125,6 +125,9 @@ def test_run_piped_speech_loads_speaks_and_closes_one_shot_engine() -> None:
             self.say = mock.Mock(return_value=True)
             self.load = mock.Mock(return_value=True)
             self.wait_until_idle = mock.Mock(return_value=True)
+            self.speech_sequencer = mock.Mock()
+            self.speech_sequencer.wait_until_empty.side_effect = [False, True]
+            self.audio_unavailable = False
             self.close = mock.Mock()
             engines.append(self)
 
@@ -163,6 +166,7 @@ def test_run_piped_speech_loads_speaks_and_closes_one_shot_engine() -> None:
     assert engine.tts_backend == "mini"
     engine.load.assert_called_once_with(raise_on_error=True)
     engine.say.assert_called_once_with("Speak this.", save=False)
-    engine.wait_until_idle.assert_called_once_with(timeout=30, wait_for_speech=True)
+    assert engine.speech_sequencer.wait_until_empty.call_count == 2
+    engine.wait_until_idle.assert_not_called()
     engine.close.assert_called_once_with()
     assert len(loggers) == 1

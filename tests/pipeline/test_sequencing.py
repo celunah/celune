@@ -84,6 +84,41 @@ def test_speech_sequencer_stages_later_audio_until_prior_source_finishes() -> No
     assert not sequencer.has_pending
 
 
+def test_speech_wait_completes_only_after_host_playback_drains() -> None:
+    """Waiters stay blocked between generation completion and playback drain."""
+    engine = cast(Celune, make_pipeline_engine())
+    sequencer = get_speech_sequencer(engine)
+    request = sequencer.register_request(
+        SpeechRequest("spoken", "spoken", pipeline_reserved=False)
+    )
+    assert request.sequence_id is not None
+    register_playback_source(
+        engine,
+        1,
+        kind="speech",
+        sequence_id=request.sequence_id,
+    )
+    engine.playback_source_meta[1]["total_frames"] = 1.0
+    assert sequencer.route_done(1, lambda: True) is None
+
+    wait_finished = threading.Event()
+    wait_results: list[bool] = []
+
+    def wait_for_speech() -> None:
+        wait_results.append(sequencer.wait_until_empty(timeout=1.0))
+        wait_finished.set()
+
+    waiter = threading.Thread(target=wait_for_speech)
+    waiter.start()
+    sequencer.generation_finished(engine, request.sequence_id)
+    assert not wait_finished.wait(timeout=0.03)
+
+    sequencer.source_finished(engine, 1)
+    assert wait_finished.wait(timeout=1.0)
+    waiter.join()
+    assert wait_results == [True]
+
+
 def test_pause_starts_after_source_completion_and_gates_later_host_audio() -> None:
     """Pause delays the next host utterance after source-local completion."""
     engine = cast(Celune, make_pipeline_engine())

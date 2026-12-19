@@ -47,6 +47,7 @@ class SpeechPipelineSequencer:
     def __init__(self) -> None:
         """Create an empty utterance queue and shared pipeline lease state."""
         self._lock = threading.RLock()
+        self._idle = threading.Condition(self._lock)
         self._entries: OrderedDict[int, _SequenceEntry] = OrderedDict()
         self._source_sequences: dict[int, int] = {}
         self._next_sequence_id = 0
@@ -90,6 +91,11 @@ class SpeechPipelineSequencer:
         """Return whether requests or their host playback remain outstanding."""
         with self._lock:
             return bool(self._entries)
+
+    def wait_until_empty(self, timeout: Optional[float] = None) -> bool:
+        """Wait until all submitted speech requests and playback have drained."""
+        with self._idle:
+            return self._idle.wait_for(lambda: not self._entries, timeout)
 
     @property
     def active_sequence(self) -> Optional[int]:
@@ -276,6 +282,7 @@ class SpeechPipelineSequencer:
                     self._publish_request_completion(entry, cancelled=True)
             self._entries.clear()
             self._source_sequences.clear()
+            self._idle.notify_all()
 
     def should_defer_pipeline_release(self, engine: Celune) -> bool:
         """Return whether release is being requested inside managed synthesis."""
@@ -348,6 +355,7 @@ class SpeechPipelineSequencer:
             retired = True
         if not retired:
             return None, False
+        self._idle.notify_all()
         next_sequence = self._active_sequence_locked()
         should_release = not self._entries and self._pipeline_owned
         return next_sequence, should_release
