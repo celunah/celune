@@ -385,7 +385,7 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
             _discard_failed_singing_slot(self, error)
 
     if left_model_loaded:
-        if warmup(self, fatal_on_failure=False):
+        if self.backend_mode == "one_shot" or warmup(self, fatal_on_failure=False):
             self.backend_pipe.assign("left", "tts", self.backend)
             self.backend.bind_fatal(self.fatal)
         else:

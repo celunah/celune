@@ -103,6 +103,31 @@ class TestRuntimeGitDiagnostics:
 
         assert "(5.4/unified-voice, Windows AMD64)" in messages[0][0]
 
+    def test_one_shot_runtime_banner_skips_git_metadata_lookups(self) -> None:
+        """Keep branch and checkout diagnostics out of one-shot startup."""
+        messages: list[tuple[str, str]] = []
+        backend = cast(
+            runtime.CeluneBackend[str],
+            SimpleNamespace(is_fake=False, name="mini"),
+        )
+        with (
+            mock.patch.object(runtime, "get_branch") as branch_lookup,
+            mock.patch.object(runtime, "is_git_checkout") as is_git_checkout,
+            mock.patch.object(
+                runtime, "current_platform", return_value="Windows AMD64"
+            ),
+        ):
+            runtime.log_runtime_banner(
+                lambda message, level: messages.append((message, level)),
+                backend,
+                backend_mode="one_shot",
+            )
+
+        branch_lookup.assert_not_called()
+        is_git_checkout.assert_not_called()
+        assert "(Windows AMD64)" in messages[0][0]
+        assert (string("git.checkout_missing"), "warning") not in messages
+
     def test_compiled_runtime_does_not_require_local_git_metadata(self) -> None:
         """Verify release bundles do not warn about their absent source checkout."""
         messages: list[tuple[str, str]] = []

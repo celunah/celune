@@ -39,7 +39,7 @@ def log_runtime_banner(
         backend_mode: The restricted Celune backend mode, when applicable.
     """
     cuda_version = torch.version.cuda
-    branch = get_branch(project_root())
+    branch = get_branch(project_root()) if backend_mode != "one_shot" else ""
     branch_label = f"{branch}, " if branch else ""
 
     cuda_line = f", CUDA {cuda_version}" if cuda_version else ""
@@ -63,7 +63,11 @@ def log_runtime_banner(
         "info",
     )
 
-    if not running_compiled() and not is_git_checkout(project_root()):
+    if (
+        backend_mode != "one_shot"
+        and not running_compiled()
+        and not is_git_checkout(project_root())
+    ):
         log(string("git.checkout_missing"), "warning")
         log(git_checkout_hint(), "warning")
 

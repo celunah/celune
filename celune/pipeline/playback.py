@@ -43,7 +43,6 @@ from .captions import (
     clear_playback_source_status,
     notify_speech_playback_finished,
 )
-from ..analysis import schedule_voice_analysis
 from .buffering import (
     PlaybackContentionMonitor,
     acquire_pipeline,
@@ -982,10 +981,13 @@ def _finalize_playback_idle(
         engine.log(string("pipeline.just_type", choice=choice))
     else:
         if (
-            engine.log_level != "info"
+            getattr(engine, "backend_mode", None) != "one_shot"
+            and engine.log_level != "info"
             and saved_path is not None
             and analysis_audio is not None
         ):
+            from ..analysis import schedule_voice_analysis
+
             engine.log(string("pipeline.analyzing"), loglevel="verbose")
             saved = pathlib.Path(saved_path)
             schedule_voice_analysis(

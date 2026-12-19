@@ -2735,6 +2735,24 @@ class TestPipelineAsync:
         assert engine.cur_state == "idle"
         engine.idle_callback.assert_called_once_with()
 
+    def test_one_shot_playback_skips_voice_analysis_import(self) -> None:
+        """Keep optional analysis dependencies out of one-shot playback."""
+        engine = make_pipeline_engine()
+        engine.backend_mode = "one_shot"
+        engine.log_level = "debug"
+        engine.locked = False
+        engine.cur_state = "speaking"
+
+        with (
+            mock.patch.dict(sys.modules, {"celune.analysis": None}),
+            mock.patch("celune.pipeline.playback.random.random", return_value=0.5),
+        ):
+            playback._finalize_playback_idle(
+                cast(Celune, engine),
+                saved_path="outputs/one-shot.flac",
+                analysis_audio=np.zeros(16, dtype=np.float32),
+            )
+
     def test_finalize_playback_idle_restores_maintained_status(self) -> None:
         """Keep the active agent task status after its speech finishes."""
         engine = make_pipeline_engine()

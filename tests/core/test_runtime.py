@@ -513,6 +513,7 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
 
         with (
             mock.patch("celune.core.voice.play_signal", return_value=False),
+            mock.patch("celune.core.loading.warmup") as warmup,
             mock.patch(
                 "celune.core.loading.lifecycle.start_persona_background_load"
             ) as load_persona,
@@ -529,6 +530,7 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
 
         assert celune.current_voice == "bold"
         assert celune.model_name == "fake/bold"
+        warmup.assert_not_called()
         load_persona.assert_not_called()
         start_discord.assert_not_called()
         start_api.assert_not_called()
