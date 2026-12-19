@@ -1435,7 +1435,10 @@ def finish_tutorial(self) -> None:
     self._tutorial_timers.clear()
     self.celune.is_in_tutorial = False
     self.change_input_state(locked=False)
-    self.change_voice_lock_state(locked=len(self.celune.voices) < 2)
+    self.change_voice_lock_state(
+        locked=len(self.celune.voices) < 2,
+        can_open_menu=True,
+    )
 
 
 def cancel_tutorial(self, stop_audio: bool = True) -> bool:
@@ -1485,7 +1488,10 @@ def cancel_tutorial(self, stop_audio: bool = True) -> bool:
     finally:
         self._suppress_input_change = False
     self.change_input_state(locked=False)
-    self.change_voice_lock_state(locked=len(self.celune.voices) < 2)
+    self.change_voice_lock_state(
+        locked=len(self.celune.voices) < 2,
+        can_open_menu=True,
+    )
 
     return True
 
@@ -1931,7 +1937,10 @@ def tts_idle(self) -> None:
         self.change_voice_lock_state(locked=True)
     else:
         self.change_input_state(locked=False)
-        self.change_voice_lock_state(locked=len(celune.voices) < 2)
+        self.change_voice_lock_state(
+            locked=len(celune.voices) < 2,
+            can_open_menu=True,
+        )
     self.safe_status(_app.string("status.idle"))
     self._schedule_sleep_timer()
 

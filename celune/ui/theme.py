@@ -224,6 +224,12 @@ CELUNE_CSS = """
         background: $background;
     }
 
+    .audition-take {
+        border: round $primary;
+        text-align: center;
+        background: $background;
+    }
+
     #input:focus {
         border: round $foreground;
         background: $background;
@@ -241,6 +247,7 @@ CELUNE_CSS = """
     #style:focus, #style:hover, #style.-active,
     #vc-mode:focus, #vc-mode:hover, #vc-mode.-active,
     #audition-button:focus, #audition-button:hover, #audition-button.-active,
+    .audition-take:focus, .audition-take:hover, .audition-take.-active,
     .audition-action-row Button:focus,
     .audition-action-row Button:hover,
     .audition-action-row Button.-active,
@@ -254,9 +261,13 @@ CELUNE_CSS = """
         tint: transparent;
     }
 
-    Button.-actions-disabled {
+    Button.-actions-disabled, Button.audition-take:disabled {
         text-opacity: 0.6;
         pointer: not-allowed;
+    }
+
+    Button.audition-take.selected {
+        color: $primary;
     }
 
     #logs, #controls, #bottom, #header-container, #caption, #progress-container {

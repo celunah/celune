@@ -577,7 +577,10 @@ def _refresh_pack_state(self) -> None:
         self.style_index = 0
 
     if self.celune_ready:
-        self.change_voice_lock_state(locked=len(voices) < 2)
+        self.change_voice_lock_state(
+            locked=len(voices) < 2,
+            can_open_menu=True,
+        )
 
 
 def _on_agent_task_state_changed(

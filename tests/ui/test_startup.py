@@ -355,7 +355,10 @@ class TestUIStartup:
         assert (ui.celune_styles) == (("balanced", "calm", "spirited"))
         assert (ui.style_index) == (1)
         voice_changed.assert_called_once_with("calm")
-        update_lock.assert_called_once_with(locked=False)
+        update_lock.assert_called_once_with(
+            locked=False,
+            can_open_menu=True,
+        )
         glow._set_color.assert_called_once_with("#d8751c")
 
     def test_settings_menu_explains_every_default_option(self) -> None:

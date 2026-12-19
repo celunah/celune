@@ -100,6 +100,7 @@ def test_audition_screen_returns_to_speech_without_changing_voice() -> None:
                 for label in ("a", "b", "c")
             ]
             assert all(button.disabled for button in take_buttons)
+            assert all(button.styles.text_opacity == 0.6 for button in take_buttons)
             assert all(
                 button.styles.border.top[0] == "round" for button in take_buttons
             )
@@ -155,7 +156,7 @@ def test_audition_screen_returns_to_speech_without_changing_voice() -> None:
             assert str(help_line.render()) == (
                 "F5 Generate ・Space Preview ・F2 Details ・F6 Save Draft ・Esc Return"
             )
-            assert help_line.region.right == 108
+            assert help_line.region.right == 109
             assert help_line.region.bottom == 31
             assert screen.query_one("#audition-preview", CeluneButton).disabled
             assert screen.query_one("#audition-save-draft", CeluneButton).disabled
@@ -261,7 +262,7 @@ def test_audition_layout_remains_usable_at_narrow_terminal_width() -> None:
             assert return_button.region.right <= header_container.region.right
             assert not screen.query("#audition-actions")
             help_line = screen.query_one("#audition-help", Static)
-            assert help_line.region.right == 78
+            assert help_line.region.right == 79
             assert help_line.region.bottom == 23
 
             input_panel.scroll_to(y=input_panel.max_scroll_y, animate=False, force=True)
@@ -274,6 +275,50 @@ def test_audition_layout_remains_usable_at_narrow_terminal_width() -> None:
             assert save_button.disabled
             assert ui.celune is not None
             assert ui.celune.current_voice == "celeste"
+            ui.celune = None
+
+    try:
+        asyncio.run(run())
+    finally:
+        reset_ui_singletons()
+
+
+@pytest.mark.parametrize(
+    "size",
+    ((110, 32), (90, 28), (80, 24), (120, 40)),
+)
+def test_audition_uses_rightmost_cell_and_insets_footer(
+    size: tuple[int, int],
+) -> None:
+    """Keep the takes pane and footer aligned in terminal-cell coordinates."""
+    ui = CeluneUI()
+
+    async def run() -> None:
+        async with ui.run_test(size=size) as pilot:
+            ui.celune = _engine()
+            ui.celune_ready = True
+            await pilot.press("f4")
+            await pilot.pause()
+            screen = cast(AuditionScreen, ui.screen)
+            input_panel = screen.query_one("#audition-input-panel")
+            results_panel = screen.query_one("#audition-results-panel")
+            help_line = screen.query_one("#audition-help")
+            take_buttons = [
+                screen.query_one(f"#audition-take-{label}", CeluneButton)
+                for label in ("a", "b", "c")
+            ]
+
+            assert input_panel.region.width > 0
+            assert results_panel.region.width > 0
+            assert input_panel.region.right <= results_panel.region.x
+            assert results_panel.region.right == size[0] - 1
+            assert help_line.content_region.right == results_panel.region.right - 1
+            assert all(
+                button.region.x == results_panel.content_region.x
+                and button.region.right <= results_panel.content_region.right
+                and button.region.height == 3
+                for button in take_buttons
+            )
             ui.celune = None
 
     try:
@@ -427,11 +472,27 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
                 save_draft,
             )
             take_b = screen.query_one("#audition-take-b", CeluneButton)
-            take_b_border = take_b.styles.border.top[1]
+            normal_color = take_b.styles.color
+            normal_border = take_b.styles.border.top[1]
+            assert not take_b.disabled
             await pilot.click("#audition-take-b")
-            assert screen.focused is take_b
-            assert take_b.styles.border.top[1] != take_b_border
+            assert screen.focused is None
+            assert take_b.styles.color != normal_color
+            assert take_b.styles.border.top[1] != normal_border
             assert take_b.has_class("selected")
+
+            await pilot.hover("#audition-brief")
+            await pilot.pause()
+            selected_border = take_b.styles.border.top[1]
+            screen.set_focus(take_b)
+            await pilot.pause()
+            assert screen.focused is take_b
+            assert take_b.styles.border.top[1] != selected_border
+            screen.set_focus(None)
+            await pilot.hover(take_b)
+            await pilot.pause()
+            assert take_b.is_mouse_over
+            assert take_b.styles.border.top[1] != selected_border
             screen.query_one("#audition-draft-name", Input).value = "Celeste warm"
             await pilot.press("f6")
             for _ in range(20):

@@ -16,6 +16,7 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, Input, Label, ProgressBar, Static, TextArea
 
 from ..i18n import string
+from .app import Button as CeluneStandardButton
 from .buttons import CeluneButton
 
 if TYPE_CHECKING:
@@ -78,7 +79,7 @@ class AuditionScreen(ModalScreen[None]):
     #audition-frame {
         width: 100%;
         height: 100%;
-        padding: 0 2;
+        padding: 0 1 0 2;
         background: $background;
     }
     #audition-header-container {
@@ -151,17 +152,10 @@ class AuditionScreen(ModalScreen[None]):
     #audition-takes-heading {
         margin-bottom: 1;
     }
-    .audition-take {
+    Button.audition-take {
         width: 1fr;
-        height: 3;
+        margin-left: 0;
         margin-bottom: 1;
-        border: round $secondary;
-        background: $surface;
-        color: $foreground;
-    }
-    .audition-take.selected {
-        border: round $primary;
-        color: $primary;
     }
     .audition-take-summary {
         height: 1;
@@ -239,31 +233,16 @@ class AuditionScreen(ModalScreen[None]):
         text-align: center;
         background: $background;
     }
-    .audition-action-row Button:disabled,
-    .audition-take:disabled {
+    .audition-action-row Button:disabled {
         text-opacity: 0.6;
         pointer: not-allowed;
-    }
-    Button.audition-take:disabled {
-        border: round $secondary;
-        background: $surface;
-        color: $foreground;
-    }
-    Button.audition-take:disabled.selected {
-        border: round $primary;
-        color: $primary;
-    }
-    Button.audition-take:focus {
-        border: round $foreground;
-        background: $background;
-        background-tint: transparent;
-        tint: transparent;
     }
     #audition-help {
         dock: bottom;
         width: 1fr;
         height: 1;
         margin-bottom: 1;
+        padding-right: 1;
         color: $secondary;
         text-align: right;
     }
@@ -350,7 +329,7 @@ class AuditionScreen(ModalScreen[None]):
                             string("audition.save_draft"), id="audition-save-draft"
                         )
                     for label in _LABELS:
-                        yield CeluneButton(
+                        yield CeluneStandardButton(
                             string("audition.take_waiting", label=label),
                             id=f"audition-take-{label.lower()}",
                             classes="audition-take",
@@ -750,7 +729,9 @@ class AuditionScreen(ModalScreen[None]):
     def _refresh_takes(self) -> None:
         """Refresh take labels, sample summaries, and selection styling."""
         for index, label in enumerate(_LABELS):
-            button = self.query_one(f"#audition-take-{label.lower()}", CeluneButton)
+            button = self.query_one(
+                f"#audition-take-{label.lower()}", CeluneStandardButton
+            )
             summary = self.query_one(f"#audition-take-summary-{label.lower()}", Static)
             if self._batch is None:
                 button.label = string("audition.take_waiting", label=label)

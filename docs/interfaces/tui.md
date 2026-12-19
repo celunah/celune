@@ -41,7 +41,9 @@ B, or C to select a take. Use **Preview** or `Space` to listen through Celune's
 shared playback path, and use **Details** or `F2` to inspect its seed, model
 revision, license, brief, and script. Enter a draft name, then use **Save Draft**
 or `F6` to persist the selected take and its metadata. The editors keep `Space`
-for typing while focused.
+for typing while focused. A pack with one voice disables voice cycling, but
+holding the voice button still opens the pack selector so you can choose another
+voice pack.
 
 Generation may request model-license consent and download the pinned VoiceDesign
 model. It needs a supported CUDA device and sufficient free VRAM. Previewing,

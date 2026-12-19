@@ -335,6 +335,56 @@ class TestUIRuntime:
 
         asyncio.run(run_focus_test())
 
+    def test_single_voice_cechar_selection_keeps_pack_menu_open(self) -> None:
+        """Allow switching packs while cycling stays locked for a one-voice pack."""
+        from celune import cevoice
+
+        bundle_path = Path("audition.cechar")
+        set_bundle = mock.Mock(return_value=True)
+        set_voice = mock.Mock(return_value=True)
+        fake_celune = SimpleNamespace(
+            backend=SimpleNamespace(singing=False),
+            sleeping=False,
+            set_cevoice_and_wait=set_bundle,
+            set_voice_and_wait=set_voice,
+            voices=("audition",),
+            current_voice="audition",
+        )
+        ui = SimpleNamespace(
+            celune=fake_celune,
+            _voice_menu_paths={"Audition": bundle_path},
+            celune_styles=(),
+            style_index=0,
+            tts_voice_changed=mock.Mock(),
+            change_voice_lock_state=mock.Mock(),
+            safe_log=mock.Mock(),
+        )
+        apply_voice_selection = cast(
+            Callable[[CeluneUI, dict[str, JSONSerializable]], Awaitable[None]],
+            getattr(
+                CeluneUI._apply_voice_selection,
+                "__wrapped__",
+                CeluneUI._apply_voice_selection,
+            ),
+        )
+
+        with mock.patch.object(
+            cevoice, "active_bundle_path", return_value=Path("original.cevoice")
+        ):
+            asyncio.run(
+                apply_voice_selection(
+                    cast(CeluneUI, ui),
+                    {"pack": "Audition", "entry": "audition"},
+                )
+            )
+
+        set_bundle.assert_called_once_with(bundle_path)
+        set_voice.assert_called_once_with("audition")
+        ui.change_voice_lock_state.assert_called_once_with(
+            locked=True,
+            can_open_menu=True,
+        )
+
     def test_voice_selection_wakes_sleeping_celune_before_loading_voice(self) -> None:
         """Verify choosing a voice from sleep wakes Celune before switching voices."""
         bundle_path = Path("voice.cevoice")

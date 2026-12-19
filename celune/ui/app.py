@@ -1919,7 +1919,10 @@ class CeluneUI(
                 )
                 self.safe_progress(1, 1)
                 self.change_input_state(locked=False)
-                self.change_voice_lock_state(locked=len(self.celune.voices) < 2)
+                self.change_voice_lock_state(
+                    locked=len(self.celune.voices) < 2,
+                    can_open_menu=True,
+                )
                 self.safe_log(string("ui.tutorial_prompt", app_name=APP_NAME))
                 self._schedule_sleep_timer()
                 self._set_terminal_status("ready", string("osc.action_idle"))
@@ -2084,7 +2087,10 @@ class CeluneUI(
             else:
                 self.style_index = self.celune_styles.index(entry)
                 self.tts_voice_changed(entry)
-                self.change_voice_lock_state(locked=len(self.celune_styles) < 2)
+                self.change_voice_lock_state(
+                    locked=len(self.celune_styles) < 2,
+                    can_open_menu=True,
+                )
         except Exception as error:
             self.safe_log(
                 format_error_message(
