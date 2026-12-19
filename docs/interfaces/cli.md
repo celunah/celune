@@ -57,13 +57,15 @@ echo '{"pack":"poc2","voice":"balanced","text":"Text goes here."}' | celune
 
 The request's `pack` overrides `voice_bundle` for that run, and `voice` must
 name an available voice in the selected pack. Output files are not saved. This
-mode requires a working local output device, waits for the utterance to finish
+mode loads its TTS backend into the core-owned ephemeral middle slot with
+`say` routing enabled, then clears it when the one-shot runtime closes. It
+requires a working local output device, waits for the utterance to finish
 playing, and reports device or playback errors as failures. Unlike interactive
-startup, it skips the separate model warm-up inference, so the piped request is
-the first synthesis. Runtime validation, model loading, and playback pipeline
-setup still run. It does not start the TUI, glows, Persona, the normalizer,
-captions, API, extensions, readiness cues, or Discord presence. Diagnostics are
-written to standard error.
+startup, it skips the separate
+model warm-up inference, so the piped request is the first synthesis. Runtime
+validation, model loading, and playback pipeline setup still run. It does not
+start the TUI, glows, Persona, the normalizer, captions, API, extensions,
+readiness cues, or Discord presence. Diagnostics are written to standard error.
 
 ## Lifecycle control
 

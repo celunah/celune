@@ -4,17 +4,26 @@
 from __future__ import annotations
 
 import threading
-from typing import Union, Literal, Optional
 from dataclasses import dataclass
+from typing import Union, Literal, Optional
 
 from .protocol import CEDTS_VERSION, SUPPORTED_CEDTS_VERSIONS
 from ..backends.vc.base import CeluneVCBackend
 from ..backends.tts.base import CeluneBackend
 
-__all__ = ["BackendSlot", "BackendSlotKind", "BackendSlotName", "VBackendPipe"]
+__all__ = [
+    "BackendOperation",
+    "BackendPipeSlotName",
+    "BackendSlot",
+    "BackendSlotKind",
+    "BackendSlotName",
+    "VBackendPipe",
+]
 
 BackendSlotName = Literal["left", "right"]
+BackendPipeSlotName = Literal["left", "middle", "right"]
 BackendSlotKind = Literal["tts", "vc", "singing"]
+BackendOperation = Literal["say", "sing", "convert"]
 SlotBackend = Union[CeluneBackend, CeluneVCBackend]
 
 
@@ -22,17 +31,19 @@ SlotBackend = Union[CeluneBackend, CeluneVCBackend]
 class BackendSlot:
     """One loaded backend assigned to a V-pipe slot."""
 
-    name: BackendSlotName
+    name: BackendPipeSlotName
     kind: BackendSlotKind
     backend: SlotBackend
+    operations: tuple[BackendOperation, ...] = ()
 
 
 class VBackendPipe:
-    """Synchronize slot changes and enforce left/right backend roles."""
+    """Synchronize persistent slots and the core-owned ephemeral middle slot."""
 
     def __init__(self) -> None:
         """Create an empty, thread-safe V-pipe."""
         self._left: Optional[BackendSlot] = None
+        self._middle: Optional[BackendSlot] = None
         self._right: Optional[BackendSlot] = None
         self._lock = threading.RLock()
 
@@ -41,6 +52,12 @@ class VBackendPipe:
         """Return the currently loaded left-slot backend."""
         with self._lock:
             return self._left
+
+    @property
+    def middle(self) -> Optional[BackendSlot]:
+        """Return the ephemeral backend assigned to the middle slot."""
+        with self._lock:
+            return self._middle
 
     @property
     def right(self) -> Optional[BackendSlot]:
@@ -60,44 +77,63 @@ class VBackendPipe:
 
     @property
     def speech_available(self) -> bool:
-        """Return whether the loaded left slot can synthesize speech."""
+        """Return whether an assigned TTS backend can synthesize speech."""
         with self._lock:
-            return self._left is not None and self._left.kind == "tts"
+            return (
+                self._left is not None and self._left.kind == "tts"
+            ) or self._middle_can_route("say")
 
     @property
     def singing_available(self) -> bool:
-        """Return whether the loaded right slot can sing."""
+        """Return whether an assigned singing backend can sing CESN."""
         with self._lock:
-            return self.right_enabled
+            return self.right_enabled or self._middle_can_route("sing")
 
     @property
     def safe(self) -> bool:
         """Return whether at least one transport-compatible slot is loaded."""
         with self._lock:
-            return self._left is not None or self.right_enabled
+            return (
+                self._left is not None or self._middle_supported() or self.right_enabled
+            )
 
     def validate_assignment(
         self,
-        name: BackendSlotName,
+        name: BackendPipeSlotName,
         kind: BackendSlotKind,
         backend: SlotBackend,
+        operations: tuple[BackendOperation, ...] = (),
     ) -> None:
-        """Validate slot role and the worker transport version it requires."""
-        if name == "left":
-            is_tts = (
-                kind == "tts"
-                and isinstance(backend, CeluneBackend)
-                and not backend.singing
-            )
-            is_vc = kind == "vc" and isinstance(backend, CeluneVCBackend)
-            if not (is_tts or is_vc):
-                raise ValueError("left slot accepts TTS or VC backends only")
-        elif (
-            kind != "singing"
-            or not isinstance(backend, CeluneBackend)
-            or not backend.singing
-        ):
+        """Validate slot role, operation routing, and worker transport version."""
+        is_tts = (
+            kind == "tts" and isinstance(backend, CeluneBackend) and not backend.singing
+        )
+        is_vc = kind == "vc" and isinstance(backend, CeluneVCBackend)
+        is_singing = (
+            kind == "singing" and isinstance(backend, CeluneBackend) and backend.singing
+        )
+        if name == "left" and not (is_tts or is_vc):
+            raise ValueError("left slot accepts TTS or VC backends only")
+        if name == "right" and not is_singing:
             raise ValueError("right slot accepts singing backends only")
+        if name == "middle" and not (is_tts or is_vc or is_singing):
+            raise ValueError("middle slot accepts TTS, VC, or singing backends only")
+        if name != "middle" and operations:
+            raise ValueError(
+                "operation routing is only configurable for the middle slot"
+            )
+
+        expected_operation: Optional[BackendOperation] = None
+        if is_tts:
+            expected_operation = "say"
+        elif is_vc:
+            expected_operation = "convert"
+        elif is_singing:
+            expected_operation = "sing"
+        if name == "middle" and any(
+            operation != expected_operation for operation in operations
+        ):
+            raise ValueError("middle slot operation does not match its backend role")
 
         worker_version = _backend_worker_version(backend)
         if worker_version not in SUPPORTED_CEDTS_VERSIONS:
@@ -107,42 +143,68 @@ class VBackendPipe:
 
     def assign(
         self,
-        name: BackendSlotName,
+        name: BackendPipeSlotName,
         kind: BackendSlotKind,
         backend: SlotBackend,
+        operations: tuple[BackendOperation, ...] = (),
     ) -> None:
-        """Assign a loaded backend after validating its slot role and worker."""
-        self.validate_assignment(name, kind, backend)
-        slot = BackendSlot(name, kind, backend)
+        """Assign a backend with an optional middle-slot operation allow-list."""
+        self.validate_assignment(name, kind, backend, operations)
+        slot = BackendSlot(name, kind, backend, operations)
         with self._lock:
             if name == "left":
                 self._left = slot
+            elif name == "middle":
+                self._middle = slot
             else:
                 self._right = slot
 
-    def clear(self, name: BackendSlotName) -> None:
+    def clear(self, name: BackendPipeSlotName) -> None:
         """Remove a backend from one slot."""
         with self._lock:
             if name == "left":
                 self._left = None
+            elif name == "middle":
+                self._middle = None
             else:
                 self._right = None
 
-    def resolve(
-        self,
-        operation: Literal["say", "sing", "convert"],
-    ) -> Optional[BackendSlot]:
-        """Resolve a core operation to its committed V-pipe slot."""
+    def resolve(self, operation: BackendOperation) -> Optional[BackendSlot]:
+        """Resolve an operation to its persistent slot or explicit middle fallback."""
         with self._lock:
             if operation == "sing":
-                return self._right if self.right_enabled else None
+                if self.right_enabled:
+                    return self._right
+                return self._middle if self._middle_can_route("sing") else None
             if operation == "convert":
-                return (
-                    self._left
-                    if self._left is not None and self._left.kind == "vc"
-                    else None
-                )
-            return self._left if self.speech_available else None
+                if self._left is not None and self._left.kind == "vc":
+                    return self._left
+                return self._middle if self._middle_can_route("convert") else None
+            if self._left is not None and self._left.kind == "tts":
+                return self._left
+            return self._middle if self._middle_can_route("say") else None
+
+    def _middle_can_route(self, operation: BackendOperation) -> bool:
+        """Return whether the middle slot explicitly permits an operation."""
+        middle = self._middle
+        if middle is None or operation not in middle.operations:
+            return False
+        if operation == "say":
+            return middle.kind == "tts"
+        if operation == "convert":
+            return middle.kind == "vc"
+        return (
+            middle.kind == "singing"
+            and _supports_unified_vpipe(middle.backend)
+            and not (self._left is not None and self._left.kind == "vc")
+        )
+
+    def _middle_supported(self) -> bool:
+        """Return whether the middle slot explicitly permits a valid operation."""
+        middle = self._middle
+        return middle is not None and any(
+            self._middle_can_route(operation) for operation in middle.operations
+        )
 
 
 def _backend_worker_version(backend: SlotBackend) -> Optional[tuple[int, int]]:

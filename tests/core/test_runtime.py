@@ -508,6 +508,7 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
             request,
             {"vram": "low", "use_normalizer": True, "captions": True},
         )
+        celune.backend_pipe.clear("left")
         celune.backend_mode = "one_shot"
         celune.config["_one_shot_voice"] = "bold"
 
@@ -530,12 +531,23 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
 
         assert celune.current_voice == "bold"
         assert celune.model_name == "fake/bold"
+        assert celune.backend_pipe.left is None
+        middle_slot = celune.backend_pipe.middle
+        assert middle_slot is not None
+        assert middle_slot.kind == "tts"
+        assert middle_slot.backend is celune.backend
+        assert middle_slot.operations == ("say",)
+        routed_speech = celune.backend_pipe.resolve("say")
+        assert routed_speech is middle_slot
         warmup.assert_not_called()
         load_persona.assert_not_called()
         start_discord.assert_not_called()
         start_api.assert_not_called()
         preload_captions.assert_not_called()
         load_normalizer.assert_not_called()
+
+        celune.close()
+        assert celune.backend_pipe.middle is None
 
     def test_load_seeds_historical_generated_speech_seconds_from_outputs(
         self, request: pytest.FixtureRequest

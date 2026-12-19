@@ -99,12 +99,17 @@ warning, but the tested score-generation path succeeds.
 
 ## Runtime slots
 
-`CeluneBackendState` owns the left and right backend candidates and one
-`VBackendPipe` registry. The left slot accepts an initialized TTS or VC runtime.
-The right slot accepts an initialized singing TTS runtime only. Startup loads
-and warms each eligible runtime independently, then publishes it to the pipe.
-A failed slot is disposed without invalidating another loaded slot. Startup is
-fatal only when no supported runtime slot is available.
+`CeluneBackendState` owns the persistent left and right backend candidates and
+one `VBackendPipe` registry. The left slot accepts an initialized TTS or VC
+runtime. The right slot accepts an initialized singing TTS runtime only. The
+core-owned middle slot accepts any supported TTS, VC, or singing runtime
+for an ephemeral job and is not exposed through the public slot controls.
+Operation routing is opt-in for this slot, so bookkeeping-only or
+voice-design-only workers cannot become ordinary speech fallbacks by being
+registered. Startup loads and warms each eligible runtime independently, then
+publishes it to the pipe. A failed slot is disposed without invalidating
+another loaded slot. Startup is fatal only when no supported runtime slot is
+available.
 
 VC occupies the left slot and masks, but does not erase, a singer assigned to
 the right. Clearing or replacing left VC can make that singer available again.
@@ -119,12 +124,31 @@ selected for the left. Selecting both forms is rejected as ambiguous. The
 configuration contract is documented in
 [Configuration](../user-guide/configuration.md#tts-vc-and-singing-slots).
 
-Core operations always route by role: `say` selects left TTS and `sing`
-selects the right singer. The negotiated worker version constrains slot
-assignment instead of changing public operation routing: legacy 1.x workers
-can serve only the left slot, while the right slot requires a CEDTS 2.0 worker.
-In-process backends have no worker connection and use the current runtime
-contract. Both public methods remain present when an operation is unavailable.
+Core operations route by role: `say` prefers left TTS, `sing` prefers the
+right singer, and `convert` prefers left VC. If the matching persistent slot is
+empty, an operation may resolve a compatible middle-slot backend only when
+that operation is explicitly enabled for the slot. One-shot CLI assigns its
+TTS runtime to the middle slot with `say` enabled and clears it during shutdown.
+Audition reserves the slot for its voice-design proxy without enabling an
+operation, then releases it when the worker lease closes. The negotiated worker
+version constrains slot assignment instead of changing
+public operation routing: legacy 1.x workers can serve left or middle TTS/VC,
+while singing requires a CEDTS 2.0 worker. In-process backends have no worker
+connection and use the current runtime contract. Public speech methods remain
+present when an operation is unavailable.
+
+`VBackendPipe.assign(name, kind, backend, operations=()) -> None` validates
+and publishes a backend. The optional `operations` tuple is configurable only
+for the middle slot. An empty tuple keeps the backend registered for
+bookkeeping only. The operation allow-list must match the backend role: TTS
+may enable `say`, VC may enable `convert`, and singing may enable `sing`. For
+example:
+
+```python
+pipe.assign("middle", "tts", backend, operations=("say",))
+```
+
+A mismatched operation or unsupported worker version raises `ValueError`.
 See the [Python API](../reference/public-api.md#speech-and-persona) for call
 signatures and the [CEDTS transport contract](../formats/cedts.md) for
 per-worker version negotiation and compatibility.

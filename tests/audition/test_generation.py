@@ -2,7 +2,7 @@
 """Tests for isolated Audition voice-design orchestration."""
 
 from unittest import mock
-from typing import Optional
+from typing import Optional, cast
 from collections.abc import Iterator
 
 import numpy as np
@@ -14,13 +14,18 @@ from celune.audition.types import (
     VoiceDesignSettings,
 )
 from celune.typing.aliases import LogLevel
-from tests.support import mock_qwen3_backend
+from tests.support import FakeBackend, mock_qwen3_backend
 from celune.typing.worker import WorkerValue
 from celune.registry import get_model_metadata
 from celune.cedts.remote import RemoteModelHandle
+from celune.cedts.vpipe import VBackendPipe
 from celune.typing.common import JSONSerializable
 from celune.backends.environment import BACKEND_MANIFESTS
-from celune.audition.generation import VoiceDesignGenerator
+from celune.audition.generation import (
+    VoiceDesignGenerator,
+    _VoiceDesignWorker,
+    _WorkerLease,
+)
 from celune.typing.backends import BackendArgumentValue, BackendGeneration
 
 
@@ -159,6 +164,53 @@ def test_generation_creates_three_seeded_takes_and_releases_worker() -> None:
     assert all(call["instruct"] == "A clear, calm voice." for call in worker.calls)
     assert all(call["language"] == "English" for call in worker.calls)
     assert all(call["max_new_tokens"] == 256 for call in worker.calls)
+
+
+class FakeVoiceDesignProxy(FakeBackend):
+    """Backend-shaped stand-in for Audition's design-only remote proxy."""
+
+    voice_design_only = True
+
+    def __init__(self) -> None:
+        """Initialize a current-version fake worker connection."""
+        super().__init__()
+        self.worker_running = True
+        self.close_count = 0
+        self.abort_count = 0
+
+    def close(self) -> None:
+        """Record graceful worker shutdown."""
+        self.close_count += 1
+        self.worker_running = False
+
+    def abort(self) -> None:
+        """Record forced worker shutdown."""
+        self.abort_count += 1
+        self.worker_running = False
+
+
+def test_voice_design_worker_lease_reserves_unrouted_middle_slot() -> None:
+    """Track the proxy for its lease without routing it through ordinary say."""
+    pipe = VBackendPipe()
+    worker = FakeVoiceDesignProxy()
+    lease = _WorkerLease(cast(_VoiceDesignWorker, worker), _discard_log, pipe)
+
+    lease.register_middle_slot()
+
+    middle_slot = pipe.middle
+    assert middle_slot is not None
+    assert middle_slot.backend is worker
+    assert middle_slot.operations == ()
+    assert not pipe.speech_available
+    assert not pipe.safe
+    assert pipe.resolve("say") is None
+
+    lease.close()
+
+    assert worker.close_count == 1
+    assert worker.abort_count == 0
+    assert pipe.middle is None
+    assert pipe.resolve("say") is None
 
 
 def test_low_vram_tier_fails_before_worker_creation() -> None:

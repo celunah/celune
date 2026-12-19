@@ -1407,10 +1407,19 @@ def _unload_runtime_state_impl(
     if self.right_backend is not None and self.right_backend is not self.backend:
         teardown_backend(self.right_backend)
 
+    middle_slot = self.backend_pipe.middle
+    if middle_slot is not None and all(
+        middle_slot.backend is not backend
+        for backend in (self.backend, self.right_backend, self.vc_backend)
+    ):
+        teardown_backend(middle_slot.backend)
+
     if close_backends or self.exit_requested:
         left_slot = self.backend_pipe.left
         if left_slot is not None and left_slot.kind == "tts":
             self.backend_pipe.clear("left")
+        if self.backend_pipe.middle is not None:
+            self.backend_pipe.clear("middle")
         if self.backend_pipe.right is not None:
             self.backend_pipe.clear("right")
 

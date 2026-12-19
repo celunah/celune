@@ -14,6 +14,7 @@ from textual.widgets import Input, Label, Static, TextArea
 
 from celune.celune import Celune
 from celune.ui.app import CeluneUI
+from celune.cedts.vpipe import VBackendPipe
 from celune.audition.types import (
     VoiceDesignBatch,
     VoiceDesignProgress,
@@ -34,6 +35,7 @@ def _engine() -> Celune:
         mode="agent",
         config={"vram": "high"},
         tts_backend="qwen3",
+        backend_pipe=VBackendPipe(),
         current_voice="celeste",
         locked=False,
         playback_done=threading.Event(),
@@ -332,6 +334,7 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
 ) -> None:
     """Collect inputs and update the take cards from a background result."""
     generated_request: Optional[VoiceDesignRequest] = None
+    received_backend_pipe: Optional[VBackendPipe] = None
     generated = threading.Event()
     saved_drafts: list[tuple[VoiceDesignBatch, int, str]] = []
 
@@ -344,10 +347,14 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
             log: LogCallback,
             *,
             startup_progress_callback: Optional[Callable[[str], None]] = None,
+            backend_pipe: Optional[VBackendPipe] = None,
         ) -> None:
+            nonlocal received_backend_pipe
             self.config = config
             self.log = log
             self.startup_progress_callback = startup_progress_callback
+            self.backend_pipe = backend_pipe
+            received_backend_pipe = backend_pipe
 
         def generate(
             self,
@@ -396,6 +403,8 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
 
             assert generated.is_set()
             assert generated_request is not None
+            assert ui.celune is not None
+            assert received_backend_pipe is ui.celune.backend_pipe
             assert (
                 generated_request.brief == "A clear, calm voice with measured pacing."
             )

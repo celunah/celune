@@ -51,6 +51,76 @@ def test_empty_left_with_singing_right_is_safe_but_cannot_speak() -> None:
     assert singing.backend is singer
 
 
+def test_middle_slot_accepts_and_routes_tts_vc_and_singing_backends() -> None:
+    """Route any supported backend role through the ephemeral middle slot."""
+    pipe = VBackendPipe()
+
+    tts = FakeBackend()
+    pipe.assign("middle", "tts", tts, operations=("say",))
+    assert pipe.safe
+    assert pipe.speech_available
+    speech = pipe.resolve("say")
+    assert speech is not None
+    assert speech.backend is tts
+
+    vc = FakeVCBackend(log=lambda _message, _severity="info": None)
+    pipe.assign("middle", "vc", vc, operations=("convert",))
+    conversion = pipe.resolve("convert")
+    assert conversion is not None
+    assert conversion.backend is vc
+
+    singer = FakeBackend(singing=True)
+    pipe.assign("middle", "singing", singer, operations=("sing",))
+    assert pipe.singing_available
+    singing = pipe.resolve("sing")
+    assert singing is not None
+    assert singing.backend is singer
+
+    pipe.clear("middle")
+    assert pipe.middle is None
+    assert not pipe.safe
+
+
+def test_middle_slot_defaults_to_bookkeeping_only() -> None:
+    """Do not route a middle backend unless its operation is explicitly enabled."""
+    pipe = VBackendPipe()
+    backend = FakeBackend()
+    pipe.assign("middle", "tts", backend)
+
+    with pytest.raises(ValueError, match="does not match its backend role"):
+        pipe.assign("middle", "tts", backend, operations=("sing",))
+
+    assert pipe.middle is not None
+    assert not pipe.speech_available
+    assert not pipe.safe
+    assert pipe.resolve("say") is None
+
+
+def test_middle_singing_fallback_requires_cedts_2_worker() -> None:
+    """Do not route a middle singer through an unsupported worker version."""
+    pipe = VBackendPipe()
+    singer = LegacyWorkerBackend(singing=True)
+    pipe.assign("middle", "singing", singer, operations=("sing",))
+
+    assert not pipe.singing_available
+    assert not pipe.safe
+    assert pipe.resolve("sing") is None
+
+
+def test_middle_slot_is_a_fallback_to_persistent_operation_slots() -> None:
+    """Prefer persistent roles when both they and the middle slot can serve."""
+    pipe = VBackendPipe()
+    middle_tts = FakeBackend()
+    left_tts = FakeBackend()
+    pipe.assign("middle", "tts", middle_tts, operations=("say",))
+    pipe.assign("left", "tts", left_tts)
+
+    speech = pipe.resolve("say")
+
+    assert speech is not None
+    assert speech.backend is left_tts
+
+
 def test_legacy_worker_is_left_only_and_core_routing_is_version_independent() -> None:
     """Use legacy workers on the left while core operations select their slots."""
     pipe = VBackendPipe()

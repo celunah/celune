@@ -445,6 +445,7 @@ class AuditionScreen(ModalScreen[None]):
             engine.config,
             self._ui.safe_log,
             startup_progress_callback=self._startup_progress,
+            backend_pipe=engine.backend_pipe,
         )
         self._set_generation_running(True)
         self._set_status(string("audition.status_starting"))

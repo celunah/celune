@@ -386,7 +386,15 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
 
     if left_model_loaded:
         if self.backend_mode == "one_shot" or warmup(self, fatal_on_failure=False):
-            self.backend_pipe.assign("left", "tts", self.backend)
+            if self.backend_mode == "one_shot":
+                self.backend_pipe.assign(
+                    "middle",
+                    "tts",
+                    self.backend,
+                    operations=("say",),
+                )
+            else:
+                self.backend_pipe.assign("left", "tts", self.backend)
             self.backend.bind_fatal(self.fatal)
         else:
             slot_failure = self._last_warmup_error or BackendError("TTS warmup failed")
