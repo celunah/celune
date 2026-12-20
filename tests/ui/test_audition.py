@@ -279,6 +279,16 @@ def test_audition_fields_share_focus_and_actions_reset_after_pointer_leaves() ->
             assert all(border == focused_borders[0] for border in focused_borders)
             assert focused_borders[0] != base_border
 
+            for field in fields[:2]:
+                await pilot.click(field)
+                await pilot.pause()
+                await pilot.click(fields[2])
+                await pilot.pause()
+                cursor_line = field.get_component_rich_style(
+                    "text-area--cursor-line", partial=True
+                )
+                assert cursor_line.bgcolor is None
+
             action_buttons = tuple(
                 screen.query_one(f"#{button_id}", CeluneButton)
                 for button_id in (

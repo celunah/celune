@@ -170,6 +170,10 @@ class AuditionScreen(ModalScreen[None]):
         background-tint: transparent;
         tint: transparent;
     }
+    #audition-brief .text-area--cursor-line,
+    #audition-script .text-area--cursor-line {
+        background: transparent;
+    }
     #audition-brief .text-area--placeholder,
     #audition-script .text-area--placeholder,
     #audition-draft-name .input--placeholder,
