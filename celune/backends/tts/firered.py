@@ -34,10 +34,13 @@ from ...registry.tts import (
     TTS_DEFAULT_VOICE,
 )
 from .base import (
+    _pop_backend_float,
+    _pop_backend_integer,
+    _pop_backend_string,
     CeluneBackend,
-    to_numpy_audio,
-    local_hf_offline_mode,
     cached_hf_snapshot_path,
+    local_hf_offline_mode,
+    to_numpy_audio,
 )
 from ...paths import (
     runtime_data_dir,
@@ -1125,20 +1128,26 @@ class FireRedTTS3(CeluneBackend[FireRedModel]):
         reference_text = loader.bundle.voices[voice].get("reference_text")
         if not isinstance(reference_text, str) or not reference_text.strip():
             raise ValueError(f"unknown voice: {voice}")
-        language = self.resolve_generation_language(kwargs.pop("language", None))
-        chunk_size = max(1, int(kwargs.pop("chunk_size", 1)))
+        language = self.resolve_generation_language(
+            _pop_backend_string(kwargs, "language")
+        )
+        chunk_size = max(1, _pop_backend_integer(kwargs, "chunk_size", 1))
         kwargs.pop("instruct", None)
         kwargs.pop("temperature", None)
         kwargs.pop("top_k", None)
         kwargs.pop("top_p", None)
         kwargs.pop("repetition_penalty", None)
-        stop_threshold = float(kwargs.pop("stop_threshold", 0.5))
-        n_timesteps = int(kwargs.pop("n_timesteps", 10))
-        inference_cfg = float(kwargs.pop("inference_cfg", 2.0))
+        stop_threshold = _pop_backend_float(kwargs, "stop_threshold", 0.5)
+        n_timesteps = _pop_backend_integer(kwargs, "n_timesteps", 10)
+        inference_cfg = _pop_backend_float(kwargs, "inference_cfg", 2.0)
 
         self._apply_seed()
         seed_value = kwargs.pop("seed", self.current_seed)
-        seed = cast(Optional[int], seed_value)
+        if seed_value is not None and (
+            not isinstance(seed_value, int) or isinstance(seed_value, bool)
+        ):
+            raise TypeError("Error: seed must be an integer")
+        seed = seed_value
         chunks_per_batch = chunk_size
         pending_audio: Optional[AudioChunk] = None
         pending_steps = 0

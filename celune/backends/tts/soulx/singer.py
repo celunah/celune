@@ -504,63 +504,66 @@ def _score_to_dict(section: _ScoreSection) -> JSON:
         "language": section.language,
         "singer_path": section.singer_path,
         "display_text": section.display_text,
-        "events": [
-            {
-                "pitch": event.pitch,
-                "duration": [
-                    event.duration_numerator,
-                    event.duration_denominator,
-                ],
-                "rest": event.rest,
-                "time_signature": [
-                    event.time_signature.unit,
-                    event.time_signature.measure,
-                ],
-                **(
-                    {
-                        "start_beats": [
-                            event.start_beats.numerator,
-                            event.start_beats.denominator,
-                        ],
-                        "measure_index": event.measure_index,
-                        "beat_offset": [
-                            event.beat_offset.numerator,
-                            event.beat_offset.denominator,
-                        ],
-                    }
-                    if event.start_beats is not None
-                    and event.measure_index is not None
-                    and event.beat_offset is not None
-                    else {}
-                ),
-                **({"ipa": event.ipa} if event.ipa is not None else {}),
-                "slur_from_previous": event.slur_from_previous,
-                "tie_from_previous": event.tie_from_previous,
-                **(
-                    {
-                        "vibrato": {
-                            "delay_note_type": event.vibrato.delay_note_type,
-                            "speed_hz": event.vibrato.speed_hz,
-                            "cents": event.vibrato.cents,
+        "events": cast(
+            JSONSerializable,
+            [
+                {
+                    "pitch": event.pitch,
+                    "duration": [
+                        event.duration_numerator,
+                        event.duration_denominator,
+                    ],
+                    "rest": event.rest,
+                    "time_signature": [
+                        event.time_signature.unit,
+                        event.time_signature.measure,
+                    ],
+                    **(
+                        {
+                            "start_beats": [
+                                event.start_beats.numerator,
+                                event.start_beats.denominator,
+                            ],
+                            "measure_index": event.measure_index,
+                            "beat_offset": [
+                                event.beat_offset.numerator,
+                                event.beat_offset.denominator,
+                            ],
                         }
-                    }
-                    if event.vibrato is not None
-                    else {}
-                ),
-                **(
-                    {
-                        "note_source_start": event.note_source_start,
-                        "note_source_end": event.note_source_end,
-                        "ipa_source_start": event.ipa_source_start,
-                        "ipa_source_end": event.ipa_source_end,
-                    }
-                    if event.ipa_source_start is not None
-                    and event.ipa_source_end is not None
-                    else {}
-                ),
-            }
-            for event in section.events
-        ],
+                        if event.start_beats is not None
+                        and event.measure_index is not None
+                        and event.beat_offset is not None
+                        else {}
+                    ),
+                    **({"ipa": event.ipa} if event.ipa is not None else {}),
+                    "slur_from_previous": event.slur_from_previous,
+                    "tie_from_previous": event.tie_from_previous,
+                    **(
+                        {
+                            "vibrato": {
+                                "delay_note_type": event.vibrato.delay_note_type,
+                                "speed_hz": event.vibrato.speed_hz,
+                                "cents": event.vibrato.cents,
+                            }
+                        }
+                        if event.vibrato is not None
+                        else {}
+                    ),
+                    **(
+                        {
+                            "note_source_start": event.note_source_start,
+                            "note_source_end": event.note_source_end,
+                            "ipa_source_start": event.ipa_source_start,
+                            "ipa_source_end": event.ipa_source_end,
+                        }
+                        if event.ipa_source_start is not None
+                        and event.ipa_source_end is not None
+                        else {}
+                    ),
+                }
+                for event in section.events
+            ],
+        ),
     }
 
 
@@ -570,19 +573,23 @@ def _decode_fraction_pair(
     """Decode a non-negative fraction from the internal score payload."""
     if value is None:
         return None
-    if (
-        not isinstance(value, list)
-        or len(value) != 2
-        or not all(
-            isinstance(part, int) and not isinstance(part, bool) for part in value
+    if not isinstance(value, list) or len(value) != 2:
+        raise CESNBackendFormatError(
+            f"prepared CESN event has an invalid {field_name} fraction"
         )
-        or value[0] < 0
-        or value[1] < 1
+    numerator, denominator = value
+    if (
+        not isinstance(numerator, int)
+        or isinstance(numerator, bool)
+        or numerator < 0
+        or not isinstance(denominator, int)
+        or isinstance(denominator, bool)
+        or denominator < 1
     ):
         raise CESNBackendFormatError(
             f"prepared CESN event has an invalid {field_name} fraction"
         )
-    return Fraction(value[0], value[1])
+    return Fraction(numerator, denominator)
 
 
 def _validate_score_timeline(events: tuple[_ScoreEvent, ...]) -> None:

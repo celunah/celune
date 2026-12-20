@@ -23,7 +23,12 @@ from ...cevoice import CEVoiceLoader, default_loader
 from ...typing.aliases import AudioChunk, AudioChunks, RuntimeValue
 from ...typing.common import JSON
 from ...registry.consent import require_model_consent
-from .base import CeluneBackend, cached_hf_snapshot_path
+from .base import (
+    _pop_backend_integer,
+    _pop_backend_string,
+    CeluneBackend,
+    cached_hf_snapshot_path,
+)
 from ...registry.audio.cpp import audio_cpp_model_artifact
 from ...typing.backends import (
     BackendArgumentValue,
@@ -543,14 +548,16 @@ class Mini(CeluneBackend[Union[TTSModel, AudioCppRuntime]]):
             yield from self._generate_audio_cpp_stream(model, kwargs)
             return
 
-        text = kwargs.pop("text", None)
-        if not text:
+        text = _pop_backend_string(kwargs, "text")
+        if text is None or not text.strip():
             raise ValueError("expected text to say")
 
-        voice = kwargs.pop("voice", self.default_voice)
+        voice = _pop_backend_string(kwargs, "voice", self.default_voice)
+        if voice is None:
+            raise ValueError("expected a voice")
         kwargs.pop("instruct", None)
         kwargs.pop("language", None)
-        chunk_size = kwargs.pop("chunk_size", 1)
+        chunk_size = _pop_backend_integer(kwargs, "chunk_size", 1)
 
         self._apply_seed()
         mini_model = cast(MiniModel, model)

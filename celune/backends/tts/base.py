@@ -48,6 +48,54 @@ _MAX_REFERENCE_SECONDS = 10.0
 _RUNTIME_PRIMITIVE_TYPES = (str, bytes, bytearray, int, float, bool, type(None))
 
 
+def _pop_backend_string(
+    arguments: dict[str, BackendArgumentValue],
+    name: str,
+    default: Optional[str] = None,
+) -> Optional[str]:
+    """Pop one optional string after validating its backend argument type."""
+    value = arguments.pop(name, default)
+    if value is not None and not isinstance(value, str):
+        raise TypeError(f"Error: {name} must be a string")
+    return value
+
+
+def _pop_backend_integer(
+    arguments: dict[str, BackendArgumentValue], name: str, default: int
+) -> int:
+    """Pop one integer while preserving the previous numeric-string conversion."""
+    value = arguments.pop(name, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise TypeError(f"Error: {name} must be an integer")
+    try:
+        return int(value)
+    except (OverflowError, ValueError) as error:
+        raise TypeError(f"Error: {name} must be an integer") from error
+
+
+def _pop_backend_float(
+    arguments: dict[str, BackendArgumentValue], name: str, default: float
+) -> float:
+    """Pop one numeric backend argument as a float."""
+    value = arguments.pop(name, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise TypeError(f"Error: {name} must be a number")
+    try:
+        return float(value)
+    except (OverflowError, ValueError) as error:
+        raise TypeError(f"Error: {name} must be a number") from error
+
+
+def _pop_backend_boolean(
+    arguments: dict[str, BackendArgumentValue], name: str, default: bool
+) -> bool:
+    """Pop one boolean backend argument without truthiness coercion."""
+    value = arguments.pop(name, default)
+    if not isinstance(value, bool):
+        raise TypeError(f"Error: {name} must be a boolean")
+    return value
+
+
 def to_numpy_audio(chunk: Union[torch.Tensor, np.ndarray]) -> AudioChunk:
     """Convert one streamed tensor or array to normalized one-dimensional audio."""
     if isinstance(chunk, torch.Tensor):

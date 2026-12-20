@@ -31,9 +31,12 @@ from ....typing.backends import (
 from ....registry.tts import TTS_DEFAULT_VOICE, DOTS_TTS_VOICE_MODELS
 from ....paths import huggingface_progress, huggingface_hub_cache_dir
 from ..base import (
+    _pop_backend_boolean,
+    _pop_backend_integer,
+    _pop_backend_string,
     CeluneBackend,
-    local_hf_offline_mode,
     cached_hf_snapshot_path,
+    local_hf_offline_mode,
 )
 from ..base import (
     to_numpy_audio as normalize_streamed_audio,
@@ -259,16 +262,18 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
             Union[DotsTtsRuntime, AudioCppRuntime]: The loaded native or GGUF runtime.
         """
         metadata = require_model_consent(model_id)
+        precision = _pop_backend_string(kwargs, "precision", "bfloat16")
+        if precision is None:
+            precision = "bfloat16"
+        optimize = _pop_backend_boolean(kwargs, "optimize", False)
+        max_generate_length = _pop_backend_integer(
+            kwargs, "max_generate_length", self.max_new_tokens
+        )
         if self.effective_inference_mode == "audio_cpp":
             artifact = audio_cpp_model_artifact(
                 self.name,
                 model_id,
                 quantize=self.quantization_requested,
-            )
-            precision = kwargs.get("precision", "bfloat16")
-            optimize = bool(kwargs.get("optimize", False))
-            max_generate_length = int(
-                kwargs.get("max_generate_length", self.max_new_tokens)
             )
             if artifact is None:
                 self.fallback_audio_cpp_to_native(
@@ -321,12 +326,6 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
                     revision=metadata.revision,
                     cache_dir=str(huggingface_hub_cache_dir(create=True)),
                 )
-        precision = kwargs.get("precision", "bfloat16")
-        optimize = bool(kwargs.get("optimize", False))
-        max_generate_length = int(
-            kwargs.get("max_generate_length", self.max_new_tokens)
-        )
-
         target = path
         quantize_on_cpu = getattr(self, "quantization_mode", None) is not None
         with (
@@ -413,18 +412,20 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
             yield from self._generate_audio_cpp_stream(model, kwargs)
             return
 
-        voice = kwargs.pop("voice", self.default_voice)
+        voice = _pop_backend_string(kwargs, "voice", self.default_voice)
         kwargs.pop("instruct", None)
-        language = self.resolve_generation_language(kwargs.pop("language", None))
-        chunk_size = max(1, int(kwargs.pop("chunk_size", 1)))
-        text = kwargs.pop("text", None)
+        language = self.resolve_generation_language(
+            _pop_backend_string(kwargs, "language")
+        )
+        chunk_size = max(1, _pop_backend_integer(kwargs, "chunk_size", 1))
+        text = _pop_backend_string(kwargs, "text")
 
         kwargs.pop("temperature", None)
         kwargs.pop("top_k", None)
         kwargs.pop("top_p", None)
         kwargs.pop("repetition_penalty", None)
 
-        if not text:
+        if not isinstance(text, str) or not text.strip():
             raise ValueError("expected text to say")
 
         try:
@@ -432,7 +433,7 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
             if compatible_bundle is None:
                 return
             loader, voice_names = compatible_bundle
-            if voice not in loader.bundle.voices:
+            if voice is None or voice not in loader.bundle.voices:
                 voice = voice_names[0]
 
             # with longer references like the natural pack, this caused reference leakage
@@ -453,7 +454,14 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
         stream = None
         try:
             with self._suppress_backend_output():
-                stream = model.generate_stream(
+                stream_generator = cast(
+                    Callable[
+                        ...,
+                        Iterator[Union[torch.Tensor, np.ndarray]],
+                    ],
+                    model.generate_stream,
+                )
+                stream = stream_generator(
                     text=text,
                     prompt_audio_path=str(ref_wav),
                     prompt_text=ref_text,

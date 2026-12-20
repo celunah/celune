@@ -33,9 +33,11 @@ from ...registry.tts import TTS_DEFAULT_VOICE, VOXCPM2_VOICE_MODELS
 from ...paths import huggingface_progress, huggingface_hub_cache_dir
 from ...modeling import QuantizedKVCacheMode, quantized_kv_cache_mode
 from .base import (
+    _pop_backend_integer,
+    _pop_backend_string,
     CeluneBackend,
-    local_hf_offline_mode,
     cached_hf_snapshot_path,
+    local_hf_offline_mode,
 )
 from .base import (
     to_numpy_audio as normalize_streamed_audio,
@@ -929,10 +931,12 @@ class VoxCPM2(CeluneBackend[Union[VoxCPM, AudioCppRuntime]]):
             yield from self._generate_audio_cpp_stream(model, kwargs)
             return
 
-        voice = kwargs.pop("voice", self.default_voice)
-        instruct = kwargs.pop("instruct", None)
+        voice = _pop_backend_string(kwargs, "voice", self.default_voice)
+        if voice is None:
+            raise ValueError("expected a voice")
+        instruct = _pop_backend_string(kwargs, "instruct")
         kwargs.pop("language", None)
-        chunk_size = kwargs.pop("chunk_size", 1)
+        chunk_size = _pop_backend_integer(kwargs, "chunk_size", 1)
 
         kwargs.pop("temperature", None)
         kwargs.pop("top_k", None)
@@ -959,8 +963,8 @@ class VoxCPM2(CeluneBackend[Union[VoxCPM, AudioCppRuntime]]):
                 f"unknown voice '{voice}' for backend '{self.name}'"
             ) from e
 
-        text = kwargs.pop("text", None)
-        if not text:
+        text = _pop_backend_string(kwargs, "text")
+        if text is None or not text.strip():
             raise ValueError("expected text to say")
 
         if instruct:

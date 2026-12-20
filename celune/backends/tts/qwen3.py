@@ -27,7 +27,12 @@ from ...registry.tts import (
     QWEN3_VOICEDESIGN_MODEL_ID,
     TTS_DEFAULT_VOICE,
 )
-from .base import CeluneBackend, local_hf_offline_mode, cached_hf_snapshot_path
+from .base import (
+    _pop_backend_string,
+    CeluneBackend,
+    cached_hf_snapshot_path,
+    local_hf_offline_mode,
+)
 from ...paths import (
     huggingface_progress,
     configure_numba_cache,
@@ -465,7 +470,9 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
         if tuple(int(num) for num in qwen3_ver.split(".")[:3]) < (0, 2, 5):
             kwargs.pop("instruct", None)
 
-        voice = kwargs.pop("voice", self.default_voice)
+        voice = _pop_backend_string(kwargs, "voice", self.default_voice)
+        if voice is None:
+            raise ValueError("expected a voice")
 
         try:
             compatible_bundle = self._require_compatible_bundle()
@@ -530,14 +537,16 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
                 if first_chunk_time is None:
                     first_chunk_time = time.monotonic()
                 if timing is not None:
-                    timing = dict(timing)
-                    total_steps = timing.get("total_steps_so_far")
-                    if timing.get("is_final") and isinstance(total_steps, int):
-                        timing["missing_eos"] = total_steps >= self.max_new_tokens
-                    timing["first_chunk_time"] = first_chunk_time
+                    timing_metadata = cast(JSON, dict(timing))
+                    total_steps = timing_metadata.get("total_steps_so_far")
+                    if timing_metadata.get("is_final") and isinstance(total_steps, int):
+                        timing_metadata["missing_eos"] = (
+                            total_steps >= self.max_new_tokens
+                        )
+                    timing_metadata["first_chunk_time"] = first_chunk_time
                 else:
-                    timing = {"first_chunk_time": first_chunk_time}
-                yield audio_chunk, sample_rate, timing
+                    timing_metadata: JSON = {"first_chunk_time": first_chunk_time}
+                yield audio_chunk, sample_rate, timing_metadata
         finally:
             close_stream = getattr(stream, "close", None)
             if callable(close_stream):
