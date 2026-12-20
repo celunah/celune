@@ -107,7 +107,6 @@ def _run_smoke(build: Path) -> None:
         print(output.strip())
         return dict(field.split("=", 1) for field in output.split())
 
-    # Hold the test port closed to clients while measuring failure to connect.
     with HTTPServer(("127.0.0.1", 0), Fixture, bind_and_activate=False) as server:
         server.server_bind()
         env["CELUNE_SAPI_PORT"] = str(server.server_port)

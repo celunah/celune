@@ -370,7 +370,6 @@ class AuditionScreen(ModalScreen[None]):
     def _fit_content_height(self, screen_height: int) -> None:
         """Keep panels short enough to leave the progress and help visible."""
         content = self.query_one("#audition-content", Horizontal)
-        # Reserve five heading rows and five rows for progress, status, and help.
         max_height = max(1, screen_height - 10)
         content.styles.max_height = max_height
         content.styles.min_height = min(10, max_height)

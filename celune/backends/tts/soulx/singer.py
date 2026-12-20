@@ -1638,7 +1638,11 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
         report_stage(3)
         checkpoint = cast(
             Mapping[str, object],
-            # The weights-only unpickler restricts globals to PyTorch's safe allowlist.
+            # who is still shipping .pt in 2026?
+            # we don't want her to play russian roulette with pickled imports
+            #
+            # `weights_only=True` restricts unpickling to allowed globals,
+            # reducing the risk of arbitrary code execution
             torch.load(  # nosemgrep: trailofbits.python.pickles-in-pytorch.pickles-in-pytorch
                 snapshot / "model.pt",
                 map_location="cpu",

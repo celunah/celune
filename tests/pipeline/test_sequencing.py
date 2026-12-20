@@ -703,7 +703,6 @@ def test_priority_scheduler_preserves_same_lane_ticket_order() -> None:
     later_right = (int(InferencePriority.SPEECH), 4, "right")
 
     with scheduler._condition:
-        # A heap can expose this valid backing-list order after a waiter is removed.
         scheduler._waiters.extend((earlier_left, later_right, earlier_right, persona))
 
         assert scheduler._can_acquire(earlier_right, InferencePriority.SPEECH, "right")

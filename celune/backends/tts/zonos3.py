@@ -676,8 +676,6 @@ class Zonos3(CeluneBackend[Zonos3Runtime]):
                 pending_audio = audio
         finally:
             cancelled.set()
-            # CEDTS enforces a bounded drain and terminates this worker if upstream
-            # synthesis does not reach its next callback after cancellation.
             producer.join()
 
         if total_samples == 0:

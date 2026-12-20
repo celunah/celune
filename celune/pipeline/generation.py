@@ -1189,7 +1189,9 @@ def _process_generation_request(
                     if engine.cur_state not in {"error", "stopped"} and not getattr(
                         engine, "test_finished", False
                     ):
-                        # Client-only speech has no mixer completion callback.
+                        # generations that do not use Celune's local playback pipeline cannot rely
+                        # on mixer callbacks, mark the engine idle here instead so further
+                        # requests can proceed normally without being blocked by state
                         engine.idle_callback()
             break
         except Exception as original_error:

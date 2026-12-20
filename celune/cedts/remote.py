@@ -132,7 +132,13 @@ _WORKER_THREAD_JOIN_TIMEOUT_SECONDS = 2.0
 _SHUTDOWN_ACK_TIMEOUT_SECONDS = 5.0
 _BACKEND_MODEL_OPERATION_TIMEOUT_SECONDS = 900.0
 _BACKEND_MODEL_LOAD_TIMEOUT_SECONDS = _BACKEND_MODEL_OPERATION_TIMEOUT_SECONDS
-# Buffer about 4 seconds at 10x for typical 40 ms frames; the byte cap bounds memory.
+# cap the amount of pending response data to reduce memory usage
+#
+# this cap limits how much data is allowed to be queued at a time while allowing
+# 10x+ rate generations to be passed successfully to Celune without holding her stream hostage
+#
+# exceeded limits do not abort, but will be throttled until the CEDTS worker queue has enough
+# free space to continue transmitting data to the requesting client
 _MAX_RESPONSE_QUEUE_ITEMS = 1024
 _MAX_RESPONSE_QUEUE_BYTES = 16 * 1024 * 1024
 _MAX_WORKER_ERROR_MESSAGE_LENGTH = 512
