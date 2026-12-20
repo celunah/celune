@@ -2,7 +2,7 @@
 """Tests for isolated Audition voice-design orchestration."""
 
 from unittest import mock
-from typing import Optional, cast
+from typing import Optional
 from collections.abc import Iterator
 
 import numpy as np
@@ -21,11 +21,7 @@ from celune.cedts.remote import RemoteModelHandle
 from celune.cedts.vpipe import VBackendPipe
 from celune.typing.common import JSONSerializable
 from celune.backends.environment import BACKEND_MANIFESTS
-from celune.audition.generation import (
-    VoiceDesignGenerator,
-    _VoiceDesignWorker,
-    _WorkerLease,
-)
+from celune.audition.generation import VoiceDesignGenerator
 from celune.typing.backends import BackendArgumentValue, BackendGeneration
 
 
@@ -132,10 +128,12 @@ def test_generation_creates_three_seeded_takes_and_releases_worker() -> None:
         settings=VoiceDesignSettings(max_new_tokens=256),
     )
     progress: list[VoiceDesignProgress] = []
+    pipe = VBackendPipe()
     generator = VoiceDesignGenerator(
         {"vram": "high"},
         _discard_log,
         worker_factory=lambda: worker,
+        middle_slot=pipe.middle_batch,
     )
 
     with mock.patch("celune.vram.torch.cuda.is_available", return_value=False):
@@ -157,6 +155,8 @@ def test_generation_creates_three_seeded_takes_and_releases_worker() -> None:
     assert worker.unload_count == 1
     assert worker.close_count == 1
     assert worker.abort_count == 0
+    assert pipe.middle_batch.backend is None
+    assert pipe.middle_batch.pending_generations == 0
     assert len(progress) == 3
     assert [call["seed"] for call in worker.calls] == [400, 401, 402]
     assert all(call["voice_design"] is True for call in worker.calls)
@@ -166,51 +166,29 @@ def test_generation_creates_three_seeded_takes_and_releases_worker() -> None:
     assert all(call["max_new_tokens"] == 256 for call in worker.calls)
 
 
-class FakeVoiceDesignProxy(FakeBackend):
-    """Backend-shaped stand-in for Audition's design-only remote proxy."""
-
-    voice_design_only = True
-
-    def __init__(self) -> None:
-        """Initialize a current-version fake worker connection."""
-        super().__init__()
-        self.worker_running = True
-        self.close_count = 0
-        self.abort_count = 0
-
-    def close(self) -> None:
-        """Record graceful worker shutdown."""
-        self.close_count += 1
-        self.worker_running = False
-
-    def abort(self) -> None:
-        """Record forced worker shutdown."""
-        self.abort_count += 1
-        self.worker_running = False
-
-
-def test_voice_design_worker_lease_reserves_unrouted_middle_slot() -> None:
-    """Track the proxy for its lease without routing it through ordinary say."""
+def test_voice_design_batch_preserves_routed_middle_backend() -> None:
+    """Keep a routed middle backend untouched by Audition's private batch slot."""
     pipe = VBackendPipe()
-    worker = FakeVoiceDesignProxy()
-    lease = _WorkerLease(cast(_VoiceDesignWorker, worker), _discard_log, pipe)
+    routed_backend = FakeBackend()
+    pipe.assign("middle", "tts", routed_backend, operations=("say",))
+    worker = FakeVoiceDesignWorker()
+    generator = VoiceDesignGenerator(
+        {"vram": "high"},
+        _discard_log,
+        worker_factory=lambda: worker,
+        middle_slot=pipe.middle_batch,
+    )
 
-    lease.register_middle_slot()
+    with mock.patch("celune.vram.torch.cuda.is_available", return_value=False):
+        result = generator.generate(VoiceDesignRequest("brief", "script", "English"))
 
-    middle_slot = pipe.middle
-    assert middle_slot is not None
-    assert middle_slot.backend is worker
-    assert middle_slot.operations == ()
-    assert not pipe.speech_available
-    assert not pipe.safe
-    assert pipe.resolve("say") is None
-
-    lease.close()
-
-    assert worker.close_count == 1
-    assert worker.abort_count == 0
-    assert pipe.middle is None
-    assert pipe.resolve("say") is None
+    assert len(result.takes) == 3
+    assert pipe.middle is not None
+    assert pipe.middle.backend is routed_backend
+    assert pipe.middle.operations == ("say",)
+    assert pipe.resolve("say") is pipe.middle
+    assert pipe.middle_batch.backend is None
+    assert pipe.middle_batch.pending_generations == 0
 
 
 def test_low_vram_tier_fails_before_worker_creation() -> None:

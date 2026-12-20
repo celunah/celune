@@ -6,11 +6,15 @@ backend or voice.
 
 ## Ownership and boundary
 
-`celune.audition.generation.VoiceDesignGenerator` owns one generation batch and
-its dedicated CEDTS worker. `celune.audition.types` defines the request, settings,
-progress, take, and batch records. `celune.backends.tts.qwen3` handles the
-VoiceDesign-only inference mode. Generation does not call the active engine's
-backend, alter its selected voice, write audio files, or install a voice pack.
+`celune.audition.generation.VoiceDesignGenerator` prepares one generation batch
+and its ordered take jobs. `VBackendPipe.middle_batch` owns the ephemeral CEDTS
+worker while those jobs run, then releases it. This non-routable batch manager is
+separate from the optional operation-routed `VBackendPipe.middle` backend.
+`celune.audition.types` defines the request, settings, progress, take, and
+batch records. `celune.backends.tts.qwen3`
+handles the VoiceDesign-only inference mode. Generation does not call the active
+engine's left or right backend, alter its selected voice, write audio files, or
+install a voice pack.
 `celune.audition.drafts` owns the separate, explicit persistence operation.
 
 The Qwen3 VoiceDesign worker uses native inference with quantization disabled.
@@ -22,22 +26,25 @@ bundle. The active TTS worker and its model remain separate.
 through the visible Audition button and `F4`, and opens startup-configured
 Audition only after the speech runtime is ready. `celune/ui/interaction.py`
 captures the current engine mode when Audition is entered interactively. Escape
-and the return button first stop preview, then cancel generation, and restore
-the speech workspace without rebuilding the engine.
+stops preview, cancels generation, and restores the speech workspace without
+rebuilding the engine. Escape is the screen's only keyboard binding.
 
-The screen runs generation and draft writes on daemon threads and marshals
-progress and results back to Textual's event loop. Preview audio is RMS-matched
-in a separate float32 copy, then queued in chunks through the existing SFX
-playback path. Take selection and details are read-only. Generated audio stays
-in memory until the user explicitly saves one selected take as a draft. Saving
-does not create or install a voice pack.
+The screen runs generation, draft writes, and CECHAR writes on daemon threads
+and marshals progress and results back to Textual's event loop. The one-line
+status displays setup and generation progress. Preview audio is RMS-matched in a
+separate float32 copy, then queued in chunks through the existing SFX playback
+path. Take selection and details are read-only. Generated audio stays in memory
+until the user explicitly saves one selected take as a draft or CECHAR pack.
+Neither save changes the active voice.
 
 ## Request and result
 
 `VoiceDesignGenerator(config, log, *, startup_progress_callback=None,
-worker_factory=None)` accepts Celune configuration, a `LogCallback`, optional
-backend-environment progress reporting, and an optional CEDTS-compatible worker
-factory for tests. Construction does not start a worker or load a model.
+worker_factory=None, middle_slot=None)` accepts Celune configuration, a
+`LogCallback`, optional backend-environment progress reporting, an optional
+CEDTS-compatible worker factory for tests, and an optional generation batch
+slot. The Audition UI passes `VBackendPipe.middle_batch`. Standalone use creates
+a private transient slot. Construction does not start a worker or load a model.
 
 `generate(request, *, progress_callback=None) -> VoiceDesignBatch` accepts a
 `VoiceDesignRequest` with these fields:
@@ -92,6 +99,36 @@ invalid name, index, rate, or waveform. It raises `OSError` for filesystem
 failures and `RuntimeError` when FLAC encoding fails. It does not create a
 CEVOICE pack, invoke CAC, install a pack, or change the active voice.
 
+## CECHAR pack saving
+
+`save_voice_design_pack(batch: VoiceDesignBatch, take_index: int, name: str)
+-> Path` writes one selected take as a minimal CECHAR v5 pack in Celune's
+user-local `voices` directory. It creates a unique `.cechar` file, validates it
+with `CEVoice.open()`, then publishes it. The selected audio becomes one 24 kHz,
+mono, PCM16 WAV. The manifest contains the pack name, one default speaking voice,
+and the request's shared script as that voice's `reference_text`. CECHAR v5 adds
+the required `cesn: null` for the speaking voice. The pack has no `sing` role,
+Persona, embeddings, or model-generation provenance. See the
+[CEVOICE format specification](../CEVOICE.md) for the canonical manifest
+contract.
+
+Arguments are the completed batch, its zero-based selected-take index, and a
+1-to-80-character pack name. The function returns the validated pack path. It
+raises `TypeError` for wrong argument types, `ValueError` for an invalid index,
+name, sample rate, or waveform, `OSError` for filesystem failures, and
+`CEVoiceError` if the writer rejects the v5 pack. PCM encoding failures are
+reported as `RuntimeError`. For example:
+
+```python
+from celune.audition.pack import save_voice_design_pack
+
+pack_path = save_voice_design_pack(batch, 1, "Rook bright tenor")
+```
+
+The pack appears in Celune's voice selector but is not activated automatically.
+This operation does not retain the model revision, license, seed, voice brief,
+or settings. Use draft saving when that full provenance is wanted.
+
 ## Model, consent, cache, and VRAM
 
 The model is registered in `celune.registry.tts` at immutable revision
@@ -102,10 +139,11 @@ not cover this third-party model.
 
 The service honors Celune's VRAM tier and rejects the low tier. Before model
 preload or download, the dedicated worker must report at least 8 GiB of free
-dedicated CUDA memory. It then preloads or reuses the cached snapshot, loads the
-model once for all three takes, and unloads it before closing the worker. A
-failed preflight does not download the model or disturb the active speech
-runtime.
+dedicated CUDA memory. The batch slot serializes the batch, preloads or reuses
+the cached snapshot, loads the model once, and runs all three queued takes on
+that worker. The generator unloads the model, then the batch slot closes the
+worker or aborts it if graceful shutdown fails. A failed preflight does not
+download the model or disturb the active speech runtime.
 
 The Qwen worker environment requires `faster-qwen3-tts>=0.3.2,<0.4.0` for its
 streaming VoiceDesign API. The service does not fall back to another model,
@@ -132,10 +170,11 @@ download the pinned model into Celune's Hugging Face cache after the registry
 check, and allocate CUDA memory in its isolated worker. Stream cancellation is
 cooperative between audio chunks. Cancellation during a non-streaming model
 operation aborts the worker. Environment provisioning may finish before the
-worker exists and becomes cancellable. The service unloads and closes the worker
-on success, failure, and cancellation. Generated samples are not persisted by
-the generation service. Draft saving writes one explicit selection under app
-data and never changes the active speech runtime.
+worker exists and becomes cancellable. The generator unloads model state, and
+the batch slot closes or aborts its worker on success, failure, and cancellation.
+Generated samples are not persisted by the generation service. Draft saving
+writes one explicit selection under app data and never changes the active
+speech runtime.
 
 ## Example
 
@@ -170,8 +209,9 @@ Run the focused automated coverage through the canonical project CI command:
 python scripts/run_ci.py
 ```
 
-The automated suite verifies draft metadata, collision-safe publication, FLAC
-format/sample rate, invalid-input rejection, and cleanup after an encoder
+The automated suite verifies ordered middle-slot jobs, cleanup after setup,
+generation, and close failures, draft metadata, collision-safe publication,
+FLAC format/sample rate, invalid-input rejection, and cleanup after an encoder
 failure. For this GPU-backed feature, also verify the CEDTS worker can preload
 the pinned model, stream a non-empty A/B/C batch, cancel a take, unload the
 model, and leave the active voice unchanged. Do not start a live inference

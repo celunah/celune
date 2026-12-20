@@ -48,6 +48,16 @@ and cannot be selected by singing backends. State this in the pack description
 when users need a visible status. No separate compliance flag is required by
 the format.
 
+## Save a generated Audition voice
+
+In the TUI, open Audition with the visible button or `F4`, enter a voice brief,
+shared script, and language, then generate A/B/C takes. Select a take and choose
+**Save CECHAR**. Celune writes a speech-only CECHAR v5 pack to its local `voices`
+directory, using the shared script as the voice's reference transcript. The pack
+contains no singing role, Persona, or generation provenance. It appears in the
+voice selector but does not change the active voice. Choose **Save Draft**
+instead when you want the model and request provenance retained separately.
+
 ## Build a single voice
 
 Supply a pack name, reference WAV path, and transcript as positional arguments.

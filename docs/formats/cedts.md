@@ -138,12 +138,16 @@ that negotiated CEDTS 2.0. In-process backends do not use a worker connection
 and are governed by the current core runtime contract.
 
 CEDTS does not route speech operations. Celune core owns V-pipe assignment and
-request routing: `say` targets left TTS, `sing` targets the right singing
-slot, and voice conversion targets left VC. Public `say` and `sing` interfaces
-are independent of worker protocol version. A legacy worker on the left does
-not change public API availability, and it cannot be used to satisfy the right
-singing slot. A loaded left VC backend masks right singing regardless of worker
-version.
+request routing: `say` prefers left TTS, `sing` prefers the right singing slot,
+and voice conversion prefers left VC. If a matching persistent slot is empty,
+a compatible backend in the routed middle slot may handle the operation only
+when that operation was explicitly enabled at assignment. The separate
+`VBackendPipe.middle_batch` manager owns non-routable ephemeral workers and
+ordered generation jobs. It cannot satisfy speech, singing, or runtime
+availability. Public `say` and `sing` interfaces are independent of worker
+protocol version. A legacy worker on the left does not change public API
+availability, and it cannot be used to satisfy the right singing slot. A loaded
+left VC backend masks right singing regardless of worker version.
 
 Before reading the initial hello, the worker waits up to ten seconds for the
 complete control packet and its empty binary boundary. If no control bytes

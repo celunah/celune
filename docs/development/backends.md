@@ -111,6 +111,18 @@ publishes it to the pipe. A failed slot is disposed without invalidating
 another loaded slot. Startup is fatal only when no supported runtime slot is
 available.
 
+`VBackendPipe.middle` is an optional routed backend slot. It can accept TTS,
+VC, or singing backends, but only operations explicitly enabled at assignment
+are routed through it. One-shot speech uses it as a `say` fallback. By default,
+it is bookkeeping-only and does not satisfy runtime availability or operation
+routing.
+
+`VBackendPipe.middle_batch` is a separate, non-routable manager for ephemeral
+generation workers. It serializes batches, retains their ordered jobs with the
+worker, and releases model and worker resources when a batch completes, fails,
+or is cancelled. Audition uses this manager without changing the routed middle,
+left, or right slots.
+
 VC occupies the left slot and masks, but does not erase, a singer assigned to
 the right. Clearing or replacing left VC can make that singer available again.
 An empty left slot with a loaded singer is a valid, but degraded runtime, and it
@@ -126,12 +138,11 @@ configuration contract is documented in
 
 Core operations route by role: `say` prefers left TTS, `sing` prefers the
 right singer, and `convert` prefers left VC. If the matching persistent slot is
-empty, an operation may resolve a compatible middle-slot backend only when
-that operation is explicitly enabled for the slot. One-shot CLI assigns its
-TTS runtime to the middle slot with `say` enabled and clears it during shutdown.
-Audition reserves the slot for its voice-design proxy without enabling an
-operation, then releases it when the worker lease closes. The negotiated worker
-version constrains slot assignment instead of changing
+empty, an operation may resolve a compatible routed middle backend only when
+that operation is explicitly enabled. One-shot CLI assigns its TTS runtime to
+the middle slot with `say` enabled and clears it during shutdown. Audition uses
+the separate `middle_batch` manager, which is not exposed to operation routing.
+The negotiated worker version constrains slot assignment instead of changing
 public operation routing: legacy 1.x workers can serve left or middle TTS/VC,
 while singing requires a CEDTS 2.0 worker. In-process backends have no worker
 connection and use the current runtime contract. Public speech methods remain

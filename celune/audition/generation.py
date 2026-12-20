@@ -6,7 +6,6 @@ from __future__ import annotations
 import math
 import secrets
 import threading
-from contextlib import closing
 from datetime import UTC, datetime
 from collections.abc import Callable, Iterator, Mapping
 from typing import TYPE_CHECKING, Protocol, Optional, cast
@@ -21,14 +20,14 @@ from .types import (
     VoiceDesignSettings,
     VoiceDesignTake,
 )
+from ..cedts.middle import MiddleSlot
 from ..typing.aliases import LogCallback
 from ..typing.common import JSONSerializable
 
 if TYPE_CHECKING:
-    from ..cedts.remote import RemoteModelHandle
-    from ..cedts.vpipe import VBackendPipe
-    from ..typing.backends import BackendArgumentValue, BackendGeneration
     from ..typing.worker import WorkerValue
+    from ..cedts.remote import RemoteModelHandle
+    from ..typing.backends import BackendArgumentValue, BackendGeneration
 
 __all__ = ["VoiceDesignGenerator"]
 
@@ -109,66 +108,6 @@ class _VoiceDesignWorker(Protocol):
         """Terminate a worker that cannot finish an active operation."""
 
 
-class _WorkerLease:
-    """Close or abort one isolated worker without masking generation errors."""
-
-    def __init__(
-        self,
-        worker: _VoiceDesignWorker,
-        log: LogCallback,
-        backend_pipe: Optional[VBackendPipe] = None,
-    ) -> None:
-        """Store the worker, optional pipe, and cleanup diagnostics callback."""
-        self.worker = worker
-        self._log = log
-        self._backend_pipe = backend_pipe
-        self._middle_slot_registered = False
-
-    def register_middle_slot(self) -> None:
-        """Reserve the middle slot without routing voice-design work as speech."""
-        if self._backend_pipe is None:
-            return
-
-        from ..backends.tts.base import CeluneBackend
-
-        if not isinstance(self.worker, CeluneBackend):
-            return
-        if self._backend_pipe.middle is not None:
-            raise RuntimeError("Error: the V-pipe middle slot is already occupied")
-        self._backend_pipe.assign(
-            "middle",
-            "tts",
-            cast(CeluneBackend, self.worker),
-        )
-        self._middle_slot_registered = True
-
-    def close(self) -> None:
-        """Close the worker, escalating and logging if shutdown fails."""
-        try:
-            if self.worker.worker_running:
-                self.worker.close()
-            else:
-                self.worker.abort()
-        except Exception as error:
-            self._log(f"Audition worker cleanup failed: {error}", "warning")
-            try:
-                self.worker.abort()
-            except Exception as abort_error:
-                self._log(f"Audition worker abort failed: {abort_error}", "warning")
-        finally:
-            self._release_middle_slot()
-
-    def _release_middle_slot(self) -> None:
-        """Clear the middle slot only while it still belongs to this worker."""
-        backend_pipe = self._backend_pipe
-        if not self._middle_slot_registered or backend_pipe is None:
-            return
-        middle_slot = backend_pipe.middle
-        if middle_slot is not None and middle_slot.backend is self.worker:
-            backend_pipe.clear("middle")
-        self._middle_slot_registered = False
-
-
 class VoiceDesignGenerator:
     """Generate isolated, reproducible A/B/C takes without changing active TTS."""
 
@@ -179,7 +118,7 @@ class VoiceDesignGenerator:
         *,
         startup_progress_callback: Optional[Callable[[str], None]] = None,
         worker_factory: Optional[Callable[[], _VoiceDesignWorker]] = None,
-        backend_pipe: Optional[VBackendPipe] = None,
+        middle_slot: Optional[MiddleSlot] = None,
     ) -> None:
         """Prepare the generator without starting a worker or loading a model.
 
@@ -188,13 +127,13 @@ class VoiceDesignGenerator:
             log: Callback for worker diagnostics and cleanup failures.
             startup_progress_callback: Receives CEDTS environment setup progress.
             worker_factory: Optional test factory for a CEDTS-compatible worker.
-            backend_pipe: Active V-pipe for the ephemeral worker's lifetime.
+            middle_slot: V-pipe slot for the queued temporary worker batch.
         """
         self._config = config
         self._log = log
         self._startup_progress_callback = startup_progress_callback
         self._worker_factory = worker_factory
-        self._backend_pipe = backend_pipe
+        self._middle_slot = middle_slot or MiddleSlot()
         self._generation_condition = threading.Condition()
         self._generation_active = False
         self._worker_lock = threading.Lock()
@@ -255,62 +194,82 @@ class VoiceDesignGenerator:
             from ..registry.consent import require_model_consent
 
             metadata = require_model_consent(QWEN3_VOICEDESIGN_MODEL_ID)
-            worker_lease = _WorkerLease(
-                self._create_worker(),
-                self._log,
-                self._backend_pipe,
-            )
-            with closing(worker_lease):
-                worker_lease.register_middle_slot()
-                worker = worker_lease.worker
+            base_seed = normalized_request.base_seed
+            if base_seed is None:
+                base_seed = secrets.randbelow(_MAX_BASE_SEED + 1)
+            seeds = tuple(base_seed + index for index in range(len(_LABELS)))
+            model: Optional[RemoteModelHandle] = None
+            takes: list[VoiceDesignTake] = []
+
+            def prepare(worker: _VoiceDesignWorker) -> None:
+                """Preflight and load the single model shared by the batch."""
+                nonlocal model
                 with self._worker_lock:
                     self._worker = worker
-                model: Optional[RemoteModelHandle] = None
-                try:
-                    self._raise_if_cancelled()
-                    _require_vram_headroom(worker)
-                    self._raise_if_cancelled()
-                    worker.preload_models()
-                    self._raise_if_cancelled()
-                    model = worker.load_model(QWEN3_VOICEDESIGN_MODEL_ID)
-                    self._raise_if_cancelled()
+                self._raise_if_cancelled()
+                _require_vram_headroom(worker)
+                self._raise_if_cancelled()
+                worker.preload_models()
+                self._raise_if_cancelled()
+                model = worker.load_model(QWEN3_VOICEDESIGN_MODEL_ID)
+                self._raise_if_cancelled()
 
-                    base_seed = normalized_request.base_seed
-                    if base_seed is None:
-                        base_seed = secrets.randbelow(_MAX_BASE_SEED + 1)
-                    seeds = tuple(base_seed + index for index in range(len(_LABELS)))
-                    takes = tuple(
+            def generation_job(
+                label: VoiceDesignLabel,
+                take_index: int,
+                seed: int,
+            ) -> Callable[[_VoiceDesignWorker], None]:
+                """Build one ordered job that appends its take to the batch."""
+
+                def run(worker: _VoiceDesignWorker) -> None:
+                    if model is None:
+                        raise RuntimeError("middle-slot model setup did not complete")
+                    takes.append(
                         self._generate_take(
                             worker,
                             model,
                             normalized_request,
                             label,
-                            index,
+                            take_index,
                             seed,
                             progress_callback,
                         )
-                        for index, (label, seed) in enumerate(
-                            zip(_LABELS, seeds), start=1
-                        )
                     )
-                    self._raise_if_cancelled()
-                    return VoiceDesignBatch(
-                        request=normalized_request,
-                        model_id=metadata.model_id,
-                        model_revision=metadata.revision,
-                        license_id=metadata.license_id,
-                        generated_at=datetime.now(UTC).isoformat(),
-                        takes=cast(
-                            tuple[
-                                VoiceDesignTake,
-                                VoiceDesignTake,
-                                VoiceDesignTake,
-                            ],
-                            takes,
-                        ),
-                    )
-                finally:
-                    self._cleanup_worker(worker, model)
+
+                return run
+
+            generations = tuple(
+                generation_job(label, take_index, seed)
+                for take_index, (label, seed) in enumerate(zip(_LABELS, seeds), start=1)
+            )
+
+            def cleanup(worker: _VoiceDesignWorker) -> None:
+                """Unload model state and clear this generator's cancellation handle."""
+                self._cleanup_model(worker, model)
+
+            self._middle_slot.run_batch(
+                self._create_worker,
+                prepare,
+                generations,
+                cleanup,
+                self._log,
+            )
+            self._raise_if_cancelled()
+            return VoiceDesignBatch(
+                request=normalized_request,
+                model_id=metadata.model_id,
+                model_revision=metadata.revision,
+                license_id=metadata.license_id,
+                generated_at=datetime.now(UTC).isoformat(),
+                takes=cast(
+                    tuple[
+                        VoiceDesignTake,
+                        VoiceDesignTake,
+                        VoiceDesignTake,
+                    ],
+                    tuple(takes),
+                ),
+            )
         finally:
             with self._generation_condition:
                 self._generation_active = False
@@ -417,7 +376,7 @@ class VoiceDesignGenerator:
         if self._cancelled.is_set():
             raise InterruptedError("Audition generation was cancelled")
 
-    def _cleanup_worker(
+    def _cleanup_model(
         self,
         worker: _VoiceDesignWorker,
         model: Optional[RemoteModelHandle],

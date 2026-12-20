@@ -43,13 +43,11 @@ CELUNE_CSS = """
         background: $background;
     }
 
-    #celune-toast {
-        layer: toast;
-        dock: bottom;
+    #celune-toast,
+    Tooltip {
         width: auto;
         max-width: 1fr;
         height: 3;
-        margin-bottom: 1;
         padding: 0 2;
         border: round $primary;
         background: $background;
@@ -58,6 +56,12 @@ CELUNE_CSS = """
         text-overflow: ellipsis;
         text-align: center;
         content-align: center middle;
+    }
+
+    #celune-toast {
+        layer: toast;
+        dock: bottom;
+        margin-bottom: 1;
         opacity: 0;
         offset: 0 0;
         constrain: inside;

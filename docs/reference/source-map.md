@@ -24,6 +24,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/core/concurrency.py`  | Shared component ownership locks and daemon-thread async bridging.                                                |
 | `celune/audition/drafts.py`     | Collision-safe local draft folders with request provenance and PCM24 FLAC audio.                                  |
 | `celune/audition/generation.py` | Isolated Qwen3 VoiceDesign generation, A/B/C seeding, cancellation, and worker cleanup.                            |
+| `celune/audition/pack.py`       | Speech-only CECHAR v5 creation from a selected Audition take.                                                       |
 | `celune/audition/types.py`      | Audition request, settings, progress, take, and batch records.                                                    |
 | `celune/entrypoint.py`        | CLI dispatch, CEVOICE pack commands, startup, doctor, config commands, updates, and headless/interactive handoff. |
 | `celune/updater.py`           | Signed compiled updates, Git updates, and launcher handoff.                                                       |
@@ -79,6 +80,8 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/backends/vc/seedvc.py`        | Seed-VC file and live conversion adapter.                                   |
 | `celune/backends/environment.py`      | Per-backend manifests, uv environments, fingerprints, and readiness.        |
 | `celune/cedts/remote.py`              | Core-side proxy around a worker process.                                    |
+| `celune/cedts/middle.py`              | Non-routable transient worker batches and cleanup lifecycle.                 |
+| `celune/cedts/vpipe.py`               | Left/right and opt-in middle routing plus transient batch ownership.          |
 | `celune/cedts/worker.py`              | Worker-side operation dispatch and lifecycle.                               |
 | `celune/cedts/protocol.py`            | CEDTS serialization, framing, negotiation, and limits.                      |
 | `celune/cedts/ui.py`                  | CEDTS-framed TUI-to-WebUI timed-update channel.                             |
@@ -138,7 +141,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/webui/`                                                    | Gradio presentation, actions, and command handlers.                                                          |
 | `celune/ui/commands.py`                                            | Slash-command parser and command behavior.                                                                   |
 | `celune/ui/app.py`                                                 | Textual application composition and presentation hooks.                                                      |
-| `celune/ui/audition.py`                                            | Audition screen, background generation, draft saving, and preview controls.                                   |
+| `celune/ui/audition.py`                                            | Audition screen, responsive take actions, pack/draft saving, and preview controls.                             |
 | `celune/ui/capture.py`, `runtime.py`, `interaction.py`, `theme.py` | Textual recording, startup/runtime, interaction, and theme workflows.                                        |
 | `celune/ui/headless.py`                                            | Non-interactive log/status surface.                                                                          |
 

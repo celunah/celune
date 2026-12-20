@@ -7,6 +7,7 @@ import threading
 from dataclasses import dataclass
 from typing import Union, Literal, Optional
 
+from .middle import MiddleSlot
 from .protocol import CEDTS_VERSION, SUPPORTED_CEDTS_VERSIONS
 from ..backends.vc.base import CeluneVCBackend
 from ..backends.tts.base import CeluneBackend
@@ -38,14 +39,20 @@ class BackendSlot:
 
 
 class VBackendPipe:
-    """Synchronize persistent slots and the core-owned ephemeral middle slot."""
+    """Manage routed backend slots and serialize transient generation batches."""
 
     def __init__(self) -> None:
         """Create an empty, thread-safe V-pipe."""
         self._left: Optional[BackendSlot] = None
         self._middle: Optional[BackendSlot] = None
         self._right: Optional[BackendSlot] = None
+        self._middle_batch = MiddleSlot()
         self._lock = threading.RLock()
+
+    @property
+    def middle_batch(self) -> MiddleSlot:
+        """Return the serialized, non-routable transient generation slot."""
+        return self._middle_batch
 
     @property
     def left(self) -> Optional[BackendSlot]:

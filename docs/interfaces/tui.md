@@ -34,25 +34,26 @@ Pressing `^C` displays a temporary toast at the bottom of the interface:
 ## Audition workspace
 
 Open Audition with the visible **Audition** button or `F4`. It is a temporary
-voice-design workspace, not a fourth engine operation mode. The screen shows
-the active delivery read-only, accepts a voice brief, shared sample script, and
-language, then generates three takes with the same request settings. Click A,
-B, or C to select a take. Use **Preview** or `Space` to listen through Celune's
-shared playback path, and use **Details** or `F2` to inspect its seed, model
-revision, license, brief, and script. Enter a draft name, then use **Save Draft**
-or `F6` to persist the selected take and its metadata. The editors keep `Space`
-for typing while focused. A pack with one voice disables voice cycling, but
-holding the voice button still opens the pack selector so you can choose another
-voice pack.
+voice-design workspace, not a fourth engine operation mode. The screen accepts
+a voice brief, shared sample script, and language, then generates three takes
+with the same request settings. Select A, B, or C, then use the aligned
+**Preview**, **Details**, **Save Draft**, or **Save CECHAR** buttons. Details
+shows the selected take's seed, model revision, license, brief, and script. The
+status line displays setup and generation progress. Escape stops preview,
+cancels active generation, and returns to speech. No Return button or other
+Audition keyboard shortcuts are provided. A one-voice pack disables cycling,
+but holding the voice button still opens the pack selector.
 
 Generation may request model-license consent and download the pinned VoiceDesign
 model. It needs a supported CUDA device and sufficient free VRAM. Previewing,
-returning, and canceling do not switch the active speech backend or voice. Drafts
-are stored under Celune's local data directory in `audition/drafts` as metadata
-plus PCM24 48 kHz FLAC. Saving does not create or install a voice pack. Press
-`ESC` or **Return** to stop preview, cancel active generation, and leave
-Audition. See the [Audition service reference](../development/audition.md) for
-the draft format, model, memory, and lifecycle requirements.
+returning, and saving do not switch the active speech backend or voice. **Save
+Draft** stores model/request provenance and PCM24 48 kHz FLAC under Celune's
+local data directory in `audition/drafts`. **Save CECHAR** writes the selected
+take as a speech-only CECHAR v5 pack under Celune's local `voices` directory.
+The pack includes its sample transcript, but no singing role, Persona, or model
+provenance. It appears in the voice selector without changing the active voice.
+See the [Audition service reference](../development/audition.md) for model,
+memory, saving, and lifecycle requirements.
 
 Core code can request a transient message with
 `Celune.toast(msg: str, severity: str = "info", *, duration: Optional[float] =

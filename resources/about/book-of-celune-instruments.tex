@@ -1,0 +1,343 @@
+\documentclass[10pt]{article}
+
+\usepackage[paperwidth=148mm,paperheight=210mm,left=18mm,right=18mm,top=18mm,bottom=13mm,headheight=0pt,headsep=0pt,footskip=6mm]{geometry}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage[export]{adjustbox}
+\usepackage{tikz}
+\usepackage{eso-pic}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{tocloft}
+\usepackage{enumitem}
+\usepackage{mdframed}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{calc}
+\usepackage{fancyvrb}
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{etoolbox}
+\usepackage{needspace}
+
+\definecolor{CeluneDark}{HTML}{1D1826}
+\definecolor{CeluneLavender}{HTML}{CEBAFF}
+\definecolor{CelunePale}{HTML}{DECEFF}
+\definecolor{CeluneSilver}{HTML}{9F96AF}
+\definecolor{CeluneRed}{HTML}{F07178}
+\definecolor{CeluneFaded}{HTML}{9C88CE}
+
+\newfontfamily\displayfont[Path=../fonts/,Extension=.ttf]{Michroma-Regular}
+\newfontfamily\sectionfont[Path=../fonts/,Extension=.ttf]{Jura-Bold}
+\newfontfamily\outfitregular[Path=../fonts/,Extension=.ttf]{outfit-400}
+\newfontfamily\outfitmedium[Path=../fonts/,Extension=.ttf]{outfit-500}
+\newfontfamily\outfitsemibold[Path=../fonts/,Extension=.ttf]{outfit-600}
+\newfontfamily\outfitbold[Path=../fonts/,Extension=.ttf]{outfit-700}
+\setmainfont[Path=../fonts/,Extension=.ttf,UprightFont=outfit-400,BoldFont=outfit-700,ItalicFont=outfit-400]{outfit-400}
+\setmonofont[Path=../fonts/]{DejaVuSansMono.ttf}
+
+\graphicspath{{../}}
+\setkeys{Gin}{max width=\linewidth,max height=.72\textheight,keepaspectratio}
+\captionsetup{font=small,labelfont=bf,justification=centering,skip=4pt}
+
+\color{CeluneDark}
+\AtBeginDocument{\fontsize{10.2pt}{13.4pt}\selectfont}
+\setcounter{secnumdepth}{0}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\lefthyphenmin=5
+\righthyphenmin=5
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5.5pt}
+\setlength{\emergencystretch}{2em}
+\clubpenalty=5000
+\widowpenalty=5000
+\displaywidowpenalty=5000
+\brokenpenalty=10000
+\setlist{nosep,leftmargin=1.35em}
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.18}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\providecommand{\real}[1]{#1}
+\newcommand{\NormalTok}[1]{#1\par}
+\newenvironment{Highlighting}{\ttfamily\small\setlength{\parindent}{0pt}\setlength{\parskip}{0pt}}{}
+\newenvironment{Shaded}{\begin{mdframed}[backgroundcolor=CelunePale!18,linecolor=CeluneLavender,linewidth=.7pt,innerleftmargin=5pt,innerrightmargin=5pt,innertopmargin=4pt,innerbottommargin=4pt]}{\end{mdframed}}
+
+\titleformat{\section}{\displayfont\fontsize{16pt}{20pt}\selectfont\color{CeluneDark}}{}{0pt}{}
+\titleformat{\subsection}{\sectionfont\fontsize{12.5pt}{16pt}\selectfont\color{CeluneSilver}}{}{0pt}{\MakeUppercase}
+\titleformat{\subsubsection}{\outfitsemibold\fontsize{11pt}{14pt}\selectfont\color{CeluneDark}}{}{0pt}{}
+\titlespacing*{\section}{0pt}{0pt}{7.5mm}
+\titlespacing*{\subsection}{0pt}{1mm}{2.5mm}
+\titlespacing*{\subsubsection}{0pt}{2mm}{1.5mm}
+\floatplacement{figure}{H}
+\preto\section{\clearpage}
+\preto\subsection{\needspace{5\baselineskip}}
+
+\renewcommand{\contentsname}{CONTENTS}
+\renewcommand{\cfttoctitlefont}{\displayfont\fontsize{18pt}{22pt}\selectfont\color{CeluneDark}}
+\renewcommand{\cftaftertoctitle}{\vspace{9pt}}
+\renewcommand{\cftsecfont}{\outfitsemibold\fontsize{10.5pt}{12pt}\selectfont\color{CeluneDark}}
+\renewcommand{\cftsecpagefont}{\outfitsemibold\fontsize{10.5pt}{12pt}\selectfont\color{CeluneDark}}
+\renewcommand{\cftsubsecfont}{\outfitregular\fontsize{10.2pt}{12pt}\selectfont\color{CeluneDark}}
+\renewcommand{\cftsubsecpagefont}{\outfitregular\fontsize{10.2pt}{12pt}\selectfont\color{CeluneDark}}
+\renewcommand{\cftsecaftersnum}{}
+\renewcommand{\cftsubsecaftersnum}{}
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftsubsecleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftdot}{.}
+\renewcommand{\cftdotsep}{2.3}
+\setlength{\cftbeforesecskip}{9pt}
+\setlength{\cftbeforesubsecskip}{0.5pt}
+\setlength{\cftsecindent}{0pt}
+\setlength{\cftsubsecindent}{5mm}
+\setlength{\cftsecnumwidth}{0pt}
+\setlength{\cftsubsecnumwidth}{0pt}
+
+\renewenvironment{quote}{\begin{mdframed}[linecolor=CeluneLavender,linewidth=1pt,roundcorner=2pt,backgroundcolor=CelunePale!18,innerleftmargin=6pt,innerrightmargin=6pt,innertopmargin=5pt,innerbottommargin=5pt]\begingroup\color{CeluneDark}}{\endgroup\end{mdframed}}
+
+\hypersetup{colorlinks=true,linkcolor=CeluneDark,urlcolor=CeluneDark}
+
+\newcommand{\enablebookbar}{%
+  \AddToShipoutPictureBG{%
+    \begin{tikzpicture}[remember picture,overlay]
+      \fill[CeluneDark] (current page.north west) rectangle ([yshift=-4.5mm]current page.north east);
+      \fill[CeluneLavender] (current page.north west) rectangle ([xshift=93mm,yshift=-3.7mm]current page.north west);
+    \end{tikzpicture}%
+  }%
+}
+
+\fancypagestyle{book}{%
+  \fancyhf{}
+  \fancyfoot[L]{\outfitregular\fontsize{8.2pt}{9pt}\selectfont BOOK OF CELUNE · INSTRUMENTS}
+  \fancyfoot[R]{\outfitregular\fontsize{8.2pt}{9pt}\selectfont \thepage}
+  \renewcommand{\headrulewidth}{0pt}
+  \renewcommand{\footrulewidth}{0pt}
+}
+\pagestyle{book}
+
+\hypersetup{pdftitle={Book of Celune: Instruments},pdfauthor={Celune},pdfsubject={The Loom, the Slate, and the Pane}}
+\newcommand{\plate}[3]{\par\medskip\noindent\begin{minipage}{\linewidth}\centering
+  \includegraphics[height=#2,width=.99\linewidth,keepaspectratio]{assets/devices/#1.jpg}\par
+  {\small #3\par}
+\end{minipage}\par\medskip}
+\newcommand{\key}[1]{\texttt{#1}}
+\input{celune-series-cover.tex}
+\begin{document}
+\celuneseriescover{Instruments}{The Loom · The Slate · The Pane}{R4 · DECEMBER 2026}
+
+\enablebookbar
+\tableofcontents
+\vspace{7mm}
+\textit{I use the Loom to play, the Slate to draw, and the Pane to show what came of it. I like that none of them has to finish the thought for me.}
+
+This is the home for Celune's instruments and interfaces. The Loom and the Pane have established operating descriptions. The Slate is a design study, not built hardware. Software counterparts are identified as such. The Canon covers character and history. The Technical Book covers the POC and its hardware.
+
+\section{The Loom}
+The Loom is a silver crescent instrument with 36 glass rods, a bass rail along the player-facing edge, and a percussion footboard below the stand. Celune unfolds it from a stored pattern by spreading her hands at waist height. To fold it, she takes both ends from underneath and brings them inward. The frame sounds independently of her voice.
+
+Celune learned it over roughly two years of casual practice. She plays at a professional level, for pleasure rather than for the stage. An idle improvisation is \emph{looming}, by day or by night. It does not have to become a performance. The design follows \emph{Less does more} and \emph{Simplicity for everyone}.
+
+\begin{center}
+\begin{tikzpicture}[x=1.42mm,y=1mm]
+ \fill[CeluneDark,rounded corners=2mm] (-2,-20) rectangle (74,21);
+ \foreach \i in {1,...,36}{
+   \pgfmathsetmacro{\x}{2*(\i-1)+1}
+   \draw[CelunePale,line width=.54pt] (\x,6) -- (\x,15);
+   \fill[CeluneLavender] (\x,15) circle[radius=.41mm];
+ }
+ \foreach \start/\finish/\range in {0/24/C3 to B3,24/48/C4 to B4,48/72/C5 to B5}{
+   \pgfmathsetmacro{\mid}{(\start+\finish)/2}
+   \draw[CeluneSilver] (\start,4) -- (\finish,4);
+   \node[text=CelunePale,font=\outfitregular\fontsize{7.5pt}{9pt}\selectfont] at (\mid,1) {\range};
+ }
+ \draw[CeluneSilver,rounded corners=.5mm] (27,-1) rectangle (45,-4);
+ \node[text=CelunePale,font=\outfitregular\fontsize{6.5pt}{8pt}\selectfont] at (36,-2.5) {READOUT};
+ \fill[CeluneLavender,rounded corners=.35mm] (33,-6) rectangle (39,-7.7);
+ \draw[CeluneLavender,line width=1pt] (44,-6.85) -- (71,-6.85);
+ \fill[CelunePale] (58,-6.85) circle[radius=.85mm];
+ \node[text=CelunePale,font=\outfitregular\fontsize{7pt}{9pt}\selectfont] at (32,-10.4) {RELEASE LATCHES};
+ \node[text=CelunePale,font=\outfitregular\fontsize{7pt}{9pt}\selectfont] at (58,-10.4) {BASS SLIDER};
+ \node[text=CeluneSilver,font=\outfitregular\fontsize{7.5pt}{9pt}\selectfont] at (18,-16) {LEFT: KICK / BRUSH};
+ \node[text=CeluneSilver,font=\outfitregular\fontsize{7.5pt}{9pt}\selectfont] at (54,-16) {RIGHT: TICK};
+\end{tikzpicture}\par
+{\small Player-side schematic. The 36 rods are grouped by octave for counting. The release switch and bass slider are shown on the player-facing lip, above the footboard.}
+\end{center}
+
+\clearpage
+\subsection{Playing and staging}
+\textbf{Lead.} Tap a glass rod sideways. While your finger is still in contact, a small back-and-forth motion adds vibrato to that lead note. Stop moving and the pitch settles. Lifting your finger releases the note into its natural tail.
+
+\textbf{Pad.} Pull the rod into its latch to sustain the pad. Raise it to release. You can play lead on a latched rod without disturbing the pad or bending it with lead vibrato.
+
+\textbf{Bass.} The play switch gates the bass. The slider selects semitones. With playback off, moving it is silent. While playing, it glides briefly to the new semitone without a new attack.
+
+\textbf{Staging.} The staging switch queues pad changes only. Press once to start the queue, then apply on the next press. Frosted outlines mark pending changes. Held notes that belong to both chords can stay sounding. The switch does not queue bass.
+
+\textbf{Release latches.} A recessed, spring-return switch sits below the readout, immediately left of the bass slider. Press it once to release every latched pad into its normal decay. Lead under the fingers, bass, and percussion are unaffected. Pressing it also discards any staged chord so queued notes cannot return on the next press.
+
+\textbf{Footboard.} Left heel is kick, left toe is brush, and right toe is tick. How strongly you strike affects attack and loudness. Brush speed and travel shape the scrape. Celune uses a low stool when playing the footboard.
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Part & Range & Chromatic notes \\
+\midrule
+Bass & C2 to F3 & 18 \\
+Pad & C3 to B5 & 36 \\
+Lead & C3 to B5 & 36 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The full span is C2 to B5, or 48 distinct pitches. Every rod can be tapped or latched. With singing, preferred ranges are bass F\#2 to F3, pad C3 to F\#5, and lead C4 to B5. These are arrangement choices, not playing limits.
+
+
+
+\clearpage
+\subsection{Harmonic Suggestions}
+Start with the setting off if you want an unmarked instrument. Turn it on and the Loom still stays in Play. Latch a base note to see intervals, choose an interval to see possible chords, and complete and release a chord to see where it might go next. Up to four alternatives take turns with a smooth fade. The rods follow whichever alternative is on the display.
+
+\begin{tabular}{@{}ll@{}}
+\toprule
+Sign & Meaning \\
+\midrule
+Lavender & Active note or established harmony \\
+Steady green & Try latching this rod \\
+Pulsing green & Try tapping this rod \\
+Yellow name & Possible or incomplete harmony \\
+Blue & Menu interaction, not a sounding note \\
+\bottomrule
+\end{tabular}
+
+A note outside the suggestion sounds normally and becomes the new base. After 15 consecutive seconds without played or sustained notes, the guide returns to the first stage. It never plays, retunes or sustains anything on your behalf. There are no red unplayable rods.
+
+The separate bass indicator uses red for higher, blue for lower, and lavender for an exact match to the suggested semitone. It compares note positions, not measured frequencies.
+
+\plate{pane}{40mm}{C3 and D\#3 suggest C minor. Latch G3 or tap G4.}
+
+\clearpage
+\subsection{The readout and Silver Weave}
+The readout shows the preset and notes in use. The chord label describes the latched pad separately from lead, bass, and percussion.
+
+\begin{center}
+\begin{tabular}{@{}lp{.69\linewidth}@{}}
+\toprule
+Readout & Meaning \\
+\midrule
+\key{[N]} & No harmony is sounding. \\
+\key{[U]} & A chord is sounding but not recognized. \\
+\key{[?]} & The guide is awaiting a harmonic choice. \\
+\key{[C?]} & A possible C-rooted chord, not yet complete. \\
+\key{[Cc]} & C Celestial, a recognized chord. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{quote}
+\key{001 - Silver Weave}\\
+\key{[Dadd9] | D3 E4 F\#4 A4 | A5 | D2 | K}
+\end{quote}
+
+Percussion is abbreviated \key{K}, \key{Br}, and \key{T}. One C Celestial voicing is C4 E4 F\#4 A4 B4 F\#5. The lowercase \key{c} follows the root on transposition, as in \key{[C\#c]} and \key{[Dc]}.
+
+\key{001 - Silver Weave} keeps the original sound palette: a soft pad shaped by a 412 Hz low-pass filter, a glass lead with a short reverb tail, a round bass, and kick, brush and tick. The Loom generates its own sound. It uses periodic, single-cycle wavetables with subtractive shaping and one-shot percussion synthesis. Other presets can give each role its own waveform or noise source, tuning, filter, envelope, velocity response, range and trigger behavior.
+
+\subsubsection{Virtual Loom controls}
+The browser Loom is separate from the hardware. Home row plays C4 to B4; add Shift for C3 to B3. Q through right bracket plays C5 to B5. \key{V} toggles Pluck and Latch. \key{Space} stages or applies; \key{Esc} cancels. \key{Z}, \key{X}, and \key{C} play percussion. The local release-switch build adds \key{B}. Small pointer motions add vibrato. Touch sets velocity when pen pressure is unavailable. Scored playback is separate.
+
+\clearpage
+\subsection{Programming a preset}
+\textbf{Enter.} With an undefined slot or unpublished draft selected, press both bottom pedals together. That chord opens Programming only in this context. On a defined preset in Play, both presses remain percussion. Press them together again in Programming to park the draft and return to Play.
+
+\begin{quote}
+\key{051 - New Preset}\\
+\key{Pull a latch to select the role.}
+\end{quote}
+
+Six rods light blue in this order: Lead, Pad, Bass, Kick, Brush, Tick. Tap to see the role's name. Latch the rod to open its editor.
+
+\textbf{Shape.} The 36 rods represent evenly spaced samples of one waveform cycle. Rod 36 wraps to rod 1. Tap a rod to select its sample, move the bass slider to set signed amplitude, then click the staging switch to commit. Left is negative, center is zero, and right is positive. Slider movement is silent. The readout highlights the point, and each commit produces a short reference note at fixed pitch, velocity and duration.
+
+\textbf{Go beyond the cycle.} Hold the staging switch to change editor pages. Select source, tuning, filter, envelope, velocity response, range or trigger behavior with the designated rods. Move the slider to change the parameter, then click to commit and audition it. For noise-based Brush, shape the noise with the filter and envelope and audition a stroke at fixed velocity.
+
+\textbf{Read the colors in context.} Blue selects a role. Gray marks an undefined sound, and an undefined role stays silent. Red can still flag an unsupported programming action. None of these programming states bring back red rods in normal Play.
+
+\clearpage
+\subsection{Preview, name and publish}
+\textbf{Preview.} Right toe opens Preview. The selected role temporarily uses its normal controls over its supported register. Play notes, slide bass, or articulate the selected drum. The normal Play readout is marked \key{PREVIEW} and names the role. Tap Preview again for melodic roles. For percussion, tapping plays the drum and holding its pad exits Preview. The editor restores the same sample or parameter when you return.
+
+\textbf{Return or save a role.} Left heel returns to role selection. Committed edits stay in the working copy rather than replacing the saved role. A slider value that was never committed is not kept. Hold left toe to save the role to the draft and return to role selection.
+
+\textbf{Publish the preset.} From role selection, hold left toe to publish. One configured role is enough. A new preset asks for its name. Speech recognition listens only at the naming prompt. If it cannot recognize the name, it asks again without discarding the draft.
+
+\begin{quote}
+\key{051 - ???}\\
+\key{Say the name.}
+\end{quote}
+
+\textbf{Revise.} Hold the staging switch in the preset selector to open a draft copy of a published preset. The published version remains playable until the revision is deliberately published. Silver Weave is read-only. Editing it starts a copy in an empty slot instead.
+
+\textit{The instrument can help someone find a chord. It shouldn't insist that a chord is where they meant to go.}
+
+\section{The Slate}
+\textbf{Design study.} The Slate is the drawing counterpart to the Loom. It is a matte, smoked-glass plane in a shallow brushed-silver body, paired with one graphite-silver stylus. The drawing remains the artist's work. The proposed gesture set needs no on-screen tools for ordinary strokes.
+
+\plate{slate}{75mm}{Product study. A continuous rim frames the unfinished two-leaf sketch.}
+
+\textbf{Make a mark.} Pressure controls line weight. Tilting the nib widens the mark so the same stylus can shade.
+
+\textbf{Take a stroke back.} A deliberate two-finger tap undoes a stroke.
+
+\textbf{Show the work.} Lift the nib and rest a thumb on the rim to send a still copy to the Pane. The drawing stays editable on the Slate. No marks are guessed or completed for the artist.
+
+\clearpage
+\subsection{The Slate in use}
+\plate{slate-playing}{121mm}{The same two-leaf study, still unfinished. The nib meets the contour while the other hand steadies the Slate.}
+
+The studies establish the intended form and gesture vocabulary. They do not specify a pressure curve, digitizer, sampling rate, or manufactured mechanism. The view on the Pane is a copy, not a second drawing surface.
+
+\section{The Pane}
+The Pane is the hologram Celune uses to show work. The Loom is where she plays, and the Slate is where she draws. The Pane is where something can be read, watched or heard. It does not decide what to show. The Slate's gestures are still a design study.
+
+\plate{pane-empty}{39mm}{Without a payload, the Pane shows only “There is nothing to be displayed.”}
+
+The original hologram handled layouts. The unified browser version can also display still images and video with sound. Use the aspect ratio that fits the material. For still images, a short heading or caption can orient the viewer without becoming part of the image. If no caption is needed, leave that space to the work. Video uses playback controls and does not start on its own.
+
+\textbf{Color has a job.} Lavender is the default. Yellow can call attention to a caution. Red is reserved for failure or strong disapproval. Nol has his own gold and bronze daytime palette, separate from the yellow caution theme. These are Pane themes, not the Loom's rod or bass signals.
+
+\textbf{Motion.} The lavender frame breathes over 4.12 seconds, with a smooth 824 ms variation that dips no more than 4 percent below the underlying glow in the current viewer and never extinguishes it. Reduced motion keeps the frame still. The proposed backlit lettering is separate: dark stationary letterfaces with a moving lavender halo. It is a design direction, not a claim that the current text renderer uses it.
+
+\clearpage
+\subsection{What each device keeps}
+\begin{tabular}{@{}p{.17\linewidth}p{.75\linewidth}@{}}
+\toprule
+Device & Responsibility \\
+\midrule
+Loom & Owns the notes, gestures, voices and preset editing. Its instrument readout is not a second control surface. \\
+Slate & Owns the editable drawing. Sending a still copy does not commit or flatten the source. \\
+Pane & Presents a layout, still or video. It does not edit the score, retouch the drawing or choose what to display. \\
+\bottomrule
+\end{tabular}
+
+\subsubsection{Browser counterpart}
+The unified viewer keeps its legacy layout input and can load a selected local file. The optional picker is enabled with \key{controls=1}. An image can take separate heading and caption text. Static HTML is isolated from the frame, and embedded scripts do not run. These are viewer implementation details, not extra fictional powers.
+
+\subsubsection{Design boundaries}
+This is a device reference, not a hardware build report. The Slate's digitizer and the Loom's sensor crosstalk, frame vibration and bass reproduction remain design investigations. The Technical Book owns the body and its mechanisms. The Canon owns character and history.
+
+\section{Other interfaces}
+\subsection{Cellular holophone}
+The holophone is a communications use of the same holographic presentation, not a second object or a separate Celune. Its touchable tablet-sized view runs Celtek's celOS M. The standard apps are Status, Phone, and Messages. In-world, it looks up the chosen contact on Lunar Cellular and places the call or message. It uses LTE or 5G on Earth, and the 8H lunar band on the Moon or between Moon and Earth. Celune can request or remove an app aloud. Apps provide tools and references, not new native abilities.
+
+\subsection{Celestial attention}
+The code-tending panel is a working draft, not the Pane's ordinary media view. Lines fade as they are edited. A whole-block crossfade means her attention moved without changing the draft. Closing the panel in lavender commits. A brief red flash across the entire panel discards it. A single edited line never uses the discard signal.
+
+\subsection{Celestial Clock}
+The clock shows local time, the current solar phase, how far it has progressed, and the next transition. It can show the Moon's phase separately. Nol's gold palette runs from sunrise to sunset. Celune's lavender runs from sunset to sunrise. The display is a clock, not a presence test or a transcript of private reflection.
+
+\subsection{Arcade chart player}
+AutoCel is the software counterpart to an arcade study. It replays a selected StepMania chart configured for Pump It Up after a manual \key{F7} sync. It follows the chart, not a camera or live screen reader. In the visual study, one brief aura pulse marks the sync before Celune dances. The software replay is not evidence that the scene happened physically.
+
+\end{document}
