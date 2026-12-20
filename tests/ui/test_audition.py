@@ -109,12 +109,11 @@ def test_audition_screen_returns_to_speech_without_changing_voice(
             assert status.region.y == back_hint.region.y
             assert status.region.x < back_hint.region.x
             frame = screen.query_one("#audition-frame")
+            results_panel = screen.query_one("#audition-results-panel")
             assert footer.region.bottom <= size[1]
             assert status.region.x == footer.region.x
             assert back_hint.region.right == footer.region.right
-            assert footer.region.x - frame.content_region.x == (
-                frame.content_region.right - footer.region.right
-            )
+            assert back_hint.region.right == results_panel.region.right - 1
             assert not screen.query("#audition-progress")
             assert not screen.query("#audition-progress-bar")
             assert not screen.query("#audition-help")
@@ -136,8 +135,8 @@ def test_audition_screen_returns_to_speech_without_changing_voice(
             )
             assert all(button.styles.text_opacity == 0.6 for button in take_buttons)
             results_panel = screen.query_one("#audition-results-panel")
-            assert frame.content_region.right == size[0] - 1
-            assert results_panel.region.right <= frame.content_region.right
+            assert frame.content_region.right == size[0]
+            assert results_panel.region.right == frame.content_region.right
             assert all(
                 button.region.x == results_panel.content_region.x
                 and button.region.right <= results_panel.content_region.right
@@ -250,6 +249,75 @@ def test_audition_screen_returns_to_speech_without_changing_voice(
         reset_ui_singletons()
 
 
+def test_audition_fields_share_focus_and_actions_reset_after_pointer_leaves() -> None:
+    """Use consistent field focus borders and clear action emphasis on blur."""
+    ui = CeluneUI()
+
+    async def run() -> None:
+        async with ui.run_test(size=(145, 40)) as pilot:
+            ui.celune = _engine()
+            ui.celune_ready = True
+            await pilot.press("f4")
+            await pilot.pause()
+            screen = cast(AuditionScreen, ui.screen)
+            fields = (
+                screen.query_one("#audition-brief", TextArea),
+                screen.query_one("#audition-script", TextArea),
+                screen.query_one("#audition-draft-name", Input),
+                screen.query_one("#audition-language", Input),
+            )
+            screen.set_focus(None)
+            await pilot.pause()
+            base_border = fields[0].styles.border.top
+            assert all(field.styles.border.top == base_border for field in fields)
+
+            focused_borders = []
+            for field in fields:
+                screen.set_focus(field)
+                await pilot.pause()
+                focused_borders.append(field.styles.border.top)
+            assert all(border == focused_borders[0] for border in focused_borders)
+            assert focused_borders[0] != base_border
+
+            action_buttons = tuple(
+                screen.query_one(f"#{button_id}", CeluneButton)
+                for button_id in (
+                    "audition-preview",
+                    "audition-details-button",
+                    "audition-save-draft",
+                    "audition-save-pack",
+                )
+            )
+            for button in action_buttons:
+                button.disabled = False
+            details_button = action_buttons[1]
+            action_border = details_button.styles.border.top
+            focused_action_borders = []
+            for button in action_buttons:
+                screen.set_focus(button)
+                await pilot.pause()
+                focused_action_borders.append(button.styles.border.top)
+            assert all(
+                border == focused_action_borders[0] for border in focused_action_borders
+            )
+            assert focused_action_borders[0] != action_border
+
+            await pilot.hover(details_button)
+            await pilot.pause()
+            assert details_button.styles.border.top != action_border
+            await pilot.click(details_button)
+            assert screen.focused is None
+            await pilot.hover(fields[0])
+            await pilot.pause(0.3)
+            assert details_button.styles.border.top == action_border
+            ui.celune = None
+
+    try:
+        asyncio.run(run())
+    finally:
+        reset_ui_singletons()
+
+
 def test_audition_tooltip_matches_toast_visual_style() -> None:
     """Keep Textual tooltips visually consistent with Celune's toasts."""
     ui = CeluneUI()
@@ -348,17 +416,15 @@ def test_audition_layout_remains_usable_at_narrow_terminal_width() -> None:
             status = screen.query_one("#audition-status", Static)
             back_hint = screen.query_one("#audition-back", Static)
             footer = screen.query_one("#audition-footer")
-            frame = screen.query_one("#audition-frame")
             assert str(status.render()) == "Ready to generate."
             assert str(back_hint.render()) == "ESC back"
             assert status.region.height == 1
             assert status.region.bottom <= 24
             assert back_hint.region.bottom <= 24
             assert status.region.x == footer.region.x
+            results_panel = screen.query_one("#audition-results-panel")
             assert back_hint.region.right == footer.region.right
-            assert footer.region.x - frame.content_region.x == (
-                frame.content_region.right - footer.region.right
-            )
+            assert back_hint.region.right == results_panel.region.right - 1
 
             input_panel.scroll_to(y=input_panel.max_scroll_y, animate=False, force=True)
             await pilot.pause()

@@ -62,7 +62,7 @@ class AuditionScreen(ModalScreen[None]):
     #audition-frame {
         width: 100%;
         height: 100%;
-        padding: 0 1 0 2;
+        padding: 0 0 0 2;
         background: $background;
     }
     #audition-header-container {
@@ -86,7 +86,7 @@ class AuditionScreen(ModalScreen[None]):
         color: $foreground;
     }
     #audition-content {
-        width: 1fr;
+        width: 100%;
         min-width: 0;
         height: 1fr;
         min-height: 10;
@@ -144,8 +144,30 @@ class AuditionScreen(ModalScreen[None]):
         height: auto;
         min-height: 3;
         max-height: 8;
+    }
+    #audition-draft-name,
+    #audition-language {
+        height: 3;
+    }
+    #audition-brief,
+    #audition-script,
+    #audition-draft-name,
+    #audition-language {
         border: round $secondary;
         background: $background;
+    }
+    #audition-brief:hover,
+    #audition-script:hover,
+    #audition-draft-name:hover,
+    #audition-language:hover,
+    #audition-brief:focus,
+    #audition-script:focus,
+    #audition-draft-name:focus,
+    #audition-language:focus {
+        border: round $foreground;
+        background: $background;
+        background-tint: transparent;
+        tint: transparent;
     }
     #audition-brief .text-area--placeholder,
     #audition-script .text-area--placeholder,
@@ -187,16 +209,10 @@ class AuditionScreen(ModalScreen[None]):
         color: $primary;
         text-style: bold;
     }
-    #audition-draft-name,
-    #audition-language {
-        height: 3;
-        border: round $secondary;
-        background: $background;
-    }
     #audition-footer {
         width: 1fr;
         height: 1;
-        margin: 0 2 1 2;
+        margin: 0 1 1 2;
         layout: horizontal;
     }
     #audition-status {
@@ -446,6 +462,9 @@ class AuditionScreen(ModalScreen[None]):
         }
         action = actions.get(button_id)
         if action is not None:
+            if button_id != "audition-generate" and event.button.is_mouse_over:
+                event.button.remove_class("-active")
+                self.set_focus(None)
             action()
 
     def action_generate(self) -> None:
