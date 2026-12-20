@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 import pytest
 
 from celune.celune import Celune
+from celune.typing.common import JSONSerializable
 from celune.typing.modes import OperationMode
 from celune.persona.capabilities import PersonaCapabilities
 from celune.agent.tools import (
@@ -302,7 +303,10 @@ class TestLocalManagementTools:
             )
 
         assert result["status"] == AgentToolExecutionStatus.SUCCEEDED
-        assert cast(dict[str, object], result["output"])["executable"] == resolved
+        assert (
+            cast(dict[str, JSONSerializable], result["output"])["executable"]
+            == resolved
+        )
         assert process.call_args.args[0] == [resolved]
         assert process.call_args.kwargs["shell"] is False
         assert (
@@ -325,7 +329,7 @@ class TestLocalManagementTools:
                 self._context(),
             )
         assert result["status"] == AgentToolExecutionStatus.SUCCEEDED
-        output = cast(dict[str, object], result["output"])
+        output = cast(dict[str, JSONSerializable], result["output"])
         assert output["path"] == str(directory)
 
     def test_local_reads_resolve_relative_paths_but_writes_require_absolute_paths(
@@ -363,7 +367,7 @@ class TestLocalManagementTools:
                 self._context(),
             )
             assert read["status"] == AgentToolExecutionStatus.SUCCEEDED
-            assert cast(dict[str, object], read["output"])["text"] == "hello"
+            assert cast(dict[str, JSONSerializable], read["output"])["text"] == "hello"
 
             with mock.patch("celune.agent.tools.Path.cwd", return_value=root):
                 listing = self._tool("local_list_directory").execute(
@@ -383,9 +387,14 @@ class TestLocalManagementTools:
                     self._context(),
                 )
             assert listing["status"] == AgentToolExecutionStatus.SUCCEEDED
-            assert cast(dict[str, object], listing["output"])["path"] == str(root)
+            assert cast(dict[str, JSONSerializable], listing["output"])["path"] == str(
+                root
+            )
             assert relative_read["status"] == AgentToolExecutionStatus.SUCCEEDED
-            assert cast(dict[str, object], relative_read["output"])["text"] == "hello"
+            assert (
+                cast(dict[str, JSONSerializable], relative_read["output"])["text"]
+                == "hello"
+            )
 
         invalid = self._tool("local_write_text").execute(
             {
@@ -396,7 +405,10 @@ class TestLocalManagementTools:
             self._context(),
         )
         assert invalid["status"] == AgentToolExecutionStatus.FAILED
-        assert cast(dict[str, object], invalid["output"])["result"] == "invalid_path"
+        assert (
+            cast(dict[str, JSONSerializable], invalid["output"])["result"]
+            == "invalid_path"
+        )
 
     def test_directory_listing_recovers_one_existing_path_from_the_request(
         self,
@@ -418,7 +430,7 @@ class TestLocalManagementTools:
             )
 
         assert result["status"] == AgentToolExecutionStatus.SUCCEEDED
-        output = cast(dict[str, object], result["output"])
+        output = cast(dict[str, JSONSerializable], result["output"])
         assert output["path"] == str(root)
 
     def test_single_path_file_tools_recover_the_requested_path(self) -> None:
@@ -445,7 +457,7 @@ class TestLocalManagementTools:
                 self._context("Inspect the requested file.", f'Inspect "{source}".'),
             )
             assert metadata["status"] == AgentToolExecutionStatus.SUCCEEDED
-            metadata_output = cast(dict[str, object], metadata["output"])
+            metadata_output = cast(dict[str, JSONSerializable], metadata["output"])
             source_stat = source.stat()
             expected_created_timestamp = getattr(source_stat, "st_birthtime", None)
             expected_created = (
@@ -510,7 +522,10 @@ class TestLocalManagementTools:
             assert not deleted.exists()
 
         assert read["status"] == AgentToolExecutionStatus.SUCCEEDED
-        assert cast(dict[str, object], read["output"])["text"] == "source contents"
+        assert (
+            cast(dict[str, JSONSerializable], read["output"])["text"]
+            == "source contents"
+        )
         assert write["status"] == AgentToolExecutionStatus.SUCCEEDED
         assert delete["status"] == AgentToolExecutionStatus.SUCCEEDED
 
@@ -580,7 +595,7 @@ class TestLocalManagementTools:
             )
 
         assert result["status"] == AgentToolExecutionStatus.SUCCEEDED
-        output = cast(dict[str, object], result["output"])
+        output = cast(dict[str, JSONSerializable], result["output"])
         assert output["path"] == str(requested)
 
     def test_make_directory_recovers_the_requested_target_path(self) -> None:
@@ -603,7 +618,7 @@ class TestLocalManagementTools:
 
         assert exists
         assert result["status"] == AgentToolExecutionStatus.SUCCEEDED
-        output = cast(dict[str, object], result["output"])
+        output = cast(dict[str, JSONSerializable], result["output"])
         assert output["path"] == str(target)
 
     def test_make_directory_recovers_unquoted_path_before_sentence_punctuation(
@@ -626,7 +641,7 @@ class TestLocalManagementTools:
             )
 
         assert result["status"] == AgentToolExecutionStatus.SUCCEEDED
-        output = cast(dict[str, object], result["output"])
+        output = cast(dict[str, JSONSerializable], result["output"])
         assert output["path"] == str(target)
 
     def test_directory_listing_does_not_choose_between_requested_directories(
@@ -649,7 +664,7 @@ class TestLocalManagementTools:
             )
 
         assert result["status"] == AgentToolExecutionStatus.FAILED
-        output = cast(dict[str, object], result["output"])
+        output = cast(dict[str, JSONSerializable], result["output"])
         assert output["result"] == "missing"
 
     def test_local_system_info_is_a_safe_registered_operation(self) -> None:
@@ -659,11 +674,11 @@ class TestLocalManagementTools:
             self._context(),
         )
         assert result["status"] == AgentToolExecutionStatus.SUCCEEDED
-        output = cast(dict[str, object], result["output"])
+        output = cast(dict[str, JSONSerializable], result["output"])
         assert output["result"] == "success"
         assert "platform" in output
         assert "cuda" in output
-        assert "devices" in cast(dict[str, object], output["gpu"])
+        assert "devices" in cast(dict[str, JSONSerializable], output["gpu"])
 
     def test_local_system_info_reports_detected_cuda_devices(self) -> None:
         """Include CUDA device identity and memory when PyTorch detects a GPU."""
@@ -679,9 +694,9 @@ class TestLocalManagementTools:
                 self._context(),
             )
 
-        output = cast(dict[str, object], result["output"])
-        gpu = cast(dict[str, object], output["gpu"])
-        devices = cast(list[dict[str, object]], gpu["devices"])
+        output = cast(dict[str, JSONSerializable], result["output"])
+        gpu = cast(dict[str, JSONSerializable], output["gpu"])
+        devices = cast(list[dict[str, JSONSerializable]], gpu["devices"])
         assert gpu["cuda_available"] is True
         assert devices == [
             {

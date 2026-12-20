@@ -13,8 +13,9 @@ from huggingface_hub import hf_hub_download, try_to_load_from_cache
 from ...i18n import string
 from ...utils import discard
 from .base import CeluneBackend
-from ...typing.aliases import AudioChunk
-from ...typing.backends import BackendArgumentValue
+from ...typing.aliases import RuntimeValue
+from ...typing.common import JSON
+from ...typing.backends import BackendArgumentValue, BackendGeneration
 from ...cevoice import CEVoiceLoader, default_loader
 from ...registry.consent import require_model_consent
 from ...paths import (
@@ -183,7 +184,7 @@ class Ming3(CeluneBackend[MingRuntime]):
             return MING3_TTS_Q8_FILE, MING3_TTS_Q8_SIZE, MING3_TTS_Q8_SHA256
         return MING3_TTS_BF16_FILE, MING3_TTS_BF16_SIZE, MING3_TTS_BF16_SHA256
 
-    def model_contract(self, model_id: str, **kwargs: object) -> ModelContract:
+    def model_contract(self, model_id: str, **kwargs: RuntimeValue) -> ModelContract:
         """Return the pinned GGUF contract for the selected precision."""
         discard(kwargs)
         if model_id != MING3_TTS_MODEL_ID:
@@ -398,7 +399,7 @@ class Ming3(CeluneBackend[MingRuntime]):
         self,
         model: MingRuntime,
         **kwargs: BackendArgumentValue,
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+    ) -> Iterator[BackendGeneration]:
         """Yield native SSE PCM chunks while Ming is still generating audio."""
         text = kwargs.pop("text", None)
         if not isinstance(text, str) or not text.strip():
@@ -434,7 +435,7 @@ class Ming3(CeluneBackend[MingRuntime]):
         max_new_tokens = _integer_option(
             kwargs.pop("max_new_tokens", self.max_new_tokens), "max_new_tokens"
         )
-        options: dict[str, object] = {
+        options: JSON = {
             "language": language_code,
             "max_tokens": min(max_new_tokens, _MAX_TOKENS),
             "seed": self.current_seed or 0,
@@ -455,7 +456,7 @@ class Ming3(CeluneBackend[MingRuntime]):
         if isinstance(instruction, str) and instruction.strip():
             options["instruct"] = instruction.strip()
 
-        request_body: dict[str, object] = {
+        request_body: JSON = {
             "model": "ming3",
             "input": text,
             "voice_ref": reference_path.resolve().as_posix(),

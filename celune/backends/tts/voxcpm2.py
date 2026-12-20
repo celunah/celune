@@ -19,9 +19,10 @@ from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 from . import get_version
 from ...i18n import string
 from ...constants import BASE_SR
-from ...typing.backends import BackendArgumentValue
+from ...typing.backends import BackendArgumentValue, BackendGeneration
 from ...cevoice import CEVoiceLoader, default_loader
 from ...typing.aliases import AudioChunk, AudioChunks
+from ...typing.common import JSON
 from ...registry.consent import (
     is_pinned_model_revision,
     require_model_consent,
@@ -724,7 +725,9 @@ class VoxCPM2(CeluneBackend[Union[VoxCPM, AudioCppRuntime]]):
             ],
         )
 
-    def load_model(self, model_id: str, **kwargs) -> Union[VoxCPM, AudioCppRuntime]:
+    def load_model(
+        self, model_id: str, **kwargs: BackendArgumentValue
+    ) -> Union[VoxCPM, AudioCppRuntime]:
         """Load the given voice model.
 
         Args:
@@ -906,8 +909,8 @@ class VoxCPM2(CeluneBackend[Union[VoxCPM, AudioCppRuntime]]):
             )
 
     def generate_stream(
-        self, model: Union[VoxCPM, AudioCppRuntime], **kwargs
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+        self, model: Union[VoxCPM, AudioCppRuntime], **kwargs: BackendArgumentValue
+    ) -> Iterator[BackendGeneration]:
         """Generate Celune compatible audio chunks.
 
         Args:
@@ -915,7 +918,7 @@ class VoxCPM2(CeluneBackend[Union[VoxCPM, AudioCppRuntime]]):
             kwargs: Streaming generation arguments passed to the backend.
 
         Returns:
-            Iterator[tuple[AudioChunk, int, Optional[dict]]]: An iterator of ``(audio, sample_rate, timing)`` tuples
+            Iterator[BackendGeneration]: An iterator of ``(audio, sample_rate, timing)`` tuples
             suitable for Celune's playback pipeline.
 
         Raises:
@@ -1088,7 +1091,7 @@ class VoxCPM2(CeluneBackend[Union[VoxCPM, AudioCppRuntime]]):
         self,
         model: AudioCppRuntime,
         kwargs: dict[str, BackendArgumentValue],
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+    ) -> Iterator[BackendGeneration]:
         """Stream VoxCPM2 GGUF audio using Celune's voice reference and controls."""
         voice_value = kwargs.pop("voice", self.default_voice)
         voice = (
@@ -1135,7 +1138,7 @@ class VoxCPM2(CeluneBackend[Union[VoxCPM, AudioCppRuntime]]):
             text_value = f"({instruct}) {text_value}"
 
         self._apply_seed()
-        options: dict[str, object] = {
+        options: JSON = {
             "retry_badcase": False,
             "guidance_scale": cfg,
             "num_inference_steps": 4,
@@ -1143,7 +1146,7 @@ class VoxCPM2(CeluneBackend[Union[VoxCPM, AudioCppRuntime]]):
         }
         if self.current_seed is not None:
             options["seed"] = self.current_seed
-        request_body: dict[str, object] = {
+        request_body: JSON = {
             "model": model.server_model_id,
             "input": text_value,
             "voice_ref": reference_path.resolve().as_posix(),

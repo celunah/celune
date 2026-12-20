@@ -54,10 +54,10 @@ from celune.cedts.protocol import (
     validate_payload_descriptors,
 )
 from celune.typing.backends import (
+    BackendArgumentValue,
     BackendModel,
     BackendRuntime,
     BackendGeneration,
-    BackendArgumentValue,
 )
 from celune.backends.environment import (
     BACKEND_MANIFESTS,
@@ -2263,7 +2263,7 @@ class TestBackendEnvironment:
             """Backend whose stream represents one generated audio frame."""
 
             @staticmethod
-            def generate_stream(model: object, **kwargs: object):
+            def generate_stream(model: BackendModel, **kwargs: BackendArgumentValue):
                 """Yield one protocol-compatible fake audio frame."""
                 discard(model)
                 discard(kwargs)
@@ -2306,7 +2306,7 @@ class TestBackendEnvironment:
             """Backend stand-in for cancellation-aware streaming."""
 
             @staticmethod
-            def generate_stream(model: object, **kwargs: object):
+            def generate_stream(model: BackendModel, **kwargs: BackendArgumentValue):
                 """Yield a chunk only when the request was not already cancelled."""
                 discard(model)
                 discard(kwargs)

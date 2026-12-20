@@ -18,6 +18,7 @@ from celune.backends.vc import seedvc
 from celune.cedts.remote import RemoteBackendProxy
 from celune.registry import ALL_MODELS, get_model_metadata
 from celune.agent.needle import checkpoints as needle_checkpoints
+from celune.typing.common import JSON
 from celune.exceptions import (
     ModelConsentDeclined,
     ModelConsentRequired,
@@ -323,7 +324,7 @@ def test_commercial_policy_uses_http_403() -> None:
     assert payload["error"] == "commercial_model_restricted"
     assert payload["model"]["commercial_use_allowed"] is False
     assert model_listing["commercial_mode"] is True
-    listed_models = cast(list[dict[str, object]], model_listing["models"])
+    listed_models = cast(list[JSON], model_listing["models"])
     catalog_models = {cast(str, model["model_id"]): model for model in listed_models}
     assert catalog_models[astral.model_id]["commercial_use_allowed"] is True
 

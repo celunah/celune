@@ -25,11 +25,12 @@ import pytest
 
 from celune.utils import discard
 from celune.constants import PipelineStates
-from celune.typing.common import JSONSerializable
+from celune.typing.common import JSON, JSONSerializable
 from celune.typing.aliases import AudioChunk
 from celune.backends.vc.base import CeluneVCBackend
 from celune.core.concurrency import ComponentLockManager, PriorityInferenceScheduler
 from celune.backends.tts.base import CeluneBackend
+from celune.typing.backends import BackendGeneration, BackendModel
 from celune.pipeline.sequencing import SpeechPipelineSequencer
 from celune.dataclasses.pipeline import AudioOutput, VoiceConversionRequest
 
@@ -57,7 +58,7 @@ class FakeModel(TypedDict):
     kwargs: dict[str, JSONSerializable]
 
 
-class FakeBackend(CeluneBackend):
+class FakeBackend(CeluneBackend[BackendModel]):
     """Tiny backend implementation used by tests without loading real models."""
 
     name = "fake"
@@ -118,8 +119,8 @@ class FakeBackend(CeluneBackend):
         return model
 
     def generate_stream(
-        self, model: FakeModel, **kwargs: JSONSerializable
-    ) -> Iterator[tuple[AudioChunk, int, dict[str, int]]]:
+        self, model: BackendModel, **kwargs: JSONSerializable
+    ) -> Iterator[BackendGeneration]:
         """Yield one deterministic fake audio chunk.
 
         Args:
@@ -127,12 +128,12 @@ class FakeBackend(CeluneBackend):
             kwargs: Generation arguments accepted for interface compatibility.
 
         Returns:
-            Iterator[tuple[np.typing.NDArray[np.float32], int, dict[str, int]]]:
-                An iterator yielding one fake audio chunk.
+            Iterator[BackendGeneration]: An iterator yielding one fake audio chunk.
         """
         discard(model)
         discard(kwargs)
-        yield np.zeros((8, 2), dtype=np.float32), 48000, {"chunk_steps": 2}
+        timing: JSON = {"chunk_steps": 2}
+        yield np.zeros((8, 2), dtype=np.float32), 48000, timing
 
 
 class FakeVCBackend(CeluneVCBackend):

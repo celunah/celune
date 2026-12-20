@@ -39,6 +39,7 @@ from ..typing.celune import (
     CaptionProgressCallback,
 )
 from ..typing.common import JSON, JSONSerializable
+from ..typing.pipeline import AudioQueueItem
 from ..typing.aliases import LogLevel, AudioChunks
 from ..typing.backends import BackendModel
 from ..core.concurrency import ComponentLockManager, PriorityInferenceScheduler
@@ -120,7 +121,7 @@ class CelunePipelineState:
     """Queues, worker threads, locks, and playback coordination."""
 
     text_queue: queue.Queue = field(default_factory=queue.Queue)
-    audio_queue: queue.Queue = field(default_factory=queue.Queue)
+    audio_queue: queue.Queue[AudioQueueItem] = field(default_factory=queue.Queue)
     playback_thread: Optional[threading.Thread] = None
     generation_thread: Optional[threading.Thread] = None
     api_thread: Optional[threading.Thread] = None

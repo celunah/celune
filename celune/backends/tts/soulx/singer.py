@@ -70,9 +70,9 @@ from ....registry.tts import (
     SOULX_SINGER_CODE_REVISION,
     SOULX_SINGER_CODE_REPOSITORY,
 )
-from ....typing.common import JSON
+from ....typing.common import JSON, JSONSerializable
 from ....registry.other import SOULX_SINGER_RMVPE_MODEL_ID
-from ....typing.aliases import AudioChunk
+from ....typing.backends import BackendArgumentValue, BackendGeneration
 from ....registry.consent import require_model_consent
 
 __all__ = [
@@ -495,7 +495,7 @@ def _serialize_section(section: CESNSection) -> _ScoreSection:
     )
 
 
-def _score_to_dict(section: _ScoreSection) -> dict[str, object]:
+def _score_to_dict(section: _ScoreSection) -> JSON:
     """Return a JSON-safe representation of one prepared score section."""
     return {
         "bpm": section.bpm,
@@ -564,7 +564,9 @@ def _score_to_dict(section: _ScoreSection) -> dict[str, object]:
     }
 
 
-def _decode_fraction_pair(value: object, field_name: str) -> Optional[Fraction]:
+def _decode_fraction_pair(
+    value: JSONSerializable, field_name: str
+) -> Optional[Fraction]:
     """Decode a non-negative fraction from the internal score payload."""
     if value is None:
         return None
@@ -1579,7 +1581,9 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
             self._ensure_f0_checkpoint()
         load_upstream_source()
 
-    def load_model(self, model_id: str, **kwargs: object) -> _SoulXRuntime:
+    def load_model(
+        self, model_id: str, **kwargs: BackendArgumentValue
+    ) -> _SoulXRuntime:
         """Load the pinned checkpoint and prepare the score processor."""
         del kwargs
         if model_id != SOULX_SINGER_MODEL_ID:
@@ -1912,8 +1916,8 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
     def generate_stream(
         self,
         model: _SoulXRuntime,
-        **kwargs: object,
-    ) -> Iterator[tuple[AudioChunk, int, Optional[JSON]]]:
+        **kwargs: BackendArgumentValue,
+    ) -> Iterator[BackendGeneration]:
         """Generate one waveform using score or framewise F0 conditioning."""
         high_precision = getattr(self, "high_precision", False) is True
         streaming = getattr(self, "streaming", False) is True

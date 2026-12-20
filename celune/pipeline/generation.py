@@ -65,8 +65,9 @@ from .submission import (
     finish_tutorial_audio_capture,
 )
 from ..exceptions import CESNError, BackendError, NotAvailableError
-from ..typing.common import JSONSerializable
+from ..typing.common import JSON, JSONSerializable
 from ..typing.aliases import AudioChunk, AudioChunks
+from ..typing.backends import BackendGeneration
 from ..core.concurrency import InferencePriority, run_in_daemon_thread
 from ..backends.tts.base import CeluneBackend
 from ..dataclasses.pipeline import SpeechTiming, SpeechRequest
@@ -117,12 +118,12 @@ _MAX_SILENT_UTTERANCE_RETRIES = 3
 
 
 def _resample_backend_stream(
-    audio_stream: collections.abc.Iterator[tuple[AudioChunk, int, Optional[dict]]],
-) -> collections.abc.Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+    audio_stream: collections.abc.Iterator[BackendGeneration],
+) -> collections.abc.Iterator[BackendGeneration]:
     """Resample backend chunks continuously while retaining sample-rate metadata."""
     resampler: Optional[StreamingResampler] = None
     resampler_rate: Optional[int] = None
-    last_timing: Optional[dict] = None
+    last_timing: Optional[JSON] = None
 
     for audio, sample_rate, timing in audio_stream:
         if sample_rate == BASE_SR:
@@ -535,7 +536,7 @@ def _process_generation_request(
                 if not getattr(backend, "singing", False):
                     generated_text_parts.append(chunk_text)
                 is_first_chunk = chunk_index == 0
-                last_timing: Optional[dict] = None
+                last_timing: Optional[JSON] = None
 
                 inference_wait_started_at = monotonic_time()
                 with engine.inference_scheduler.inference(

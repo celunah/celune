@@ -42,7 +42,7 @@ from celune.typing.agent import (
     AgentToolArgumentSchema,
 )
 from celune.typing.common import JSON, JSONSerializable
-from celune.typing.aliases import AudioChunk
+from celune.typing.backends import BackendGeneration
 from celune.persona.prompts import PersonaPromptBuilder, render_markdown_subsection
 from celune.dataclasses.cevoice import (
     CEVoicePersona,
@@ -1581,7 +1581,7 @@ class TestPipelineAsync:
 
         def generate_stream(
             model: mock.Mock, **kwargs: JSONSerializable
-        ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+        ) -> Iterator[BackendGeneration]:
             nonlocal generated_during_alignment
             discard(model)
             text = cast(str, kwargs["text"])
@@ -2013,7 +2013,7 @@ class TestPipelineAsync:
 
         def generate_stream(
             model: mock.Mock, **kwargs: JSONSerializable
-        ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+        ) -> Iterator[BackendGeneration]:
             discard(model)
             discard(kwargs)
             chunk = np.full((48000, 2), 0.1, dtype=np.float32)
@@ -2074,7 +2074,7 @@ class TestPipelineAsync:
 
         def generate_stream(
             model: mock.Mock, **kwargs: JSONSerializable
-        ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+        ) -> Iterator[BackendGeneration]:
             discard(model)
             discard(kwargs)
             chunk = np.full((48000, 2), 0.1, dtype=np.float32)
@@ -2141,7 +2141,7 @@ class TestPipelineAsync:
 
         def generate_stream(
             model: mock.Mock, **kwargs: JSONSerializable
-        ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+        ) -> Iterator[BackendGeneration]:
             discard(model)
             discard(kwargs)
             chunk = np.full((48000, 2), 0.1, dtype=np.float32)

@@ -71,6 +71,7 @@ from ..dataclasses.events import (
 
 if TYPE_CHECKING:
     from ..celune import Celune
+    from ..typing.agent import AgentTask
 
 __all__ = (
     "_probe_webui_runtime",
@@ -258,7 +259,7 @@ def _webui_agent_status_message(
     task = None
     get_task = getattr(runtime, "get_task", None)
     if callable(get_task):
-        get_task_call = cast(Callable[[str], object], get_task)
+        get_task_call = cast("Callable[[str], AgentTask]", get_task)
         with contextlib.suppress(KeyError, ValueError):
             task = get_task_call(task_id)  # pylint: disable=E1102
     state = getattr(task, "state", fallback_state)

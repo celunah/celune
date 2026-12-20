@@ -21,7 +21,7 @@ import subprocess
 import http.client
 import urllib.request
 from pathlib import Path
-from typing import Optional
+from typing import cast, Optional
 from collections import deque
 from dataclasses import dataclass
 from urllib.parse import unquote, urlparse
@@ -33,6 +33,7 @@ from ..registry.gguf import (
     PersonaGGUFFile,
     PersonaGGUFVariant,
 )
+from ..typing.common import JSON, JSONSerializable
 
 LLAMA_CPP_RELEASE = "b12110"
 LLAMA_CPP_COMMIT = "cd959bae99ff4bed22bef2604f45241c09bbb8c8"
@@ -496,8 +497,8 @@ class LlamaCppPersonaRuntime:
     def _request_json(
         self,
         endpoint: str,
-        payload: dict[str, object],
-    ) -> dict[str, object]:
+        payload: JSON,
+    ) -> JSON:
         """Send one local JSON request and preserve direct cancellation errors."""
         if self._cancellation_event.is_set():
             raise InterruptedError("Persona generation was cancelled")
@@ -528,7 +529,7 @@ class LlamaCppPersonaRuntime:
                 )
             if not isinstance(decoded, dict):
                 raise TypeError("llama-server returned a non-object JSON response")
-            return decoded
+            return cast(JSON, decoded)
         except OSError as error:
             if self._cancellation_event.is_set():
                 raise InterruptedError("Persona generation was cancelled") from error
@@ -542,20 +543,20 @@ class LlamaCppPersonaRuntime:
             connection.close()
 
     @staticmethod
-    def _messages(request: GenerateRequest) -> list[dict[str, object]]:
+    def _messages(request: GenerateRequest) -> list[JSON]:
         """Convert user conversation history to the llama.cpp chat shape."""
         messages = request.messages
         if not messages:
             from .runtime import _messages_from_legacy_fields
 
             messages = _messages_from_legacy_fields(request)
-        converted = []
+        converted: list[JSON] = []
         for message in messages:
             content = message.content
             if isinstance(content, str):
-                converted_content: object = content
+                converted_content: JSONSerializable = content
             else:
-                content_blocks: list[dict[str, object]] = []
+                content_blocks: list[JSON] = []
                 for item in content:
                     if item.get("type") == "video":
                         raise ValueError(
@@ -579,17 +580,20 @@ class LlamaCppPersonaRuntime:
                             )
                     else:
                         raise ValueError("Persona message contains unsupported content")
-                converted_content = content_blocks
+                converted_content = cast(JSONSerializable, content_blocks)
             converted.append({"role": message.role, "content": converted_content})
         if not converted:
             raise ValueError("Persona request has no messages")
         return converted
 
-    def _count_tokens(self, messages: list[dict[str, object]]) -> int:
+    def _count_tokens(self, messages: list[JSON]) -> int:
         """Use llama-server's chat token endpoint for exact prompt accounting."""
         result = self._request_json(
             "/v1/chat/completions/input_tokens",
-            {"model": self.model_id, "messages": messages},
+            {
+                "model": self.model_id,
+                "messages": cast(JSONSerializable, messages),
+            },
         )
         token_count = result.get("input_tokens")
         if not isinstance(token_count, int) or isinstance(token_count, bool):
@@ -625,7 +629,7 @@ class LlamaCppPersonaRuntime:
             "/v1/chat/completions",
             {
                 "model": self.model_id,
-                "messages": messages,
+                "messages": cast(JSONSerializable, messages),
                 "max_tokens": max_new_tokens,
                 "temperature": request.temperature,
                 "top_p": request.top_p,

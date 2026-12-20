@@ -265,10 +265,10 @@ def parse_single_selection(
     )
 
 
-def _json_candidates(text: str) -> list[object]:
+def _json_candidates(text: str) -> list[JSONSerializable]:
     """Extract JSON arrays or objects from a decoded Needle response."""
     decoder = json.JSONDecoder()
-    candidates: list[object] = []
+    candidates: list[JSONSerializable] = []
     for index, character in enumerate(text):
         if character not in "[{":
             continue
@@ -276,7 +276,7 @@ def _json_candidates(text: str) -> list[object]:
             value, _ = decoder.raw_decode(text[index:])
         except json.JSONDecodeError:
             continue
-        candidates.append(value)
+        candidates.append(cast(JSONSerializable, value))
     return candidates
 
 

@@ -9,7 +9,7 @@ import queue
 import threading
 import contextlib
 import collections.abc
-from typing import TYPE_CHECKING, Union, Optional, cast
+from typing import TYPE_CHECKING, Optional, cast
 
 import numpy as np
 import psutil
@@ -46,7 +46,7 @@ from .captions import (
     publish_source_caption,
     set_playback_source_status,
 )
-from ..constants import BASE_SR, APP_NAME, PipelineStates
+from ..constants import BASE_SR, APP_NAME
 from ..typing.locks import (
     ComponentLockName,
     ComponentLockOwner,
@@ -56,7 +56,7 @@ from ..typing.locks import (
 )
 from ..typing.common import JSONSerializable
 from ..typing.aliases import AudioChunk, AudioChunks
-from ..typing.pipeline import SpeechStreamQueue
+from ..typing.pipeline import AudioQueueItem, SpeechStreamQueue
 from ..core.concurrency import ComponentLockManager
 from ..dataclasses.events import StateChangedEvent
 from ..dataclasses.pipeline import (
@@ -398,15 +398,12 @@ def queue_playback_chunk(
 def dequeue_playback_item(
     engine: Celune,
     prioritize_speech: bool = False,
-    audio_queue: Optional[queue.Queue[object]] = None,
-) -> Union[PlaybackChunk, PlaybackSourceDone, PipelineStates]:
+    audio_queue: Optional[queue.Queue[AudioQueueItem]] = None,
+) -> AudioQueueItem:
     """Remove one playback item, prioritizing speech overlays when requested."""
     playback_queue = engine.audio_queue if audio_queue is None else audio_queue
     if not prioritize_speech:
-        return cast(
-            Union[PlaybackChunk, PlaybackSourceDone, PipelineStates],
-            playback_queue.get_nowait(),
-        )
+        return playback_queue.get_nowait()
 
     with playback_queue.mutex:
         if not playback_queue.queue:

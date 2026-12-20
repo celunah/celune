@@ -14,6 +14,7 @@ from celune.celune import Celune
 from celune.agent.persona import PersonaAgentBridge
 from celune.extensions.events import EventDispatcher
 from celune.typing.persona import PersonaClientResponse
+from celune.typing.common import JSON
 from celune.dataclasses.events import AgentTaskStateChangedEvent
 from celune.agent import (
     ToolCall,
@@ -434,7 +435,7 @@ class TestAgentLoop:
 
         assert output["response"] == "Understood."
         assert post.call_count == 2
-        repaired_request = cast(dict[str, object], post.call_args.kwargs["json"])
+        repaired_request = cast(JSON, post.call_args.kwargs["json"])
         assert (
             "previous response contained no spoken content"
             in cast(str, repaired_request["system"]).casefold()
@@ -468,7 +469,7 @@ class TestAgentLoop:
             output = bridge.opening(runtime.get_context(task.task_id), retry=True)
 
         assert output["response"] == "I hear you."
-        retry_request = cast(dict[str, object], post.call_args.kwargs["json"])
+        retry_request = cast(JSON, post.call_args.kwargs["json"])
         system = cast(str, retry_request["system"])
         assert (
             "previous opening included a progress, status, or factual claim" in system

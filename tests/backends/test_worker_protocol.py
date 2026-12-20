@@ -49,9 +49,7 @@ from celune.cedts.protocol import (
     receive_message,
     receive_payloads,
 )
-from celune.typing.backends import (
-    BackendRuntime,
-)
+from celune.typing.backends import BackendModel, BackendRuntime
 from celune.backends.environment import (
     BACKEND_MANIFESTS,
     BackendManifest,
@@ -421,16 +419,16 @@ class TestWorkerProtocol:
         class MetadataBackend:
             """Minimal worker adapter that publishes one effective runtime."""
 
-            model: Optional[object] = None
+            model: Optional[BackendModel] = None
 
             @staticmethod
-            def load_model(model_id: str) -> object:
+            def load_model(model_id: str) -> BackendModel:
                 """Return a placeholder model after checking its identity."""
                 assert model_id == "example/model"
                 return object()
 
             @staticmethod
-            def inference_metadata(_model: object) -> dict[str, str]:
+            def inference_metadata(_model: BackendModel) -> dict[str, str]:
                 """Publish the worker's resolved model runtime metadata."""
                 return {
                     "model": "example/model",

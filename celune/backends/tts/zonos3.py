@@ -26,8 +26,11 @@ from ...typing.aliases import AudioChunk
 from ...cevoice import CEVoiceLoader, default_loader
 from ...registry.consent import require_model_consent
 from ...paths import huggingface_hub_cache_dir, huggingface_progress
-from ...typing.backends import BackendArgumentValue, BackendArguments
-
+from ...typing.backends import (
+    BackendArgumentValue,
+    BackendArguments,
+    BackendGeneration,
+)
 
 _SAMPLE_RATE = 44_100
 _MODEL_PATH = "lm/zonos3_mini"
@@ -549,7 +552,7 @@ class Zonos3(CeluneBackend[Zonos3Runtime]):
         self,
         model: Zonos3Runtime,
         **kwargs: BackendArgumentValue,
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+    ) -> Iterator[BackendGeneration]:
         """Yield progressive ZONOS3 PCM chunks as they are decoded."""
         text = kwargs.pop("text", None)
         if not isinstance(text, str) or not text.strip():

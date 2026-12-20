@@ -24,7 +24,7 @@ from huggingface_hub import snapshot_download
 from ...i18n import string
 from ...utils import discard
 from ...typing.aliases import AudioChunk
-from ...typing.backends import BackendModel
+from ...typing.backends import BackendArgumentValue, BackendGeneration, BackendModel
 from ...modeling import create_quantized_kv_cache
 from ...cevoice import CEVoiceLoader, default_loader
 from ...registry.consent import require_model_consent
@@ -509,7 +509,7 @@ def create_firered_model(
             tn_api_url: Optional[str] = None,
             tn_api_key: Optional[str] = None,
             tn_model: Optional[str] = None,
-            tn_kwargs: Optional[dict] = None,
+            tn_kwargs: Optional[dict[str, object]] = None,
         ) -> None:
             self.device = torch.device("cpu")
             redae_model_dir = os.path.join(pretrained_model_dir, "redae")
@@ -1060,7 +1060,7 @@ class FireRedTTS3(CeluneBackend[FireRedModel]):
         ):
             self._preload_source_modules()
 
-    def load_model(self, model_id: str, **kwargs) -> FireRedModel:
+    def load_model(self, model_id: str, **kwargs: BackendArgumentValue) -> FireRedModel:
         """Load FireRedTTS3 model assets and configure its BF16 path."""
         del kwargs
         metadata = require_model_consent(model_id)
@@ -1099,8 +1099,8 @@ class FireRedTTS3(CeluneBackend[FireRedModel]):
         return model
 
     def generate_stream(
-        self, model: FireRedModel, **kwargs
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+        self, model: FireRedModel, **kwargs: BackendArgumentValue
+    ) -> Iterator[BackendGeneration]:
         """Generate progressive Celune-compatible audio chunks with FireRedTTS3."""
         text = kwargs.pop("text", None)
         if not isinstance(text, str) or not text.strip():

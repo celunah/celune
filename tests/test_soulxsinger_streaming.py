@@ -11,6 +11,7 @@ import pytest
 
 from celune import cesn
 from celune.cesn import CESNSinger
+from celune.typing.common import JSON
 from celune.backends.tts.soulx.singer import (
     SoulXSinger,
     _ScoreEvent,
@@ -84,7 +85,7 @@ def test_streamed_inference_crossfades_shared_note_context(
     singer = CESNSinger("Test Singer", Path("singer.cevoice"))
     inference_call_count = 0
 
-    def infer(data: dict[str, object], **_kwargs: object) -> np.ndarray:
+    def infer(data: JSON, **_kwargs: object) -> np.ndarray:
         nonlocal inference_call_count
         target = data["target"]
         assert isinstance(target, dict)

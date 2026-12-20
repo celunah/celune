@@ -56,6 +56,7 @@ if TYPE_CHECKING:
     from ..dataclasses.cevoice import CEVoicePersona
     from ..pipeline.sequencing import SpeechPipelineSequencer
     from ..dataclasses.pipeline import SpeechRequest, CaptionPlaybackState
+    from .pipeline import AudioQueueItem
 
 
 type GenerationKwarg = Union[torch.Tensor, int, bool, None]
@@ -307,7 +308,7 @@ class CeluneStateAccessors:
     voices: tuple[str, ...]
     voice_prompt: Optional[str]
     text_queue: queue.Queue
-    audio_queue: queue.Queue
+    audio_queue: queue.Queue[AudioQueueItem]
     _playback_thread: Optional[threading.Thread]
     _generation_thread: Optional[threading.Thread]
     _api_thread: Optional[threading.Thread]

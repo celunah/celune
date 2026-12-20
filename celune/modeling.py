@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Callable
-from typing import TYPE_CHECKING, Any, Union, Literal, Optional, cast
+from typing import TYPE_CHECKING, Union, Literal, Optional, cast
 
 import torch
 
@@ -721,7 +721,7 @@ class GraphQuantizedKVCacheLayer(QuantizedKVCacheLayer):
         """Update fixed storage and return a graph-stable attention view."""
         cache_kwargs_value: object = args[0] if args else kwargs.get("cache_kwargs")
         cache_kwargs = (
-            cast(dict[str, Any], cache_kwargs_value)
+            cast(dict[str, object], cache_kwargs_value)
             if isinstance(cache_kwargs_value, dict)
             else None
         )
@@ -734,8 +734,9 @@ class GraphQuantizedKVCacheLayer(QuantizedKVCacheLayer):
         if value_states.dtype != self.dtype:
             value_states = value_states.to(self.dtype)
 
-        cache_position = (
-            cache_kwargs.get("cache_position") if cache_kwargs is not None else None
+        cache_position = cast(
+            Optional[torch.Tensor],
+            cache_kwargs.get("cache_position") if cache_kwargs is not None else None,
         )
         if key_states.shape[-2] != 1:
             return self._update_prefill(key_states, value_states, cache_position)

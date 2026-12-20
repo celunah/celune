@@ -123,7 +123,7 @@ def pad_note(
     trailing_silence_seconds: float = 1.0,
     warble_hz: float = 0.5,
     warble_depth: float = 0.4,
-):
+) -> AudioChunk:
     """Generate a stereo pad with a leveled sustain and volume tremolo.
 
     Args:

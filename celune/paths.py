@@ -39,9 +39,9 @@ _LEGACY_APP_DATA_MIGRATIONS = (("backends", ("environments",)),)
 class _TqdmProgressOriginals(NamedTuple):
     """Store original tqdm methods for scoped monkeypatch restoration."""
 
-    init: Callable[..., object]
-    update: Callable[..., object]
-    close: Callable[..., object]
+    init: Callable[..., None]
+    update: Callable[..., bool]
+    close: Callable[..., None]
 
 
 class _HuggingFaceProgressReporter:
@@ -326,16 +326,16 @@ def _patch_generic_tqdm() -> None:
 
     tqdm_std = importlib.import_module("tqdm.std")
     tqdm_class = cast(type, tqdm_std.__dict__["tqdm"])
-    original_init = cast(Callable[..., object], tqdm_class.__init__)
-    original_update = cast(Callable[..., object], tqdm_class.update)
-    original_close = cast(Callable[..., object], tqdm_class.close)
+    original_init = cast(Callable[..., None], tqdm_class.__init__)
+    original_update = cast(Callable[..., bool], tqdm_class.update)
+    original_close = cast(Callable[..., None], tqdm_class.close)
 
     def generic_init(self, *args: object, **kwargs: object) -> None:
         """Bind a new generic tqdm bar after its base state is initialized."""
         original_init(self, *args, **kwargs)
         _bind_generic_tqdm_bar(self)
 
-    def generic_update(self, n: Optional[float] = 1) -> object:
+    def generic_update(self, n: Optional[float] = 1) -> bool:
         """Report updates from the active generic primary progress bar."""
         result = original_update(self, n)
         reporter = _bind_generic_tqdm_bar(self)
@@ -347,7 +347,7 @@ def _patch_generic_tqdm() -> None:
             )
         return result
 
-    def generic_close(self) -> object:
+    def generic_close(self) -> None:
         """Report the selected generic bar's final state before it closes."""
         reporter = _bind_generic_tqdm_bar(self)
         if reporter is not None:

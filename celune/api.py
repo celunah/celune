@@ -84,7 +84,7 @@ from .server.jobs import (
     TaskSubscriptionLimitExceeded,
     collect_speech_job,
 )
-from .typing.common import JSONSerializable
+from .typing.common import JSON, JSONSerializable
 from .webui.actions import (
     AudioUploadLimitError,
     build_webui,
@@ -1029,7 +1029,7 @@ def _model_consent_document(
     metadata: ModelMetadata,
     *,
     include_prompt: bool = False,
-) -> dict[str, object]:
+) -> JSON:
     """Serialize catalog metadata and localized confirmation details."""
     consented = not metadata.requires_consent or consent_status(metadata)
     document = metadata.to_dict(consented=consented)
@@ -1039,7 +1039,10 @@ def _model_consent_document(
             {
                 "prompt": prompt,
                 "instruction": instruction,
-                "details": list(consent_details(metadata)),
+                "details": cast(
+                    JSONSerializable,
+                    list(consent_details(metadata)),
+                ),
                 "source_url": metadata.license_url or metadata.repository_url,
                 "entry_hint": string("registry.consent_entry_hint"),
                 "consent_phrase": string("registry.consent_phrase"),
@@ -1053,7 +1056,7 @@ def _model_consent_document(
     return document
 
 
-def _openai_model_documents(celune: Optional[Celune]) -> list[dict[str, object]]:
+def _openai_model_documents(celune: Optional[Celune]) -> list[JSON]:
     """Return OpenAI-style model records for features available in this mode."""
     if celune is None:
         return []
@@ -1101,7 +1104,7 @@ def _openai_model_documents(celune: Optional[Celune]) -> list[dict[str, object]]
 
 
 @api.get("/v1/models")
-def models() -> dict[str, object]:
+def models() -> JSON:
     """List OpenAI-style available models and Celune's consent catalog."""
     catalog = {metadata.model_id: metadata for metadata in registered_models()}
     catalog.update(
@@ -1113,15 +1116,21 @@ def models() -> dict[str, object]:
     )
     return {
         "object": "list",
-        "data": _openai_model_documents(server_session.bound_celune),
+        "data": cast(
+            JSONSerializable,
+            _openai_model_documents(server_session.bound_celune),
+        ),
         "commercial_mode": commercial_mode_enabled(),
-        "models": [
-            _model_consent_document(metadata)
-            for metadata in sorted(
-                catalog.values(),
-                key=lambda item: (item.category, item.model_id),
-            )
-        ],
+        "models": cast(
+            JSONSerializable,
+            [
+                _model_consent_document(metadata)
+                for metadata in sorted(
+                    catalog.values(),
+                    key=lambda item: (item.category, item.model_id),
+                )
+            ],
+        ),
     }
 
 
@@ -1144,7 +1153,7 @@ def _webui_asset_response(asset_name: str) -> Optional[Response]:
     )
 
 
-def _submit_model_consent(body: ModelConsentRequest) -> dict[str, object]:
+def _submit_model_consent(body: ModelConsentRequest) -> JSON:
     """Apply one exact-revision acknowledgement submitted by a client."""
     metadata = model_metadata_for_revision(body.model_id, body.revision)
     record_model_consent(body.model_id, body.revision, body.accepted)
@@ -1155,13 +1164,13 @@ def _submit_model_consent(body: ModelConsentRequest) -> dict[str, object]:
 
 
 @api.post("/v1/models/consent")
-def submit_model_consent(body: ModelConsentRequest) -> dict[str, object]:
+def submit_model_consent(body: ModelConsentRequest) -> JSON:
     """Acknowledge model terms for one exact Hugging Face commit."""
     return _submit_model_consent(body)
 
 
 @api.get("/ui/models/pending", include_in_schema=False)
-def webui_pending_model_consents() -> dict[str, object]:
+def webui_pending_model_consents() -> JSON:
     """Return localized pending prompts to the authenticated browser UI."""
     pending = pending_model_consents()
     return {
@@ -1178,7 +1187,7 @@ def webui_pending_model_consents() -> dict[str, object]:
 
 
 @api.post("/ui/models/consent", include_in_schema=False)
-def webui_submit_model_consent(body: ModelConsentRequest) -> dict[str, object]:
+def webui_submit_model_consent(body: ModelConsentRequest) -> JSON:
     """Submit the browser UI's decision for one exact model revision."""
     return _submit_model_consent(body)
 
@@ -1325,7 +1334,7 @@ def _openai_transcription_result(
     duration: float,
     response_format: str,
     language: Optional[str],
-) -> Union[dict[str, object], Response]:
+) -> Union[JSON, Response]:
     """Build a transcription response in the selected OpenAI format."""
     if response_format == "text":
         return Response(content=text, media_type="text/plain")
@@ -1349,7 +1358,7 @@ def _openai_transcription_result(
     if response_format == "json":
         return {"text": text}
 
-    result: dict[str, object] = {
+    result: JSON = {
         "task": "transcribe",
         "duration": duration,
         "text": text,
@@ -1443,7 +1452,7 @@ async def openai_transcriptions(
     response_format: Literal["json", "text", "verbose_json", "srt", "vtt"] = Form(
         default="json"
     ),
-) -> Union[dict[str, object], Response, JSONResponse]:
+) -> Union[JSON, Response, JSONResponse]:
     """Transcribe an audio upload with the active Persona Whisper service."""
     celune = require_celune()
     if not _openai_persona_mode_enabled(celune) or voice_conversion_mode_active(celune):
@@ -1592,7 +1601,7 @@ async def openai_transcriptions(
 @api.post("/v1/chat/completions", response_model=None)
 def openai_chat_completions(
     body: OpenAIChatCompletionRequest,
-) -> Union[dict[str, object], JSONResponse]:
+) -> Union[JSON, JSONResponse]:
     """Return a text completion from the active Persona language model."""
     celune = require_celune()
     if not _openai_persona_mode_enabled(celune):

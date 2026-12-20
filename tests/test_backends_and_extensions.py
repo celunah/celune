@@ -41,8 +41,10 @@ from celune.backends.vc import (
 from celune.backends.tts import BACKEND_MANIFESTS, resolve_backend
 from celune.registry.tts import QWEN3_DEFAULT_MODEL_ID, SOULX_SINGER_CODE_REVISION
 from celune.typing.aliases import AudioChunk
+from celune.typing.common import JSON
 from celune.extensions.base import CeluneContext, CeluneExtension
 from celune.typing.backends import (
+    BackendGeneration,
     BackendModel,
     SeedVCModelValue,
     SeedVCRealtimeModule,
@@ -1572,7 +1574,7 @@ class TestBackend:
 
                 def generate_voice_clone_streaming(
                     self, *args, **kwargs
-                ) -> cabc.Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+                ) -> cabc.Iterator[BackendGeneration]:
                     """Generate fake Qwen3 chunks.
 
                     Args:
@@ -1645,7 +1647,7 @@ class TestBackend:
 
                 def generate_voice_clone_streaming(
                     self, *args, **kwargs
-                ) -> cabc.Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+                ) -> cabc.Iterator[BackendGeneration]:
                     """Generate fake Qwen3 chunks.
 
                     Args:
@@ -2002,9 +2004,10 @@ class TestBackend:
                 """Minimal iterator exposing a close hook for one backend test."""
 
                 def __init__(self) -> None:
-                    self._chunks = [
-                        (np.zeros((1,), dtype=np.float32), 24000, {"chunk_steps": 1}),
-                        (np.ones((1,), dtype=np.float32), 24000, {"chunk_steps": 1}),
+                    timing: JSON = {"chunk_steps": 1}
+                    self._chunks: list[BackendGeneration] = [
+                        (np.zeros((1,), dtype=np.float32), 24000, timing),
+                        (np.ones((1,), dtype=np.float32), 24000, timing),
                     ]
                     self.closed = False
 
@@ -2013,7 +2016,7 @@ class TestBackend:
 
                 def __next__(
                     self,
-                ) -> tuple[AudioChunk, int, Optional[dict]]:
+                ) -> BackendGeneration:
                     if not self._chunks:
                         raise StopIteration
                     return self._chunks.pop(0)
@@ -2074,7 +2077,7 @@ class TestBackend:
                 @staticmethod
                 def generate_voice_clone_streaming(
                     *args, **kwargs
-                ) -> cabc.Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+                ) -> cabc.Iterator[BackendGeneration]:
                     """Generate fake Qwen3 chunks.
 
                     Args:

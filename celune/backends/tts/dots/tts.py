@@ -20,9 +20,14 @@ from ....i18n import string
 from ....utils import discard, custom_assert
 from ....cevoice import CEVoiceLoader, default_loader
 from ....typing.aliases import AudioChunk, AudioChunks
+from ....typing.common import JSON
 from ....registry.consent import require_model_consent
 from ....registry.audio.cpp import audio_cpp_model_artifact
-from ....typing.backends import LoguruLogger, BackendArgumentValue
+from ....typing.backends import (
+    BackendArgumentValue,
+    BackendGeneration,
+    LoguruLogger,
+)
 from ....registry.tts import TTS_DEFAULT_VOICE, DOTS_TTS_VOICE_MODELS
 from ....paths import huggingface_progress, huggingface_hub_cache_dir
 from ..base import (
@@ -242,7 +247,7 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
         )
 
     def load_model(
-        self, model_id: str, **kwargs
+        self, model_id: str, **kwargs: BackendArgumentValue
     ) -> Union[DotsTtsRuntime, AudioCppRuntime]:
         """Load the given dots.tts model.
 
@@ -388,8 +393,10 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
     to_numpy_audio = staticmethod(normalize_streamed_audio)
 
     def generate_stream(
-        self, model: Union[DotsTtsRuntime, AudioCppRuntime], **kwargs
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+        self,
+        model: Union[DotsTtsRuntime, AudioCppRuntime],
+        **kwargs: BackendArgumentValue,
+    ) -> Iterator[BackendGeneration]:
         """Generate Celune-compatible audio chunks.
 
         Args:
@@ -397,7 +404,7 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
             kwargs: Streaming generation keyword arguments to use.
 
         Returns:
-            Iterator[tuple[AudioChunk, int, Optional[dict]]]: An iterator of dots.tts streaming audio chunks.
+            Iterator[BackendGeneration]: An iterator of dots.tts streaming audio chunks.
 
         Raises:
             ValueError: The requested voice is unsupported, or input text is empty.
@@ -557,7 +564,7 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
         self,
         model: AudioCppRuntime,
         kwargs: dict[str, BackendArgumentValue],
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+    ) -> Iterator[BackendGeneration]:
         """Stream DotTTS MeanFlow GGUF audio with Celune's reference voice."""
         voice_value = kwargs.pop("voice", self.default_voice)
         voice = voice_value if isinstance(voice_value, str) else self.default_voice
@@ -596,10 +603,10 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
         )
 
         self._apply_seed()
-        options: dict[str, object] = {"max_tokens": max_tokens}
+        options: JSON = {"max_tokens": max_tokens}
         if self.current_seed is not None:
             options["seed"] = self.current_seed
-        request_body: dict[str, object] = {
+        request_body: JSON = {
             "model": model.server_model_id,
             "input": text_value,
             "voice_ref": reference_path.resolve().as_posix(),

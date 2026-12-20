@@ -20,11 +20,17 @@ from ...i18n import string
 from ...utils import custom_assert
 from ...typing.registry import ModelMetadata
 from ...cevoice import CEVoiceLoader, default_loader
-from ...typing.aliases import AudioChunk, AudioChunks
+from ...typing.aliases import AudioChunk, AudioChunks, RuntimeValue
+from ...typing.common import JSON
 from ...registry.consent import require_model_consent
 from .base import CeluneBackend, cached_hf_snapshot_path
 from ...registry.audio.cpp import audio_cpp_model_artifact
-from ...typing.backends import MiniModel, MiniPromptState, BackendArgumentValue
+from ...typing.backends import (
+    BackendArgumentValue,
+    BackendGeneration,
+    MiniModel,
+    MiniPromptState,
+)
 from ...paths import temp_data_dir, huggingface_progress, huggingface_hub_cache_dir
 
 
@@ -119,7 +125,7 @@ class Mini(CeluneBackend[Union[TTSModel, AudioCppRuntime]]):
         assert voice in voice_names
         return self.default_model_id
 
-    def model_contract(self, model_id: str, **kwargs: object) -> ModelContract:
+    def model_contract(self, model_id: str, **kwargs: RuntimeValue) -> ModelContract:
         """Return the Pocket TTS contract for the requested language variant."""
         language = cast(Optional[str], kwargs.get("lang", kwargs.get("language", "en")))
         return resolve_model_contract(
@@ -395,7 +401,9 @@ class Mini(CeluneBackend[Union[TTSModel, AudioCppRuntime]]):
         if self.effective_inference_mode == "native":
             super().preload_models()
 
-    def load_model(self, model_id: str, **kwargs) -> Union[TTSModel, AudioCppRuntime]:
+    def load_model(
+        self, model_id: str, **kwargs: BackendArgumentValue
+    ) -> Union[TTSModel, AudioCppRuntime]:
         """Load the configured Pocket TTS model snapshot.
 
         Args:
@@ -520,8 +528,8 @@ class Mini(CeluneBackend[Union[TTSModel, AudioCppRuntime]]):
         super().unload_model(release_cuda_cache=release_cuda_cache)
 
     def generate_stream(
-        self, model: Union[TTSModel, AudioCppRuntime], **kwargs
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+        self, model: Union[TTSModel, AudioCppRuntime], **kwargs: BackendArgumentValue
+    ) -> Iterator[BackendGeneration]:
         """Generate Celune-compatible audio chunks from Pocket TTS.
 
         Args:
@@ -643,7 +651,7 @@ class Mini(CeluneBackend[Union[TTSModel, AudioCppRuntime]]):
         self,
         model: AudioCppRuntime,
         kwargs: dict[str, BackendArgumentValue],
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+    ) -> Iterator[BackendGeneration]:
         """Stream Pocket TTS GGUF audio using the active CEVOICE reference."""
         text = kwargs.pop("text", None)
         if not isinstance(text, str) or not text.strip():
@@ -658,7 +666,7 @@ class Mini(CeluneBackend[Union[TTSModel, AudioCppRuntime]]):
             temperature_value, bool
         ):
             raise TypeError("temperature must be numeric")
-        request_body: dict[str, object] = {
+        request_body: JSON = {
             "model": model.server_model_id,
             "input": text,
             "voice_ref": reference_path.resolve().as_posix(),

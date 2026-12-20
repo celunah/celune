@@ -6,7 +6,7 @@ from __future__ import annotations
 import math
 import threading
 from collections.abc import Callable
-from typing import TYPE_CHECKING, ClassVar, Optional
+from typing import TYPE_CHECKING, ClassVar, Optional, ParamSpec
 
 from textual import events
 from textual.app import ComposeResult
@@ -18,6 +18,8 @@ from textual.widgets import Button, Input, Label, ProgressBar, Static, TextArea
 from ..i18n import string
 from .app import Button as CeluneStandardButton
 from .buttons import CeluneButton
+
+P = ParamSpec("P")
 
 if TYPE_CHECKING:
     import numpy as np
@@ -631,12 +633,17 @@ class AuditionScreen(ModalScreen[None]):
             string("audition.status_preparing"),
         )
 
-    def _dispatch(self, callback: Callable[..., None], *args: object) -> None:
+    def _dispatch(
+        self,
+        callback: Callable[P, None],
+        *args: P.args,
+        **kwargs: P.kwargs,
+    ) -> None:
         """Schedule a worker result on the owning Textual event loop."""
         if not self.is_mounted:
             return
         try:
-            self._ui.call_from_thread(callback, *args)
+            self._ui.call_from_thread(callback, *args, **kwargs)
         except RuntimeError:
             return
 

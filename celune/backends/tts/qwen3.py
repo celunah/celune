@@ -16,9 +16,9 @@ from faster_qwen3_tts import __version__ as qwen3_ver
 
 
 from ...i18n import string
-from ...typing.aliases import AudioChunk
+from ...typing.common import JSON
 from ...utils import discard, custom_assert
-from ...typing.backends import BackendArgumentValue
+from ...typing.backends import BackendArgumentValue, BackendGeneration
 from ...cevoice import CEVoiceLoader, default_loader
 from ...registry.consent import require_model_consent
 from ...registry.audio.cpp import audio_cpp_model_artifact
@@ -337,7 +337,7 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
         )
 
     def load_model(
-        self, model_id: str, **kwargs
+        self, model_id: str, **kwargs: BackendArgumentValue
     ) -> Union[FasterQwen3TTS, AudioCppRuntime]:
         """Load the given voice model.
 
@@ -420,8 +420,10 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
         return self.model
 
     def generate_stream(
-        self, model: Union[FasterQwen3TTS, AudioCppRuntime], **kwargs
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+        self,
+        model: Union[FasterQwen3TTS, AudioCppRuntime],
+        **kwargs: BackendArgumentValue,
+    ) -> Iterator[BackendGeneration]:
         """Generate Celune compatible audio chunks.
 
         Args:
@@ -429,7 +431,7 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
             kwargs: Streaming generation keyword arguments to use.
 
         Returns:
-            Iterator[tuple[AudioChunk, int, Optional[dict]]]: An iterator of Qwen3 streaming audio chunks.
+            Iterator[BackendGeneration]: An iterator of Qwen3 streaming audio chunks.
 
         Raises:
             NotImplementedError: The installed Qwen package lacks VoiceDesign streaming.
@@ -510,7 +512,7 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
             stream_generator = cast(
                 Callable[
                     ...,
-                    Iterator[tuple[AudioChunk, int, Optional[dict]]],
+                    Iterator[BackendGeneration],
                 ],
                 model.generate_voice_clone_streaming,
             )
@@ -548,7 +550,7 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
         self,
         model: FasterQwen3TTS,
         kwargs: dict[str, BackendArgumentValue],
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+    ) -> Iterator[BackendGeneration]:
         """Stream one seeded voice-design sample from the dedicated model."""
         text = kwargs.pop("text", None)
         instruction = kwargs.pop("instruct", None)
@@ -579,7 +581,7 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
         stream_generator = cast(
             Callable[
                 ...,
-                Iterator[tuple[AudioChunk, int, Optional[dict]]],
+                Iterator[BackendGeneration],
             ],
             generator,
         )
@@ -627,7 +629,7 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
         self,
         model: AudioCppRuntime,
         kwargs: dict[str, BackendArgumentValue],
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+    ) -> Iterator[BackendGeneration]:
         """Stream Qwen3 TTS GGUF audio using Celune's reference voice."""
         text = kwargs.pop("text", None)
         if not isinstance(text, str) or not text.strip():
@@ -668,7 +670,7 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
             )
 
         self._apply_seed()
-        options: dict[str, object] = {
+        options: JSON = {
             "x_vector_only_mode": self.x_vector_only,
         }
         for key, value in (
@@ -684,7 +686,7 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
             options["seed"] = self.current_seed
         if instruct:
             options["instruct"] = instruct
-        request_body: dict[str, object] = {
+        request_body: JSON = {
             "model": model.server_model_id,
             "input": text,
             "voice_ref": ref_wav.resolve().as_posix(),

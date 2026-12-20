@@ -41,7 +41,7 @@ from celune.typing.locks import ComponentLockName
 from celune.typing.common import JSON, JSONSerializable
 from celune.audio.speakers import SpeakerChannel
 from celune.typing.aliases import AudioChunk
-from celune.typing.pipeline import SpeechStreamQueue
+from celune.typing.pipeline import AudioQueueItem, SpeechStreamQueue
 from celune.core.concurrency import run_in_daemon_thread
 from celune.dataclasses.cevoice import (
     CEVoicePersona,
@@ -412,7 +412,7 @@ class TestPipeline:
         engine.locked = True
         engine.backend.cancel_active_request = mock.Mock()
         engine.text_queue.put("pending")
-        engine.audio_queue.put("audio")
+        engine.audio_queue.put(PipelineStates.TERMINATE)
         assert playback.force_stop_speech(celune_engine)
         assert engine._speech_generation == 1
         assert engine.text_queue.empty()
@@ -852,8 +852,8 @@ class TestPipelineAsync:
         reader.start()
         reader_thread = reader._thread
 
-        engine.audio_queue.put("first")
-        assert await reader.get() == "first"
+        engine.audio_queue.put(PipelineStates.TERMINATE)
+        assert await reader.get() is PipelineStates.TERMINATE
         assert reader._thread is reader_thread
 
         reader.stop()
@@ -1919,7 +1919,10 @@ class TestPipelineAsync:
             """Pause one playback put while allowing other pipeline locks to run."""
 
             def put(
-                self, item: object, block: bool = True, timeout: Optional[float] = None
+                self,
+                item: AudioQueueItem,
+                block: bool = True,
+                timeout: Optional[float] = None,
             ) -> None:
                 if not put_started.is_set():
                     put_started.set()
@@ -2284,7 +2287,7 @@ class TestPipelineAsync:
         engine.sentinel = PipelineStates.TERMINATE
         engine.force_stop_marker = PipelineStates.UTTERANCE_FORCE_END
 
-        class TransientlyBusyQueue(queue.Queue[object]):
+        class TransientlyBusyQueue(queue.Queue[AudioQueueItem]):
             """Report two stale busy observations before the queue is idle."""
 
             busy_observations = 2

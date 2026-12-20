@@ -2,13 +2,15 @@
 """Command host adapting shared UI commands to browser actions."""
 
 from __future__ import annotations
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ParamSpec
 from collections.abc import Callable
 
 from .runtime import append_webui_log, set_webui_status, publish_active_task_log
 
 from ..utils import available
 from ..typing.aliases import LogLevel
+
+P = ParamSpec("P")
 
 if TYPE_CHECKING:
     from ..celune import Celune
@@ -59,7 +61,7 @@ class WebUiCommandHost:
 
     @staticmethod
     def call_from_thread(
-        callback: Callable[..., None], *args: object, **kwargs: object
+        callback: Callable[P, None], *args: P.args, **kwargs: P.kwargs
     ) -> None:
         """Run a command callback immediately in the API worker context."""
         callback(*args, **kwargs)

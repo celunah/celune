@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterator, Sequence
 import numpy as np
 
 from celune.utils import discard
-from celune.typing.aliases import AudioChunk
+from celune.typing.backends import BackendGeneration
 from celune.agent.runtime import AgentRuntime
 from celune.pipeline import playback, generation
 from celune.agent.routing import AgentInputRouter
@@ -64,7 +64,7 @@ class LanguageAwareBackend:
     @staticmethod
     def generate_stream(
         model: mock.Mock, **kwargs: JSONSerializable
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+    ) -> Iterator[BackendGeneration]:
         """Yield one deterministic chunk and preserve kwargs for assertions."""
         discard(model)
         discard(kwargs)

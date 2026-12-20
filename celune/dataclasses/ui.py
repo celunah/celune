@@ -3,6 +3,8 @@
 
 from dataclasses import dataclass
 
+from ..typing.common import JSON
+
 
 @dataclass(frozen=True, slots=True)
 class UiTimedUpdate:
@@ -17,7 +19,7 @@ class UiTimedUpdate:
     status_severity: str
     status_marquee_offset: int
 
-    def as_data(self) -> dict[str, object]:
+    def as_data(self) -> JSON:
         """Return the update data carried by its CEDTS event packet."""
         return {
             "runtime_id": self.runtime_id,

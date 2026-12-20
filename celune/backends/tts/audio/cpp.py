@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from uuid import uuid4
 from pathlib import Path
-from typing import Optional
+from typing import cast, Optional
 from dataclasses import field, dataclass
 from collections.abc import Callable, Iterator
 
@@ -41,8 +41,8 @@ from ....registry.audio.cpp import (
     AUDIOCPP_GGUF_REVISION,
     AudioCppModelArtifact,
 )
-from ....typing import JSONSerializable
-from ....typing.aliases import AudioChunk
+from ....typing.common import JSON, JSONSerializable
+from ....typing.backends import BackendGeneration
 
 _AUDIOCPP_RELEASE = "v0.9.8-mr3-acemusic"
 _AUDIOCPP_RELEASE_URL = (
@@ -117,10 +117,10 @@ class AudioCppRuntime:
 
     def stream_speech(
         self,
-        request_body: dict[str, object],
+        request_body: JSON,
         *,
         default_sample_rate: Optional[int] = None,
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+    ) -> Iterator[BackendGeneration]:
         """Yield PCM deltas from one audio.cpp server-sent event stream."""
         text = request_body.get("input")
         if not isinstance(text, str) or not text.strip():
@@ -317,9 +317,9 @@ def load_audio_cpp_tts_model(
     report_progress: Callable[[Optional[float], Optional[float]], None],
     legacy_cache_root: Optional[Path] = None,
     task: str = "tts",
-    load_options: Optional[dict[str, object]] = None,
-    session_options: Optional[dict[str, object]] = None,
-    default_request_options: Optional[dict[str, object]] = None,
+    load_options: Optional[JSON] = None,
+    session_options: Optional[JSON] = None,
+    default_request_options: Optional[JSON] = None,
 ) -> AudioCppRuntime:
     """Download a verified GGUF and eagerly load it in the shared server."""
     server_path = ensure_audio_cpp_server(
@@ -336,7 +336,7 @@ def load_audio_cpp_tts_model(
     )
     model_path = materialize_audio_cpp_gguf(downloaded_path, artifact, backend_id)
     server_model_id = f"celune-{backend_id}-{uuid4().hex[:12]}"
-    model_config: dict[str, object] = {
+    model_config: JSON = {
         "id": server_model_id,
         "family": artifact.family,
         "path": model_path.as_posix(),
@@ -603,8 +603,8 @@ def server_json(
     timeout: float,
     *,
     method: str = "GET",
-    payload: Optional[dict[str, object]] = None,
-) -> dict[str, object]:
+    payload: Optional[JSON] = None,
+) -> JSON:
     """Return one JSON response from the loopback server."""
     request_data = json.dumps(payload).encode("utf-8") if payload is not None else None
     request = urllib.request.Request(
@@ -625,7 +625,7 @@ def server_json(
         ) from error
     if not isinstance(response_payload, dict):
         raise TypeError(f"audio.cpp returned invalid JSON from {endpoint}")
-    return response_payload
+    return cast(JSON, response_payload)
 
 
 def acquire_shared_audio_cpp_server(
@@ -644,7 +644,7 @@ def acquire_shared_audio_cpp_server(
 
 def load_audio_cpp_model_into_shared_server(
     base_url: str,
-    model_config: dict[str, object],
+    model_config: JSON,
     *,
     model_path: Path,
     precision: str,

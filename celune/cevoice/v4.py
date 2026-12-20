@@ -499,11 +499,11 @@ def _parse_v4_payload(
 
 
 def _normalize_v4_metadata(
-    metadata: dict,
+    metadata: Manifest,
     entries: Mapping[str, CEVoiceAsset],
 ) -> Manifest:
     """Normalize indexed file references into the runtime manifest shape."""
-    normalized = cast(Manifest, metadata)
+    normalized = metadata
     raw_voices = normalized.get("voices")
     if raw_voices is None:
         derived_voices: VoiceManifest = {}

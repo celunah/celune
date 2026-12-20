@@ -36,6 +36,7 @@ from celune.backends.tts.audio.cpp import (
 )
 from celune.typing.registry import ModelMetadata
 from celune.backends.tts.base import CeluneBackend
+from celune.typing.backends import BackendModel
 from celune.exceptions import ModelConsentRequired
 
 
@@ -199,7 +200,7 @@ def test_audio_cpp_fallback_preserves_policy_and_cancellation_errors() -> None:
         for requires_audio_cpp in (False, True):
             log_callback = mock.Mock()
             backend = cast(
-                CeluneBackend[object],
+                CeluneBackend[BackendModel],
                 SimpleNamespace(
                     name="mini",
                     requires_audio_cpp=requires_audio_cpp,
@@ -221,7 +222,7 @@ def test_required_audio_cpp_failure_keeps_the_startup_cause() -> None:
     """Include the required audio.cpp initialization failure in the startup error."""
     failure = RuntimeError("CUDA runtime binary is unavailable")
     backend = cast(
-        CeluneBackend[object],
+        CeluneBackend[BackendModel],
         SimpleNamespace(
             name="ming3",
             requires_audio_cpp=True,

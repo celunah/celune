@@ -62,6 +62,7 @@ from ..exceptions import (
 
 if TYPE_CHECKING:
     from ..celune import Celune
+    from ..dataclasses.celune import CeluneCallbackState
 
 ComposeResult = app.ComposeResult
 
@@ -2058,8 +2059,7 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
         label.styles.opacity = 1.0
 
     @staticmethod
-    # ew, an `object`
-    def _ignore_modal_preview_result(result: object) -> None:
+    def _ignore_modal_preview_result(result: Optional[bool]) -> None:
         """Consume a preview modal result without changing application state."""
         _discard_unused(result)
 
@@ -2288,7 +2288,9 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
             self._update_live_calls(force=force)
             component = self._selected_component
             if component is not None and component.path == "celune._callbacks":
-                self._render_callback_viewer(component.value)
+                self._render_callback_viewer(
+                    cast("CeluneCallbackState", component.value)
+                )
 
     def _update_live_calls(self, *, force: bool = False) -> None:
         self._refresh_source_status()
@@ -2776,7 +2778,7 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
             Text(component.label)
         )
         if is_engine_callbacks:
-            self._render_callback_viewer(component.value)
+            self._render_callback_viewer(cast("CeluneCallbackState", component.value))
             return
         attributes = _object_attributes(component.value)
         states: list[tuple[str, str]] = []
@@ -2803,7 +2805,7 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
             component.path,
         )
 
-    def _render_callback_viewer(self, callback_state: object) -> None:
+    def _render_callback_viewer(self, callback_state: CeluneCallbackState) -> None:
         """Refresh the callback list and keep its selected detail live."""
         records = {
             name: _inspect_callback(name, target)

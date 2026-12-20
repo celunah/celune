@@ -65,6 +65,7 @@ from ..dataclasses.pipeline import SpeechTiming, PlaybackChunk, PlaybackSourceDo
 
 if TYPE_CHECKING:
     from ..celune import Celune
+    from ..typing.pipeline import AudioQueueItem
 
 
 def prioritize_playback_writer_thread() -> None:
@@ -340,7 +341,7 @@ class _PlaybackInputReader:
     def __init__(self, engine: Celune) -> None:
         self._engine = engine
         source_maxsize = getattr(engine.audio_queue, "maxsize", 0)
-        self._queue: queue.Queue[object] = queue.Queue(
+        self._queue: queue.Queue[AudioQueueItem] = queue.Queue(
             maxsize=source_maxsize if source_maxsize > 0 else 8
         )
         self._stop = threading.Event()
@@ -412,7 +413,7 @@ class _PlaybackInputReader:
             ):
                 return
 
-    async def get(self) -> object:
+    async def get(self) -> Optional[AudioQueueItem]:
         """Wait for one forwarded item without blocking the event loop."""
         event = self._event
         if event is None:
@@ -432,12 +433,12 @@ class _PlaybackInputReader:
                     except queue.Empty:
                         return None
 
-    def get_nowait(self) -> object:
+    def get_nowait(self) -> AudioQueueItem:
         """Remove one already-forwarded item for priority-aware draining."""
         return self._queue.get_nowait()
 
     @property
-    def queue(self) -> queue.Queue[object]:
+    def queue(self) -> queue.Queue[AudioQueueItem]:
         """Return the forwarded queue for priority-aware playback draining."""
         return self._queue
 

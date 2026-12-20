@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, Optional
+from typing import Literal, Optional, cast
+
+from .common import JSON, JSONSerializable
 
 ModelCategory = Literal["tts", "llm", "asr", "other"]
 
@@ -55,9 +57,9 @@ class ModelMetadata:
             and not self.terms_review_required
         )
 
-    def to_dict(self, *, consented: Optional[bool] = None) -> dict[str, object]:
+    def to_dict(self, *, consented: Optional[bool] = None) -> JSON:
         """Return the public API representation of this model."""
-        result: dict[str, object] = {
+        result: JSON = {
             "model_id": self.model_id,
             "display_name": self.display_name,
             "category": self.category,
@@ -68,7 +70,7 @@ class ModelMetadata:
             "research_only": self.research_only,
             "commercial_use_allowed": self.commercial_use_allowed,
             "repository_url": self.repository_url,
-            "roles": list(self.roles),
+            "roles": cast(JSONSerializable, list(self.roles)),
             "tier": self.tier,
             "supports_vision": self.supports_vision,
             "terms_review_required": self.terms_review_required,

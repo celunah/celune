@@ -32,7 +32,7 @@ from ...registry.tts import ModelContract
 from ...registry.tts import model_contract as resolve_model_contract
 from ...typing.common import JSON
 from ...typing.aliases import LogLevel, AudioChunk, RuntimeValue
-from ...typing.backends import BackendModel
+from ...typing.backends import BackendArgumentValue, BackendGeneration, BackendModel
 
 __all__ = [
     "BackendModel",
@@ -568,7 +568,7 @@ class CeluneBackend[ModelT](ABC):
 
         raise ValueError(f"{self.name} does not define a default model")
 
-    def model_contract(self, model_id: str, **kwargs: object) -> ModelContract:
+    def model_contract(self, model_id: str, **kwargs: RuntimeValue) -> ModelContract:
         """Return the pinned upstream weight contract for one model.
 
         Args:
@@ -840,7 +840,7 @@ class CeluneBackend[ModelT](ABC):
                 self.log(string("tts.model_available", model_id=model_id), "info")
 
     @abstractmethod
-    def load_model(self, model_id: str, **kwargs) -> ModelT:
+    def load_model(self, model_id: str, **kwargs: BackendArgumentValue) -> ModelT:
         """Load a model by backend-specific identifier.
 
         Args:
@@ -853,8 +853,8 @@ class CeluneBackend[ModelT](ABC):
 
     @abstractmethod
     def generate_stream(
-        self, model: ModelT, **kwargs
-    ) -> Iterator[tuple[AudioChunk, int, Optional[dict]]]:
+        self, model: ModelT, **kwargs: BackendArgumentValue
+    ) -> Iterator[BackendGeneration]:
         """Yield audio chunks from a loaded backend model.
 
         Args:
@@ -862,5 +862,5 @@ class CeluneBackend[ModelT](ABC):
             kwargs: Backend-specific generation parameters.
 
         Returns:
-            Iterator[tuple[AudioChunk, int, Optional[dict]]]: An iterator of audio chunks.
+            Iterator[BackendGeneration]: An iterator of audio chunks.
         """
