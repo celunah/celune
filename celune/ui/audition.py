@@ -114,6 +114,7 @@ class AuditionScreen(ModalScreen[None]):
     #audition-results-panel {
         width: 1fr;
         min-width: 0;
+        margin-right: 1;
     }
     #audition-brief-label,
     #audition-script-label {
@@ -212,7 +213,7 @@ class AuditionScreen(ModalScreen[None]):
     #audition-footer {
         width: 1fr;
         height: 1;
-        margin: 0 1 1 2;
+        margin: 0 2 1 2;
         layout: horizontal;
     }
     #audition-status {

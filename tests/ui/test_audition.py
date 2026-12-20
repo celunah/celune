@@ -136,7 +136,7 @@ def test_audition_screen_returns_to_speech_without_changing_voice(
             assert all(button.styles.text_opacity == 0.6 for button in take_buttons)
             results_panel = screen.query_one("#audition-results-panel")
             assert frame.content_region.right == size[0]
-            assert results_panel.region.right == frame.content_region.right
+            assert results_panel.region.right == frame.content_region.right - 1
             assert all(
                 button.region.x == results_panel.content_region.x
                 and button.region.right <= results_panel.content_region.right
