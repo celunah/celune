@@ -37,10 +37,10 @@ import time
 import tomllib
 import warnings
 import threading
-from pathlib import Path
-from dataclasses import dataclass, field
-from collections.abc import Callable, Generator, Mapping
 from typing import TypeVar, Optional, Protocol, ParamSpec, cast
+from pathlib import Path
+from dataclasses import field, dataclass
+from collections.abc import Mapping, Callable, Generator
 
 import pytest
 import pytest_timeout
@@ -653,6 +653,47 @@ def _collection_name(nodeid: str) -> str:
     return re.split(r"[\\/]", nodeid.rsplit("::", 1)[0])[-1]
 
 
+def _collection_nodeid(report: pytest.CollectReport) -> str:
+    """Return a collection report's node ID or its failing source path."""
+    if report.nodeid:
+        return report.nodeid
+
+    path = getattr(report, "path", None) or getattr(report, "fspath", None)
+    location = getattr(report, "location", None)
+    if not path and isinstance(location, tuple) and location:
+        path = location[0]
+    longrepr = report.longrepr
+    if not path and isinstance(longrepr, tuple):
+        path = longrepr[0]
+    if not path:
+        crash = getattr(longrepr, "reprcrash", None)
+        path = getattr(crash, "path", None)
+    if not path:
+        traceback = getattr(longrepr, "reprtraceback", None)
+        entries = getattr(traceback, "reprentries", ())
+        for entry in reversed(entries):
+            file_location = getattr(entry, "reprfileloc", None)
+            path = getattr(file_location, "path", None)
+            if path:
+                break
+    return str(path) if path else "pytest collection"
+
+
+def _collection_argument_path() -> Optional[Path]:
+    """Return a single file target from pytest's invocation when reports omit it."""
+    session = _state.session
+    if session is None:
+        return None
+
+    files = []
+    for argument in session.config.args:
+        if isinstance(argument, str):
+            path = Path(argument)
+            if path.is_file():
+                files.append(path)
+    return files[0] if len(files) == 1 else None
+
+
 def _warning_text(
     warning_message: warnings.WarningMessage,
     nodeid: Optional[str],
@@ -1062,12 +1103,12 @@ def pytest_report_teststatus(
 def pytest_collectreport(report: pytest.CollectReport) -> None:
     """Record collection failures for the concise fatal-error presentation."""
     if report.failed:
-        _state.collection_errors.append(
-            (
-                report.nodeid or report.fspath,
-                _failure_message(report),
-            )
-        )
+        nodeid = _collection_nodeid(report)
+        if nodeid == "pytest collection":
+            path = _collection_argument_path()
+            if path is not None:
+                nodeid = str(path)
+        _state.collection_errors.append((nodeid, _failure_message(report)))
 
 
 @pytest.hookimpl(tryfirst=True)
