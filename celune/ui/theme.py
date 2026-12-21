@@ -271,6 +271,7 @@ CELUNE_CSS = """
     }
 
     Button.audition-take.selected {
+        border: round $primary;
         color: $primary;
     }
 

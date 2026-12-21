@@ -436,7 +436,9 @@ def test_audition_layout_remains_usable_at_narrow_terminal_width() -> None:
             assert back_hint.region.right == footer.region.right
             assert back_hint.region.right == results_panel.region.right - 1
 
-            input_panel.scroll_to(y=input_panel.max_scroll_y, animate=False, force=True)
+            input_panel.scroll_to_widget(
+                generate_button, animate=False, force=True, immediate=True
+            )
             await pilot.pause()
             assert generate_button.region.bottom <= input_panel.region.bottom
             await pilot.click("#audition-generate")

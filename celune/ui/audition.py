@@ -293,12 +293,6 @@ class AuditionScreen(ModalScreen[None]):
         background-tint: transparent;
         tint: transparent;
     }
-    Button.audition-take.selected:hover,
-    Button.audition-take.selected:focus,
-    Button.audition-take.selected.-active {
-        border: round $primary;
-        color: $primary;
-    }
     """
 
     def __init__(self, ui: CeluneUI) -> None:
