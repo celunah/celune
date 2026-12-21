@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import ctypes
+import locale
 import os
 import signal
 import subprocess
@@ -110,7 +111,7 @@ def _windows_kernel32() -> Optional[ctypes.CDLL]:
     return kernel32
 
 
-def _attach_windows_job(process: subprocess.Popen[str]) -> None:
+def _attach_windows_job(process: subprocess.Popen[bytes]) -> None:
     """Attach a Windows process tree to a kill-on-close job object."""
     kernel32 = _windows_kernel32()
     if kernel32 is None:
@@ -159,7 +160,7 @@ def _attach_windows_job(process: subprocess.Popen[str]) -> None:
     setattr(process, _JOB_HANDLE_ATTRIBUTE, job_handle)
 
 
-def _close_windows_job(process: subprocess.Popen[str]) -> bool:
+def _close_windows_job(process: subprocess.Popen[bytes]) -> bool:
     """Close the process job, killing its descendants when configured."""
     if os.name != "nt":
         return False
@@ -180,14 +181,12 @@ def _close_windows_job(process: subprocess.Popen[str]) -> bool:
     return False
 
 
-def _start_process(command: Sequence[str], verbose: bool) -> subprocess.Popen[str]:
+def _start_process(command: Sequence[str], verbose: bool) -> subprocess.Popen[bytes]:
     """Start one check, capturing output unless verbose streaming was requested."""
     stdout = None if verbose else subprocess.PIPE
     stderr = None if verbose else subprocess.PIPE
     process = subprocess.Popen(  # pylint: disable=R1732
         command,
-        text=True,
-        errors="replace",
         stdin=subprocess.DEVNULL,
         stdout=stdout,
         stderr=stderr,
@@ -199,7 +198,7 @@ def _start_process(command: Sequence[str], verbose: bool) -> subprocess.Popen[st
     return process
 
 
-def stop_process_tree(process: subprocess.Popen[str]) -> None:
+def stop_process_tree(process: subprocess.Popen[bytes]) -> None:
     """Immediately terminate the check and every child process it spawned."""
     if os.name == "nt":
         if not _close_windows_job(process):
@@ -240,7 +239,7 @@ def stop_process_tree(process: subprocess.Popen[str]) -> None:
         process.wait(timeout=GRACE_PERIOD)
 
 
-def _wait_for_process(process: subprocess.Popen[str]) -> int:
+def _wait_for_process(process: subprocess.Popen[bytes]) -> int:
     """Wait without a deadline while keeping console interrupts responsive."""
     while True:
         try:
@@ -250,8 +249,8 @@ def _wait_for_process(process: subprocess.Popen[str]) -> int:
 
 
 def _wait_for_output(
-    process: subprocess.Popen[str],
-) -> tuple[Optional[str], Optional[str]]:
+    process: subprocess.Popen[bytes],
+) -> tuple[Optional[bytes], Optional[bytes]]:
     """Capture both output streams without risking a full-pipe deadlock."""
     while True:
         try:
@@ -300,13 +299,20 @@ def _print_result(
     sys.stdout.flush()
 
 
-def _print_diagnostics(stdout: Optional[str], stderr: Optional[str]) -> None:
+def _decode_output(output: bytes) -> str:
+    """Decode captured tool output while preserving replacement behavior."""
+    encoding = locale.getpreferredencoding(False) or "utf-8"
+    text = output.decode(encoding, errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _print_diagnostics(stdout: Optional[bytes], stderr: Optional[bytes]) -> None:
     """Display all captured check output on failure."""
     if stdout:
-        sys.stdout.write(stdout)
+        sys.stdout.write(_decode_output(stdout))
         sys.stdout.flush()
     if stderr:
-        sys.stderr.write(stderr)
+        sys.stderr.write(_decode_output(stderr))
         sys.stderr.flush()
 
 
@@ -327,9 +333,9 @@ def _run_check(
 ) -> int:
     """Run one check and report its output only when needed."""
     _print_start(check, column, verbose)
-    process: Optional[subprocess.Popen[str]] = None
-    stdout: Optional[str] = None
-    stderr: Optional[str] = None
+    process: Optional[subprocess.Popen[bytes]] = None
+    stdout: Optional[bytes] = None
+    stderr: Optional[bytes] = None
 
     try:
         process = _start_process(check.command, verbose)

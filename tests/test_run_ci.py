@@ -41,7 +41,6 @@ class TestRunCi:
 
         popen.assert_called_once_with(
             check.command,
-            text=True,
             stdin=run_ci.subprocess.DEVNULL,
             stdout=run_ci.subprocess.PIPE,
             stderr=run_ci.subprocess.PIPE,
@@ -111,7 +110,7 @@ class TestRunCi:
         checks = run_ci._checks()
         processes = [mock.Mock(returncode=0) for _ in checks]
         for process in processes:
-            process.communicate.return_value = ("", "")
+            process.communicate.return_value = (b"", b"")
 
         output = io.StringIO()
         with (
@@ -139,7 +138,7 @@ class TestRunCi:
         """Stop on failure, show complete captured output, and return its code."""
         checks = run_ci._checks()
         process = mock.Mock(returncode=23)
-        process.communicate.return_value = ("stdout detail\n", "stderr detail\n")
+        process.communicate.return_value = (b"stdout detail\n", b"stderr detail\n")
         output = io.StringIO()
         errors = io.StringIO()
 
@@ -162,6 +161,29 @@ class TestRunCi:
         assert errors.getvalue() == "stderr detail\n"
         assert "All checks passed. HEAT." not in output.getvalue()
         start_process.assert_called_once_with(checks[0].command, False)
+
+    def test_captured_diagnostics_replace_invalid_bytes(self, capfd) -> None:
+        """Preserve captured failure output even when it is not valid text."""
+        check = run_ci._Check(
+            "Linting...",
+            (
+                sys.executable,
+                "-c",
+                (
+                    "import sys\n"
+                    "sys.stdout.buffer.write(bytes([255]) + b'stdout')\n"
+                    "sys.stderr.buffer.write(bytes([254]) + b' stderr')\n"
+                    "raise SystemExit(7)\n"
+                ),
+            ),
+        )
+        column = run_ci._status_column(run_ci._checks())
+
+        assert run_ci._run_check(check, column, False, False) == 7
+        captured = capfd.readouterr()
+
+        assert "\ufffdstdout" in captured.out
+        assert "\ufffd stderr" in captured.err
 
     def test_verbose_mode_streams_tool_output_and_keeps_status(self, capfd) -> None:
         """Stream successful command output while retaining its labeled result."""
@@ -229,7 +251,7 @@ class TestRunCi:
         """Stop an active check, show captured partial diagnostics, and report interruption."""
         check = run_ci._checks()[0]
         process = mock.Mock()
-        process.communicate.return_value = ("partial stdout\n", "partial stderr\n")
+        process.communicate.return_value = (b"partial stdout\n", b"partial stderr\n")
         output = io.StringIO()
         errors = io.StringIO()
 
@@ -257,7 +279,7 @@ class TestRunCi:
     def test_capture_mode_sends_no_stdin_to_checks(self) -> None:
         """Keep the Git pre-push ref stream away from tools that might read it."""
         process = mock.Mock(returncode=0)
-        process.communicate.return_value = ("", "")
+        process.communicate.return_value = (b"", b"")
         check = run_ci._checks()[0]
 
         with mock.patch.object(
