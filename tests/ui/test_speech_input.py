@@ -2,7 +2,7 @@
 """Tests for Persona microphone speech input."""
 
 from types import SimpleNamespace
-from typing import Optional, cast
+from typing import cast
 from unittest import mock
 from collections.abc import Callable, Iterator
 
@@ -11,10 +11,8 @@ import pytest
 from textual import events
 
 from celune.ui.app import CeluneUI, ButtonActions
-from celune.persona.asr import (
-    PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS,
-    WhisperTranscriber,
-)
+from celune.i18n import string
+from celune.persona.asr import WhisperTranscriber
 from celune.registry.asr import (
     DEFAULT_PERSONA_SPEECH_MODEL_ID,
     DEFAULT_PERSONA_SPEECH_MODEL_REVISION,
@@ -182,78 +180,37 @@ class TestSpeechInput:
 
         ui.toggle_vc_recording.assert_called_once_with()
 
-    def test_persona_recording_submits_after_vad_silence(self) -> None:
-        """Verify VAD silence queues final audio and submits its transcript."""
+    def test_ui_delegates_persona_recording_to_engine(self) -> None:
+        """Keep microphone and transcription lifecycle outside the UI."""
         ui = CeluneUI()
         ui.cur_state = "idle"
-        ui.input_box = SimpleNamespace(text="", placeholder="", load_text=mock.Mock())
+        ui.input_box = SimpleNamespace(text="context", load_text=mock.Mock())
         ui.style_button = SimpleNamespace(actions=ButtonActions())
         ui.safe_log = mock.Mock()
         ui.safe_status = mock.Mock()
         ui.update_resources = mock.Mock()
-        ui._cancel_sleep_timer = mock.Mock()
+        ui._submit_text = mock.Mock(return_value=True)
+        callbacks: dict[str, Callable[..., None]] = {}
+
+        def start_recording(**kwargs) -> bool:
+            callbacks.update(kwargs)
+            return True
+
         ui.celune = SimpleNamespace(
-            config={
-                "vram": "high",
-                "persona": {"talkback": True, "speech_end_delay_seconds": 0},
-            },
-            dev=False,
+            config={"persona": {"talkback": True}},
+            persona_ready=True,
             sleeping=False,
             cur_state="idle",
+            input_mode="text_to_speech",
             vc_backend=None,
-            vision=SimpleNamespace(),
-            think=mock.Mock(return_value=True),
+            log_level="info",
+            start_persona_recording=mock.Mock(side_effect=start_recording),
         )
 
-        captured_callback: Optional[Callable[..., None]] = None
-
-        class FakeInputStream:
-            """Small sounddevice input stream test double."""
-
-            def __init__(self, **kwargs) -> None:
-                nonlocal captured_callback
-                captured_callback = cast(Callable[..., None], kwargs["callback"])
-
-            def start(self) -> None:
-                """Start the fake stream."""
-
-            def stop(self) -> None:
-                """Stop the fake stream."""
-
-            def close(self) -> None:
-                """Close the fake stream."""
-
-        vad = SimpleNamespace(has_voice=mock.Mock(side_effect=[True, False]))
-        transcriber = mock.Mock()
-        transcriber.transcribe.return_value = "hello there"
-
         with (
-            mock.patch("celune.ui.app.ensure_ui_runtime_dependencies"),
-            mock.patch(
-                "celune.ui.app.sd",
-                SimpleNamespace(InputStream=FakeInputStream),
-                create=True,
-            ),
-            mock.patch("celune.ui.app.np", np, create=True),
             mock.patch(
                 "celune.ui.app.persona_talkback_enabled",
                 return_value=True,
-                create=True,
-            ),
-            mock.patch(
-                "celune.ui.app.persona_config",
-                return_value={
-                    "speech_model_id": "fixture/whisper",
-                    "speech_end_delay_seconds": 0,
-                },
-                create=True,
-            ),
-            mock.patch(
-                "celune.ui.app.vc_vad_hangover_frames", return_value=0, create=True
-            ),
-            mock.patch(
-                "celune.ui.app.PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS",
-                PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS,
                 create=True,
             ),
             mock.patch.object(
@@ -261,179 +218,28 @@ class TestSpeechInput:
                 "call_from_thread",
                 side_effect=lambda callback, *args: callback(*args),
             ),
-            mock.patch(
-                "celune.ui.app.resolve_audio_device_with_info",
-                return_value=(
-                    "microphone",
-                    {
-                        "max_input_channels": 1,
-                        "default_samplerate": 16000,
-                        "name": "Microphone",
-                    },
-                ),
-                create=True,
-            ),
-            mock.patch(
-                "celune.ui.app.create_live_voice_activity_detector",
-                return_value=vad,
-                create=True,
-            ),
-            mock.patch(
-                "celune.ui.app.WhisperTranscriber",
-                return_value=transcriber,
-                create=True,
-            ),
         ):
             assert ui._start_persona_recording()
-            assert ui._speech_transcriber is transcriber
-            worker = ui._persona_recording_worker
+            ui.celune.start_persona_recording.assert_called_once()
+            assert set(callbacks) == {
+                "on_partial",
+                "on_complete",
+                "on_error",
+                "on_stopping",
+            }
 
-            if captured_callback is None:
-                pytest.fail("Persona recording callback was not registered")
-            else:
-                captured_callback(
-                    np.ones((1600, 1), dtype=np.float32), 1600, None, None
-                )
-                captured_callback(
-                    np.zeros((5000, 1), dtype=np.float32), 5000, None, None
-                )
+            callbacks["on_partial"]("hello there")
+            callbacks["on_stopping"]()
+            callbacks["on_complete"]("hello there", None)
 
-            if worker is not None:
-                worker.join(timeout=2.0)
-
-        ui.celune.think.assert_called_once_with("hello there")
-        transcriber.transcribe.assert_called_once()
-        transcriber.unload.assert_called_once()
-
-    def test_persona_recording_times_out_without_speech(self) -> None:
-        """Verify silent Persona recording stops after the no-input timeout."""
-        ui = CeluneUI()
-        ui.cur_state = "idle"
-        ui.input_box = SimpleNamespace(text="", placeholder="", load_text=mock.Mock())
-        ui.style_button = SimpleNamespace(actions=ButtonActions())
-        ui.safe_log = mock.Mock()
-        ui.safe_status = mock.Mock()
-        ui.update_resources = mock.Mock()
-        ui._cancel_sleep_timer = mock.Mock()
-        ui.celune = SimpleNamespace(
-            config={
-                "vram": "high",
-                "persona": {"talkback": True, "speech_end_delay_seconds": 0},
-            },
-            dev=False,
-            sleeping=False,
-            cur_state="idle",
-            vc_backend=None,
-            vision=SimpleNamespace(),
-            think=mock.Mock(return_value=True),
-        )
-
-        captured_callback: Optional[Callable[..., None]] = None
-
-        class FakeInputStream:
-            """Small sounddevice input stream test double."""
-
-            def __init__(self, **kwargs) -> None:
-                nonlocal captured_callback
-                captured_callback = cast(Callable[..., None], kwargs["callback"])
-
-            def start(self) -> None:
-                """Start the fake stream."""
-
-            def stop(self) -> None:
-                """Stop the fake stream."""
-
-            def close(self) -> None:
-                """Close the fake stream."""
-
-        vad = SimpleNamespace(has_voice=mock.Mock(return_value=False))
-        transcriber = mock.Mock()
-        monotonic_values = iter((0.0, 0.0, PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS))
-
-        with (
-            mock.patch("celune.ui.app.ensure_ui_runtime_dependencies"),
-            mock.patch(
-                "celune.ui.app.sd",
-                SimpleNamespace(InputStream=FakeInputStream),
-                create=True,
-            ),
-            mock.patch("celune.ui.app.np", np, create=True),
-            mock.patch(
-                "celune.ui.app.persona_talkback_enabled",
-                return_value=True,
-                create=True,
-            ),
-            mock.patch(
-                "celune.ui.app.persona_config",
-                return_value={
-                    "speech_model_id": "fixture/whisper",
-                    "speech_end_delay_seconds": 0,
-                },
-                create=True,
-            ),
-            mock.patch(
-                "celune.ui.app.vc_vad_hangover_frames", return_value=0, create=True
-            ),
-            mock.patch(
-                "celune.ui.app.PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS",
-                PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS,
-                create=True,
-            ),
-            mock.patch.object(
-                ui,
-                "call_from_thread",
-                side_effect=lambda callback, *args: callback(*args),
-            ),
-            mock.patch(
-                "celune.ui.app.resolve_audio_device_with_info",
-                return_value=(
-                    "microphone",
-                    {
-                        "max_input_channels": 1,
-                        "default_samplerate": 16000,
-                        "name": "Microphone",
-                    },
-                ),
-                create=True,
-            ),
-            mock.patch(
-                "celune.ui.app.create_live_voice_activity_detector",
-                return_value=vad,
-                create=True,
-            ),
-            mock.patch(
-                "celune.ui.app.WhisperTranscriber",
-                return_value=transcriber,
-                create=True,
-            ),
-            mock.patch(
-                "celune.ui.capture.time.monotonic",
-                side_effect=lambda: next(
-                    monotonic_values, PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS
-                ),
-            ),
-        ):
-            assert ui._start_persona_recording()
-
-            if captured_callback is None:
-                pytest.fail("Persona recording callback was not registered")
-            else:
-                captured_callback(
-                    np.zeros((1600, 1), dtype=np.float32), 1600, None, None
-                )
-
-            worker = ui._persona_recording_worker
-            if worker is not None:
-                worker.join(timeout=2.0)
-
-        ui.celune.think.assert_not_called()
-        transcriber.transcribe.assert_not_called()
-        transcriber.unload.assert_called_once()
-        assert any(call.args[1] == "warning" for call in ui.safe_log.call_args_list)
+        assert ui.input_box.load_text.call_args.args == ("context hello there",)
+        assert ui._submit_text.call_args.args == ("context hello there",)
+        assert ui._submit_text.call_args.kwargs == {"process_commands": False}
+        ui.safe_status.assert_any_call(string("ui.persona_transcribing"))
 
     @staticmethod
-    def test_persona_transcription_does_not_repeat_reported_error() -> None:
-        """Verify a final transcription failure does not repeat its warning."""
+    def test_persona_transcription_error_is_reported_once() -> None:
+        """Verify a final error does not duplicate an earlier partial warning."""
         ui = CeluneUI()
         ui.safe_log = mock.Mock()
         ui.safe_status = mock.Mock()

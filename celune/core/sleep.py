@@ -142,6 +142,9 @@ def enter_sleep_mode(self) -> bool:
         self.cur_state = "sleeping"
         self.glow.sleep()
 
+    from . import listening as core_listening
+
+    core_listening.cancel_persona_recording(self)
     if not core_voice.try_play_signal(self, "sleeping"):
         self.log(
             string("celune.sleeping_signal_failed"),

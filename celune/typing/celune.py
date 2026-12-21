@@ -478,6 +478,35 @@ class CeluneStateAccessors:
         """Property for Celune's inference scheduler."""
         return self._inference_scheduler
 
+    @property
+    def persona_recording_active(self) -> bool:
+        """Return whether Celune owns an active Persona microphone stream."""
+        raise NotImplementedError("typing surface only")
+
+    @property
+    def persona_recording_stopping(self) -> bool:
+        """Return whether final Persona transcription has been queued."""
+        raise NotImplementedError("typing surface only")
+
+    def start_persona_recording(
+        self,
+        *,
+        on_partial: Optional[Callable[[str], None]] = None,
+        on_complete: Optional[Callable[[str, Optional[Exception]], None]] = None,
+        on_error: Optional[Callable[[Exception], None]] = None,
+        on_stopping: Optional[Callable[[], None]] = None,
+    ) -> bool:
+        """Start engine-owned Persona recording."""
+        raise NotImplementedError("typing surface only")
+
+    def stop_persona_recording(self) -> bool:
+        """Queue final transcription for active Persona recording."""
+        raise NotImplementedError("typing surface only")
+
+    def cancel_persona_recording(self) -> None:
+        """Discard active Persona recording during lifecycle teardown."""
+        raise NotImplementedError("typing surface only")
+
 
 class BundleWithPath(Protocol):
     """Protocol for bundle-like objects that expose a path."""

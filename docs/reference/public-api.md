@@ -216,6 +216,10 @@ async form.
 | `sing_stream_async(text, save=True, *, host_playback=False, speed=None, instructions=None, request_id=None, pause=0.0) -> SpeechStreamQueue`              | Async form of streaming singing. `request_id` labels playback events and supports targeted cancellation.                                                       |
 | `think(text) -> bool`                                                                                                                                     | Route text through Persona and the shared speech pipeline.                                                                                                     |
 | `think_async(text) -> bool`                                                                                                                               | Async Persona turn.                                                                                                                                            |
+| `start_persona_recording(*, on_partial=None, on_complete=None, on_error=None, on_stopping=None) -> bool`                                                    | Start engine-owned push-to-talk capture and background transcription.                                                                                          |
+| `stop_persona_recording() -> bool`                                                                                                                        | Queue the active recording for final transcription.                                                                                                            |
+| `cancel_persona_recording() -> None`                                                                                                                      | Discard active capture during shutdown or mode changes.                                                                                                        |
+| `persona_recording_active`, `persona_recording_stopping`                                                                                                  | Read whether capture is active and whether final transcription is queued.                                                                                     |
 | `normalize(text) -> Optional[str]`                                                                                                                        | Apply the optional text normalizer. Returns `None` when unavailable/rejected.                                                                                  |
 | `force_stop_speech() -> bool`                                                                                                                             | Interrupt active speech and queued generation.                                                                                                                 |
 | `force_stop_speech_async() -> bool`                                                                                                                       | Async interruption path for active and queued speech.                                                                                                          |
@@ -228,6 +232,16 @@ async form.
 | `agent_needle_ready`, `agent_needle_error`                                                                                                                | Read agent selector availability/diagnostics.                                                                                                                  |
 | `run_agent_route(route: AgentClassificationResult) -> bool`                                                                                               | Execute one classified agent route through the shared runtime.                                                                                                 |
 | `reset_persona_conversation() -> None`                                                                                                                    | Clear Persona history, summary, and pending attachments.                                                                                                       |
+
+`start_persona_recording()` returns `False` when Persona talkback is unavailable,
+the engine is not in text-to-speech mode, or a required component is busy. An
+input-device or stream startup failure raises its underlying exception. The
+optional `on_partial(text)`, `on_complete(text, error)`, `on_error(error)`, and
+`on_stopping()` callbacks can run outside the caller's UI thread. Callers must
+marshal presentation updates to their own event loop. The engine owns the
+microphone stream, VAD, Whisper worker, locks, and teardown. Whisper loads only
+when transcription begins and is unloaded after the recording. Final text is
+returned through `on_complete`; callers can route it through `think()`.
 
 Celune core routes `say()` to the left TTS slot and `sing()` to the right
 singing slot, independently of worker protocol version. Legacy CEDTS 1.x

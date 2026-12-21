@@ -7,7 +7,6 @@ from pathlib import Path
 from collections.abc import Mapping, Callable
 
 import numpy as np
-
 from . import vc as core_vc
 from .rpc import DiscordPresence
 from .core import agent as core_agent
@@ -19,6 +18,7 @@ from .core import loading as core_loading
 from .core import callbacks as core_callbacks
 from .core import lifecycle as core_lifecycle
 from .core import conversation as core_conversation
+from .core import listening as core_listening
 from .config import Config
 from .constants import DEFAULT_TARGET_CHUNK_LENGTH_SECONDS
 from .typing.agent import (
@@ -1236,6 +1236,45 @@ class Celune(CeluneStateAccessors):
             bool: ``True`` if Celune processed this smart request, otherwise ``False``.
         """
         return core_conversation.think(self, text)
+
+    def start_persona_recording(
+        self,
+        *,
+        on_partial: Optional[Callable[[str], None]] = None,
+        on_complete: Optional[Callable[[str, Optional[Exception]], None]] = None,
+        on_error: Optional[Callable[[Exception], None]] = None,
+        on_stopping: Optional[Callable[[], None]] = None,
+    ) -> bool:
+        """Start engine-owned Persona microphone recording.
+
+        Callbacks may run on a worker thread. The UI or caller should marshal
+        presentation updates to its own event loop.
+        """
+        return core_listening.start_persona_recording(
+            self,
+            on_partial=on_partial,
+            on_complete=on_complete,
+            on_error=on_error,
+            on_stopping=on_stopping,
+        )
+
+    def stop_persona_recording(self) -> bool:
+        """Queue final transcription for the active Persona recording."""
+        return core_listening.stop_persona_recording(self)
+
+    def cancel_persona_recording(self) -> None:
+        """Discard active Persona audio during shutdown or mode changes."""
+        return core_listening.cancel_persona_recording(self)
+
+    @property
+    def persona_recording_active(self) -> bool:
+        """Return whether the engine currently owns a Persona input stream."""
+        return core_listening.persona_recording_active(self)
+
+    @property
+    def persona_recording_stopping(self) -> bool:
+        """Return whether final Persona transcription has been queued."""
+        return core_listening.persona_recording_stopping(self)
 
     async def think_async(self: "Celune", text: str) -> bool:
         """

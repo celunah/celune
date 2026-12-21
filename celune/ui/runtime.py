@@ -1539,8 +1539,13 @@ def _terminal_status_for(self, msg: str, severity: str) -> tuple[str, str]:
     if severity == "warning":
         return "warning", _app.string("osc.action_warning")
 
-    if self.persona_recording_active() or self.vc_recording_active():
-        if self._persona_recording_stop_requested:
+    persona_recording_active = self.persona_recording_active()
+    if persona_recording_active or self.vc_recording_active():
+        if (
+            persona_recording_active
+            and self.celune is not None
+            and self.celune.persona_recording_stopping
+        ):
             return "recording", _app.string("osc.action_transcribing_speech")
         return "recording", _app.string("osc.action_listening_microphone")
 

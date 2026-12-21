@@ -388,8 +388,9 @@ def _handle_savings(ui: CeluneUI, _args: list[str]) -> None:
 @_register_command("vram", "commands.help_vram")
 def _handle_vram(ui: CeluneUI, _args: list[str]) -> None:
     """Handle the /vram command."""
-    speech_transcriber = getattr(ui, "_speech_transcriber", None)
-    speech_model = getattr(speech_transcriber, "loaded_model", None)
+    from ..core.listening import persona_speech_model
+
+    speech_model = persona_speech_model(ui.celune) if ui.celune is not None else None
     report = runtime_vram_report(
         ui.celune,
         {"speech/whisper": speech_model},

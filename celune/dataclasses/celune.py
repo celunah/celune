@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Grouped Celune runtime state containers and property specs."""
 
+from __future__ import annotations
+
 import queue
 import threading
-from typing import Union, Optional
+from typing import TYPE_CHECKING, Union, Optional
 from dataclasses import field, dataclass
 
 import sounddevice as sd
@@ -45,6 +47,9 @@ from ..typing.backends import BackendModel
 from ..core.concurrency import ComponentLockManager, PriorityInferenceScheduler
 from ..extensions.manager import CeluneExtensionManager
 from ..pipeline.sequencing import SpeechPipelineSequencer
+
+if TYPE_CHECKING:
+    from ..audio.recording import PersonaRecorder
 
 
 @dataclass
@@ -179,6 +184,8 @@ class CeluneAudioState:
     current_sr: Optional[int] = None
     audio_test_route: Optional[tuple[int, int]] = None
     stream_lock: threading.RLock = field(default_factory=threading.RLock)
+    persona_recorder_lock: threading.Lock = field(default_factory=threading.Lock)
+    persona_recorder: Optional[PersonaRecorder] = None
     audio_unavailable: bool = False
     can_use_rubberband: bool = True
     speed: float = 1.0

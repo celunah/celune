@@ -4,13 +4,11 @@
 from __future__ import annotations
 
 import re
-import time
 import threading
 import contextlib
 import queue as queue_module
-from uuid import uuid4
 from collections.abc import Callable
-from typing import Union, Optional, cast
+from typing import Union, Optional
 
 from textual.color import Color
 
@@ -37,17 +35,10 @@ __all__ = (
     "_finish_vc_submission_queue",
     "_flush_vc_recording_buffer_locked",
     "_flush_vc_recording_chunk_locked",
-    "_get_persona_speech_transcriber",
     "_hide_caption_widgets",
     "_join_vc_recording_threads",
     "_normalize_vc_overlap_audio",
-    "_persona_recording_audio_locked",
-    "_persona_speech_end_delay_seconds",
-    "_persona_speech_language",
-    "_persona_speech_model_id",
-    "_persona_transcription_worker",
     "_prepend_vc_preroll_locked",
-    "_queue_persona_recording_item_locked",
     "_refresh_persona_availability",
     "_request_persona_recording_stop",
     "_request_vc_recording_feedback_stop",
@@ -817,8 +808,11 @@ def set_vc_f0_condition(self, enabled: bool, announce: bool = True) -> None:
 
 
 def persona_recording_active(self) -> bool:
-    """Return whether Persona microphone capture is active."""
-    return self._persona_recording_stream is not None
+    """Return whether Celune owns an active Persona microphone stream."""
+    return bool(
+        self.celune is not None
+        and getattr(self.celune, "persona_recording_active", False)
+    )
 
 
 def _acquire_recording_component_lease(
@@ -852,87 +846,8 @@ def _acquire_recording_component_lease(
     return False, None
 
 
-def _persona_speech_model_id(self) -> str:
-    """Return the configured Hugging Face Whisper model ID."""
-    configured = _app.persona_config(self.celune.config).get("speech_model_id")
-    if isinstance(configured, str) and configured.strip():
-        return configured.strip()
-    return _app.DEFAULT_PERSONA_SPEECH_MODEL_ID
-
-
-def _persona_speech_language(self) -> Optional[str]:
-    """Return a configured Whisper language, or ``None`` for auto-detection."""
-    configured = _app.persona_config(self.celune.config).get("speech_language")
-    if not isinstance(configured, str) or configured.strip().lower() in {
-        "",
-        "auto",
-    }:
-        return None
-    return configured.strip()
-
-
-def _get_persona_speech_transcriber(self) -> _app.WhisperTranscriber:
-    """Return the Whisper transcriber shared by recording and captions."""
-    transcriber = self._speech_transcriber
-    if transcriber is None:
-        transcriber = _app.WhisperTranscriber(
-            self._persona_speech_model_id(),
-            language=self._persona_speech_language(),
-        )
-        self._speech_transcriber = transcriber
-    return transcriber
-
-
-def _persona_speech_end_delay_seconds(self) -> float:
-    """Return the extra VAD silence delay before Persona submission."""
-    configured = _app.persona_config(self.celune.config).get("speech_end_delay_seconds")
-    if (
-        isinstance(configured, (int, float))
-        and not isinstance(configured, bool)
-        and configured >= 0
-    ):
-        return float(configured)
-    return _app.PERSONA_SPEECH_END_DELAY_SECONDS
-
-
-def _persona_recording_audio_locked(self) -> _app.npt.NDArray[_app.np.float32]:
-    """Return captured Persona audio while holding its lock."""
-    if not self._persona_recording_chunks:
-        return _app.np.zeros(0, dtype=_app.np.float32)
-    return _app.np.concatenate(self._persona_recording_chunks, axis=0).astype(
-        _app.np.float32,
-        copy=False,
-    )
-
-
-def _queue_persona_recording_item_locked(self, final_value: bool) -> None:
-    """Queue a partial or final Persona transcription snapshot."""
-    recording_queue = self._persona_recording_queue
-    if recording_queue is None:
-        return
-
-    audio = self._persona_recording_audio_locked().copy()
-    if final_value:
-        while True:
-            try:
-                recording_queue.get_nowait()
-            except queue_module.Empty:
-                break
-        recording_queue.put_nowait((audio, True))
-        return
-
-    try:
-        recording_queue.put_nowait((audio, False))
-    except queue_module.Full:
-        with contextlib.suppress(queue_module.Empty):
-            recording_queue.get_nowait()
-        with contextlib.suppress(queue_module.Full):
-            recording_queue.put_nowait((audio, False))
-
-
-def _set_persona_recording_text(self, transcript: str) -> None:
-    """Display a live Whisper transcript in the main input box."""
-    prefix = self._persona_recording_text_prefix
+def _set_persona_recording_text(self, transcript: str, prefix: str = "") -> None:
+    """Display one engine-provided transcript in the main input box."""
     text = f"{prefix} {transcript}".strip() if prefix else transcript.strip()
 
     def update() -> None:
@@ -976,7 +891,7 @@ def _complete_persona_transcription(
 
     text = f"{prefix} {transcript}".strip() if prefix else transcript.strip()
     if text:
-        self._set_persona_recording_text(transcript)
+        self._set_persona_recording_text(transcript, prefix)
         self._submit_text(text, process_commands=False)
     else:
         self.safe_log(_app.string("ui.recording_empty"), "warning")
@@ -989,102 +904,16 @@ def _complete_persona_transcription(
     self.update_resources()
 
 
-def _persona_transcription_worker(
-    self,
-    recording_queue: queue_module.Queue[tuple[_app.AudioChunk, bool]],
-    transcriber: _app.WhisperTranscriber,
-    sample_rate: int,
-    prefix: str,
-) -> None:
-    """Transcribe Persona microphone snapshots off the UI thread."""
-    partial_error_reported = False
-    while True:
-        audio, final_value = recording_queue.get()
-        transcript = ""
-        error: Optional[Exception] = None
-        if audio.size:
-            try:
-                transcript = transcriber.transcribe(audio, sample_rate)
-            except Exception as exc:
-                error = exc
-
-        if transcript:
-            self._set_persona_recording_text(transcript)
-
-        if (
-            error is not None
-            and (final_value or not partial_error_reported)
-            and not final_value
-        ):
-            partial_error_reported = True
-            self.safe_log(
-                _app.format_error_message(
-                    _app.string("ui.persona_transcription_failed"),
-                    error,
-                    getattr(self.celune, "log_level", "info"),
-                ),
-                "warning",
-            )
-
-        if not final_value:
-            continue
-
-        with self._persona_recording_lock:
-            stream = self._persona_recording_stream
-            vad = self._persona_recording_vad
-            component_lease = self._persona_recording_component_lease
-            self._persona_recording_stream = None
-            self._persona_recording_queue = None
-            self._persona_recording_worker = None
-            self._persona_recording_vad = None
-            self._persona_recording_chunks = []
-            self._persona_recording_stop_requested = False
-            self._persona_recording_speech_started = False
-            self._persona_recording_silence_frames = 0
-            self._persona_recording_component_lease = None
-
-        self._shutdown_vc_stream(stream)
-        self._close_live_vad(vad)
-        with contextlib.suppress(Exception):
-            transcriber.unload()
-        if component_lease is not None:
-            component_lease.release()
-
-        def complete_transcription(
-            _transcript: str = transcript,
-            _prefix: str = prefix,
-            _error: Optional[Exception] = error,
-            _partial_error_reported: bool = partial_error_reported,
-        ) -> None:
-            """Complete the captured Persona transcription on the UI thread."""
-            self._complete_persona_transcription(
-                _transcript,
-                _prefix,
-                _error,
-                error_already_reported=_partial_error_reported and _error is not None,
-            )
-
-        self._run_on_ui_thread(complete_transcription)
-        return
-
-
 def _request_persona_recording_stop(self) -> bool:
-    """Queue final Persona audio for transcription and automatic submission."""
-    with self._persona_recording_lock:
-        if self._persona_recording_stream is None:
-            return False
-        if self._persona_recording_stop_requested:
-            return True
-        self._persona_recording_stop_requested = True
-        self._queue_persona_recording_item_locked(final_value=True)
-
+    """Queue the engine-owned recording for final transcription."""
+    if self.celune is None or not self.celune.stop_persona_recording():
+        return False
     self.safe_status(_app.string("ui.persona_transcribing"))
     return True
 
 
 def _start_persona_recording(self) -> bool:
-    """Start push-to-talk microphone capture for the active Persona."""
-    _app.ensure_ui_runtime_dependencies()
+    """Start engine-owned push-to-talk capture for the active Persona."""
     if (
         self.celune is None
         or self.is_voice_conversion_mode()
@@ -1095,168 +924,57 @@ def _start_persona_recording(self) -> bool:
     if self.persona_recording_active():
         return True
 
-    input_config = getattr(self.celune, "config", None)
-    input_device_key = (
-        "input_recording_device"
-        if isinstance(input_config, dict) and "input_recording_device" in input_config
-        else "input_device"
-    )
-    try:
-        input_device, direct_device_info = _app.resolve_audio_device_with_info(
-            input_config,
-            input_device_key,
-            "input",
+    prefix = self.input_box.text.strip() if self.input_box is not None else ""
+    partial_error_reported = False
+
+    def update_partial(transcript: str) -> None:
+        """Display one partial transcript on the UI thread."""
+        self._run_on_ui_thread(
+            lambda: self._set_persona_recording_text(transcript, prefix)
         )
-        device_info = (
-            cast(dict[str, _app.AudioDeviceInfoValue], dict(direct_device_info))
-            if direct_device_info is not None
-            else cast(
-                dict[str, _app.AudioDeviceInfoValue],
-                _app.sd.query_devices(device=input_device, kind="input"),
+
+    def report_error(error: Exception) -> None:
+        """Report the first partial-transcription failure."""
+        nonlocal partial_error_reported
+        if partial_error_reported:
+            return
+        partial_error_reported = True
+        self._run_on_ui_thread(
+            lambda: self.safe_log(
+                _app.format_error_message(
+                    _app.string("ui.persona_transcription_failed"),
+                    error,
+                    getattr(self.celune, "log_level", "info"),
+                ),
+                "warning",
             )
         )
-    except Exception as exc:
-        self.safe_log(
-            _app.format_error_message(
-                _app.string("ui.recording_open_input_failed"),
-                exc,
-                getattr(self.celune, "log_level", "info"),
-            ),
-            "error",
+
+    def complete(transcript: str, error: Optional[Exception]) -> None:
+        """Submit the final engine transcript through the existing input path."""
+        self._run_on_ui_thread(
+            lambda: self._complete_persona_transcription(
+                transcript,
+                prefix,
+                error,
+                error_already_reported=partial_error_reported and error is not None,
+            )
         )
-        return False
 
-    channels = _app.device_scalar_int(device_info.get("max_input_channels"), 0)
-    if channels <= 0:
-        self.safe_log(_app.string("pipeline.no_audio_device"), "warning")
-        return False
+    def transcribing() -> None:
+        """Reflect an automatic or manual endpoint in the visible UI status."""
+        self._run_on_ui_thread(
+            lambda: self.safe_status(_app.string("ui.persona_transcribing"))
+        )
 
-    sample_rate = _app.device_scalar_int(
-        device_info.get("default_samplerate"),
-        48000,
-    )
-    channel_count = 2 if channels >= 2 else 1
-    vad_hangover_frames = self._vc_vad_hangover_frames(sample_rate) + int(
-        sample_rate * self._persona_speech_end_delay_seconds()
-    )
-    ai_vad = _app.create_live_voice_activity_detector()
-    recording_queue: queue_module.Queue[tuple[_app.AudioChunk, bool]] = (
-        queue_module.Queue(maxsize=1)
-    )
-    transcriber = self._get_persona_speech_transcriber()
-    prefix = self.input_box.text.strip() if self.input_box is not None else ""
-    recording_started_at = time.monotonic()
-    should_stop = False
-
-    def callback(
-        indata: _app.npt.NDArray[_app.np.float32],
-        frames: int,
-        time_info: Optional[tuple[float, float, float]],
-        status: Optional[_app.sd.CallbackFlags],
-    ) -> None:
-        _discard_unused(frames)
-        _discard_unused(time_info)
-        _discard_unused(status)
-        nonlocal should_stop
-
-        callback_audio = _app.np.asarray(indata, dtype=_app.np.float32).copy()
-        if ai_vad is not None:
-            try:
-                voice_detected = ai_vad.has_voice(callback_audio, sample_rate)
-            except (RuntimeError, AssertionError, ValueError):
-                ai_vad.reset()
-                voice_detected = self._vc_input_has_voice(callback_audio)
-        else:
-            voice_detected = self._vc_input_has_voice(callback_audio)
-
-        with self._persona_recording_lock:
-            if (
-                self._persona_recording_stream is None
-                or self._persona_recording_stop_requested
-            ):
-                return
-
-            if voice_detected:
-                self._persona_recording_speech_started = True
-                self._persona_recording_silence_frames = 0
-            elif self._persona_recording_speech_started:
-                self._persona_recording_silence_frames += len(callback_audio)
-
-            if self._persona_recording_speech_started:
-                self._persona_recording_chunks.append(callback_audio)
-                if time.monotonic() - self._persona_recording_last_partial_at >= 0.8:
-                    self._queue_persona_recording_item_locked(final_value=False)
-                    self._persona_recording_last_partial_at = time.monotonic()
-
-            if (
-                self._persona_recording_speech_started
-                and self._persona_recording_silence_frames >= vad_hangover_frames
-            ) or (
-                not self._persona_recording_speech_started
-                and time.monotonic() - recording_started_at
-                >= _app.PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS
-            ):
-                self._persona_recording_stop_requested = True
-                self._queue_persona_recording_item_locked(final_value=True)
-                should_stop = True
-
-        if should_stop:
-            self.safe_status(_app.string("ui.persona_transcribing"))
-
-    worker: Optional[threading.Thread] = None
-    stream: Optional[_app.sd.InputStream] = None
-    acquired, component_lease = self._acquire_recording_component_lease(
-        f"persona-recording:{uuid4()}",
-        (_app.ComponentLockName.MICROPHONE, _app.ComponentLockName.ASR),
-    )
-    if not acquired:
-        return False
     try:
-        stream = _app.sd.InputStream(
-            samplerate=sample_rate,
-            channels=channel_count,
-            dtype="float32",
-            latency="low",
-            callback=callback,
-            device=input_device,
+        started = self.celune.start_persona_recording(
+            on_partial=update_partial,
+            on_complete=complete,
+            on_error=report_error,
+            on_stopping=transcribing,
         )
-        worker = threading.Thread(
-            target=self._persona_transcription_worker,
-            args=(recording_queue, transcriber, sample_rate, prefix),
-            daemon=True,
-        )
-        with self._persona_recording_lock:
-            self._persona_recording_stream = stream
-            self._persona_recording_queue = recording_queue
-            self._persona_recording_worker = worker
-            self._persona_recording_vad = ai_vad
-            self._persona_recording_sample_rate = sample_rate
-            self._persona_recording_chunks = []
-            self._persona_recording_silence_frames = 0
-            self._persona_recording_speech_started = False
-            self._persona_recording_stop_requested = False
-            self._persona_recording_text_prefix = prefix
-            self._persona_recording_last_partial_at = time.monotonic()
-            self._persona_recording_component_lease = component_lease
-        stream.start()
-        worker.start()
     except Exception as exc:
-        with self._persona_recording_lock:
-            stream = self._persona_recording_stream
-            vad = self._persona_recording_vad or ai_vad
-            self._persona_recording_stream = None
-            self._persona_recording_queue = None
-            self._persona_recording_worker = None
-            self._persona_recording_vad = None
-            self._persona_recording_chunks = []
-            self._persona_recording_stop_requested = True
-            self._persona_recording_component_lease = None
-        self._shutdown_vc_stream(stream)
-        self._close_live_vad(vad)
-        if component_lease is not None:
-            component_lease.release()
-        if worker is not None and worker.is_alive():
-            worker.join(timeout=2.0)
         self.safe_log(
             _app.format_error_message(
                 _app.string(
@@ -1270,6 +988,16 @@ def _start_persona_recording(self) -> bool:
         )
         return False
 
+    if not started:
+        busy = getattr(self.celune, "last_component_busy", None)
+        if busy is not None:
+            labels = ", ".join(component.name for component in busy.components)
+            self.safe_log(
+                _app.string("pipeline.busy_components", components=labels),
+                "warning",
+            )
+        return False
+
     self.safe_log(_app.string("ui.persona_recording_started"), "info")
     self.safe_status(_app.string("ui.persona_recording_listening"))
     self.update_resources()
@@ -1277,47 +1005,16 @@ def _start_persona_recording(self) -> bool:
 
 
 def toggle_persona_recording(self) -> bool:
-    """Toggle Persona microphone capture and final transcription.
-
-    Returns:
-        ``True`` when recording was stopped or started successfully.
-    """
+    """Toggle the engine-owned Persona input recorder."""
     if self.persona_recording_active():
         return self._request_persona_recording_stop()
     return self._start_persona_recording()
 
 
 def _shutdown_persona_recording(self) -> None:
-    """Stop Persona microphone capture without submitting a final utterance."""
-    with self._persona_recording_lock:
-        stream = self._persona_recording_stream
-        vad = self._persona_recording_vad
-        component_lease = self._persona_recording_component_lease
-        recording_queue = self._persona_recording_queue
-        worker = self._persona_recording_worker
-        self._persona_recording_stream = None
-        self._persona_recording_queue = None
-        self._persona_recording_worker = None
-        self._persona_recording_vad = None
-        self._persona_recording_chunks = []
-        self._persona_recording_stop_requested = True
-        self._persona_recording_component_lease = None
-        if recording_queue is not None:
-            while True:
-                try:
-                    recording_queue.get_nowait()
-                except queue_module.Empty:
-                    break
-            with contextlib.suppress(queue_module.Full):
-                recording_queue.put_nowait(
-                    (_app.np.zeros(0, dtype=_app.np.float32), True)
-                )
-    self._shutdown_vc_stream(stream)
-    self._close_live_vad(vad)
-    if worker is not None and worker is not threading.current_thread():
-        worker.join(timeout=2.0)
-    if component_lease is not None:
-        component_lease.release()
+    """Cancel engine-owned Persona capture during UI shutdown."""
+    if self.celune is not None:
+        self.celune.cancel_persona_recording()
 
 
 def vc_recording_active(self) -> bool:
@@ -1832,10 +1529,6 @@ class CaptureHooks:
         """Delegate to the recording and presentation implementation."""
         return _flush_vc_recording_chunk_locked(self, keep_tail_frames)
 
-    def _get_persona_speech_transcriber(self) -> _app.WhisperTranscriber:
-        """Delegate to the recording and presentation implementation."""
-        return _get_persona_speech_transcriber(self)
-
     def _hide_caption_widgets(self) -> None:
         """Delegate to the recording and presentation implementation."""
         return _hide_caption_widgets(self)
@@ -1856,43 +1549,9 @@ class CaptureHooks:
         """Delegate to the recording and presentation implementation."""
         return _normalize_vc_overlap_audio(audio)
 
-    def _persona_recording_audio_locked(
-        self,
-    ) -> _app.npt.NDArray[_app.np.float32]:
-        """Delegate to the recording and presentation implementation."""
-        return _persona_recording_audio_locked(self)
-
-    def _persona_speech_end_delay_seconds(self) -> float:
-        """Delegate to the recording and presentation implementation."""
-        return _persona_speech_end_delay_seconds(self)
-
-    def _persona_speech_language(self) -> Optional[str]:
-        """Delegate to the recording and presentation implementation."""
-        return _persona_speech_language(self)
-
-    def _persona_speech_model_id(self) -> str:
-        """Delegate to the recording and presentation implementation."""
-        return _persona_speech_model_id(self)
-
-    def _persona_transcription_worker(
-        self,
-        recording_queue: queue_module.Queue[tuple[_app.AudioChunk, bool]],
-        transcriber: _app.WhisperTranscriber,
-        sample_rate: int,
-        prefix: str,
-    ) -> None:
-        """Delegate to the recording and presentation implementation."""
-        return _persona_transcription_worker(
-            self, recording_queue, transcriber, sample_rate, prefix
-        )
-
     def _prepend_vc_preroll_locked(self) -> None:
         """Delegate to the recording and presentation implementation."""
         return _prepend_vc_preroll_locked(self)
-
-    def _queue_persona_recording_item_locked(self, final_value: bool) -> None:
-        """Delegate to the recording and presentation implementation."""
-        return _queue_persona_recording_item_locked(self, final_value)
 
     def _refresh_persona_availability(self) -> None:
         """Delegate to the recording and presentation implementation."""
@@ -1910,9 +1569,9 @@ class CaptureHooks:
         """Delegate to the recording and presentation implementation."""
         return _reset_playback_widgets(self)
 
-    def _set_persona_recording_text(self, transcript: str) -> None:
+    def _set_persona_recording_text(self, transcript: str, prefix: str = "") -> None:
         """Delegate to the recording and presentation implementation."""
-        return _set_persona_recording_text(self, transcript)
+        return _set_persona_recording_text(self, transcript, prefix)
 
     def _set_vc_controls_visibility(self, visible: bool) -> None:
         """Delegate to the recording and presentation implementation."""

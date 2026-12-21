@@ -1298,6 +1298,9 @@ def load_persona_background(self, vision: PersonaClient) -> None:
 
 def unload_persona_state(self) -> None:
     """Release Persona state while reserving the model lifecycle resource."""
+    from . import listening as core_listening
+
+    core_listening.cancel_persona_recording(self)
     acquired, component_lease = acquire_model_loading_lease(
         self,
         f"persona-unload:{time.monotonic_ns()}",
@@ -1480,6 +1483,9 @@ def close(self) -> None:
                 vision.interrupt()
         self.emit_event("shutdown", ShutdownEvent(celune=self))
         try:
+            from . import listening as core_listening
+
+            core_listening.cancel_persona_recording(self)
             if self.extension_manager is not None:
                 self.extension_manager.unregister_all()
             _close_speech_pipeline(self)

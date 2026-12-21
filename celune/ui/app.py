@@ -164,14 +164,6 @@ if TYPE_CHECKING:
     from ..exceptions import CEDTSError
 
     # noinspection PyUnresolvedReferences
-    from ..persona.asr import (
-        DEFAULT_PERSONA_SPEECH_MODEL_ID,
-        PERSONA_SPEECH_END_DELAY_SECONDS,
-        PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS,
-        WhisperTranscriber,
-    )
-
-    # noinspection PyUnresolvedReferences
     from ..persona.impl import persona_config, persona_enabled, persona_talkback_enabled
     from ..typing.agent import AgentTask
     from ..typing.aliases import LogLevel, AudioChunk, AudioChunks, VCAudioCallback
@@ -259,7 +251,6 @@ if TYPE_CHECKING:
         ComponentLockLease,
         Celune,
         CEVoiceLoader,
-        WhisperTranscriber,
         EventDispatcher,
         AgentApprovalRequestedEvent,
         AgentChoiceRequestedEvent,
@@ -274,9 +265,6 @@ if TYPE_CHECKING:
         CEDTSError,
         config_path,
         main_window_log_path,
-        DEFAULT_PERSONA_SPEECH_MODEL_ID,
-        PERSONA_SPEECH_END_DELAY_SECONDS,
-        PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS,
         WhisperSegment,
         persona_config,
         persona_enabled,
@@ -766,13 +754,9 @@ def ensure_ui_runtime_dependencies() -> None:
 
     global AudioOutput
     global CEDTSError
-    global DEFAULT_PERSONA_SPEECH_MODEL_ID
     global FOOTER_ROTATE_SECONDS
     global LiveVoiceActivityDetector
-    global PERSONA_SPEECH_END_DELAY_SECONDS
-    global PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS
     global WhisperSegment
-    global WhisperTranscriber
     global config_path
     global discard
     global format_audio_device_name
@@ -860,12 +844,6 @@ def ensure_ui_runtime_dependencies() -> None:
     from ..watchdog import launcher_loss_requested as loaded_launcher_loss_requested
     from .resources import FOOTER_ROTATE_SECONDS
     from ..exceptions import CEDTSError
-    from ..persona.asr import (
-        DEFAULT_PERSONA_SPEECH_MODEL_ID,
-        PERSONA_SPEECH_END_DELAY_SECONDS,
-        PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS,
-        WhisperTranscriber,
-    )
     from ..persona.impl import (
         persona_config,
         persona_enabled,
@@ -1119,22 +1097,6 @@ class CeluneUIInteractionState:
     vc_recording_vad: Optional[LiveVoiceActivityDetector] = None
     vc_recording_component_lease: Optional[ComponentLockLease] = None
     vc_debug_capture: Optional[VCDebugCapture] = None
-    persona_recording_chunks: AudioChunks = field(default_factory=list)
-    persona_recording_lock: threading.Lock = field(default_factory=threading.Lock)
-    persona_recording_queue: Optional[queue_module.Queue[tuple[AudioChunk, bool]]] = (
-        None
-    )
-    persona_recording_sample_rate: int = 0
-    persona_recording_silence_frames: int = 0
-    persona_recording_speech_started: bool = False
-    persona_recording_stop_requested: bool = False
-    persona_recording_stream: Optional[sd.InputStream] = None
-    persona_recording_text_prefix: str = ""
-    speech_transcriber: Optional[WhisperTranscriber] = None
-    persona_recording_worker: Optional[threading.Thread] = None
-    persona_recording_vad: Optional[LiveVoiceActivityDetector] = None
-    persona_recording_last_partial_at: float = 0.0
-    persona_recording_component_lease: Optional[ComponentLockLease] = None
     caption_text: str = ""
     caption_words: tuple[str, ...] = ()
     caption_sentences: tuple[tuple[str, ...], ...] = ()
@@ -1469,48 +1431,6 @@ class CeluneUI(
         "_interaction_state", "vc_recording_component_lease"
     )
     _vc_debug_capture = _forward_ui_property("_interaction_state", "vc_debug_capture")
-    _persona_recording_chunks = _forward_ui_property(
-        "_interaction_state", "persona_recording_chunks"
-    )
-    _persona_recording_lock = _forward_ui_property(
-        "_interaction_state", "persona_recording_lock"
-    )
-    _persona_recording_queue = _forward_ui_property(
-        "_interaction_state", "persona_recording_queue"
-    )
-    _persona_recording_sample_rate = _forward_ui_property(
-        "_interaction_state", "persona_recording_sample_rate"
-    )
-    _persona_recording_silence_frames = _forward_ui_property(
-        "_interaction_state", "persona_recording_silence_frames"
-    )
-    _persona_recording_speech_started = _forward_ui_property(
-        "_interaction_state", "persona_recording_speech_started"
-    )
-    _persona_recording_stop_requested = _forward_ui_property(
-        "_interaction_state", "persona_recording_stop_requested"
-    )
-    _persona_recording_stream = _forward_ui_property(
-        "_interaction_state", "persona_recording_stream"
-    )
-    _persona_recording_text_prefix = _forward_ui_property(
-        "_interaction_state", "persona_recording_text_prefix"
-    )
-    _speech_transcriber = _forward_ui_property(
-        "_interaction_state", "speech_transcriber"
-    )
-    _persona_recording_worker = _forward_ui_property(
-        "_interaction_state", "persona_recording_worker"
-    )
-    _persona_recording_vad = _forward_ui_property(
-        "_interaction_state", "persona_recording_vad"
-    )
-    _persona_recording_last_partial_at = _forward_ui_property(
-        "_interaction_state", "persona_recording_last_partial_at"
-    )
-    _persona_recording_component_lease = _forward_ui_property(
-        "_interaction_state", "persona_recording_component_lease"
-    )
     _caption_text = _forward_ui_property("_interaction_state", "caption_text")
     _caption_words = _forward_ui_property("_interaction_state", "caption_words")
     _caption_sentences = _forward_ui_property("_interaction_state", "caption_sentences")
