@@ -348,13 +348,26 @@ class TestRunCi:
 
     @LINUX_ONLY
     def test_pre_push_hook_delegates_to_runner_and_propagates_failure(self) -> None:
-        """Keep hook output, status, and stdin forwarding in the shared runner."""
+        """Pass push refs to Git LFS before running the shared CI command."""
         bash = shutil.which("bash")
         assert bash is not None
 
         with tempfile.TemporaryDirectory() as temporary_directory:
             temporary_path = Path(temporary_directory)
             capture_path = temporary_path / "hook.json"
+            lfs_capture_path = temporary_path / "lfs.json"
+            fake_git_lfs = temporary_path / "git-lfs"
+            fake_git_lfs.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "with open(os.environ['LFS_CAPTURE'], 'w', encoding='utf-8') as capture:\n"
+                "    json.dump(\n"
+                "        {'args': sys.argv[1:], 'stdin': sys.stdin.read()},\n"
+                "        capture,\n"
+                "    )\n",
+                encoding="utf-8",
+            )
+            fake_git_lfs.chmod(0o755)
             fake_uv = temporary_path / "uv"
             fake_uv.write_text(
                 "#!/usr/bin/env python3\n"
@@ -377,22 +390,29 @@ class TestRunCi:
                 f"{temporary_directory}{os.pathsep}{environment['PATH']}"
             )
             environment["HOOK_CAPTURE"] = str(capture_path)
+            environment["LFS_CAPTURE"] = str(lfs_capture_path)
             environment["HOOK_EXIT"] = "19"
             environment["CI_VERBOSE"] = "1"
+            push_refs = f"refs/heads/dev {'1' * 40} refs/heads/dev {'0' * 40}\n"
 
             result = subprocess.run(
                 [bash, str(HOOK_PATH), "origin", "remote-url"],
                 cwd=ROOT,
                 env=environment,
-                input="refs/heads/dev 0000\n",
+                input=push_refs,
                 text=True,
                 capture_output=True,
                 check=False,
             )
 
+            assert lfs_capture_path.is_file(), result.stderr
+            assert capture_path.is_file(), result.stderr
+            lfs_captured = json.loads(lfs_capture_path.read_text(encoding="utf-8"))
             captured = json.loads(capture_path.read_text(encoding="utf-8"))
 
         assert result.returncode == 19
+        assert lfs_captured["args"] == ["pre-push", "origin", "remote-url"]
+        assert lfs_captured["stdin"] == push_refs
         assert captured["args"] == ["run", "--no-sync", "python", "scripts/run_ci.py"]
         assert captured["verbose"] == "1"
-        assert captured["stdin"] == "refs/heads/dev 0000\n"
+        assert captured["stdin"] == ""

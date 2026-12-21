@@ -44,6 +44,7 @@ from celune.ui.app import (
 )
 from celune.ui.log import SelectableRichLog as RichLog
 from celune.constants import APP_NAME, ExitCodes
+from celune.paths import main_window_log_path
 from celune.ui.headless import CeluneHeadlessUI
 from celune.typing.modes import OperationState
 from celune.extensions.events import EventDispatcher
@@ -60,6 +61,9 @@ class TestUIStartup:
     @pytest.fixture(autouse=True)
     def _pytest_setup_and_teardown(self) -> Iterator[None]:
         yield
+        if ui_app._RUNTIME_DEPENDENCIES_LOADED:
+            ui_app.colors = colors
+            ui_app.main_window_log_path = main_window_log_path
         reset_ui_singletons()
 
     def test_deferred_startup_catches_system_exit_in_the_ui_worker(self) -> None:
