@@ -291,7 +291,7 @@ def test_inspector_remains_usable_without_an_attached_core() -> None:
                 f"scroll_y={calls.scroll_y}, max_scroll_y={calls.max_scroll_y}"
             )
             assert " ms running" in calls.render_line(1).text
-            calls.move_cursor(row=9, column=0, animate=False, scroll=False)
+            calls.move_cursor(row=9, column=0, animate=False, scroll=True)
             for _ in range(300):
                 await pilot.pause(0.01)
                 if (
@@ -332,7 +332,14 @@ def test_inspector_remains_usable_without_an_attached_core() -> None:
             assert inspector._selected_call_id == 10
             assert inspector._shown_call_detail_id == 10
             assert calls.scroll_y == 0
-            calls.scroll_to(y=8, animate=False, force=True)
+            row_tops = {
+                int(row.key.value): sum(
+                    preceding_row.height for preceding_row in calls.ordered_rows[:index]
+                )
+                for index, row in enumerate(calls.ordered_rows)
+                if row.key.value is not None
+            }
+            calls.scroll_to(y=row_tops[10], animate=False, force=True)
             scroll_anchor_id: Optional[int] = None
             for _ in range(300):
                 await pilot.pause(0.01)
@@ -402,7 +409,7 @@ def test_invoke_mode_runs_calls_off_thread_and_restores_trace_controls() -> None
 
     def slow_call() -> str:
         started.set()
-        release.wait(timeout=3.0)
+        release.wait()
         return "invoke complete"
 
     def fail() -> None:
@@ -434,6 +441,21 @@ def test_invoke_mode_runs_calls_off_thread_and_restores_trace_controls() -> None
             assert invoke_toggle.region.y == special_methods.region.y
             assert invoke_toggle.region.x < special_methods.region.x
 
+            invocation_finished = asyncio.Event()
+            finish_invocation = inspector._finish_invocation
+
+            def on_invocation_finished(generation: int, detail: str) -> None:
+                """Signal after the inspector has applied a worker result."""
+                finish_invocation(generation, detail)
+                invocation_finished.set()
+
+            inspector._finish_invocation = on_invocation_finished
+
+            async def wait_for_invocation() -> None:
+                """Wait for the UI-thread completion handler, with a deadline."""
+                await asyncio.wait_for(invocation_finished.wait(), timeout=15.0)
+                assert not inspector._invoke_running
+
             source_input.value = "celune.audio"
             await pilot.click("#debug-invoke-mode")
             assert not trace_controls.display
@@ -450,15 +472,13 @@ def test_invoke_mode_runs_calls_off_thread_and_restores_trace_controls() -> None
             assert host.screen.query_one("#debug-invoke-call", Button).disabled
 
             await pilot.click("#debug-invoke-mode")
+            await pilot.pause()
             assert trace_controls.display
             assert not invoke_controls.display
             assert source_input.value == "celune.audio"
+            invocation_finished.clear()
             release.set()
-            for _ in range(300):
-                await pilot.pause(0.01)
-                if not inspector._invoke_running:
-                    break
-            assert not inspector._invoke_running
+            await wait_for_invocation()
 
             await pilot.click(invoke_toggle)
             inspector._refresh_live_calls(force=True)
@@ -470,13 +490,10 @@ def test_invoke_mode_runs_calls_off_thread_and_restores_trace_controls() -> None
                 invoke_input.value = expression
                 await pilot.pause()
                 previous_generation = inspector._invoke_generation
+                invocation_finished.clear()
                 inspector._start_invocation()
                 assert inspector._invoke_generation == previous_generation + 1
-                for _ in range(300):
-                    await pilot.pause(0.01)
-                    if not inspector._invoke_running:
-                        break
-                assert not inspector._invoke_running
+                await wait_for_invocation()
                 return str(detail.content)
 
             parse_error = await invoke_and_read("abs(")

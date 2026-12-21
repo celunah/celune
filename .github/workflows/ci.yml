@@ -225,7 +225,7 @@ jobs:
 
   launcher-build-windows:
     name: Windows Launcher Build
-    runs-on: windows-latest
+    runs-on: windows-2022
 
     steps:
       - name: Checkout repository
@@ -237,6 +237,18 @@ jobs:
       - name: Sync dependencies
         shell: powershell
         run: python .\scripts\ci_warnings.py -- uv sync --dev --extra api --extra cu132
+
+      - name: Build SAPI bridge smoke target
+        shell: powershell
+        run: |
+          python .\scripts\ci_warnings.py -- cmake -S launcher/windows/sapi -B build/sapi-smoke -G "Visual Studio 17 2022" -A x64
+          python .\scripts\ci_warnings.py -- cmake --build build/sapi-smoke --config Release --target CeluneSapi CeluneSapiSmoke
+
+      - name: Run SAPI bridge smoke test
+        shell: powershell
+        env:
+          CELUNE_SAPI_BUILD_DIR: build/sapi-smoke/Release
+        run: python .\scripts\ci_warnings.py -- uv run --no-sync poe test_sapi_bridge
 
       - name: Build Windows launcher artifacts
         shell: powershell

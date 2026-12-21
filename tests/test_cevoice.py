@@ -279,7 +279,7 @@ class TestCEVoice:
             "59971b8e82faac21d2beca8b75f3c85b695056ebe2f318301f5045fbdde4dc37"
         )
         assert default.asset("balanced", "pt").sha256 == (
-            "e7c1eb53c6370be116f0cfd628057c03f7e1909f7a5a5d7864bac5d6b0898124"
+            "e0e118a54652b6129f086623416790e5c633ba61f25b72451640014c695fb15b"
         )
         assert default.asset("sing", "wav").sha256 == (
             "19a70d64dfafd38453e2064fa01216a53b6b6c487f1179ab3c1e8ce12481cd46"
@@ -303,7 +303,9 @@ class TestCEVoice:
             default.voices[voice]["cesn"] is None for voice in default.voice_order
         )
         assert default.voices["calm"]["reference_text"] == (
-            "Take your time. We can let things settle before we decide what to do next."
+            "Take your time. There’s no need to have an answer yet. We can let "
+            "things settle for a moment. Then, when you’re ready, we can talk "
+            "through what comes next."
         )
         assert default.voices["bold"]["reference_text"] == (
             "Wait. That wasn't supposed to happen. Show me what changed."
@@ -312,7 +314,7 @@ class TestCEVoice:
             "You found it. I thought we'd have to wait until tomorrow."
         )
         assert default.asset("calm", "wav").sha256 == (
-            "d4768838ce6b7b0d6bdc46a5993af614bedcb51f939d5e5b89a2d382ec32f643"
+            "11ee2134240173766a07065ba6409500e574356f203bbaf81a093bc6dc71ceee"
         )
         assert default.asset("bold", "wav").sha256 == (
             "43cac4d655dba2d4e2e8fe7bf4198d387a403017dd5b6c9e785e69724d2a0b9f"

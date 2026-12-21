@@ -4,13 +4,15 @@
 import io
 import os
 import sys
-import wave
 import json
+import wave
 import threading
 import subprocess
-from typing import ClassVar
 from pathlib import Path
+from typing import ClassVar
 from http.server import BaseHTTPRequestHandler, HTTPServer
+
+import pytest
 
 JOB = "/v1/speak/jobs/" + "a" * 32
 PHRASE = "The fallback voice is ready."
@@ -19,9 +21,12 @@ PHRASE = "The fallback voice is ready."
 def fixture_wave() -> bytes:
     """Produce a nonzero PCM24 stereo signal with a predictable frame count."""
     stream = io.BytesIO()
-    with wave.open(stream, "wb") as wav:
+    wav = wave.Wave_write(stream)
+    try:
         wav.setparams((2, 3, 48000, 0, "NONE", "not compressed"))
         wav.writeframes((b"\x00\x00\x20" * 2) * 4800)
+    finally:
+        wav.close()
     return stream.getvalue()
 
 
@@ -83,17 +88,17 @@ class Fixture(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def log_message(self, _format: str, *args: object) -> None:
-        """Keep loopback polling out of the smoke report."""
 
-
-def main() -> None:
+def _run_smoke(build: Path) -> None:
     """Check no-service fallback, native output, busy fallback, and cancellation."""
-    build = Path(sys.argv[1]).resolve()
     exe = build / "CeluneSapiSmoke.exe"
     dll = build / "CeluneSapi.dll"
-
     env = os.environ.copy()
+    Fixture.mode = "ready"
+    Fixture.posts.clear()
+    Fixture.cancelled.clear()
+    Fixture.speeds.clear()
+    Fixture.user_agents.clear()
 
     def run(*extra: str) -> dict[str, str]:
         output = subprocess.check_output(
@@ -110,7 +115,6 @@ def main() -> None:
         assert int(baseline["bytes"]) > 0
         assert run("--abort")["bytes"] == "0"
         server.server_activate()
-        Fixture.user_agents.clear()
         worker = threading.Thread(target=server.serve_forever)
         worker.start()
         try:
@@ -143,6 +147,31 @@ def main() -> None:
         finally:
             server.shutdown()
             worker.join()
+
+
+def main() -> None:
+    """Run the SAPI smoke check from a built output directory."""
+    if len(sys.argv) != 2:
+        raise SystemExit("Usage: python test_bridge.py <build directory>")
+    _run_smoke(Path(sys.argv[1]).resolve())
+
+
+def test_sapi_bridge_smoke() -> None:
+    """Exercise the SAPI bridge when a Windows build directory is provided."""
+    if sys.platform != "win32":
+        pytest.skip("The SAPI bridge smoke test requires Windows.")
+    build_directory = os.environ.get("CELUNE_SAPI_BUILD_DIR")
+    if not build_directory:
+        pytest.skip("Set CELUNE_SAPI_BUILD_DIR to the SAPI build output directory.")
+    build = Path(build_directory).resolve()
+    missing = [
+        path.name
+        for path in (build / "CeluneSapiSmoke.exe", build / "CeluneSapi.dll")
+        if not path.is_file()
+    ]
+    if missing:
+        pytest.fail(f"SAPI smoke build is missing: {', '.join(missing)}")
+    _run_smoke(build)
 
 
 if __name__ == "__main__":
