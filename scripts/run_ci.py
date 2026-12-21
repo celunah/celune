@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import ctypes
-import locale
 import os
 import signal
 import subprocess
@@ -166,7 +165,7 @@ def _close_windows_job(process: subprocess.Popen[bytes]) -> bool:
         return False
 
     job_handle = getattr(process, _JOB_HANDLE_ATTRIBUTE, None)
-    if job_handle is None:
+    if not isinstance(job_handle, int):
         return False
 
     kernel32 = _windows_kernel32()
@@ -301,8 +300,7 @@ def _print_result(
 
 def _decode_output(output: bytes) -> str:
     """Decode captured tool output while preserving replacement behavior."""
-    encoding = locale.getpreferredencoding(False) or "utf-8"
-    text = output.decode(encoding, errors="replace")
+    text = output.decode("utf-8", errors="replace")
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 

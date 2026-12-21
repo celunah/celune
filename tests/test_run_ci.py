@@ -203,7 +203,7 @@ class TestRunCi:
         assert "streamed stdout" in captured.out
         assert "Linting..." in captured.out
         assert " OK" in captured.out
-        assert captured.err == "streamed stderr\n"
+        assert captured.err.replace("\r\n", "\n") == "streamed stderr\n"
 
     def test_verbose_failure_does_not_repeat_streamed_diagnostics(self, capfd) -> None:
         """Keep verbose failure output single-copy because it was already streamed."""
