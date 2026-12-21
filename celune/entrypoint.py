@@ -2276,7 +2276,7 @@ def _open_validated_pack(path: Path) -> "CEVoice":
     return bundle
 
 
-def _print_pack_dependency_error(error: "CEVoiceDependencyUnavailableError") -> None:
+def _print_pack_dependency_error(error: CEVoiceDependencyUnavailableError) -> None:
     """Report an unavailable optional dependency without rejecting the pack."""
     print(string("cli.pack_dependency_missing", dependency=error.dependency))
 

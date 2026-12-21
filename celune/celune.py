@@ -505,7 +505,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_lifecycle.run_pipeline_jobs(self)
 
-    def change_voice(self, voice: "str") -> "None":
+    def change_voice(self, voice: str) -> None:
         """
         Change Celune's voice parameters.
 
@@ -517,13 +517,13 @@ class Celune(CeluneStateAccessors):
         """
         return core_voice.change_voice(self, voice)
 
-    def effective_voice_prompt(self) -> "Optional[str]":
+    def effective_voice_prompt(self) -> Optional[str]:
         """
         Return the active voice prompt only when the current model supports it.
         """
         return core_voice.effective_voice_prompt(self)
 
-    def force_stop_speech(self) -> "bool":
+    def force_stop_speech(self) -> bool:
         """
         Forcefully stop Celune from speaking.
 
@@ -532,7 +532,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_voice.force_stop_speech(self)
 
-    def load_available_voices(self) -> "bool":
+    def load_available_voices(self) -> bool:
         """
         Load the active voice set appropriate for the selected backend.
 
@@ -541,7 +541,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_voice.load_available_voices(self)
 
-    def load_voice_bundle(self, bundle: "Optional[Union[str, Path]]" = None) -> "bool":
+    def load_voice_bundle(self, bundle: Optional[Union[str, Path]] = None) -> bool:
         """
         Select and load a CEVOICE bundle into Celune's active voice set.
 
@@ -555,8 +555,8 @@ class Celune(CeluneStateAccessors):
         return core_voice.load_voice_bundle(self, bundle)
 
     def log(
-        self, msg: "str", severity: "str" = "info", *, loglevel: "LogLevel" = "info"
-    ) -> "None":
+        self, msg: str, severity: str = "info", *, loglevel: LogLevel = "info"
+    ) -> None:
         """
         Log a message.
 
@@ -567,7 +567,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_callbacks.log(self, msg, severity, loglevel=loglevel)
 
-    def log_dev(self, msg: "str", severity: "str" = "info") -> "None":
+    def log_dev(self, msg: str, severity: str = "info") -> None:
         """
         Log a legacy developer message at verbose level.
 
@@ -579,11 +579,11 @@ class Celune(CeluneStateAccessors):
 
     def toast(
         self,
-        msg: "str",
-        severity: "str" = "info",
+        msg: str,
+        severity: str = "info",
         *,
-        duration: "Optional[float]" = None,
-    ) -> "None":
+        duration: Optional[float] = None,
+    ) -> None:
         """Show a short UI toast using the selected severity color.
 
         Args:
@@ -593,13 +593,13 @@ class Celune(CeluneStateAccessors):
         """
         return core_callbacks.toast(self, msg, severity, duration=duration)
 
-    def reset_persona_conversation(self) -> "None":
+    def reset_persona_conversation(self) -> None:
         """
         Clear Persona conversation context when its character changes.
         """
         return core_voice.reset_persona_conversation(self)
 
-    def set_backend(self, backend_spec: "CoreBackendSpec") -> "bool":
+    def set_backend(self, backend_spec: CoreBackendSpec) -> bool:
         """
         Request a hot reload into another TTS or VC backend.
 
@@ -612,8 +612,8 @@ class Celune(CeluneStateAccessors):
         return core_voice.set_backend(self, backend_spec)
 
     def set_backend_and_wait(
-        self, backend_spec: "CoreBackendSpec", timeout: "Optional[float]" = None
-    ) -> "bool":
+        self, backend_spec: CoreBackendSpec, timeout: Optional[float] = None
+    ) -> bool:
         """
         Request a hot backend reload and wait for completion.
 
@@ -628,8 +628,8 @@ class Celune(CeluneStateAccessors):
         return core_voice.set_backend_and_wait(self, backend_spec, timeout)
 
     async def set_backend_async(
-        self, backend_spec: "CoreBackendSpec", timeout: "Optional[float]" = None
-    ) -> "bool":
+        self, backend_spec: CoreBackendSpec, timeout: Optional[float] = None
+    ) -> bool:
         """
         Request a hot backend reload without blocking the caller's event loop.
 
@@ -641,9 +641,9 @@ class Celune(CeluneStateAccessors):
 
     def set_backend_slot(
         self,
-        slot: "Literal['left', 'right']",
-        backend_name: "Optional[str]",
-    ) -> "bool":
+        slot: Literal["left", "right"],
+        backend_name: Optional[str],
+    ) -> bool:
         """
         Load or unload one backend slot and wait for the operation to finish.
 
@@ -660,9 +660,9 @@ class Celune(CeluneStateAccessors):
 
     async def set_backend_slot_async(
         self,
-        slot: "Literal['left', 'right']",
-        backend_name: "Optional[str]",
-    ) -> "bool":
+        slot: Literal["left", "right"],
+        backend_name: Optional[str],
+    ) -> bool:
         """
         Load or unload one backend slot without blocking the event loop.
 
@@ -681,7 +681,7 @@ class Celune(CeluneStateAccessors):
             backend_name,
         )
 
-    def set_cevoice(self, bundle: "Optional[Union[str, Path]]") -> "bool":
+    def set_cevoice(self, bundle: Optional[Union[str, Path]]) -> bool:
         """
         Request a hot reload into another CEVOICE bundle.
 
@@ -694,8 +694,8 @@ class Celune(CeluneStateAccessors):
         return core_voice.set_cevoice(self, bundle)
 
     def set_cevoice_and_wait(
-        self, bundle: "Optional[Union[str, Path]]", timeout: "Optional[float]" = None
-    ) -> "bool":
+        self, bundle: Optional[Union[str, Path]], timeout: Optional[float] = None
+    ) -> bool:
         """
         Request a hot CEVOICE reload and wait for completion.
 
@@ -710,8 +710,8 @@ class Celune(CeluneStateAccessors):
         return core_voice.set_cevoice_and_wait(self, bundle, timeout)
 
     async def set_cevoice_async(
-        self, bundle: "Optional[Union[str, Path]]", timeout: "Optional[float]" = None
-    ) -> "bool":
+        self, bundle: Optional[Union[str, Path]], timeout: Optional[float] = None
+    ) -> bool:
         """
         Request a hot CEVOICE reload without blocking the caller's event loop.
 
@@ -721,7 +721,7 @@ class Celune(CeluneStateAccessors):
         """
         return await core_voice.set_cevoice_async(self, bundle, timeout)
 
-    def set_voice(self, name: "str") -> "bool":
+    def set_voice(self, name: str) -> bool:
         """
         Extension method for changing Celune's voice.
 
@@ -733,7 +733,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_voice.set_voice(self, name)
 
-    def set_voice_and_wait(self, name: "str", timeout: "float" = 30.0) -> "bool":
+    def set_voice_and_wait(self, name: str, timeout: float = 30.0) -> bool:
         """
         Change Celune's voice and wait until the reload finishes.
 
@@ -746,7 +746,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_voice.set_voice_and_wait(self, name, timeout)
 
-    async def set_voice_async(self, name: "str", timeout: "float" = 30.0) -> "bool":
+    async def set_voice_async(self, name: str, timeout: float = 30.0) -> bool:
         """
         Change Celune's voice without blocking the caller's event loop.
 
@@ -759,7 +759,7 @@ class Celune(CeluneStateAccessors):
         """
         return await core_voice.set_voice_async(self, name, timeout)
 
-    def set_voices(self, voices: "tuple[str, ...]") -> "None":
+    def set_voices(self, voices: tuple[str, ...]) -> None:
         """
         Configure Celune's voice information.
 
@@ -768,13 +768,13 @@ class Celune(CeluneStateAccessors):
         """
         return core_voice.set_voices(self, voices)
 
-    def setup_extensions(self) -> "None":
+    def setup_extensions(self) -> None:
         """
         Configure Celune's extension manager.
         """
         return core_voice.setup_extensions(self)
 
-    def sleep(self, seconds: "float") -> "None":
+    def sleep(self, seconds: float) -> None:
         """
         Pause the current extension worker for a number of seconds.
 
@@ -783,7 +783,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_voice.sleep(self, seconds)
 
-    def status(self, msg: "str", severity: "str" = "info") -> "None":
+    def status(self, msg: str, severity: str = "info") -> None:
         """
         Update Celune's status display.
 
@@ -793,7 +793,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_callbacks.status(self, msg, severity)
 
-    def try_play_signal(self, signal_type: "str") -> "bool":
+    def try_play_signal(self, signal_type: str) -> bool:
         """
         Public interface for Celune._try_play_signal.
 
@@ -808,7 +808,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_voice.try_play_signal(self, signal_type)
 
-    def voice_prompt_supported(self) -> "bool":
+    def voice_prompt_supported(self) -> bool:
         """
         Return whether the active TTS configuration supports voice prompts.
 
@@ -818,8 +818,8 @@ class Celune(CeluneStateAccessors):
         return core_voice.voice_prompt_supported(self)
 
     async def wait_until_idle_async(
-        self, timeout: "float" = 30.0, *, wait_for_speech: "Optional[bool]" = None
-    ) -> "bool":
+        self, timeout: float = 30.0, *, wait_for_speech: Optional[bool] = None
+    ) -> bool:
         """
         Wait until model reload and playback completion without blocking the event loop.
 
@@ -831,19 +831,19 @@ class Celune(CeluneStateAccessors):
             self, timeout, wait_for_speech=wait_for_speech
         )
 
-    async def enter_sleep_mode_async(self) -> "bool":
+    async def enter_sleep_mode_async(self) -> bool:
         """
         Put Celune to sleep without blocking the caller's event loop.
         """
         return await core_loading.enter_sleep_mode_async(self)
 
-    async def force_stop_speech_async(self) -> "bool":
+    async def force_stop_speech_async(self) -> bool:
         """
         Forcefully stop Celune from speaking without blocking an async caller.
         """
         return await core_loading.force_stop_speech_async(self)
 
-    async def force_stop_speech_request_async(self, request_id: "str") -> "bool":
+    async def force_stop_speech_request_async(self, request_id: str) -> bool:
         """Stop one active streamed speech request without interrupting another.
 
         Args:
@@ -855,8 +855,8 @@ class Celune(CeluneStateAccessors):
         return await core_loading.force_stop_speech_request_async(self, request_id)
 
     def load(
-        self, raise_on_error: "bool" = False, skip_runtime_check: "bool" = False
-    ) -> "bool":
+        self, raise_on_error: bool = False, skip_runtime_check: bool = False
+    ) -> bool:
         """
         Load and initialize Celune.
 
@@ -875,13 +875,13 @@ class Celune(CeluneStateAccessors):
         """
         return core_loading.load(self, raise_on_error, skip_runtime_check)
 
-    def load_normalizer(self) -> "None":
+    def load_normalizer(self) -> None:
         """
         Load the normalizer LLM.
         """
         return core_loading.load_normalizer(self)
 
-    def normalize(self, text: "str") -> "Optional[str]":
+    def normalize(self, text: str) -> Optional[str]:
         """
         Normalize input text using CeluneNorm.
 
@@ -890,13 +890,13 @@ class Celune(CeluneStateAccessors):
         """
         return core_loading.normalize(self, text)
 
-    async def wake_from_sleep_async(self) -> "bool":
+    async def wake_from_sleep_async(self) -> bool:
         """
         Wake Celune without blocking the caller's event loop.
         """
         return await core_loading.wake_from_sleep_async(self)
 
-    def enter_sleep_mode(self) -> "bool":
+    def enter_sleep_mode(self) -> bool:
         """
         Put Celune to sleep and unload models according to configuration.
 
@@ -905,7 +905,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_sleep.enter_sleep_mode(self)
 
-    def sleep_enabled(self) -> "bool":
+    def sleep_enabled(self) -> bool:
         """
         Return whether automatic sleep mode is enabled.
 
@@ -914,7 +914,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_sleep.sleep_enabled(self)
 
-    def sleep_timeout_seconds(self) -> "float":
+    def sleep_timeout_seconds(self) -> float:
         """
         Return the configured idle timeout in seconds.
 
@@ -923,7 +923,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_sleep.sleep_timeout_seconds(self)
 
-    def unload_normalizer_state(self, release_cuda_cache: "bool" = True) -> "None":
+    def unload_normalizer_state(self, release_cuda_cache: bool = True) -> None:
         """
         Unload only CeluneNorm components and release unused memory.
 
@@ -932,7 +932,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_sleep.unload_normalizer_state(self, release_cuda_cache)
 
-    def wake_from_sleep(self) -> "bool":
+    def wake_from_sleep(self) -> bool:
         """
         Wake Celune and reload anything unloaded by sleep mode.
 
@@ -946,22 +946,22 @@ class Celune(CeluneStateAccessors):
         return core_sleep.wake_from_sleep(self)
 
     @property
-    def agent_needle_error(self) -> "Optional[str]":
+    def agent_needle_error(self) -> Optional[str]:
         """
         Return the latest production Needle loading failure, if any.
         """
         return core_agent.agent_needle_error(self)
 
     @property
-    def agent_needle_ready(self) -> "bool":
+    def agent_needle_ready(self) -> bool:
         """
         Return whether the production Needle selector is loaded and usable.
         """
         return core_agent.agent_needle_ready(self)
 
     def classify_input(
-        self, text: "str", *, persona_ready: "Optional[bool]" = None
-    ) -> "AgentClassificationResult":
+        self, text: str, *, persona_ready: Optional[bool] = None
+    ) -> AgentClassificationResult:
         """
         Classify one input without creating a task or starting execution.
 
@@ -975,8 +975,8 @@ class Celune(CeluneStateAccessors):
         return core_agent.classify_input(self, text, persona_ready=persona_ready)
 
     def route_input(
-        self, text: "str", *, persona_ready: "Optional[bool]" = None
-    ) -> "AgentClassificationResult":
+        self, text: str, *, persona_ready: Optional[bool] = None
+    ) -> AgentClassificationResult:
         """
         Route one input through the active task or ordinary Persona conversation.
 
@@ -989,7 +989,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_agent.route_input(self, text, persona_ready=persona_ready)
 
-    def run_agent_route(self, route: "AgentClassificationResult") -> "bool":
+    def run_agent_route(self, route: AgentClassificationResult) -> bool:
         """
         Consume a routed task through the shared agent runtime.
         """
@@ -997,12 +997,12 @@ class Celune(CeluneStateAccessors):
 
     def say(
         self,
-        text: "str",
-        save: "bool" = True,
-        display_text: "Optional[str]" = None,
-        maintain_status: "bool" = False,
-        pause: "float" = 0.0,
-    ) -> "bool":
+        text: str,
+        save: bool = True,
+        display_text: Optional[str] = None,
+        maintain_status: bool = False,
+        pause: float = 0.0,
+    ) -> bool:
         """
         Queue text for Celune to say.
 
@@ -1031,11 +1031,11 @@ class Celune(CeluneStateAccessors):
 
     async def say_async(
         self,
-        text: "str",
-        save: "bool" = True,
-        display_text: "Optional[str]" = None,
-        pause: "float" = 0.0,
-    ) -> "bool":
+        text: str,
+        save: bool = True,
+        display_text: Optional[str] = None,
+        pause: float = 0.0,
+    ) -> bool:
         """
         Queue text for Celune to say without blocking an async caller.
 
@@ -1051,12 +1051,12 @@ class Celune(CeluneStateAccessors):
 
     def sing(
         self,
-        text: "str",
-        save: "bool" = True,
-        display_text: "Optional[str]" = None,
-        maintain_status: "bool" = False,
-        pause: "float" = 0.0,
-    ) -> "bool":
+        text: str,
+        save: bool = True,
+        display_text: Optional[str] = None,
+        maintain_status: bool = False,
+        pause: float = 0.0,
+    ) -> bool:
         """Queue CESN notation for the loaded singing backend."""
         return core_speech.sing(
             self,
@@ -1069,11 +1069,11 @@ class Celune(CeluneStateAccessors):
 
     async def sing_async(
         self,
-        text: "str",
-        save: "bool" = True,
-        display_text: "Optional[str]" = None,
-        pause: "float" = 0.0,
-    ) -> "bool":
+        text: str,
+        save: bool = True,
+        display_text: Optional[str] = None,
+        pause: float = 0.0,
+    ) -> bool:
         """Queue CESN notation without blocking an async caller."""
         return await core_speech.sing_async(
             self,
@@ -1085,16 +1085,16 @@ class Celune(CeluneStateAccessors):
 
     def say_stream(
         self,
-        text: "str",
-        save: "bool" = True,
+        text: str,
+        save: bool = True,
         *,
-        host_playback: "bool" = False,
-        speed: "Optional[float]" = None,
-        instructions: "Optional[str]" = None,
-        request_id: "Optional[str]" = None,
-        cancel_event: "Optional[threading.Event]" = None,
-        pause: "float" = 0.0,
-    ) -> "Optional[SpeechStreamQueue]":
+        host_playback: bool = False,
+        speed: Optional[float] = None,
+        instructions: Optional[str] = None,
+        request_id: Optional[str] = None,
+        cancel_event: Optional[threading.Event] = None,
+        pause: float = 0.0,
+    ) -> Optional[SpeechStreamQueue]:
         """Queue text and return its generated audio chunks.
 
         Args:
@@ -1123,16 +1123,16 @@ class Celune(CeluneStateAccessors):
 
     def sing_stream(
         self,
-        text: "str",
-        save: "bool" = True,
+        text: str,
+        save: bool = True,
         *,
-        host_playback: "bool" = False,
-        speed: "Optional[float]" = None,
-        instructions: "Optional[str]" = None,
-        request_id: "Optional[str]" = None,
-        cancel_event: "Optional[threading.Event]" = None,
-        pause: "float" = 0.0,
-    ) -> "Optional[SpeechStreamQueue]":
+        host_playback: bool = False,
+        speed: Optional[float] = None,
+        instructions: Optional[str] = None,
+        request_id: Optional[str] = None,
+        cancel_event: Optional[threading.Event] = None,
+        pause: float = 0.0,
+    ) -> Optional[SpeechStreamQueue]:
         """Queue CESN notation and return generated audio chunks."""
         return core_speech.sing_stream(
             self,
@@ -1148,15 +1148,15 @@ class Celune(CeluneStateAccessors):
 
     async def say_stream_async(
         self,
-        text: "str",
-        save: "bool" = True,
+        text: str,
+        save: bool = True,
         *,
-        host_playback: "bool" = False,
-        speed: "Optional[float]" = None,
-        instructions: "Optional[str]" = None,
-        request_id: "Optional[str]" = None,
-        pause: "float" = 0.0,
-    ) -> "Optional[SpeechStreamQueue]":
+        host_playback: bool = False,
+        speed: Optional[float] = None,
+        instructions: Optional[str] = None,
+        request_id: Optional[str] = None,
+        pause: float = 0.0,
+    ) -> Optional[SpeechStreamQueue]:
         """
         Queue text and return chunks without blocking an async caller.
         """
@@ -1173,15 +1173,15 @@ class Celune(CeluneStateAccessors):
 
     async def sing_stream_async(
         self,
-        text: "str",
-        save: "bool" = True,
+        text: str,
+        save: bool = True,
         *,
-        host_playback: "bool" = False,
-        speed: "Optional[float]" = None,
-        instructions: "Optional[str]" = None,
-        request_id: "Optional[str]" = None,
-        pause: "float" = 0.0,
-    ) -> "Optional[SpeechStreamQueue]":
+        host_playback: bool = False,
+        speed: Optional[float] = None,
+        instructions: Optional[str] = None,
+        request_id: Optional[str] = None,
+        pause: float = 0.0,
+    ) -> Optional[SpeechStreamQueue]:
         """Queue CESN notation and return chunks without blocking the caller."""
         return await core_speech.sing_stream_async(
             self,
@@ -1196,13 +1196,13 @@ class Celune(CeluneStateAccessors):
 
     def submit_audio(
         self,
-        audio: "np.ndarray",
-        sample_rate: "int",
-        label: "str" = "audio input",
-        f0_condition: "Optional[bool]" = None,
-        log_playback: "bool" = True,
-        reset_ready_announcement: "bool" = True,
-    ) -> "bool":
+        audio: np.ndarray,
+        sample_rate: int,
+        label: str = "audio input",
+        f0_condition: Optional[bool] = None,
+        log_playback: bool = True,
+        reset_ready_announcement: bool = True,
+    ) -> bool:
         """
         Accept audio input for the active engine mode.
         """
@@ -1216,7 +1216,7 @@ class Celune(CeluneStateAccessors):
             reset_ready_announcement,
         )
 
-    def release_pipeline(self, playback_idle: "bool" = True) -> "None":
+    def release_pipeline(self, playback_idle: bool = True) -> None:
         """
         Release Celune's shared playback pipeline.
 
@@ -1225,7 +1225,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_speech.release_pipeline(self, playback_idle)
 
-    def think(self: "Celune", text: "str") -> "bool":
+    def think(self: "Celune", text: str) -> bool:
         """
         Let Celune reply to an input request.
 
@@ -1237,7 +1237,7 @@ class Celune(CeluneStateAccessors):
         """
         return core_conversation.think(self, text)
 
-    async def think_async(self: "Celune", text: "str") -> "bool":
+    async def think_async(self: "Celune", text: str) -> bool:
         """
         Let Celune reply to one input request without blocking an async caller.
 
@@ -1251,11 +1251,11 @@ class Celune(CeluneStateAccessors):
 
     def convert_audio(
         self,
-        audio: "np.ndarray",
-        sample_rate: "int",
-        label: "str" = "audio input",
-        f0_condition: "Optional[bool]" = None,
-    ) -> "Optional[AudioOutput]":
+        audio: np.ndarray,
+        sample_rate: int,
+        label: str = "audio input",
+        f0_condition: Optional[bool] = None,
+    ) -> Optional[AudioOutput]:
         """
         Convert submitted audio and return the generated VC output.
         """
@@ -1263,11 +1263,11 @@ class Celune(CeluneStateAccessors):
 
     def convert_live_audio(
         self,
-        audio: "np.ndarray",
-        sample_rate: "int",
-        label: "str" = "audio input",
-        f0_condition: "Optional[bool]" = None,
-    ) -> "Optional[AudioOutput]":
+        audio: np.ndarray,
+        sample_rate: int,
+        label: str = "audio input",
+        f0_condition: Optional[bool] = None,
+    ) -> Optional[AudioOutput]:
         """
         Convert one low-latency live block through the active VC backend.
         """
