@@ -411,7 +411,11 @@ class PersonaPromptBuilder:
         """
         behavior_lines = [
             "- Respond only as the active character.",
-            "- Use the native chat history in this request as the recent conversation context.",
+            "- Respond to what the user just said.",
+            (
+                "- Use earlier turns and the conversation summary only when they help "
+                "interpret or answer the current user message."
+            ),
             "- Treat facts in <memory> as true background context when they are relevant.",
             (
                 "- Keep facts from <memory> silent unless the current user message "
@@ -419,8 +423,8 @@ class PersonaPromptBuilder:
             ),
             "- Match the emotional direction in <mood> naturally.",
             "- Do not greet the user or restart the conversation.",
-            "- Do not repeat earlier turns unless the user asks for a recap.",
-            "- Push the conversation forward naturally.",
+            "- When the user moves on, follow their lead without recapping the old topic or announcing the shift.",
+            "- Stop when the reply is complete. Ask a follow-up only when it serves the current exchange.",
             "- Stay under 3 sentences unless the user asked for detail.",
             "- Use a single paragraph unless formatting is necessary.",
             "- Never output emojis. Use plain text suitable for speech synthesis.",

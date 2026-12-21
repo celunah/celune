@@ -37,6 +37,11 @@ runtime retains the configured recent messages and asks a neutral summarizer to
 produce a bounded summary. In agent mode, the same percentage is applied to the
 larger agent context window.
 
+Persona prioritizes the current user message. Recent turns and the summary help
+interpret follow-ups, but are not topics to raise on their own. When the user
+changes topics, Persona follows their lead without recapping the earlier topic
+or adding a routine follow-up question.
+
 ## Text and speech input
 
 Type directly in the UI and press `^ENTER`, call `Celune.think()` or

@@ -214,7 +214,17 @@ class TestPipelineAsync:
         assert "assistant: Yes, we catalogued the letters." not in prompt
         assert "user: What do you notice?" not in prompt
         assert "A careful archivist with a dry wit." in prompt
-        assert "Push the conversation forward naturally." in prompt
+        assert "Respond to what the user just said." in prompt
+        assert (
+            "Use earlier turns and the conversation summary only when they help "
+            "interpret or answer the current user message." in prompt
+        )
+        assert "without recapping the old topic or announcing the shift." in prompt
+        assert (
+            "Stop when the reply is complete. Ask a follow-up only when it serves "
+            "the current exchange." in prompt
+        )
+        assert "Push the conversation forward naturally." not in prompt
         assert (
             "Never output emojis. Use plain text suitable for speech synthesis."
             in prompt
