@@ -113,7 +113,7 @@ def test_audition_screen_returns_to_speech_without_changing_voice(
             assert footer.region.bottom <= size[1]
             assert status.region.x == footer.region.x
             assert back_hint.region.right == footer.region.right
-            assert back_hint.region.right == results_panel.region.right - 1
+            assert results_panel.region.right - back_hint.region.right == 2
             assert not screen.query("#audition-progress")
             assert not screen.query("#audition-progress-bar")
             assert not screen.query("#audition-help")
@@ -135,8 +135,8 @@ def test_audition_screen_returns_to_speech_without_changing_voice(
             )
             assert all(button.styles.text_opacity == 0.6 for button in take_buttons)
             results_panel = screen.query_one("#audition-results-panel")
-            assert frame.content_region.right == size[0]
-            assert results_panel.region.right == frame.content_region.right - 1
+            assert frame.content_region.right == size[0] - 2
+            assert results_panel.region.right == frame.content_region.right
             assert all(
                 button.region.x == results_panel.content_region.x
                 and button.region.right <= results_panel.content_region.right
@@ -157,6 +157,10 @@ def test_audition_screen_returns_to_speech_without_changing_voice(
             )
             brief_label = screen.query_one("#audition-brief-label", Static)
             input_panel = screen.query_one("#audition-input-panel")
+            assert input_panel.region.x - frame.region.x == 2
+            assert frame.region.right - results_panel.region.right == 2
+            assert status.region.x == input_panel.region.x + 2
+            assert results_panel.region.right - back_hint.region.right == 2
             assert input_panel.region.bottom == footer.region.y
             assert results_panel.region.bottom == footer.region.y
             assert input_panel.region.y <= brief_label.region.y
@@ -433,8 +437,13 @@ def test_audition_layout_remains_usable_at_narrow_terminal_width() -> None:
             assert back_hint.region.bottom <= 24
             assert status.region.x == footer.region.x
             results_panel = screen.query_one("#audition-results-panel")
+            frame = screen.query_one("#audition-frame")
+            input_panel = screen.query_one("#audition-input-panel")
+            assert input_panel.region.x - frame.region.x == 2
+            assert frame.region.right - results_panel.region.right == 2
+            assert status.region.x == input_panel.region.x + 2
             assert back_hint.region.right == footer.region.right
-            assert back_hint.region.right == results_panel.region.right - 1
+            assert results_panel.region.right - back_hint.region.right == 2
 
             input_panel.scroll_to_widget(
                 generate_button, animate=False, force=True, immediate=True

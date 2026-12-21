@@ -62,7 +62,7 @@ class AuditionScreen(ModalScreen[None]):
     #audition-frame {
         width: 100%;
         height: 100%;
-        padding: 0 0 0 2;
+        padding: 0 2 0 2;
         background: $background;
     }
     #audition-header-container {
@@ -114,7 +114,7 @@ class AuditionScreen(ModalScreen[None]):
     #audition-results-panel {
         width: 1fr;
         min-width: 0;
-        margin-right: 1;
+        margin-right: 0;
     }
     #audition-brief-label,
     #audition-script-label {
