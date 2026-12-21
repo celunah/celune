@@ -39,9 +39,9 @@ dependencies = [
     # UX & UI
     "textual",
     "rich",
-    # For display her status on your Discord Rich Presence.
+    # For displaying her status on your Discord Rich Presence.
     "pypresence",
-    # For display the early ANSI-only selection menus before Textual starts.
+    # For displaying the early ANSI-only selection menus before Textual starts.
     "readchar",
     # For letting her glow up your machine while she speaks.
     "openrgb-python",
