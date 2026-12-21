@@ -7,9 +7,9 @@ import os
 import sys
 import time
 import subprocess
+from types import SimpleNamespace
 from typing import cast
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
