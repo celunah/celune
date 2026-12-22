@@ -8,7 +8,7 @@ import shutil
 import logging
 import threading
 import traceback
-from typing import Literal, Optional
+from typing import Literal, Optional, TextIO
 from collections import abc, deque
 from dataclasses import replace, dataclass
 
@@ -699,8 +699,8 @@ class LogRedirect:
 
     def __init__(
         self,
-        stdout,
-        stderr,
+        stdout: TextIO,
+        stderr: TextIO,
         write_callback: abc.Callable[[str, str], None],
         default_severity: str = "info",
         filter_messages: Optional[abc.Collection[str]] = None,

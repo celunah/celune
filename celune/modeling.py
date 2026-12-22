@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Callable
+from collections.abc import Callable, Iterator, Mapping
 from typing import TYPE_CHECKING, Union, Literal, Optional, cast
 
 import torch
@@ -560,7 +560,9 @@ class QuantizedKVCache(Cache):
             )
         )
 
-    def __iter__(self):
+    def __iter__(
+        self,
+    ) -> Iterator[tuple[Optional[torch.Tensor], Optional[torch.Tensor]]]:
         """Expose dequantized tuples for compatibility consumers."""
         for layer in self.layers:
             if not isinstance(layer, QuantizedKVCacheLayer):

@@ -9,7 +9,7 @@ from pathlib import Path
 from types import ModuleType
 from dataclasses import dataclass
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Optional, cast
+from typing import TYPE_CHECKING, Any, Optional, cast
 
 from ..i18n import string
 from ..utils import format_error_message
@@ -180,7 +180,7 @@ class CeluneExtensionManager:
         """
         self.dispatcher.emit(event_name, event)
 
-    def invoke(self, name: str, *args, **kwargs) -> None:
+    def invoke(self, name: str, *args: Any, **kwargs: Any) -> None:
         """Manually invoke a Celune extension.
 
         Args:

@@ -8,7 +8,7 @@ import ctypes
 import contextlib
 import locale as _locale  # else it gets shadowed
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 from types import SimpleNamespace
 
 DEFAULT_LOCALE = "en"
@@ -157,7 +157,7 @@ def get_locale() -> str:
     return _current_locale
 
 
-def string(key: str, locale: Optional[str] = None, **kwargs) -> str:
+def string(key: str, locale: Optional[str] = None, **kwargs: Any) -> str:
     """Get an internationalized string for the selected language.
 
     Args:
@@ -191,7 +191,7 @@ def tagged_string(
     key: str,
     tag: str,
     locale: Optional[str] = None,
-    **kwargs,
+    **kwargs: Any,
 ) -> str:
     """Return a localized message with an engine-owned diagnostic tag.
 

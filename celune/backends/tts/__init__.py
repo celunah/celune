@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Celune backend initialization manager."""
 
-from typing import Union, Optional
+from typing import Any, Optional, Union
 from collections.abc import Callable
 from importlib.metadata import PackageNotFoundError, version
 from dataclasses import replace
@@ -67,7 +67,7 @@ def resolve_backend(
     log: Optional[LogCallback] = None,
     fatal: Optional[Callable[[], None]] = None,
     startup_progress_callback: Optional[Callable[[str], None]] = None,
-    **backend_kwargs,
+    **backend_kwargs: Any,
 ) -> CeluneBackend:
     """Resolve a backend specification into a backend instance.
 

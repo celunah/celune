@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import time
 import contextlib
-from typing import TYPE_CHECKING, Union, Literal, Optional, cast
+from typing import TYPE_CHECKING, Any, Union, Literal, Optional, cast
 from pathlib import Path
 from dataclasses import dataclass
 from collections.abc import Callable, Generator
@@ -199,7 +199,7 @@ def validate_backend_against_preset(
 def resolve_tts_backend(
     self: Celune,
     backend_spec: TTSBackendSpec,
-    **backend_kwargs,
+    **backend_kwargs: Any,
 ) -> CeluneBackend:
     """Resolve a TTS backend and bind runtime callbacks."""
     inference_mode = config_inference_mode(

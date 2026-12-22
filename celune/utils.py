@@ -266,7 +266,7 @@ def cuda_architecture(capability: tuple[int, int]) -> str:
 
 
 def run_async(
-    func: Callable, *args, daemon: bool = True, **kwargs
+    func: Callable[..., Any], *args: Any, daemon: bool = True, **kwargs: Any
 ) -> multiprocessing.Process:
     """Run a function asynchronously. The function must not return a value or affect Celune directly, because it will
     run detached from Celune.
