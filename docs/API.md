@@ -668,18 +668,20 @@ X-Celune-Token: YOUR_API_KEY
 
 The configured per-minute rate limit applies independently to API clients and
 WebUI generation actions. Celune's authenticated loopback SAPI hook identifies
-itself with the `Celune-SAPI/<version>` user agent and does not consume the API
-client limit. This bypass is restricted to loopback requests and does not skip
-API-key authentication. WebSocket connection and reconnection events do not
-count toward either request limit. Authenticated WebSocket connections still
-require a valid session or API key and a same-origin request. Only WebUI speech
-and conversion submissions consume the WebUI generation limit. Polling,
-page-load refreshes, voice and recording controls, and other Gradio transport
-requests do not consume it. Failed validation, busy-state, missing-job, and
-backend errors are returned as JSON with an HTTP status instead of exposing raw
-internal tracebacks. Queued and running jobs remain available until they reach
-a terminal state. Terminal jobs are retained for 15 minutes after their last
-status update. Jobs are not persisted across a restart.
+itself with the `Celune-SAPI/<version>` user agent. SAPI speech-start requests
+count against the API-client limit, while version checks, job polls, and
+cancellations do not. This request-specific exemption is restricted to loopback
+and does not skip API-key authentication. WebSocket connection and reconnection
+events do not count toward either request limit. Authenticated WebSocket
+connections still require a valid session or API key and a same-origin request.
+Only WebUI speech and conversion submissions consume the WebUI generation limit.
+Polling, page-load refreshes, voice and recording controls, and other Gradio
+transport requests do not consume it. Failed validation, busy-state, missing-job,
+and backend errors are returned as JSON with an HTTP status instead of exposing
+raw internal tracebacks. Queued and running jobs remain available until they
+reach a terminal state. Terminal jobs expire after 15 minutes and are also
+bounded to 64 retained jobs and 64 MB of audio, with the oldest terminal jobs
+evicted first. Jobs are not persisted across a restart.
 
 ## WebUI behavior
 

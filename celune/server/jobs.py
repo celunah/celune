@@ -16,6 +16,8 @@ from ..typing.pipeline import SpeechStreamQueue
 from .session import ServerSession, server_session
 from ..events.bus import runtime_event_bus
 from .constants import (
+    MAX_RETAINED_SPEECH_JOBS,
+    MAX_RETAINED_SPEECH_JOB_AUDIO_BYTES,
     MAX_TASK_SUBSCRIPTIONS_PER_JOB,
 )
 
@@ -67,18 +69,49 @@ def delete_expired_speech_jobs(
     now: float,
     session: ServerSession = server_session,
 ) -> None:
-    """Remove jobs older than the in-memory job TTL."""
+    """Expire old jobs and evict terminal history beyond its memory bounds."""
+    terminal_statuses = {"completed", "failed", "cancelled"}
     expired_ids = [
         job_id
         for job_id, job in session.speech_jobs.items()
         if (
-            job.status in {"completed", "failed", "cancelled"}
+            job.status in terminal_statuses
             and now - (job.updated_at if job.updated_at is not None else job.created_at)
             > session.speech_job_ttl_seconds
         )
     ]
     for job_id in expired_ids:
-        session.speech_jobs.pop(job_id, None)
+        job = session.speech_jobs.pop(job_id, None)
+        if job is not None:
+            for subscription in job.subscriptions:
+                subscription.close()
+            job.subscriptions.clear()
+
+    terminal_jobs = sorted(
+        (
+            job.updated_at if job.updated_at is not None else job.created_at,
+            job_id,
+        )
+        for job_id, job in session.speech_jobs.items()
+        if job.status in terminal_statuses
+    )
+    retained_audio_bytes = sum(
+        len(job.audio)
+        for job in session.speech_jobs.values()
+        if job.status in terminal_statuses and job.audio is not None
+    )
+    for _, job_id in terminal_jobs:
+        if (
+            len(session.speech_jobs) <= MAX_RETAINED_SPEECH_JOBS
+            and retained_audio_bytes <= MAX_RETAINED_SPEECH_JOB_AUDIO_BYTES
+        ):
+            break
+        job = session.speech_jobs.pop(job_id, None)
+        if job is not None:
+            retained_audio_bytes -= len(job.audio) if job.audio is not None else 0
+            for subscription in job.subscriptions:
+                subscription.close()
+            job.subscriptions.clear()
 
 
 def forget_speech_job(

@@ -224,7 +224,7 @@ std::vector<short> RenderCelune(std::wstring_view text, const WAVEFORMATEX& form
         auto result = Request(connection, L"GET", reply.location, auth, {}, deadline, &site);
         if (result.status == 200) return Decode(result.data, format);
         if (result.status != 202) break;
-        std::this_thread::sleep_for(60ms);
+        std::this_thread::sleep_for(200ms);
     }
     // Cancel only the API job that belongs to this utterance.
     Request(connection, L"POST", reply.location + L"/cancel", auth, {}, Clock::now() + 1s);

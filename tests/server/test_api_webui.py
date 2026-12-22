@@ -830,8 +830,8 @@ class TestApiWebUI:
         assert response.status_code == 401
         assert response.headers["WWW-Authenticate"] == "Bearer"
 
-    def test_loopback_sapi_requests_do_not_consume_the_api_rate_limit(self) -> None:
-        """Keep the internal SAPI bridge out of the external client quota."""
+    def test_loopback_sapi_only_rate_limits_speech_starts(self) -> None:
+        """Limit costly SAPI starts while exempting its polling and cancellation."""
         api.server_session.auth_token = "secret"
         authentication = ("authorization", "Bearer secret")
         sapi_agent = ("user-agent", "Celune-SAPI/1")
@@ -840,7 +840,6 @@ class TestApiWebUI:
         with mock.patch.object(api.server_session, "rate_limit_per_minute", 1):
             for path, method in (
                 ("/v1/version", "GET"),
-                ("/v1/speak/async", "POST"),
                 (f"/v1/speak/jobs/{job_id}", "GET"),
                 (f"/v1/speak/jobs/{job_id}/cancel", "POST"),
             ):
@@ -856,8 +855,32 @@ class TestApiWebUI:
                 )
                 assert response.status_code == 200
 
-            assert not api.server_session.rate_limit_hits
+            first_sapi_start = asyncio.run(
+                api.api_security(
+                    self._request(
+                        "/v1/speak/async",
+                        method="POST",
+                        headers=(authentication, sapi_agent),
+                    ),
+                    self._passthrough_response,
+                )
+            )
+            limited_sapi_start = asyncio.run(
+                api.api_security(
+                    self._request(
+                        "/v1/speak/async",
+                        method="POST",
+                        headers=(authentication, sapi_agent),
+                    ),
+                    self._passthrough_response,
+                )
+            )
+            assert first_sapi_start.status_code == 200
+            assert limited_sapi_start.status_code == 429
+            assert sum(map(len, api.server_session.rate_limit_hits.values())) == 1
 
+            with api.server_session.rate_limit_lock:
+                api.server_session.rate_limit_hits.clear()
             first_client_request = asyncio.run(
                 api.api_security(
                     self._request(

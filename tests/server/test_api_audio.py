@@ -390,6 +390,52 @@ class TestApiAudio:
             api.server_session.speech_job_ttl_seconds = previous_ttl
             api.server_session.speech_jobs.clear()
 
+    def test_terminal_speech_jobs_are_bounded_by_count_and_audio_size(self) -> None:
+        """Prune the oldest completed jobs while preserving active work."""
+        session = ServerSession()
+        now = time.time()
+        session.speech_jobs.update(
+            {
+                "oldest": api.SpeechJob(
+                    status="completed",
+                    created_at=now - 4,
+                    updated_at=now - 4,
+                    audio=b"aa",
+                ),
+                "older": api.SpeechJob(
+                    status="cancelled",
+                    created_at=now - 3,
+                    updated_at=now - 3,
+                    audio=b"bb",
+                ),
+                "newer": api.SpeechJob(
+                    status="completed",
+                    created_at=now - 2,
+                    updated_at=now - 2,
+                    audio=b"cc",
+                ),
+                "newest": api.SpeechJob(
+                    status="completed",
+                    created_at=now - 1,
+                    updated_at=now - 1,
+                    audio=b"dd",
+                ),
+                "active": api.SpeechJob(status="running", created_at=now - 5),
+            }
+        )
+
+        with (
+            mock.patch.object(jobs, "MAX_RETAINED_SPEECH_JOBS", 3),
+            mock.patch.object(jobs, "MAX_RETAINED_SPEECH_JOB_AUDIO_BYTES", 4),
+        ):
+            jobs.delete_expired_speech_jobs(now, session)
+
+        assert set(session.speech_jobs) == {"newer", "newest", "active"}
+        assert (
+            sum(len(job.audio) for job in session.speech_jobs.values() if job.audio)
+            == 4
+        )
+
     def test_speech_job_lookup_expires_old_jobs(self) -> None:
         """Verify async speech jobs are removed after their in-memory TTL."""
         previous_ttl = api.server_session.speech_job_ttl_seconds

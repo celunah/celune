@@ -454,7 +454,13 @@ async def api_security(
     if not authenticated(request):
         return unauthorized_response()
 
-    if not server_auth.is_internal_sapi_request(request) and rate_limited(request):
+    internal_sapi = server_auth.is_internal_sapi_request(request)
+    is_sapi_speech_start = (
+        internal_sapi
+        and request.method.upper() == "POST"
+        and request.url.path.rstrip("/") == "/v1/speak/async"
+    )
+    if (not internal_sapi or is_sapi_speech_start) and rate_limited(request):
         return rate_limit_response()
 
     model_request_token = enter_api_model_request()

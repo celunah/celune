@@ -259,7 +259,7 @@ def _client_address(connection: Union[Request, WebSocket]) -> Optional[str]:
 
 
 def is_internal_sapi_request(request: Request) -> bool:
-    """Identify the authenticated loopback SAPI bridge for API rate-limit bypass."""
+    """Identify authenticated loopback SAPI bridge traffic for request-aware limits."""
     if not request.headers.get("user-agent", "").startswith("Celune-SAPI/"):
         return False
 

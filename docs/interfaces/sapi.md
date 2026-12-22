@@ -62,8 +62,11 @@ own speed processing. It maps the 21 SAPI settings to 0.80x through 1.20x in
 0.02x increments, with 1.00x at the center. For this render-only route, Celune
 stretches the completed audio in one pass when Rubber Band is available, avoiding
 per-chunk speed artifacts. Rate applies to the next utterance and requires the
-updated Celune API as well as the DLL. The authenticated loopback hook is
-excluded from the API-client rate quota, as described in the [REST API guide](../API.md).
+updated Celune API as well as the DLL. SAPI speech-start requests count against
+the API's configured client rate limit. Version checks, job polling, and
+cancellation do not. If a burst reaches the start limit or the pending-job cap,
+the adapter uses the installed Windows fallback voice. See the [REST API
+guide](../API.md) for rate-limit configuration.
 
 This is a desktop SAPI 5 integration. It does not intercept Narrator,
 OneCore, or apps that explicitly select a different voice. The Celune route
