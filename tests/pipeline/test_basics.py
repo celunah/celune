@@ -39,6 +39,7 @@ from celune.typing.agent import (
 )
 from celune.typing.locks import ComponentLockName
 from celune.typing.common import JSON, JSONSerializable
+from celune.audio.reference import PlaybackReferenceTap
 from celune.audio.speakers import SpeakerChannel
 from celune.typing.aliases import AudioChunk
 from celune.typing.pipeline import AudioQueueItem, SpeechStreamQueue
@@ -707,6 +708,52 @@ class TestPipeline:
         assert np.all(written[:, 4] == 1.0)
         assert np.count_nonzero(written[:, :4]) == 0
         assert np.count_nonzero(written[:, 5]) == 0
+
+    def test_playback_writer_publishes_final_mix_reference_block(self) -> None:
+        """Publish the exact routed PCM written to the output device."""
+        engine = make_pipeline_engine()
+        stream = FakeStream()
+        engine.stream = stream
+        engine._audio_test_route = (6, 4)
+        tap = PlaybackReferenceTap()
+        engine.playback_reference_tap = tap
+        subscriber = tap.subscribe(maxsize=1)
+        stereo = np.ones((4, 2), dtype=np.float32)
+
+        playback._write_playback_block_unlocked(cast(Celune, engine), stereo)
+
+        reference = subscriber.get_nowait()
+        np.testing.assert_array_equal(reference.audio, stream.written[0])
+        assert reference.sample_rate == BASE_SR
+        assert reference.discontinuity_before
+        tap.unsubscribe(subscriber)
+
+    def test_aborting_output_stream_invalidates_reference_history(self) -> None:
+        """Clear pending references when output is aborted mid-block."""
+        engine = make_pipeline_engine()
+        engine.stream = FakeStream()
+        tap = PlaybackReferenceTap()
+        engine.playback_reference_tap = tap
+        subscriber = tap.subscribe(maxsize=2)
+        audio = np.zeros((4, 2), dtype=np.float32)
+        assert tap.publish(
+            audio,
+            sample_rate=BASE_SR,
+            submitted_at=1.0,
+            output_latency_seconds=0.0,
+        )
+
+        playback.close_stream(cast(Celune, engine), abort=True)
+
+        assert subscriber.empty()
+        assert tap.publish(
+            audio,
+            sample_rate=BASE_SR,
+            submitted_at=2.0,
+            output_latency_seconds=0.0,
+        )
+        assert subscriber.get_nowait().discontinuity_before
+        tap.unsubscribe(subscriber)
 
     def test_audio_test_speaks_positions_and_uses_tone_for_lfe(self) -> None:
         """Use localized speech for speaker positions and a sine for the LFE."""

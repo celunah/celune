@@ -148,8 +148,22 @@ remain in the loading screen or main log.
    gaps, writer scheduling gaps, stream-write duration, and adaptive rebuffer
    waiting without adding file I/O to the audio clock. The writer tracks pending
    reserve in audio frames, so a drained output queue reaches an exact zero for
-   completion and idle transitions.
+   completion and idle transitions. A single bounded playback-reference
+   subscriber can receive copies of the final routed mix, with sequence,
+   submission time, output latency, and discontinuity metadata. The output
+   writer never waits for the reference consumer, and queue overflow or an
+   aborted stream marks the next reference as discontinuous.
 9. The final 48 kHz stereo FLAC is saved when requested.
+
+`celune.audio.duplex.DuplexAudioProcessor` wraps the optional WebRTC APM
+provider from the `duplex-voice` extra. The engine-owned Persona recorder copies
+input callback blocks into a bounded queue, aligns them to timestamped playback
+references on its audio worker, and runs AEC/noise suppression before VAD and
+ASR. A reference discontinuity resets WebRTC's adaptive filters and supplies
+the latest reported output latency as its delay hint. If the optional provider
+is unavailable or fails, capture falls back to the existing VAD/RMS path. The
+writer itself only publishes references; it never performs AEC or waits for the
+capture worker.
 
 Submission and prepared-audio requests share the same generation, buffering,
 playback, caption, and output owners. Contention policy stays with buffering,

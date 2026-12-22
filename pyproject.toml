@@ -193,6 +193,11 @@ captions = [
     "onnxruntime-gpu>=1.30.0",
 ]
 
+# Install for engine-owned WebRTC echo cancellation and noise suppression.
+duplex-voice = [
+    "pywebrtc-audio>=0.2.0,<0.3.0",
+]
+
 # Install to use OpenZL-compressed CECHAR v4 packages in Celune.
 cechar4-openzl = [
     "openzl",

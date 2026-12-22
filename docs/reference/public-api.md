@@ -243,6 +243,12 @@ microphone stream, VAD, Whisper worker, locks, and teardown. Whisper loads only
 when transcription begins and is unloaded after the recording. Final text is
 returned through `on_complete`; callers can route it through `think()`.
 
+Install the `duplex-voice` extra to enable WebRTC echo cancellation and noise
+suppression during Persona recording. The engine aligns captured blocks with the
+final playback mix on a worker thread and resets AEC after a reference gap. If
+the extra is absent or processing fails, capture falls back to the existing
+VAD/RMS path. This does not enable always-listening or wake-word activation.
+
 Celune core routes `say()` to the left TTS slot and `sing()` to the right
 singing slot, independently of worker protocol version. Legacy CEDTS 1.x
 workers can serve the left slot; a worker in the right slot must negotiate

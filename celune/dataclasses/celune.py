@@ -17,6 +17,7 @@ from ..config import Config
 from .cevoice import CEVoicePersona
 from .pipeline import SpeechRequest, CaptionPlaybackState
 from ..audio.dsp import StreamingPedalboardReverb
+from ..audio.reference import PlaybackReferenceTap
 from ..constants import PipelineStates
 from .properties import ConstantPropertySpec, ForwardedPropertySpec
 from ..backends.vc import CeluneVCBackend
@@ -184,6 +185,9 @@ class CeluneAudioState:
     current_sr: Optional[int] = None
     audio_test_route: Optional[tuple[int, int]] = None
     stream_lock: threading.RLock = field(default_factory=threading.RLock)
+    playback_reference_tap: PlaybackReferenceTap = field(
+        default_factory=PlaybackReferenceTap
+    )
     persona_recorder_lock: threading.Lock = field(default_factory=threading.Lock)
     persona_recorder: Optional[PersonaRecorder] = None
     audio_unavailable: bool = False
@@ -557,6 +561,12 @@ CELUNE_FORWARDED_PROPERTIES = (
         "_persona_load_thread", "_runtime_state", "persona_load_thread"
     ),
     ForwardedPropertySpec("stream", "_audio_state", "stream"),
+    ForwardedPropertySpec(
+        "playback_reference_tap",
+        "_audio_state",
+        "playback_reference_tap",
+        read_only=True,
+    ),
     ForwardedPropertySpec(
         "stream_lock",
         "_audio_state",

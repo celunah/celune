@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from ..chroma import AudioRGBGlow
     from .aliases import AudioChunks
     from ..audio.dsp import StreamingPedalboardReverb
+    from ..audio.reference import PlaybackReferenceTap
     from ..constants import PipelineStates
     from ..backends.vc import CeluneVCBackend
     from ..cedts.vpipe import VBackendPipe
@@ -265,6 +266,7 @@ class CeluneStateAccessors:
     _voice_state: CeluneVoiceState
     _pipeline_state: CelunePipelineState
     _audio_state: CeluneAudioState
+    playback_reference_tap: PlaybackReferenceTap
     _startup_log_buffer: list[tuple[str, str, LogLevel]]
     _startup_banner_emitted: bool
     _startup_log_sink: MessageCallback

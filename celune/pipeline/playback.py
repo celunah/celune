@@ -601,6 +601,12 @@ def _close_stream_unlocked(engine: Celune, abort: bool = False) -> None:
     with contextlib.suppress(Exception):
         engine.stream.close()
 
+    if abort:
+        reference_tap = getattr(engine, "playback_reference_tap", None)
+        mark_discontinuity = getattr(reference_tap, "mark_discontinuity", None)
+        if callable(mark_discontinuity):
+            mark_discontinuity()
+
     engine._stream = None
     engine._current_sr = None
 
@@ -633,7 +639,28 @@ def _write_playback_block_unlocked(
         routed_audio = np.zeros((len(mono), channel_count), dtype=np.float32)
         routed_audio[:, channel_index] = mono
         audio = routed_audio
-    return stream.write(audio)
+
+    reference_tap = getattr(engine, "playback_reference_tap", None)
+    publish_reference = getattr(reference_tap, "publish", None)
+    if callable(publish_reference):
+        try:
+            output_latency = max(0.0, float(getattr(stream, "latency", 0.0)))
+        except (TypeError, ValueError):
+            output_latency = 0.0
+        publish_reference(
+            audio,
+            sample_rate=int(getattr(engine, "current_sr", None) or BASE_SR),
+            submitted_at=time.monotonic(),
+            output_latency_seconds=output_latency,
+        )
+
+    try:
+        return stream.write(audio)
+    except Exception:
+        mark_discontinuity = getattr(reference_tap, "mark_discontinuity", None)
+        if callable(mark_discontinuity):
+            mark_discontinuity()
+        raise
 
 
 def _reset_glow_audio_reactivity(engine: Celune) -> None:
