@@ -669,7 +669,7 @@ def load_normalizer(self) -> None:
     load_epoch = self._normalizer_load_epoch + 1
     self._normalizer_load_epoch = load_epoch
 
-    def _worker():
+    def _worker() -> None:
         loaded_tokenizer: Optional[PreTrainedTokenizerBase] = None
         loaded_llm: Optional[PreTrainedModel] = None
 

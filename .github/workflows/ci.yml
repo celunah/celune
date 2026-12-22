@@ -97,6 +97,10 @@ jobs:
         if: matrix.kind == 'core'
         run: python scripts/ci_warnings.py -- uv run --no-sync pyrefly check
 
+      - name: Check type coverage
+        if: matrix.kind == 'core'
+        run: uv run --no-sync poe type_coverage
+
       - name: Check shared backend code
         if: matrix.kind == 'core'
         run: |

@@ -424,7 +424,7 @@ class StreamingPedalboardReverb:
 
         self.board = Pedalboard([self.reverb])
 
-    def _update_params(self):
+    def _update_params(self) -> None:
         """Update reverb strength."""
         s = float(np.clip(self.strength, 0.0, 1.0))
         if self._last_strength == s:

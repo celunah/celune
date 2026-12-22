@@ -491,7 +491,9 @@ def decode_message(
 class _DecodedPayloadBudget:
     """Track typed payload copies before decoding a CEDTS message."""
 
-    def __init__(self, payloads: Mapping[str, WorkerPayload], limits: CEDTSLimits):
+    def __init__(
+        self, payloads: Mapping[str, WorkerPayload], limits: CEDTSLimits
+    ) -> None:
         self.payloads = payloads
         self.limits = limits
         self.typed_payload_ids: set[str] = set()

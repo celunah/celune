@@ -24,6 +24,7 @@ from ..utils import clear_queue, format_error_message
 from ..exceptions import LocalManagementError as _LocalManagementError
 from ..typing.agent import (
     ToolCall,
+    AgentTask,
     AgentTool,
     AgentContext,
     AgentToolSchema,
@@ -37,6 +38,7 @@ from ..typing.agent import (
 
 if TYPE_CHECKING:
     from ..celune import Celune
+    from ..persona.memory import PersonaMemoryStore
 
 
 class AgentStatusTool:
@@ -243,7 +245,7 @@ def _character(engine: Celune) -> str:
     return character
 
 
-def _memory_store(engine: Celune):
+def _memory_store(engine: Celune) -> PersonaMemoryStore:
     """Return the existing Persona memory store, creating the normal default if needed."""
     store = engine.persona_memory_store
     if store is None:
@@ -254,7 +256,7 @@ def _memory_store(engine: Celune):
     return store
 
 
-def _task(context: AgentContext):
+def _task(context: AgentContext) -> AgentTask:
     """Return the current task or reject a task-independent invocation."""
     if context.task is None:
         raise ValueError("agent task context is unavailable")

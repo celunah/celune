@@ -2060,6 +2060,6 @@ class AgentRuntime:
         )
 
     @property
-    def tool_schemas(self):
+    def tool_schemas(self) -> dict[str, AgentToolSchema]:
         """Property for agent tool schemas."""
         return self._tool_schemas

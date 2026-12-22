@@ -84,6 +84,7 @@ def _checks() -> tuple[_Check, ...]:
         _Check("Checking docstrings...", (*prefix, "pydoclint")),
         _Check("Linting...", (*prefix, "ruff")),
         _Check("Type checking...", (*prefix, "types")),
+        _Check("Checking type coverage...", (*prefix, "type_coverage")),
         _Check("Linting comprehensively...", (*prefix, lint_task)),
         _Check("Checking safety...", (*prefix, "semgrep")),
         _Check("Running tests...", (*prefix, "test_basic")),

@@ -6,7 +6,7 @@ import sqlite3
 import warnings
 import threading
 import contextlib
-from typing import Optional, cast
+from typing import Optional, TextIO, cast
 from collections.abc import Callable
 
 import numpy as np
@@ -994,7 +994,7 @@ def write_report(
         file_handle.write(f"{sep}\n")
 
 
-def _write_cvs_report(file_handle, metrics: dict) -> None:
+def _write_cvs_report(file_handle: TextIO, metrics: dict) -> None:
     """Write the per-utterance CVS, backend aggregate, and component inputs."""
     language = metrics.get("cvs_language", "unknown")
     score = metrics.get("cvs_score")

@@ -406,6 +406,8 @@ test_sapi_bridge = "pytest -v tests/windows/sapi/test_bridge.py"
 test_e2e = "pytest -v tests -m e2e"
 test_changed = "pytest -v tests --testmon"
 types = "pyrefly check"
+# Count Any as uncovered and leave a small margin below current coverage.
+type_coverage = "pyrefly coverage check --strict --fail-under 90 --output-format omit-errors"
 ruff = "ruff check"
 format = "ruff format --check"
 pydoclint = "pydoclint celune main.py configure.py"
@@ -419,11 +421,29 @@ lines_tests = "pygount --format=summary --suffix=py tests"
 lines = { sequence = ["lines_launcher", "lines_core", "lines_docs", "lines_tests"] }
 
 [tool.poe.tasks.ci]
-sequence = ["ruff", "format", "pydoclint", "lint", "types", "semgrep", "test_basic"]
+sequence = [
+    "ruff",
+    "format",
+    "pydoclint",
+    "lint",
+    "types",
+    "type_coverage",
+    "semgrep",
+    "test_basic",
+]
 ignore_fail = "return_non_zero"
 
 [tool.poe.tasks.ci_basic]
-sequence = ["ruff", "format", "pydoclint", "lint_basic", "types", "semgrep", "test_basic"]
+sequence = [
+    "ruff",
+    "format",
+    "pydoclint",
+    "lint_basic",
+    "types",
+    "type_coverage",
+    "semgrep",
+    "test_basic",
+]
 ignore_fail = "return_non_zero"
 
 [tool.poe.tasks.build_configure]
