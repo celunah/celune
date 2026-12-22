@@ -104,7 +104,7 @@ __all__ = (
 )
 
 
-def _run_on_ui_thread(self, callback: Callable[[], None]) -> None:
+def _run_on_ui_thread(self: _app.CeluneUI, callback: Callable[[], None]) -> None:
     if threading.current_thread() is threading.main_thread():
         callback()
     else:
@@ -112,12 +112,12 @@ def _run_on_ui_thread(self, callback: Callable[[], None]) -> None:
             self.call_from_thread(callback)
 
 
-def _severity_color(self, severity: str = "info") -> str:
+def _severity_color(self: _app.CeluneUI, severity: str = "info") -> str:
     """Return the current theme color for a log severity."""
     return _app.severity_color(self.active_theme_name, severity)
 
 
-def _runtime_theme_name(self) -> str:
+def _runtime_theme_name(self: _app.CeluneUI) -> str:
     """Return the current Textual theme name, including runtime error overrides."""
     if self._fatal_error_active:
         if self.active_theme_name == "celune_light":
@@ -126,7 +126,7 @@ def _runtime_theme_name(self) -> str:
     return self.active_theme_name
 
 
-def _ensure_themes_registered(self) -> None:
+def _ensure_themes_registered(self: _app.CeluneUI) -> None:
     """Register Celune's built-in themes when the app is not fully mounted yet."""
     if self._is_ui_test_mode():
         for theme in (*_app.default_theme_family(), *_app.default_error_theme_family()):
@@ -140,14 +140,14 @@ def _ensure_themes_registered(self) -> None:
     self._register_runtime_error_themes()
 
 
-def _ensure_startup_error_themes_registered(self) -> None:
+def _ensure_startup_error_themes_registered(self: _app.CeluneUI) -> None:
     """Register error themes without importing full runtime dependencies."""
     for theme in _app.default_error_theme_family():
         if theme.name not in self.available_themes:
             self.register_theme(theme)
 
 
-def _prepare_loading_theme(self) -> None:
+def _prepare_loading_theme(self: _app.CeluneUI) -> None:
     """Apply Celune's palette before the first loading frame is rendered."""
     dark_theme, light_theme = _app.default_theme_family()
     self.register_theme(dark_theme)
@@ -156,7 +156,7 @@ def _prepare_loading_theme(self) -> None:
     self.refresh_css(animate=False)
 
 
-def _apply_theme(self, theme_name: str) -> None:
+def _apply_theme(self: _app.CeluneUI, theme_name: str) -> None:
     """Apply theme and repaint theme-sensitive widgets."""
     self._clear_border_pulses()
     self.active_theme_name = theme_name
@@ -167,12 +167,12 @@ def _apply_theme(self, theme_name: str) -> None:
     self._refresh_logs(recolor=True)
 
 
-def _has_celune(self) -> bool:
+def _has_celune(self: _app.CeluneUI) -> bool:
     """Is the app attached to this UI instance?"""
     return self.celune is not None
 
 
-def _configure_active_pack_theme(self) -> None:
+def _configure_active_pack_theme(self: _app.CeluneUI) -> None:
     """Apply the selected pack's TUI colors and RGB glow color."""
     if self._is_ui_test_mode():
         self._ensure_themes_registered()
@@ -219,7 +219,7 @@ def _configure_active_pack_theme(self) -> None:
     self._ensure_themes_registered()
 
 
-def prepare_theme(self) -> None:
+def prepare_theme(self: _app.CeluneUI) -> None:
     """Prepare the selected Celune theme before the first rendered frame."""
     ui_test_mode = self._is_ui_test_mode()
     if not ui_test_mode:
@@ -251,7 +251,7 @@ def prepare_theme(self) -> None:
     self.refresh_css(animate=False)
 
 
-def _clear_border_pulses(self) -> None:
+def _clear_border_pulses(self: _app.CeluneUI) -> None:
     """Remove temporary border pulse overrides so CSS can theme them."""
     for widget_key, widget in list(self._border_pulse_widgets.items()):
         self._border_pulse_tokens[widget_key] = (
@@ -264,7 +264,7 @@ def _clear_border_pulses(self) -> None:
     self._border_pulse_tokens.clear()
 
 
-def _refresh_theme_text(self) -> None:
+def _refresh_theme_text(self: _app.CeluneUI) -> None:
     """Refresh widgets after a runtime theme change."""
 
     def repaint(widget: _app.Widget) -> None:
@@ -333,7 +333,7 @@ def _refresh_theme_text(self) -> None:
         repaint(self.caption)
 
 
-def _bind_runtime_callbacks(self) -> None:
+def _bind_runtime_callbacks(self: _app.CeluneUI) -> None:
     """Bind one attached Celune instance back into this UI."""
     if self.celune is None:
         return
@@ -357,7 +357,7 @@ def _bind_runtime_callbacks(self) -> None:
 
 
 def _chain_runtime_callback(
-    self,
+    self: _app.CeluneUI,
     attribute: str,
     callback: Callable[..., None],
 ) -> None:
@@ -450,7 +450,7 @@ def _chain_runtime_callback(
     setattr(self.celune, attribute, chained)
 
 
-def _publish_webui_timed_update(self) -> None:
+def _publish_webui_timed_update(self: _app.CeluneUI) -> None:
     """Publish the current TUI timing state through the CEDTS UI channel."""
     if self.celune is None:
         return
@@ -477,7 +477,7 @@ def _publish_webui_timed_update(self) -> None:
     )
 
 
-def _bind_agent_events(self) -> None:
+def _bind_agent_events(self: _app.CeluneUI) -> None:
     """Subscribe the UI to typed agent and character lifecycle events."""
     self._unbind_agent_events()
     if self.celune is None:
@@ -524,7 +524,7 @@ def _bind_agent_events(self) -> None:
     self._agent_event_dispatcher = dispatcher
 
 
-def _unbind_agent_events(self) -> None:
+def _unbind_agent_events(self: _app.CeluneUI) -> None:
     """Unsubscribe UI lifecycle callbacks before replacing or closing Celune."""
     dispatcher = self._agent_event_dispatcher
     if dispatcher is None:
@@ -545,7 +545,7 @@ def _unbind_agent_events(self) -> None:
 
 
 def _on_character_bundle_changed(
-    self,
+    self: _app.CeluneUI,
     _event: Union[
         _app.CharacterChangedEvent,
         _app.CharacterLoadedEvent,
@@ -556,7 +556,7 @@ def _on_character_bundle_changed(
     self._run_on_ui_thread(self._refresh_pack_state)
 
 
-def _refresh_pack_state(self) -> None:
+def _refresh_pack_state(self: _app.CeluneUI) -> None:
     """Apply the active pack palette and synchronize its voice-cycle state."""
     _configure_active_pack_theme(self)
     self._apply_theme(self.active_theme_name)
@@ -584,7 +584,7 @@ def _refresh_pack_state(self) -> None:
 
 
 def _on_agent_task_state_changed(
-    self,
+    self: _app.CeluneUI,
     event: _app.AgentTaskStateChangedEvent,
 ) -> None:
     """Refresh the UI after a typed agent task transition."""
@@ -593,7 +593,7 @@ def _on_agent_task_state_changed(
 
 
 def _on_agent_approval_requested(
-    self,
+    self: _app.CeluneUI,
     event: _app.AgentApprovalRequestedEvent,
 ) -> None:
     """Refresh the UI when a task pauses for approval."""
@@ -602,7 +602,7 @@ def _on_agent_approval_requested(
 
 
 def _on_agent_choice_requested(
-    self,
+    self: _app.CeluneUI,
     event: _app.AgentChoiceRequestedEvent,
 ) -> None:
     """Refresh the UI when a task pauses for a user choice."""
@@ -610,7 +610,9 @@ def _on_agent_choice_requested(
     self._run_on_ui_thread(self._refresh_agent_status)
 
 
-def _on_agent_task_finished(self, event: _app.AgentTaskFinishedEvent) -> None:
+def _on_agent_task_finished(
+    self: _app.CeluneUI, event: _app.AgentTaskFinishedEvent
+) -> None:
     """Refresh the UI once a task reaches its terminal lifecycle state."""
     celune = self.celune
     runtime = getattr(celune, "agent_runtime", None)
@@ -625,7 +627,7 @@ def _on_agent_task_finished(self, event: _app.AgentTaskFinishedEvent) -> None:
     self._run_on_ui_thread(self._refresh_agent_status)
 
 
-def _agent_task_for_display(self) -> Optional[_app.AgentTask]:
+def _agent_task_for_display(self: _app.CeluneUI) -> Optional[_app.AgentTask]:
     """Return the active or most recently evented task for status rendering."""
     celune = self.celune
     if celune is None:
@@ -692,7 +694,7 @@ def _agent_status_text(
     return _app.string(key) if key is not None else None
 
 
-def _refresh_agent_status(self) -> None:
+def _refresh_agent_status(self: _app.CeluneUI) -> None:
     """Project typed agent progress and component contention into the UI status."""
     celune = self.celune
     if celune is None or getattr(celune, "test_finished", False):
@@ -729,7 +731,7 @@ def _refresh_agent_status(self) -> None:
     self.safe_status(message, "warning" if busy_components else "info")
 
 
-def _is_ui_test_mode(self) -> bool:
+def _is_ui_test_mode(self: _app.CeluneUI) -> bool:
     """Return whether the attached runtime is the interactive fake-backend UI test mode."""
     if self.celune is None:
         return False
@@ -741,7 +743,7 @@ def _is_ui_test_mode(self) -> bool:
     return bool(getattr(backend, "is_fake", False)) and "pytest" not in sys.modules
 
 
-def _is_agent_test_mode(self) -> bool:
+def _is_agent_test_mode(self: _app.CeluneUI) -> bool:
     """Return whether the attached runtime is the restricted agent test mode."""
     return bool(
         self.celune is not None
@@ -750,7 +752,7 @@ def _is_agent_test_mode(self) -> bool:
 
 
 def _finish_test_startup(
-    self,
+    self: _app.CeluneUI,
     success: bool,
     detail: Optional[str] = None,
 ) -> None:
@@ -775,7 +777,7 @@ def _finish_test_startup(
     self._run_on_ui_thread(self._apply_test_finished_state)
 
 
-def _apply_test_finished_state(self) -> None:
+def _apply_test_finished_state(self: _app.CeluneUI) -> None:
     """Reconcile the visible UI with a completed explicit test."""
     celune = self.celune
     if celune is None or not getattr(celune, "test_finished", False):
@@ -798,14 +800,14 @@ def _apply_test_finished_state(self) -> None:
     self._refresh_logs()
 
 
-def _refresh_status(self) -> None:
+def _refresh_status(self: _app.CeluneUI) -> None:
     """Refresh the status color for the active theme."""
     if self.status is None:
         return
     self.status.styles.color = self._severity_color(self.status_severity)
 
 
-def _status_view_width(self) -> int:
+def _status_view_width(self: _app.CeluneUI) -> int:
     """Estimate how many status characters can fit without clipping."""
     if self.status is None:
         return 32
@@ -817,7 +819,7 @@ def _status_view_width(self) -> int:
     return 32
 
 
-def _render_status_text(self) -> str:
+def _render_status_text(self: _app.CeluneUI) -> str:
     """Return the current status text, marqueeing when it exceeds the label width."""
     width = self._status_view_width()
     if len(self._status_text) <= width:
@@ -830,7 +832,7 @@ def _render_status_text(self) -> str:
     return _app.indent(window, spaces=2)
 
 
-def _update_status_label(self) -> None:
+def _update_status_label(self: _app.CeluneUI) -> None:
     """Push the current status text into the label."""
     if self.status is None:
         return
@@ -838,7 +840,7 @@ def _update_status_label(self) -> None:
     self._refresh_status()
 
 
-def on_resize(self, _event: _app.events.Resize) -> None:
+def on_resize(self: _app.CeluneUI, _event: _app.events.Resize) -> None:
     """Re-render width-sensitive widgets after the window size changes.
 
     Args:
@@ -863,7 +865,7 @@ def on_resize(self, _event: _app.events.Resize) -> None:
         self.call_after_refresh(refresh_caption)
 
 
-def _refresh_logs(self, *, recolor: bool = False) -> None:
+def _refresh_logs(self: _app.CeluneUI, *, recolor: bool = False) -> None:
     """Reconcile visible log entries with the retained UI log history.
 
     Args:
@@ -927,7 +929,7 @@ def _refresh_logs(self, *, recolor: bool = False) -> None:
     self._rendered_log_count = len(history)
 
 
-def action_toggle_log_source(self) -> None:
+def action_toggle_log_source(self: _app.CeluneUI) -> None:
     """Switch the live log widget between Celune and CEDTS worker traffic."""
     self.log_source = "CEDTS" if self.log_source == "Celune" else "Celune"
     self._rendered_log_count = 0
@@ -937,7 +939,7 @@ def action_toggle_log_source(self) -> None:
     self.update_resources()
 
 
-def _persist_log_entry(self, msg: str, severity: str) -> None:
+def _persist_log_entry(self: _app.CeluneUI, msg: str, severity: str) -> None:
     """Append one UI log entry to the persisted main-window log file."""
     with contextlib.suppress(OSError):
         if not self._log_file_initialized:
@@ -957,7 +959,7 @@ def _duplicate_terminal_fd(fileno: Callable[[], int]) -> Optional[int]:
         return None
 
 
-def _prepare_terminal_output_stream(self) -> Optional[TextIOWrapper]:
+def _prepare_terminal_output_stream(self: _app.CeluneUI) -> Optional[TextIOWrapper]:
     """Give Textual an independent terminal stream before stderr capture starts."""
     if os.name == "nt" or self._terminal_output_stream is not None:
         return self._terminal_output_stream
@@ -1000,7 +1002,7 @@ def _prepare_terminal_output_stream(self) -> Optional[TextIOWrapper]:
 
 
 def run(
-    self,
+    self: _app.CeluneUI,
     *,
     headless: bool = False,
     inline: bool = False,
@@ -1092,7 +1094,7 @@ def compose() -> Generator[_app.Widget, None, None]:
     yield CeluneToast()
 
 
-def on_mount(self) -> None:
+def on_mount(self: _app.CeluneUI) -> None:
     """Prepare the UI and start deferred runtime initialization."""
     if os.name == "nt":
         self._install_windows_signal_handler()
@@ -1158,7 +1160,7 @@ def on_mount(self) -> None:
             self.attach_celune(self.celune)
 
 
-def _start_deferred_runtime(self) -> None:
+def _start_deferred_runtime(self: _app.CeluneUI) -> None:
     """Start constructing Celune after the initial loading frame renders."""
     threading.Thread(
         target=self._load_deferred_runtime,
@@ -1188,7 +1190,7 @@ def _startup_terminal_status_for(
     return startup_actions.get(message)
 
 
-def receive_startup_diagnostic(self, message: str) -> None:
+def receive_startup_diagnostic(self: _app.CeluneUI, message: str) -> None:
     """Display one early startup diagnostic on the loading screen.
 
     Args:
@@ -1207,7 +1209,7 @@ def receive_startup_diagnostic(self, message: str) -> None:
     self._run_on_ui_thread(update)
 
 
-def _emit_startup_diagnostic(self, message: str) -> None:
+def _emit_startup_diagnostic(self: _app.CeluneUI, message: str) -> None:
     """Display a verbose diagnostic for a stage of deferred startup.
 
     Args:
@@ -1221,7 +1223,7 @@ def _emit_startup_diagnostic(self, message: str) -> None:
         self.receive_startup_diagnostic(message)
 
 
-def _load_deferred_runtime(self) -> None:
+def _load_deferred_runtime(self: _app.CeluneUI) -> None:
     """Construct the engine and load optional UI integrations off the UI thread."""
     if self._startup_loader is None and self.celune is None:
         return
@@ -1242,7 +1244,7 @@ def _load_deferred_runtime(self) -> None:
                 celune.close()
 
 
-def _handle_deferred_runtime_error(self, error: BaseException) -> None:
+def _handle_deferred_runtime_error(self: _app.CeluneUI, error: BaseException) -> None:
     """Show a deferred startup failure without tearing down the UI.
 
     Args:
@@ -1289,7 +1291,7 @@ def _handle_deferred_runtime_error(self, error: BaseException) -> None:
     )
 
 
-def attach_celune(self, celune: _app.Celune) -> None:
+def attach_celune(self: _app.CeluneUI, celune: _app.Celune) -> None:
     """Attach the constructed engine and begin its normal initialization."""
     if threading.current_thread() is not threading.main_thread():
         self.call_from_thread(self.attach_celune, celune)
@@ -1342,13 +1344,13 @@ def attach_celune(self, celune: _app.Celune) -> None:
     self.call_after_refresh(self.start_background_init)
 
 
-def _check_launcher_loss(self) -> None:
+def _check_launcher_loss(self: _app.CeluneUI) -> None:
     """Run the normal UI shutdown path after the launcher disconnects."""
     if _app.launcher_loss_requested() and self.cur_state != "exiting":
         self._graceful_exit()
 
 
-def update_resources(self) -> None:
+def update_resources(self: _app.CeluneUI) -> None:
     """Refresh the currently selected resource footer page."""
     if self.cur_state == "exiting" or self.resources is None or self.celune is None:
         return
@@ -1369,7 +1371,7 @@ def update_resources(self) -> None:
     self._run_on_ui_thread(update)
 
 
-def _write_terminal_escape(self, escape: str) -> None:
+def _write_terminal_escape(self: _app.CeluneUI, escape: str) -> None:
     """Write one ANSI escape sequence to the real terminal when available."""
     if self._log_stdout is not None:
         self._log_stdout.ansi(escape)
@@ -1381,7 +1383,7 @@ def _write_terminal_escape(self, escape: str) -> None:
 
 
 def _write_terminal_title(
-    self,
+    self: _app.CeluneUI,
     status: tuple[str, str, str],
     *,
     program_state: Optional[str] = None,
@@ -1410,7 +1412,7 @@ def _write_terminal_title(
         self._old_stdout.flush()
 
 
-def _set_terminal_status(self, state: str, action: str) -> None:
+def _set_terminal_status(self: _app.CeluneUI, state: str, action: str) -> None:
     """Publish a stable state, action, and current status to the terminal."""
     status = (_app.APP_NAME, _app.string(f"osc.state_{state}"), action)
     message = getattr(self, "_pending_terminal_status_message", None)
@@ -1439,7 +1441,9 @@ def _set_terminal_status(self, state: str, action: str) -> None:
     self._run_on_ui_thread(update)
 
 
-def _terminal_status_for(self, msg: str, severity: str) -> tuple[str, str]:
+def _terminal_status_for(
+    self: _app.CeluneUI, msg: str, severity: str
+) -> tuple[str, str]:
     """Resolve the terminal glossary state and action for one UI status."""
     status_actions = {
         _app.string("status.api_starting"): (
@@ -1585,7 +1589,7 @@ def _terminal_status_for(self, msg: str, severity: str) -> tuple[str, str]:
     )
 
 
-def _redirect_dunder_stdio(self) -> None:
+def _redirect_dunder_stdio(self: _app.CeluneUI) -> None:
     """Redirect ``sys.__stdout__`` and ``sys.__stderr__`` when possible."""
     if self._original_dunder_stdout is None:
         self._original_dunder_stdout = sys.__stdout__
@@ -1598,7 +1602,7 @@ def _redirect_dunder_stdio(self) -> None:
         sys.__stderr__ = self._log_stderr
 
 
-def _restore_dunder_stdio(self) -> None:
+def _restore_dunder_stdio(self: _app.CeluneUI) -> None:
     """Restore ``sys.__stdout__`` and ``sys.__stderr__`` after capture ends."""
     if self._original_dunder_stdout is not None:
         sys.__stdout__ = self._original_dunder_stdout
@@ -1609,7 +1613,7 @@ def _restore_dunder_stdio(self) -> None:
     self._original_dunder_stderr = None
 
 
-def _install_low_level_stderr_capture(self) -> None:
+def _install_low_level_stderr_capture(self: _app.CeluneUI) -> None:
     """Capture writes that bypass Python and go straight to stderr."""
     from ..utils import available
 
@@ -1661,7 +1665,7 @@ def _is_textual_terminal_frame(payload: bytes) -> bool:
     return b"\x1b[?2026h" in payload or b"\x1b[?2026l" in payload
 
 
-def _forward_low_level_stderr(self) -> None:
+def _forward_low_level_stderr(self: _app.CeluneUI) -> None:
     """Forward low-level stderr bytes back to the terminal and UI log."""
     read_fd = self._stderr_pipe_read_fd
     original_fd_dup = self._stderr_original_fd_dup
@@ -1694,7 +1698,7 @@ def _forward_low_level_stderr(self) -> None:
     redirect.flush()
 
 
-def _remove_low_level_stderr_capture(self) -> None:
+def _remove_low_level_stderr_capture(self: _app.CeluneUI) -> None:
     """Restore stderr after low-level capture was installed."""
     from ..utils import available
 
@@ -1729,7 +1733,7 @@ def _remove_low_level_stderr_capture(self) -> None:
     self._stderr_forward_thread = None
 
 
-def _remove_runtime_log_redirects(self) -> None:
+def _remove_runtime_log_redirects(self: _app.CeluneUI) -> None:
     """Restore Python logging dispatch after UI shutdown."""
     handler = self._runtime_redirect_handler
     original_call_handlers = self._runtime_redirect_original_call_handlers
@@ -1750,7 +1754,7 @@ def _remove_runtime_log_redirects(self) -> None:
     self._runtime_redirect_original_raise_exceptions = None
 
 
-def advance_resources(self) -> None:
+def advance_resources(self: _app.CeluneUI) -> None:
     """Advance the resource footer to the next page and refresh it."""
     if self.cur_state == "exiting" or self.resources is None:
         return
@@ -1765,7 +1769,7 @@ def advance_resources(self) -> None:
     self._publish_webui_timed_update()
 
 
-def _cancel_sleep_timer(self) -> None:
+def _cancel_sleep_timer(self: _app.CeluneUI) -> None:
     """Cancel a pending automatic sleep transition."""
     if threading.current_thread() is not threading.main_thread():
         self._run_on_ui_thread(self._cancel_sleep_timer)
@@ -1776,7 +1780,7 @@ def _cancel_sleep_timer(self) -> None:
         self._sleep_timer = None
 
 
-def _schedule_sleep_timer(self) -> None:
+def _schedule_sleep_timer(self: _app.CeluneUI) -> None:
     """Schedule automatic sleep after the configured idle timeout."""
     from ..utils import available
 
@@ -1801,7 +1805,7 @@ def _schedule_sleep_timer(self) -> None:
     )
 
 
-def _enter_sleep_mode(self) -> None:
+def _enter_sleep_mode(self: _app.CeluneUI) -> None:
     """Put the app to sleep from the UI idle timer."""
     self._sleep_timer = None
     if self.cur_state == "exiting" or self.celune is None:
@@ -1810,13 +1814,13 @@ def _enter_sleep_mode(self) -> None:
     self.enter_sleep_mode()
 
 
-def start_background_init(self) -> None:
+def start_background_init(self: _app.CeluneUI) -> None:
     """Run the initialization function."""
     self._show_loading_screen()
     self.load_tts()
 
 
-def _show_loading_screen(self) -> None:
+def _show_loading_screen(self: _app.CeluneUI) -> None:
     """Reveal the startup overlay already mounted above the main UI."""
     if self._loading_screen is None:
         return
@@ -1831,7 +1835,7 @@ def _show_loading_screen(self) -> None:
     self._loading_screen.display = True
 
 
-def _enable_loading_ui_reveal(self) -> None:
+def _enable_loading_ui_reveal(self: _app.CeluneUI) -> None:
     """Enable early UI reveal after the core and runtime reporting are attached."""
     if self._loading_screen is None:
         return
@@ -1839,7 +1843,7 @@ def _enable_loading_ui_reveal(self) -> None:
     self._loading_screen.set_reveal_available(True)
 
 
-def _update_loading_log(self, message: str) -> None:
+def _update_loading_log(self: _app.CeluneUI, message: str) -> None:
     """Forward one useful startup log line to the loading screen.
 
     Args:
@@ -1850,7 +1854,7 @@ def _update_loading_log(self, message: str) -> None:
 
 
 def _show_loading_error(
-    self,
+    self: _app.CeluneUI,
     message: str,
     *,
     status_message: Optional[str] = None,
@@ -1883,7 +1887,7 @@ def _show_loading_error(
 
 
 def _reveal_main_ui(
-    self,
+    self: _app.CeluneUI,
     on_complete: Optional[Callable[[], None]] = None,
 ) -> None:
     """Hide the loading overlay early and reveal the initialized interface.
@@ -1902,7 +1906,7 @@ def _reveal_main_ui(
 
 
 def _dismiss_loading_screen(
-    self,
+    self: _app.CeluneUI,
     *,
     early: bool = False,
     on_complete: Optional[Callable[[], None]] = None,
@@ -1983,7 +1987,7 @@ def _dismiss_loading_screen(
 
 
 def _caption_words_for_progress(
-    self,
+    self: _app.CeluneUI,
     fraction: float,
     visible_words: Optional[int] = None,
 ) -> tuple[tuple[str, ...], int]:
@@ -2043,7 +2047,7 @@ def _fit_caption_words(words: tuple[str, ...], width: int) -> tuple[str, ...]:
 
 
 def safe_progress(
-    self, progress: Optional[float], total: Optional[float] = None
+    self: _app.CeluneUI, progress: Optional[float], total: Optional[float] = None
 ) -> None:
     """Update current progress.
 
@@ -2092,7 +2096,7 @@ def safe_progress(
     self._run_on_ui_thread(update)
 
 
-def _set_progress_row_display(self, visible: bool) -> None:
+def _set_progress_row_display(self: _app.CeluneUI, visible: bool) -> None:
     """Show or hide the progress row that contains the bar and readout."""
     if self.progress_bar is None:
         return
@@ -2101,7 +2105,7 @@ def _set_progress_row_display(self, visible: bool) -> None:
         progress_row.display = visible
 
 
-def _restore_progress_bar(self, *, force: bool = False) -> None:
+def _restore_progress_bar(self: _app.CeluneUI, *, force: bool = False) -> None:
     """Restore the progress row and bar after a transient caption state."""
     if (
         self.progress_bar is None
@@ -2127,47 +2131,49 @@ class RuntimeHooks:
 
     def _agent_task_for_display(self) -> Optional[_app.AgentTask]:
         """Delegate to the runtime implementation."""
-        return _agent_task_for_display(self)
+        return _agent_task_for_display(cast(_app.CeluneUI, self))
 
     def _apply_test_finished_state(self) -> None:
         """Delegate to the runtime implementation."""
-        return _apply_test_finished_state(self)
+        return _apply_test_finished_state(cast(_app.CeluneUI, self))
 
     def _apply_theme(self, theme_name: str) -> None:
         """Delegate to the runtime implementation."""
-        return _apply_theme(self, theme_name)
+        return _apply_theme(cast(_app.CeluneUI, self), theme_name)
 
     def _bind_agent_events(self) -> None:
         """Delegate to the runtime implementation."""
-        return _bind_agent_events(self)
+        return _bind_agent_events(cast(_app.CeluneUI, self))
 
     def _bind_runtime_callbacks(self) -> None:
         """Delegate to the runtime implementation."""
-        return _bind_runtime_callbacks(self)
+        return _bind_runtime_callbacks(cast(_app.CeluneUI, self))
 
     def _cancel_sleep_timer(self) -> None:
         """Delegate to the runtime implementation."""
-        return _cancel_sleep_timer(self)
+        return _cancel_sleep_timer(cast(_app.CeluneUI, self))
 
     def _caption_words_for_progress(
         self, fraction: float, visible_words: Optional[int] = None
     ) -> tuple[tuple[str, ...], int]:
         """Delegate to the runtime implementation."""
-        return _caption_words_for_progress(self, fraction, visible_words)
+        return _caption_words_for_progress(
+            cast(_app.CeluneUI, self), fraction, visible_words
+        )
 
     def _chain_runtime_callback(
         self, attribute: str, callback: Callable[..., None]
     ) -> None:
         """Delegate to the runtime implementation."""
-        return _chain_runtime_callback(self, attribute, callback)
+        return _chain_runtime_callback(cast(_app.CeluneUI, self), attribute, callback)
 
     def _check_launcher_loss(self) -> None:
         """Delegate to the runtime implementation."""
-        return _check_launcher_loss(self)
+        return _check_launcher_loss(cast(_app.CeluneUI, self))
 
     def _clear_border_pulses(self) -> None:
         """Delegate to the runtime implementation."""
-        return _clear_border_pulses(self)
+        return _clear_border_pulses(cast(_app.CeluneUI, self))
 
     def _dismiss_loading_screen(
         self,
@@ -2176,51 +2182,53 @@ class RuntimeHooks:
         on_complete: Optional[Callable[[], None]] = None,
     ) -> None:
         """Delegate to the runtime implementation."""
-        return _dismiss_loading_screen(self, early=early, on_complete=on_complete)
+        return _dismiss_loading_screen(
+            cast(_app.CeluneUI, self), early=early, on_complete=on_complete
+        )
 
     def _emit_startup_diagnostic(self, message: str) -> None:
         """Delegate to the runtime implementation."""
-        return _emit_startup_diagnostic(self, message)
+        return _emit_startup_diagnostic(cast(_app.CeluneUI, self), message)
 
     def _enable_loading_ui_reveal(self) -> None:
         """Delegate to the runtime implementation."""
-        return _enable_loading_ui_reveal(self)
+        return _enable_loading_ui_reveal(cast(_app.CeluneUI, self))
 
     def _ensure_startup_error_themes_registered(self) -> None:
         """Delegate to the runtime implementation."""
-        return _ensure_startup_error_themes_registered(self)
+        return _ensure_startup_error_themes_registered(cast(_app.CeluneUI, self))
 
     def _ensure_themes_registered(self) -> None:
         """Delegate to the runtime implementation."""
-        return _ensure_themes_registered(self)
+        return _ensure_themes_registered(cast(_app.CeluneUI, self))
 
     def _enter_sleep_mode(self) -> None:
         """Delegate to the runtime implementation."""
-        return _enter_sleep_mode(self)
+        return _enter_sleep_mode(cast(_app.CeluneUI, self))
 
     def _finish_test_startup(self, success: bool, detail: Optional[str] = None) -> None:
         """Delegate to the runtime implementation."""
-        return _finish_test_startup(self, success, detail)
+        return _finish_test_startup(cast(_app.CeluneUI, self), success, detail)
 
     def _forward_low_level_stderr(self) -> None:
         """Delegate to the runtime implementation."""
-        return _forward_low_level_stderr(self)
+        return _forward_low_level_stderr(cast(_app.CeluneUI, self))
 
     def _handle_deferred_runtime_error(self, error: BaseException) -> None:
         """Delegate to the runtime implementation."""
-        return _handle_deferred_runtime_error(self, error)
+        return _handle_deferred_runtime_error(cast(_app.CeluneUI, self), error)
 
     def _has_celune(self) -> bool:
         """Delegate to the runtime implementation."""
-        return _has_celune(self)
+        return _has_celune(cast(_app.CeluneUI, self))
 
     def _install_low_level_stderr_capture(self) -> None:
         """Delegate to the runtime implementation."""
-        return _install_low_level_stderr_capture(self)
+        return _install_low_level_stderr_capture(cast(_app.CeluneUI, self))
 
     def _is_agent_test_mode(self) -> bool:
         """Delegate to the runtime implementation."""
-        return _is_agent_test_mode(self)
+        return _is_agent_test_mode(cast(_app.CeluneUI, self))
 
     @staticmethod
     def _is_textual_terminal_frame(payload: bytes) -> bool:
@@ -2229,11 +2237,11 @@ class RuntimeHooks:
 
     def _is_ui_test_mode(self) -> bool:
         """Delegate to the runtime implementation."""
-        return _is_ui_test_mode(self)
+        return _is_ui_test_mode(cast(_app.CeluneUI, self))
 
     def _load_deferred_runtime(self) -> None:
         """Delegate to the runtime implementation."""
-        return _load_deferred_runtime(self)
+        return _load_deferred_runtime(cast(_app.CeluneUI, self))
 
     def _on_character_bundle_changed(
         self,
@@ -2244,122 +2252,122 @@ class RuntimeHooks:
         ],
     ) -> None:
         """Delegate to the runtime implementation."""
-        return _on_character_bundle_changed(self, event)
+        return _on_character_bundle_changed(cast(_app.CeluneUI, self), event)
 
     def _on_agent_approval_requested(
         self, event: _app.AgentApprovalRequestedEvent
     ) -> None:
         """Delegate to the runtime implementation."""
-        return _on_agent_approval_requested(self, event)
+        return _on_agent_approval_requested(cast(_app.CeluneUI, self), event)
 
     def _on_agent_choice_requested(self, event: _app.AgentChoiceRequestedEvent) -> None:
         """Delegate to the runtime implementation."""
-        return _on_agent_choice_requested(self, event)
+        return _on_agent_choice_requested(cast(_app.CeluneUI, self), event)
 
     def _on_agent_task_finished(self, event: _app.AgentTaskFinishedEvent) -> None:
         """Delegate to the runtime implementation."""
-        return _on_agent_task_finished(self, event)
+        return _on_agent_task_finished(cast(_app.CeluneUI, self), event)
 
     def _on_agent_task_state_changed(
         self, event: _app.AgentTaskStateChangedEvent
     ) -> None:
         """Delegate to the runtime implementation."""
-        return _on_agent_task_state_changed(self, event)
+        return _on_agent_task_state_changed(cast(_app.CeluneUI, self), event)
 
     def action_toggle_log_source(self) -> None:
         """Delegate to the runtime implementation."""
-        return action_toggle_log_source(self)
+        return action_toggle_log_source(cast(_app.CeluneUI, self))
 
     def _persist_log_entry(self, msg: str, severity: str) -> None:
         """Delegate to the runtime implementation."""
-        return _persist_log_entry(self, msg, severity)
+        return _persist_log_entry(cast(_app.CeluneUI, self), msg, severity)
 
     def _prepare_loading_theme(self) -> None:
         """Delegate to the runtime implementation."""
-        return _prepare_loading_theme(self)
+        return _prepare_loading_theme(cast(_app.CeluneUI, self))
 
     def _prepare_terminal_output_stream(self) -> Optional[TextIOWrapper]:
         """Delegate to the runtime implementation."""
-        return _prepare_terminal_output_stream(self)
+        return _prepare_terminal_output_stream(cast(_app.CeluneUI, self))
 
     def _publish_webui_timed_update(self) -> None:
         """Delegate to the runtime implementation."""
-        return _publish_webui_timed_update(self)
+        return _publish_webui_timed_update(cast(_app.CeluneUI, self))
 
     def _redirect_dunder_stdio(self) -> None:
         """Delegate to the runtime implementation."""
-        return _redirect_dunder_stdio(self)
+        return _redirect_dunder_stdio(cast(_app.CeluneUI, self))
 
     def _refresh_agent_status(self) -> None:
         """Delegate to the runtime implementation."""
-        return _refresh_agent_status(self)
+        return _refresh_agent_status(cast(_app.CeluneUI, self))
 
     def _refresh_logs(self, *, recolor: bool = False) -> None:
         """Delegate to the runtime implementation."""
-        return _refresh_logs(self, recolor=recolor)
+        return _refresh_logs(cast(_app.CeluneUI, self), recolor=recolor)
 
     def _refresh_pack_state(self) -> None:
         """Delegate to the runtime implementation."""
-        return _refresh_pack_state(self)
+        return _refresh_pack_state(cast(_app.CeluneUI, self))
 
     def _refresh_status(self) -> None:
         """Delegate to the runtime implementation."""
-        return _refresh_status(self)
+        return _refresh_status(cast(_app.CeluneUI, self))
 
     def _refresh_theme_text(self) -> None:
         """Delegate to the runtime implementation."""
-        return _refresh_theme_text(self)
+        return _refresh_theme_text(cast(_app.CeluneUI, self))
 
     def _remove_low_level_stderr_capture(self) -> None:
         """Delegate to the runtime implementation."""
-        return _remove_low_level_stderr_capture(self)
+        return _remove_low_level_stderr_capture(cast(_app.CeluneUI, self))
 
     def _remove_runtime_log_redirects(self) -> None:
         """Delegate to the runtime implementation."""
-        return _remove_runtime_log_redirects(self)
+        return _remove_runtime_log_redirects(cast(_app.CeluneUI, self))
 
     def _render_status_text(self) -> str:
         """Delegate to the runtime implementation."""
-        return _render_status_text(self)
+        return _render_status_text(cast(_app.CeluneUI, self))
 
     def _restore_dunder_stdio(self) -> None:
         """Delegate to the runtime implementation."""
-        return _restore_dunder_stdio(self)
+        return _restore_dunder_stdio(cast(_app.CeluneUI, self))
 
     def _restore_progress_bar(self, *, force: bool = False) -> None:
         """Delegate to the runtime implementation."""
-        return _restore_progress_bar(self, force=force)
+        return _restore_progress_bar(cast(_app.CeluneUI, self), force=force)
 
     def _reveal_main_ui(
         self,
         on_complete: Optional[Callable[[], None]] = None,
     ) -> None:
         """Delegate to the runtime implementation."""
-        return _reveal_main_ui(self, on_complete=on_complete)
+        return _reveal_main_ui(cast(_app.CeluneUI, self), on_complete=on_complete)
 
     def _run_on_ui_thread(self, callback: Callable[[], None]) -> None:
         """Delegate to the runtime implementation."""
-        return _run_on_ui_thread(self, callback)
+        return _run_on_ui_thread(cast(_app.CeluneUI, self), callback)
 
     def _runtime_theme_name(self) -> str:
         """Delegate to the runtime implementation."""
-        return _runtime_theme_name(self)
+        return _runtime_theme_name(cast(_app.CeluneUI, self))
 
     def _schedule_sleep_timer(self) -> None:
         """Delegate to the runtime implementation."""
-        return _schedule_sleep_timer(self)
+        return _schedule_sleep_timer(cast(_app.CeluneUI, self))
 
     def _set_progress_row_display(self, visible: bool) -> None:
         """Delegate to the runtime implementation."""
-        return _set_progress_row_display(self, visible)
+        return _set_progress_row_display(cast(_app.CeluneUI, self), visible)
 
     def _set_terminal_status(self, state: str, action: str) -> None:
         """Delegate to the runtime implementation."""
-        return _set_terminal_status(self, state, action)
+        return _set_terminal_status(cast(_app.CeluneUI, self), state, action)
 
     def _severity_color(self, severity: str = "info") -> str:
         """Delegate to the runtime implementation."""
-        return _severity_color(self, severity)
+        return _severity_color(cast(_app.CeluneUI, self), severity)
 
     def _show_loading_error(
         self,
@@ -2371,7 +2379,7 @@ class RuntimeHooks:
     ) -> None:
         """Delegate to the runtime implementation."""
         return _show_loading_error(
-            self,
+            cast(_app.CeluneUI, self),
             message,
             status_message=status_message,
             footer_message=footer_message,
@@ -2380,11 +2388,11 @@ class RuntimeHooks:
 
     def _show_loading_screen(self) -> None:
         """Delegate to the runtime implementation."""
-        return _show_loading_screen(self)
+        return _show_loading_screen(cast(_app.CeluneUI, self))
 
     def _start_deferred_runtime(self) -> None:
         """Delegate to the runtime implementation."""
-        return _start_deferred_runtime(self)
+        return _start_deferred_runtime(cast(_app.CeluneUI, self))
 
     @staticmethod
     def _startup_terminal_status_for(message: str) -> Optional[tuple[str, str]]:
@@ -2393,27 +2401,27 @@ class RuntimeHooks:
 
     def _status_view_width(self) -> int:
         """Delegate to the runtime implementation."""
-        return _status_view_width(self)
+        return _status_view_width(cast(_app.CeluneUI, self))
 
     def _terminal_status_for(self, msg: str, severity: str) -> tuple[str, str]:
         """Delegate to the runtime implementation."""
-        return _terminal_status_for(self, msg, severity)
+        return _terminal_status_for(cast(_app.CeluneUI, self), msg, severity)
 
     def _unbind_agent_events(self) -> None:
         """Delegate to the runtime implementation."""
-        return _unbind_agent_events(self)
+        return _unbind_agent_events(cast(_app.CeluneUI, self))
 
     def _update_loading_log(self, message: str) -> None:
         """Delegate to the runtime implementation."""
-        return _update_loading_log(self, message)
+        return _update_loading_log(cast(_app.CeluneUI, self), message)
 
     def _update_status_label(self) -> None:
         """Delegate to the runtime implementation."""
-        return _update_status_label(self)
+        return _update_status_label(cast(_app.CeluneUI, self))
 
     def _write_terminal_escape(self, escape: str) -> None:
         """Delegate to the runtime implementation."""
-        return _write_terminal_escape(self, escape)
+        return _write_terminal_escape(cast(_app.CeluneUI, self), escape)
 
     def _write_terminal_title(
         self,
@@ -2424,7 +2432,7 @@ class RuntimeHooks:
     ) -> None:
         """Delegate to the runtime implementation."""
         return _write_terminal_title(
-            self,
+            cast(_app.CeluneUI, self),
             status,
             program_state=program_state,
             message=message,
@@ -2432,11 +2440,11 @@ class RuntimeHooks:
 
     def advance_resources(self) -> None:
         """Delegate to the runtime implementation."""
-        return advance_resources(self)
+        return advance_resources(cast(_app.CeluneUI, self))
 
     def attach_celune(self, celune: _app.Celune) -> None:
         """Delegate to the runtime implementation."""
-        return attach_celune(self, celune)
+        return attach_celune(cast(_app.CeluneUI, self), celune)
 
     @staticmethod
     def compose() -> _app.ComposeResult:
@@ -2445,19 +2453,19 @@ class RuntimeHooks:
 
     def on_mount(self) -> None:
         """Delegate to the runtime implementation."""
-        return on_mount(self)
+        return on_mount(cast(_app.CeluneUI, self))
 
     def on_resize(self, _event: _app.events.Resize) -> None:
         """Delegate to the runtime implementation."""
-        return on_resize(self, _event)
+        return on_resize(cast(_app.CeluneUI, self), _event)
 
     def prepare_theme(self) -> None:
         """Delegate to the runtime implementation."""
-        return prepare_theme(self)
+        return prepare_theme(cast(_app.CeluneUI, self))
 
     def receive_startup_diagnostic(self, message: str) -> None:
         """Delegate to the runtime implementation."""
-        return receive_startup_diagnostic(self, message)
+        return receive_startup_diagnostic(cast(_app.CeluneUI, self), message)
 
     def run(
         self,
@@ -2472,7 +2480,7 @@ class RuntimeHooks:
     ) -> Optional[_app.ReturnType]:
         """Delegate to the runtime implementation."""
         return run(
-            self,
+            cast(_app.CeluneUI, self),
             headless=headless,
             inline=inline,
             inline_no_clear=inline_no_clear,
@@ -2486,12 +2494,12 @@ class RuntimeHooks:
         self, progress: Optional[float], total: Optional[float] = None
     ) -> None:
         """Delegate to the runtime implementation."""
-        return safe_progress(self, progress, total)
+        return safe_progress(cast(_app.CeluneUI, self), progress, total)
 
     def start_background_init(self) -> None:
         """Delegate to the runtime implementation."""
-        return start_background_init(self)
+        return start_background_init(cast(_app.CeluneUI, self))
 
     def update_resources(self) -> None:
         """Delegate to the runtime implementation."""
-        return update_resources(self)
+        return update_resources(cast(_app.CeluneUI, self))

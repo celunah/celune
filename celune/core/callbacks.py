@@ -3,12 +3,15 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from ..typing.aliases import LogLevel
 
+if TYPE_CHECKING:
+    from ..celune import Celune
 
-def status(self, msg: str, severity: str = "info") -> None:
+
+def status(self: Celune, msg: str, severity: str = "info") -> None:
     """Update Celune's status display.
 
     Args:
@@ -19,7 +22,7 @@ def status(self, msg: str, severity: str = "info") -> None:
 
 
 def log(
-    self,
+    self: Celune,
     msg: str,
     severity: str = "info",
     *,
@@ -47,7 +50,7 @@ def log(
 
 
 def toast(
-    self,
+    self: Celune,
     msg: str,
     severity: str = "info",
     *,
@@ -58,7 +61,7 @@ def toast(
 
 
 def _buffer_startup_log(
-    self,
+    self: Celune,
     msg: str,
     severity: str = "info",
     *,
@@ -75,7 +78,7 @@ def _buffer_startup_log(
 
 
 def _emit_runtime_banner_line(
-    self,
+    self: Celune,
     msg: str,
     severity: str = "info",
 ) -> None:
@@ -84,7 +87,7 @@ def _emit_runtime_banner_line(
 
 
 def _deliver_startup_log(
-    self,
+    self: Celune,
     msg: str,
     severity: str,
     loglevel: LogLevel,
@@ -98,7 +101,7 @@ def _deliver_startup_log(
         self._startup_log_sink(msg, severity)
 
 
-def _flush_startup_logs(self) -> None:
+def _flush_startup_logs(self: Celune) -> None:
     """Flush buffered constructor diagnostics after the runtime banner."""
     buffered_logs = self._startup_log_buffer
     self._startup_log_buffer = []
@@ -106,7 +109,7 @@ def _flush_startup_logs(self) -> None:
         _deliver_startup_log(self, msg, severity, loglevel)
 
 
-def log_dev(self, msg: str, severity: str = "info") -> None:
+def log_dev(self: Celune, msg: str, severity: str = "info") -> None:
     """Log a legacy developer message at verbose level.
 
     Args:

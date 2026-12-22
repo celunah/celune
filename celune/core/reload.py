@@ -80,8 +80,8 @@ if TYPE_CHECKING:
 class ReloadSnapshot:
     """Rollback state captured before a backend or CEVOICE hot reload."""
 
-    backend: CeluneBackend
-    restorable_backend_spec: Union[str, type[CeluneBackend]]
+    backend: Optional[CeluneBackend]
+    restorable_backend_spec: Optional[Union[str, type[CeluneBackend]]]
     backend_spec: Optional[Union[str, type[CeluneBackend]]]
     backend_kwargs: dict[str, JSONSerializable]
     vc_backend: Optional[CeluneVCBackend]
@@ -197,7 +197,7 @@ def validate_backend_against_preset(
 
 
 def resolve_tts_backend(
-    self,
+    self: Celune,
     backend_spec: TTSBackendSpec,
     **backend_kwargs,
 ) -> CeluneBackend:
@@ -247,7 +247,7 @@ def resolve_tts_backend(
 
 
 def resolve_vc_backend(
-    self,
+    self: Celune,
     backend_spec: VCBackendSpec,
     log: Optional[MessageCallback] = None,
     startup_progress_callback: Optional[Callable[[str], None]] = None,
@@ -263,7 +263,7 @@ def resolve_vc_backend(
     return backend
 
 
-def recreate_tts_backend(self) -> bool:
+def recreate_tts_backend(self: Celune) -> bool:
     """Rebuild the TTS backend from its original constructor recipe."""
     if self._backend_spec is None:
         return False
@@ -286,7 +286,7 @@ def recreate_tts_backend(self) -> bool:
     return True
 
 
-def recreate_right_backend(self) -> bool:
+def recreate_right_backend(self: Celune) -> bool:
     """Rebuild the singing backend from its stored constructor recipe."""
     if self._right_backend_spec is None:
         return False
@@ -319,7 +319,7 @@ def recreate_right_backend(self) -> bool:
     return True
 
 
-def recreate_vc_backend(self) -> bool:
+def recreate_vc_backend(self: Celune) -> bool:
     """Rebuild the VC backend from its original constructor recipe."""
     if self._vc_backend_spec is None:
         return False
@@ -342,7 +342,7 @@ def recreate_vc_backend(self) -> bool:
 
 
 def restorable_vc_backend_spec(
-    self,
+    self: Celune,
 ) -> Optional[Union[str, type[CeluneVCBackend]]]:
     """Return a VC backend recipe that does not pin the active instance."""
     if self.vc_backend is None:
@@ -353,8 +353,8 @@ def restorable_vc_backend_spec(
 
 
 def restorable_active_backend_spec(
-    self,
-) -> Union[type[Union[CeluneBackend, CeluneVCBackend]], str]:
+    self: Celune,
+) -> Optional[Union[type[Union[CeluneBackend, CeluneVCBackend]], str]]:
     """Return a restorable recipe for the active TTS or VC backend."""
     if lifecycle.is_voice_conversion_mode(self) and self.vc_backend is not None:
         restorable_vc_backend = restorable_vc_backend_spec(self)
@@ -364,7 +364,7 @@ def restorable_active_backend_spec(
 
 
 def emit_character_event_transition(
-    self,
+    self: Celune,
     old_character: Optional[str],
     old_bundle_path: Optional[str],
     new_character: Optional[str],
@@ -410,7 +410,7 @@ def emit_character_event_transition(
 
 
 def _backend_reload_kwargs(
-    self,
+    self: Celune,
     backend_spec: Union[str, CeluneBackend, type[CeluneBackend]],
 ) -> dict[str, JSONSerializable]:
     """Return constructor kwargs needed to instantiate one backend specification."""
@@ -450,7 +450,7 @@ def _backend_reload_kwargs(
     return backend_kwargs
 
 
-def _capture_reload_snapshot(self) -> ReloadSnapshot:
+def _capture_reload_snapshot(self: Celune) -> ReloadSnapshot:
     """Capture the current backend runtime state for rollback."""
     return ReloadSnapshot(
         backend=self.backend,
@@ -475,7 +475,7 @@ def _capture_reload_snapshot(self) -> ReloadSnapshot:
     )
 
 
-def _release_reload_snapshot(self, snapshot: ReloadSnapshot) -> None:
+def _release_reload_snapshot(self: Celune, snapshot: ReloadSnapshot) -> None:
     """Drop snapshot references after a successful hot reload."""
     snapshot.model = None
     snapshot.backend = self.backend
@@ -483,16 +483,20 @@ def _release_reload_snapshot(self, snapshot: ReloadSnapshot) -> None:
     snapshot.current_character_persona = None
 
 
-def _restorable_backend_spec(self) -> Union[str, type[CeluneBackend]]:
+def _restorable_backend_spec(
+    self: Celune,
+) -> Optional[Union[str, type[CeluneBackend]]]:
     """Return a backend specification that does not pin the current instance."""
     if self._backend_spec is not None:
         return self._backend_spec
-    return type(self.backend)
+    backend = self.backend
+    return type(backend) if backend is not None else None
 
 
-def _restore_reload_snapshot(self, snapshot: ReloadSnapshot) -> None:
+def _restore_reload_snapshot(self: Celune, snapshot: ReloadSnapshot) -> None:
     """Restore backend runtime state after a failed hot reload."""
-    self.backend = snapshot.backend
+    backend = snapshot.backend
+    self.backend = backend
     self._backend_spec = snapshot.backend_spec
     self._backend_kwargs = dict(snapshot.backend_kwargs)
     self.vc_backend = snapshot.vc_backend
@@ -500,8 +504,11 @@ def _restore_reload_snapshot(self, snapshot: ReloadSnapshot) -> None:
     self.voice_conversion_backend = snapshot.voice_conversion_backend
     self.tts_backend = snapshot.tts_backend
     self.input_mode = snapshot.input_mode
-    self.model = cast(Optional[PreTrainedModel], snapshot.model)
-    self.backend.model = snapshot.model
+    if backend is None:
+        self.model = None
+    else:
+        self.model = cast(Optional[PreTrainedModel], snapshot.model)
+        backend.model = snapshot.model
     self.model_name = snapshot.model_name
     self.voices = snapshot.voices
     self.current_voice = snapshot.current_voice
@@ -518,12 +525,16 @@ def _restore_reload_snapshot(self, snapshot: ReloadSnapshot) -> None:
         self.backend_pipe.clear("left")
 
 
-def _rebuild_reload_snapshot_runtime(self, snapshot: ReloadSnapshot) -> None:
+def _rebuild_reload_snapshot_runtime(self: Celune, snapshot: ReloadSnapshot) -> None:
     """Recreate the previous backend runtime from a rollback snapshot."""
-    close_backend(snapshot.backend)
+    backend_spec = snapshot.restorable_backend_spec
+    if backend_spec is None:
+        raise BackendError("the previous TTS backend has no restorable recipe")
+    if snapshot.backend is not None:
+        close_backend(snapshot.backend)
     restored_backend = resolve_tts_backend(
         self,
-        snapshot.restorable_backend_spec,
+        backend_spec,
         log=self.log_callback,
         fatal=None,
         **snapshot.backend_kwargs,
@@ -545,7 +556,7 @@ def _rebuild_reload_snapshot_runtime(self, snapshot: ReloadSnapshot) -> None:
     snapshot.model_name = restored_model_name
 
 
-def _rebuild_reload_snapshot_vc_runtime(self, snapshot: ReloadSnapshot) -> None:
+def _rebuild_reload_snapshot_vc_runtime(self: Celune, snapshot: ReloadSnapshot) -> None:
     """Recreate the previous VC backend runtime from a rollback snapshot."""
     if snapshot.restorable_vc_backend_spec is None:
         return
@@ -646,7 +657,7 @@ def _load_backend_voice_runtime(
 
 
 def reload_backend(
-    self,
+    self: Celune,
     backend_spec: CoreBackendSpec,
     preferred_voice: Optional[str] = None,
     failure_message: Optional[str] = None,
@@ -684,7 +695,7 @@ def reload_backend(
 
 
 def _hot_reload_backend_impl(
-    self,
+    self: Celune,
     backend_spec: CoreBackendSpec,
     preferred_voice: Optional[str] = None,
     failure_message: Optional[str] = None,
@@ -747,7 +758,10 @@ def _hot_reload_backend_impl(
                 candidate_backend.validate_refs()
             if previous_vc_backend is not None:
                 dispose_backend(previous_vc_backend)
-            if previous_backend is not candidate_backend:
+            if (
+                previous_backend is not None
+                and previous_backend is not candidate_backend
+            ):
                 dispose_backend(previous_backend)
             candidate_backend.preload_models()
 
@@ -913,7 +927,9 @@ def _hot_reload_backend_impl(
                     ):
                         _rebuild_reload_snapshot_vc_runtime(self, snapshot)
                     _restore_reload_snapshot(self, snapshot)
-                elif snapshot.backend.model is None and snapshot.loaded:
+                elif snapshot.loaded and (
+                    snapshot.backend is None or snapshot.backend.model is None
+                ):
                     _rebuild_reload_snapshot_runtime(self, snapshot)
                     _restore_reload_snapshot(self, snapshot)
                 else:
@@ -930,7 +946,8 @@ def _hot_reload_backend_impl(
                 )
                 _restore_reload_snapshot(self, snapshot)
                 self.model = None
-                self.backend.model = None
+                if self.backend is not None:
+                    self.backend.model = None
                 if self.input_mode == "voice_conversion":
                     self.vc_backend = None
                     self._vc_backend_spec = None
@@ -964,7 +981,7 @@ def _hot_reload_backend_impl(
 
 
 def _track_reload_backend(
-    self,
+    self: Celune,
     backend: Union[CeluneBackend, CeluneVCBackend],
 ) -> bool:
     """Publish a reload candidate to shut down before it performs work."""
@@ -976,7 +993,7 @@ def _track_reload_backend(
 
 
 def _clear_reload_backend(
-    self,
+    self: Celune,
     backend: Optional[Union[CeluneBackend, CeluneVCBackend]],
 ) -> None:
     """Drop one reload candidate without clearing a newer candidate."""
@@ -988,7 +1005,7 @@ def _clear_reload_backend(
 
 
 def reload_cevoice(
-    self,
+    self: Celune,
     bundle: Optional[Union[str, Path]],
     preferred_voice: Optional[str] = None,
 ) -> bool:
@@ -1011,7 +1028,7 @@ def reload_cevoice(
 
 
 def _cevoice_voice_backends(
-    self,
+    self: Celune,
 ) -> tuple[Optional[CeluneBackend], Optional[CeluneBackend]]:
     """Return committed TTS and singing backends that consume the voice pack."""
     left_slot = self.backend_pipe.left
@@ -1030,7 +1047,7 @@ def _cevoice_voice_backends(
 
 
 def _capture_cevoice_reload_snapshot(
-    self,
+    self: Celune,
     backend: Optional[CeluneBackend],
 ) -> CEVoiceReloadSnapshot:
     """Capture voice-pack state without requiring a left speech runtime."""
@@ -1051,7 +1068,7 @@ def _capture_cevoice_reload_snapshot(
 
 
 def _restore_cevoice_reload_snapshot(
-    self,
+    self: Celune,
     snapshot: CEVoiceReloadSnapshot,
 ) -> None:
     """Restore voice-pack and speech model state after a rejected switch."""
@@ -1071,7 +1088,7 @@ def _restore_cevoice_reload_snapshot(
 
 
 def _hot_reload_cevoice_impl(
-    self,
+    self: Celune,
     bundle: Optional[Union[str, Path]],
     preferred_voice: Optional[str] = None,
 ) -> bool:
@@ -1211,7 +1228,7 @@ def _hot_reload_cevoice_impl(
         self.change_voice_lock_state_callback(locked=len(self.voices) < 2)
 
 
-def _release_unstarted_reload(self) -> None:
+def _release_unstarted_reload(self: Celune) -> None:
     """Restore readiness after a reload could not acquire model ownership."""
     self._reload_pending = False
     self._model_ready.set()
@@ -1220,7 +1237,7 @@ def _release_unstarted_reload(self) -> None:
     self.change_voice_lock_state_callback(locked=len(self.voices) < 2)
 
 
-def raise_warmup_error(self, message: str) -> None:
+def raise_warmup_error(self: Celune, message: str) -> None:
     """Raise a Celune warmup error while preserving any original cause."""
     if self._last_warmup_error is not None:
         raise WarmupError(message) from self._last_warmup_error
@@ -1229,7 +1246,7 @@ def raise_warmup_error(self, message: str) -> None:
 
 @contextlib.contextmanager
 def with_backend(
-    self,
+    self: Celune,
     backend_spec: CoreBackendSpec,
     timeout: float = 30.0,
 ) -> Generator[Celune, None, None]:
@@ -1246,6 +1263,8 @@ def with_backend(
         BackendError: Celune could not switch to or restore the requested backend.
     """
     restore_backend = restorable_active_backend_spec(self)
+    if restore_backend is None:
+        raise BackendError("no active backend is available to restore")
     restore_voice = self.current_voice
     if not self.wait_until_idle(timeout=timeout):
         raise BackendError("timed out switching backend")
@@ -1262,7 +1281,7 @@ def with_backend(
 
 @contextlib.contextmanager
 def with_cevoice(
-    self,
+    self: Celune,
     bundle: Optional[Union[str, Path]],
     timeout: float = 30.0,
 ) -> Generator[Celune, None, None]:
@@ -1299,7 +1318,7 @@ def with_cevoice(
 
 
 def wait_until_idle(
-    self,
+    self: Celune,
     timeout: float = 30.0,
     *,
     wait_for_speech: Optional[bool] = None,

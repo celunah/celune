@@ -1228,7 +1228,7 @@ class AgentTask:
 class AgentResponseCallback(Protocol):
     """Callback receiving each agent response or tool-call step."""
 
-    def __call__(self, output: AgentOutput) -> None:
+    def __call__(self, output: AgentOutput, /) -> None:
         """Receive one agent output step."""
         raise NotImplementedError("protocol not defined")
 

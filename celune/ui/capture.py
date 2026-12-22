@@ -8,7 +8,7 @@ import threading
 import contextlib
 import queue as queue_module
 from collections.abc import Callable
-from typing import Union, Optional
+from typing import Union, Optional, cast
 
 from textual.color import Color
 
@@ -86,7 +86,7 @@ def _discard_unused(value: object) -> None:
     discard(value)
 
 
-def _reset_playback_widgets(self) -> None:
+def _reset_playback_widgets(self: _app.CeluneUI) -> None:
     """Clear transient caption state and restore the normal playback bar."""
     self._clear_caption_timers()
     self._caption_transition_token += 1
@@ -103,7 +103,7 @@ def _reset_playback_widgets(self) -> None:
 
 
 def safe_caption_progress(
-    self,
+    self: _app.CeluneUI,
     progress: Optional[float],
     total: Optional[float] = None,
     visible_words: Optional[int] = None,
@@ -154,7 +154,7 @@ def safe_caption_progress(
 
 
 def _animate_opacity(
-    self,
+    self: _app.CeluneUI,
     widget: _app.Widget,
     opacity: float,
     on_complete: Optional[Callable[[], None]] = None,
@@ -195,14 +195,14 @@ def _animate_opacity(
     animate_frame(0)
 
 
-def _clear_caption_timers(self) -> None:
+def _clear_caption_timers(self: _app.CeluneUI) -> None:
     """Stop pending caption fade timers before starting a new transition."""
     for timer in self._caption_timers:
         timer.stop()
     self._caption_timers.clear()
 
 
-def _clear_caption_state(self) -> None:
+def _clear_caption_state(self: _app.CeluneUI) -> None:
     """Clear caption content and its progress bookkeeping."""
     self._caption_text = ""
     self._caption_words = ()
@@ -213,7 +213,7 @@ def _clear_caption_state(self) -> None:
     self._caption_segmented_progress = False
 
 
-def _show_caption_widgets(self) -> None:
+def _show_caption_widgets(self: _app.CeluneUI) -> None:
     """Fade the caption in while fading the playback bar out."""
     if self.caption is None or self.progress_bar is None:
         return
@@ -242,7 +242,7 @@ def _show_caption_widgets(self) -> None:
     )
 
 
-def _hide_caption_widgets(self) -> None:
+def _hide_caption_widgets(self: _app.CeluneUI) -> None:
     """Fade the completed caption away and restore the playback bar."""
     if self.cur_state == "exiting":
         return
@@ -299,7 +299,7 @@ def _hide_caption_widgets(self) -> None:
     )
 
 
-def tts_caption(self, caption: Optional[str]) -> None:
+def tts_caption(self: _app.CeluneUI, caption: Optional[str]) -> None:
     """Show a caption or clear it when playback finishes."""
     if self.cur_state == "exiting" or getattr(self.celune, "test_finished", False):
         return
@@ -379,7 +379,7 @@ def _with_darkened_brightness(color: Color) -> Color:
     return with_brightness(color, target_brightness)
 
 
-def pulse_border(self, target: Union[str, _app.Widget]) -> None:
+def pulse_border(self: _app.CeluneUI, target: Union[str, _app.Widget]) -> None:
     """Softly pulse a widget border darker and back.
 
     Args:
@@ -482,7 +482,7 @@ def pulse_border(self, target: Union[str, _app.Widget]) -> None:
 
 
 def change_voice_lock_state(
-    self,
+    self: _app.CeluneUI,
     locked: bool,
     *,
     can_open_menu: Optional[bool] = None,
@@ -520,7 +520,7 @@ def change_voice_lock_state(
     self._run_on_ui_thread(update)
 
 
-def _refresh_persona_availability(self) -> None:
+def _refresh_persona_availability(self: _app.CeluneUI) -> None:
     """Refresh Persona availability in the background for placeholder text."""
     if self._persona_probe_running:
         return
@@ -549,7 +549,7 @@ def _refresh_persona_availability(self) -> None:
     threading.Thread(target=probe, daemon=True).start()
 
 
-def change_input_state(self, locked: bool) -> None:
+def change_input_state(self: _app.CeluneUI, locked: bool) -> None:
     """Lock or unlock Celune's UI layer.
 
     Args:
@@ -608,7 +608,7 @@ def change_input_state(self, locked: bool) -> None:
         self._refresh_persona_availability()
 
 
-def safe_status(self, msg: str, severity: str = "info") -> None:
+def safe_status(self: _app.CeluneUI, msg: str, severity: str = "info") -> None:
     """Update current status.
 
     Args:
@@ -659,7 +659,7 @@ def safe_status(self, msg: str, severity: str = "info") -> None:
 
 
 def safe_log(
-    self,
+    self: _app.CeluneUI,
     msg: str,
     severity: str = "info",
     *,
@@ -724,7 +724,7 @@ def safe_log(
         self.post_message(_app.UILogMessage(msg, severity))
 
 
-def on_uilog_message(self, message: _app.UILogMessage) -> None:
+def on_uilog_message(self: _app.CeluneUI, message: _app.UILogMessage) -> None:
     """Reconcile background log history on Textual's application thread.
 
     Args:
@@ -734,7 +734,7 @@ def on_uilog_message(self, message: _app.UILogMessage) -> None:
     self._refresh_logs()
 
 
-def safe_log_dev(self, msg: str, severity: str = "info") -> None:
+def safe_log_dev(self: _app.CeluneUI, msg: str, severity: str = "info") -> None:
     """Log a message.
 
     Args:
@@ -744,20 +744,20 @@ def safe_log_dev(self, msg: str, severity: str = "info") -> None:
     self.safe_log(msg, severity, loglevel="verbose")
 
 
-def is_voice_conversion_mode(self) -> bool:
+def is_voice_conversion_mode(self: _app.CeluneUI) -> bool:
     """Return whether the attached Celune instance is running in VC mode."""
     return bool(
         self.celune is not None and getattr(self.celune, "vc_backend", None) is not None
     )
 
 
-def _set_vc_controls_visibility(self, visible: bool) -> None:
+def _set_vc_controls_visibility(self: _app.CeluneUI, visible: bool) -> None:
     """Show or hide the VC-only controls in the bottom input row."""
     if self.vc_mode_button is not None:
         self.vc_mode_button.display = visible
 
 
-def refresh_vc_controls(self) -> None:
+def refresh_vc_controls(self: _app.CeluneUI) -> None:
     """Refresh VC control labels and enabled state from the current engine state."""
     if self.vc_mode_button is None or self.celune is None:
         return
@@ -779,7 +779,9 @@ def refresh_vc_controls(self) -> None:
     self.vc_mode_button.actions = _app.ButtonActions(press=controls_available)
 
 
-def set_vc_f0_condition(self, enabled: bool, announce: bool = True) -> None:
+def set_vc_f0_condition(
+    self: _app.CeluneUI, enabled: bool, announce: bool = True
+) -> None:
     """Update the active VC talk-vs-sing mode in the UI and backend state.
 
     Args:
@@ -807,7 +809,7 @@ def set_vc_f0_condition(self, enabled: bool, announce: bool = True) -> None:
         )
 
 
-def persona_recording_active(self) -> bool:
+def persona_recording_active(self: _app.CeluneUI) -> bool:
     """Return whether Celune owns an active Persona microphone stream."""
     return bool(
         self.celune is not None
@@ -816,7 +818,7 @@ def persona_recording_active(self) -> bool:
 
 
 def _acquire_recording_component_lease(
-    self,
+    self: _app.CeluneUI,
     operation_id: str,
     components: tuple[_app.ComponentLockName, ...],
 ) -> tuple[bool, Optional[_app.ComponentLockLease]]:
@@ -846,7 +848,9 @@ def _acquire_recording_component_lease(
     return False, None
 
 
-def _set_persona_recording_text(self, transcript: str, prefix: str = "") -> None:
+def _set_persona_recording_text(
+    self: _app.CeluneUI, transcript: str, prefix: str = ""
+) -> None:
     """Display one engine-provided transcript in the main input box."""
     text = f"{prefix} {transcript}".strip() if prefix else transcript.strip()
 
@@ -863,7 +867,7 @@ def _set_persona_recording_text(self, transcript: str, prefix: str = "") -> None
 
 
 def _complete_persona_transcription(
-    self,
+    self: _app.CeluneUI,
     transcript: str,
     prefix: str,
     error: Optional[Exception] = None,
@@ -904,7 +908,7 @@ def _complete_persona_transcription(
     self.update_resources()
 
 
-def _request_persona_recording_stop(self) -> bool:
+def _request_persona_recording_stop(self: _app.CeluneUI) -> bool:
     """Queue the engine-owned recording for final transcription."""
     if self.celune is None or not self.celune.stop_persona_recording():
         return False
@@ -912,7 +916,7 @@ def _request_persona_recording_stop(self) -> bool:
     return True
 
 
-def _start_persona_recording(self) -> bool:
+def _start_persona_recording(self: _app.CeluneUI) -> bool:
     """Start engine-owned push-to-talk capture for the active Persona."""
     if (
         self.celune is None
@@ -1004,20 +1008,20 @@ def _start_persona_recording(self) -> bool:
     return True
 
 
-def toggle_persona_recording(self) -> bool:
+def toggle_persona_recording(self: _app.CeluneUI) -> bool:
     """Toggle the engine-owned Persona input recorder."""
     if self.persona_recording_active():
         return self._request_persona_recording_stop()
     return self._start_persona_recording()
 
 
-def _shutdown_persona_recording(self) -> None:
+def _shutdown_persona_recording(self: _app.CeluneUI) -> None:
     """Cancel engine-owned Persona capture during UI shutdown."""
     if self.celune is not None:
         self.celune.cancel_persona_recording()
 
 
-def vc_recording_active(self) -> bool:
+def vc_recording_active(self: _app.CeluneUI) -> bool:
     """Return whether live VC recording is active in the TUI."""
     return self._vc_recording_stream is not None
 
@@ -1046,7 +1050,7 @@ def _vc_feedback_min_capture_frames(sample_rate: int) -> int:
     return max(1, int(sample_rate * _app.VC_FEEDBACK_MIN_CAPTURE_SECONDS))
 
 
-def _request_vc_recording_feedback_stop(self) -> None:
+def _request_vc_recording_feedback_stop(self: _app.CeluneUI) -> None:
     """Request a feedback-triggered recording stop on a dedicated thread."""
     stop_thread = threading.Thread(
         target=self._stop_vc_recording_for_feedback,
@@ -1056,7 +1060,7 @@ def _request_vc_recording_feedback_stop(self) -> None:
     stop_thread.start()
 
 
-def _flush_vc_recording_buffer_locked(self) -> Optional[_app.AudioChunk]:
+def _flush_vc_recording_buffer_locked(self: _app.CeluneUI) -> Optional[_app.AudioChunk]:
     """Return and clear the buffered microphone chunk accumulator."""
     if not self._vc_recording_chunks:
         return None
@@ -1067,7 +1071,7 @@ def _flush_vc_recording_buffer_locked(self) -> Optional[_app.AudioChunk]:
 
 
 def _flush_vc_recording_chunk_locked(
-    self,
+    self: _app.CeluneUI,
     keep_tail_frames: int = 0,
 ) -> Optional[_app.AudioChunk]:
     """Return one buffered VC chunk while optionally retaining a tail overlap."""
@@ -1108,7 +1112,7 @@ def _vc_live_chunk_overlap_frames(sample_rate: int) -> int:
 
 
 def _append_vc_preroll_audio_locked(
-    self,
+    self: _app.CeluneUI,
     audio: _app.npt.NDArray[_app.np.float32],
     max_frames: int,
 ) -> None:
@@ -1135,7 +1139,7 @@ def _append_vc_preroll_audio_locked(
         break
 
 
-def _prepend_vc_preroll_locked(self) -> None:
+def _prepend_vc_preroll_locked(self: _app.CeluneUI) -> None:
     """Move retained pre-speech audio into the active VC speech buffer."""
     if not self._vc_recording_preroll_chunks:
         return
@@ -1148,7 +1152,7 @@ def _prepend_vc_preroll_locked(self) -> None:
     self._vc_recording_preroll_frames = 0
 
 
-def _clear_vc_preroll_locked(self) -> None:
+def _clear_vc_preroll_locked(self: _app.CeluneUI) -> None:
     """Discard any retained pre-speech VC audio."""
     self._vc_recording_preroll_chunks = []
     self._vc_recording_preroll_frames = 0
@@ -1180,7 +1184,7 @@ def _normalize_vc_overlap_audio(
 
 
 def _crossfade_vc_overlap(
-    self,
+    self: _app.CeluneUI,
     previous_tail: _app.npt.NDArray[_app.np.float32],
     current_head: _app.npt.NDArray[_app.np.float32],
 ) -> _app.npt.NDArray[_app.np.float32]:
@@ -1249,7 +1253,7 @@ def _finish_vc_submission_queue(
         submission_queue.put_nowait(None)
 
 
-def _clear_vc_recording_state(self) -> None:
+def _clear_vc_recording_state(self: _app.CeluneUI) -> None:
     """Clear transient VC recording buffers after stop or cancel."""
     vad = self._vc_recording_vad
     component_lease = self._vc_recording_component_lease
@@ -1277,7 +1281,7 @@ def _clear_vc_recording_state(self) -> None:
 
 
 def _stop_vc_recording_stream(
-    self,
+    self: _app.CeluneUI,
 ) -> tuple[
     Optional[_app.sd.InputStream],
     Optional[_app.AudioChunk],
@@ -1329,7 +1333,7 @@ def _close_live_vad(vad: Optional[_app.LiveVoiceActivityDetector]) -> None:
             close()
 
 
-def _stop_live_vc_backend(self) -> None:
+def _stop_live_vc_backend(self: _app.CeluneUI) -> None:
     """Reset the active backend's native live conversion state."""
     celune = self.celune
     if celune is None:
@@ -1363,7 +1367,7 @@ def _join_vc_recording_threads(
             thread.join(timeout=timeout)
 
 
-def _cancel_vc_recording(self, announce: bool = True) -> bool:
+def _cancel_vc_recording(self: _app.CeluneUI, announce: bool = True) -> bool:
     """Stop VC recording without submitting audio for conversion."""
     if not self.vc_recording_active():
         return False
@@ -1390,7 +1394,7 @@ def _cancel_vc_recording(self, announce: bool = True) -> bool:
     return True
 
 
-def _stop_vc_recording_for_feedback(self) -> None:
+def _stop_vc_recording_for_feedback(self: _app.CeluneUI) -> None:
     """Stop live VC recording after detecting a sudden feedback-like RMS spike."""
     if not self.vc_recording_active():
         return
@@ -1430,10 +1434,14 @@ class CaptureHooks:
     """Expose explicit Textual hooks for the owning UI subsystem."""
 
     def _acquire_recording_component_lease(
-        self, operation_id: str, components: tuple[_app.ComponentLockName, ...]
+        self,
+        operation_id: str,
+        components: tuple[_app.ComponentLockName, ...],
     ) -> tuple[bool, Optional[_app.ComponentLockLease]]:
         """Delegate to the recording and presentation implementation."""
-        return _acquire_recording_component_lease(self, operation_id, components)
+        return _acquire_recording_component_lease(
+            cast(_app.CeluneUI, self), operation_id, components
+        )
 
     def _animate_opacity(
         self,
@@ -1444,7 +1452,9 @@ class CaptureHooks:
         duration: float = CAPTION_FADE_SECONDS,
     ) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _animate_opacity(self, widget, opacity, on_complete, token, duration)
+        return _animate_opacity(
+            cast(_app.CeluneUI, self), widget, opacity, on_complete, token, duration
+        )
 
     def _append_vc_preroll_audio_locked(
         self,
@@ -1452,27 +1462,29 @@ class CaptureHooks:
         max_frames: int,
     ) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _append_vc_preroll_audio_locked(self, audio, max_frames)
+        return _append_vc_preroll_audio_locked(
+            cast(_app.CeluneUI, self), audio, max_frames
+        )
 
     def _cancel_vc_recording(self, announce: bool = True) -> bool:
         """Delegate to the recording and presentation implementation."""
-        return _cancel_vc_recording(self, announce)
+        return _cancel_vc_recording(cast(_app.CeluneUI, self), announce)
 
     def _clear_caption_state(self) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _clear_caption_state(self)
+        return _clear_caption_state(cast(_app.CeluneUI, self))
 
     def _clear_caption_timers(self) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _clear_caption_timers(self)
+        return _clear_caption_timers(cast(_app.CeluneUI, self))
 
     def _clear_vc_preroll_locked(self) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _clear_vc_preroll_locked(self)
+        return _clear_vc_preroll_locked(cast(_app.CeluneUI, self))
 
     def _clear_vc_recording_state(self) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _clear_vc_recording_state(self)
+        return _clear_vc_recording_state(cast(_app.CeluneUI, self))
 
     @staticmethod
     def _close_live_vad(vad: Optional[_app.LiveVoiceActivityDetector]) -> None:
@@ -1488,7 +1500,7 @@ class CaptureHooks:
     ) -> None:
         """Delegate to the recording and presentation implementation."""
         return _complete_persona_transcription(
-            self, transcript, prefix, error, error_already_reported
+            cast(_app.CeluneUI, self), transcript, prefix, error, error_already_reported
         )
 
     def _crossfade_vc_overlap(
@@ -1497,7 +1509,9 @@ class CaptureHooks:
         current_head: _app.npt.NDArray[_app.np.float32],
     ) -> _app.npt.NDArray[_app.np.float32]:
         """Delegate to the recording and presentation implementation."""
-        return _crossfade_vc_overlap(self, previous_tail, current_head)
+        return _crossfade_vc_overlap(
+            cast(_app.CeluneUI, self), previous_tail, current_head
+        )
 
     @staticmethod
     def _enqueue_vc_submission_chunk(
@@ -1519,19 +1533,23 @@ class CaptureHooks:
         """Delegate to the recording and presentation implementation."""
         return _finish_vc_submission_queue(submission_queue, final_item)
 
-    def _flush_vc_recording_buffer_locked(self) -> Optional[_app.AudioChunk]:
+    def _flush_vc_recording_buffer_locked(
+        self,
+    ) -> Optional[_app.AudioChunk]:
         """Delegate to the recording and presentation implementation."""
-        return _flush_vc_recording_buffer_locked(self)
+        return _flush_vc_recording_buffer_locked(cast(_app.CeluneUI, self))
 
     def _flush_vc_recording_chunk_locked(
         self, keep_tail_frames: int = 0
     ) -> Optional[_app.AudioChunk]:
         """Delegate to the recording and presentation implementation."""
-        return _flush_vc_recording_chunk_locked(self, keep_tail_frames)
+        return _flush_vc_recording_chunk_locked(
+            cast(_app.CeluneUI, self), keep_tail_frames
+        )
 
     def _hide_caption_widgets(self) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _hide_caption_widgets(self)
+        return _hide_caption_widgets(cast(_app.CeluneUI, self))
 
     @staticmethod
     def _join_vc_recording_threads(
@@ -1551,39 +1569,41 @@ class CaptureHooks:
 
     def _prepend_vc_preroll_locked(self) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _prepend_vc_preroll_locked(self)
+        return _prepend_vc_preroll_locked(cast(_app.CeluneUI, self))
 
     def _refresh_persona_availability(self) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _refresh_persona_availability(self)
+        return _refresh_persona_availability(cast(_app.CeluneUI, self))
 
     def _request_persona_recording_stop(self) -> bool:
         """Delegate to the recording and presentation implementation."""
-        return _request_persona_recording_stop(self)
+        return _request_persona_recording_stop(cast(_app.CeluneUI, self))
 
     def _request_vc_recording_feedback_stop(self) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _request_vc_recording_feedback_stop(self)
+        return _request_vc_recording_feedback_stop(cast(_app.CeluneUI, self))
 
     def _reset_playback_widgets(self) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _reset_playback_widgets(self)
+        return _reset_playback_widgets(cast(_app.CeluneUI, self))
 
     def _set_persona_recording_text(self, transcript: str, prefix: str = "") -> None:
         """Delegate to the recording and presentation implementation."""
-        return _set_persona_recording_text(self, transcript, prefix)
+        return _set_persona_recording_text(
+            cast(_app.CeluneUI, self), transcript, prefix
+        )
 
     def _set_vc_controls_visibility(self, visible: bool) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _set_vc_controls_visibility(self, visible)
+        return _set_vc_controls_visibility(cast(_app.CeluneUI, self), visible)
 
     def _show_caption_widgets(self) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _show_caption_widgets(self)
+        return _show_caption_widgets(cast(_app.CeluneUI, self))
 
     def _shutdown_persona_recording(self) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _shutdown_persona_recording(self)
+        return _shutdown_persona_recording(cast(_app.CeluneUI, self))
 
     @staticmethod
     def _shutdown_vc_stream(stream: Optional[_app.sd.InputStream]) -> None:
@@ -1592,15 +1612,15 @@ class CaptureHooks:
 
     def _start_persona_recording(self) -> bool:
         """Delegate to the recording and presentation implementation."""
-        return _start_persona_recording(self)
+        return _start_persona_recording(cast(_app.CeluneUI, self))
 
     def _stop_live_vc_backend(self) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _stop_live_vc_backend(self)
+        return _stop_live_vc_backend(cast(_app.CeluneUI, self))
 
     def _stop_vc_recording_for_feedback(self) -> None:
         """Delegate to the recording and presentation implementation."""
-        return _stop_vc_recording_for_feedback(self)
+        return _stop_vc_recording_for_feedback(cast(_app.CeluneUI, self))
 
     def _stop_vc_recording_stream(
         self,
@@ -1615,7 +1635,7 @@ class CaptureHooks:
         Optional[threading.Thread],
     ]:
         """Delegate to the recording and presentation implementation."""
-        return _stop_vc_recording_stream(self)
+        return _stop_vc_recording_stream(cast(_app.CeluneUI, self))
 
     @staticmethod
     def _vc_feedback_min_capture_frames(sample_rate: int) -> int:
@@ -1668,33 +1688,35 @@ class CaptureHooks:
 
     def change_input_state(self, locked: bool) -> None:
         """Delegate to the recording and presentation implementation."""
-        return change_input_state(self, locked)
+        return change_input_state(cast(_app.CeluneUI, self), locked)
 
     def change_voice_lock_state(
         self, locked: bool, *, can_open_menu: Optional[bool] = None
     ) -> None:
         """Delegate to the recording and presentation implementation."""
-        return change_voice_lock_state(self, locked, can_open_menu=can_open_menu)
+        return change_voice_lock_state(
+            cast(_app.CeluneUI, self), locked, can_open_menu=can_open_menu
+        )
 
     def is_voice_conversion_mode(self) -> bool:
         """Delegate to the recording and presentation implementation."""
-        return is_voice_conversion_mode(self)
+        return is_voice_conversion_mode(cast(_app.CeluneUI, self))
 
     def on_uilog_message(self, message: _app.UILogMessage) -> None:
         """Delegate to the recording and presentation implementation."""
-        return on_uilog_message(self, message)
+        return on_uilog_message(cast(_app.CeluneUI, self), message)
 
     def persona_recording_active(self) -> bool:
         """Delegate to the recording and presentation implementation."""
-        return persona_recording_active(self)
+        return persona_recording_active(cast(_app.CeluneUI, self))
 
     def pulse_border(self, target: Union[str, _app.Widget]) -> None:
         """Delegate to the recording and presentation implementation."""
-        return pulse_border(self, target)
+        return pulse_border(cast(_app.CeluneUI, self), target)
 
     def refresh_vc_controls(self) -> None:
         """Delegate to the recording and presentation implementation."""
-        return refresh_vc_controls(self)
+        return refresh_vc_controls(cast(_app.CeluneUI, self))
 
     def safe_caption_progress(
         self,
@@ -1703,7 +1725,9 @@ class CaptureHooks:
         visible_words: Optional[int] = None,
     ) -> None:
         """Delegate to the recording and presentation implementation."""
-        return safe_caption_progress(self, progress, total, visible_words)
+        return safe_caption_progress(
+            cast(_app.CeluneUI, self), progress, total, visible_words
+        )
 
     def safe_log(
         self,
@@ -1713,28 +1737,28 @@ class CaptureHooks:
         loglevel: _app.LogLevel = "info",
     ) -> None:
         """Delegate to the recording and presentation implementation."""
-        return safe_log(self, msg, severity, loglevel=loglevel)
+        return safe_log(cast(_app.CeluneUI, self), msg, severity, loglevel=loglevel)
 
     def safe_log_dev(self, msg: str, severity: str = "info") -> None:
         """Delegate to the recording and presentation implementation."""
-        return safe_log_dev(self, msg, severity)
+        return safe_log_dev(cast(_app.CeluneUI, self), msg, severity)
 
     def safe_status(self, msg: str, severity: str = "info") -> None:
         """Delegate to the recording and presentation implementation."""
-        return safe_status(self, msg, severity)
+        return safe_status(cast(_app.CeluneUI, self), msg, severity)
 
     def set_vc_f0_condition(self, enabled: bool, announce: bool = True) -> None:
         """Delegate to the recording and presentation implementation."""
-        return set_vc_f0_condition(self, enabled, announce)
+        return set_vc_f0_condition(cast(_app.CeluneUI, self), enabled, announce)
 
     def toggle_persona_recording(self) -> bool:
         """Delegate to the recording and presentation implementation."""
-        return toggle_persona_recording(self)
+        return toggle_persona_recording(cast(_app.CeluneUI, self))
 
     def tts_caption(self, caption: Optional[str]) -> None:
         """Delegate to the recording and presentation implementation."""
-        return tts_caption(self, caption)
+        return tts_caption(cast(_app.CeluneUI, self), caption)
 
     def vc_recording_active(self) -> bool:
         """Delegate to the recording and presentation implementation."""
-        return vc_recording_active(self)
+        return vc_recording_active(cast(_app.CeluneUI, self))

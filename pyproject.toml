@@ -393,8 +393,8 @@ skip-checking-raises = true
 skip-checking-private-functions = true
 check-return-types = true
 check-yield-types = true
-# Remaining baseline entries are extracted mixin functions whose implicit ``self``
-# parameter is not recognized as a method by pydoclint.
+# Keep pydoclint's DOC101/DOC103 false positives for bound receivers in the
+# extracted mixin functions out of their public docstrings.
 baseline = ".pydoclint-baseline"
 auto-regenerate-baseline = true
 

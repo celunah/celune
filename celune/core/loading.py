@@ -8,7 +8,7 @@ import os
 import time
 import threading
 import contextlib
-from typing import Optional, cast
+from typing import TYPE_CHECKING, Optional, cast
 from functools import partial
 from collections import deque
 
@@ -56,8 +56,11 @@ from ..pipeline.playback import (
 )
 from ..dataclasses.events import ReadyEvent
 
+if TYPE_CHECKING:
+    from ..celune import Celune
 
-async def force_stop_speech_async(self) -> bool:
+
+async def force_stop_speech_async(self: Celune) -> bool:
     """Forcefully stop Celune from speaking without blocking an async caller.
 
     Returns:
@@ -66,14 +69,14 @@ async def force_stop_speech_async(self) -> bool:
     return await run_in_daemon_thread(force_stop_pipeline, self)
 
 
-async def force_stop_speech_request_async(self, request_id: str) -> bool:
+async def force_stop_speech_request_async(self: Celune, request_id: str) -> bool:
     """Stop one active speech request without affecting a later request."""
     return await run_in_daemon_thread(
         lambda: force_stop_speech_request(self, request_id)
     )
 
 
-async def enter_sleep_mode_async(self) -> bool:
+async def enter_sleep_mode_async(self: Celune) -> bool:
     """Put Celune to sleep without blocking the caller's event loop.
 
     Returns:
@@ -86,7 +89,7 @@ async def enter_sleep_mode_async(self) -> bool:
         self._async_runtime_lock.release()
 
 
-async def wake_from_sleep_async(self) -> bool:
+async def wake_from_sleep_async(self: Celune) -> bool:
     """Wake Celune without blocking the caller's event loop.
 
     Returns:
@@ -99,7 +102,9 @@ async def wake_from_sleep_async(self) -> bool:
         self._async_runtime_lock.release()
 
 
-def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -> bool:
+def load(
+    self: Celune, raise_on_error: bool = False, skip_runtime_check: bool = False
+) -> bool:
     """Load and initialize Celune.
 
     Args:
@@ -349,21 +354,22 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
     slot_failure: Optional[BaseException] = None
     failed_slot_backend = "unknown"
     left_model_loaded = False
-    if not voice_conversion_loaded and self.backend is not None:
+    left_backend = self.backend
+    if not voice_conversion_loaded and left_backend is not None:
         try:
-            self.backend.preload_models()
+            left_backend.preload_models()
             self.log(string("celune.all_voices_available"))
             active_voice = self.current_voice or self.voices[0]
             if self.backend_mode == "one_shot":
-                self.backend.model_name = self.backend.model_id_for_voice(active_voice)
-            self.model = self.backend.load_default_model()
-            self.model_name = self.backend.model_id_for_voice(active_voice)
+                left_backend.model_name = left_backend.model_id_for_voice(active_voice)
+            self.model = left_backend.load_default_model()
+            self.model_name = left_backend.model_id_for_voice(active_voice)
             left_model_loaded = True
         except (ModelConsentRequired, PermissionError):
             raise
         except Exception as error:
             slot_failure = error
-            failed_slot_backend = self.backend.name
+            failed_slot_backend = left_backend.name
             _discard_failed_tts_slot(self, error)
 
     right_model_loaded = False
@@ -384,21 +390,21 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
             failed_slot_backend = self.right_backend.name
             _discard_failed_singing_slot(self, error)
 
-    if left_model_loaded:
+    if left_model_loaded and left_backend is not None:
         if self.backend_mode == "one_shot" or warmup(self, fatal_on_failure=False):
             if self.backend_mode == "one_shot":
                 self.backend_pipe.assign(
                     "middle",
                     "tts",
-                    self.backend,
+                    left_backend,
                     operations=("say",),
                 )
             else:
-                self.backend_pipe.assign("left", "tts", self.backend)
-            self.backend.bind_fatal(self.fatal)
+                self.backend_pipe.assign("left", "tts", left_backend)
+            left_backend.bind_fatal(self.fatal)
         else:
             slot_failure = self._last_warmup_error or BackendError("TTS warmup failed")
-            failed_slot_backend = self.backend.name
+            failed_slot_backend = left_backend.name
             _discard_failed_tts_slot(self, slot_failure)
 
     if right_model_loaded:
@@ -502,7 +508,7 @@ def load(self, raise_on_error: bool = False, skip_runtime_check: bool = False) -
     return True
 
 
-def _play_readiness_signal_after_persona_load(self) -> None:
+def _play_readiness_signal_after_persona_load(self: Celune) -> None:
     """Play the readiness cue after background Persona initialization settles."""
     with self._model_lock:
         persona_thread = self._persona_load_thread
@@ -523,7 +529,7 @@ def _play_readiness_signal_after_persona_load(self) -> None:
     ).start()
 
 
-def _play_readiness_signal(self) -> None:
+def _play_readiness_signal(self: Celune) -> None:
     """Play the readiness cue and log a failure without blocking startup."""
     from .voice import try_play_signal
 
@@ -540,7 +546,7 @@ def _play_readiness_signal(self) -> None:
 
 
 def _report_backend_slot_failure(
-    self,
+    self: Celune,
     backend_name: str,
     error: BaseException,
 ) -> None:
@@ -553,7 +559,7 @@ def _report_backend_slot_failure(
     self.log(format_error_message(message, error, self.log_level), "warning")
 
 
-def _discard_failed_tts_slot(self, error: BaseException) -> None:
+def _discard_failed_tts_slot(self: Celune, error: BaseException) -> None:
     """Remove a failed left TTS runtime while preserving other loaded slots."""
     from .reload import dispose_backend
 
@@ -570,7 +576,7 @@ def _discard_failed_tts_slot(self, error: BaseException) -> None:
     _report_backend_slot_failure(self, backend_name, error)
 
 
-def _discard_failed_singing_slot(self, error: BaseException) -> None:
+def _discard_failed_singing_slot(self: Celune, error: BaseException) -> None:
     """Remove a failed right singing runtime while preserving other loaded slots."""
     from .reload import dispose_backend
 
@@ -584,7 +590,7 @@ def _discard_failed_singing_slot(self, error: BaseException) -> None:
     _report_backend_slot_failure(self, backend_name, error)
 
 
-def _start_configured_api(self) -> None:
+def _start_configured_api(self: Celune) -> None:
     """Start the API from config without blocking Celune startup."""
     enabled, host, port, token, requests_per_minute, access_level = (
         lifecycle.api_settings(self)
@@ -664,8 +670,15 @@ def _start_configured_api(self) -> None:
         return
 
 
-def load_normalizer(self) -> None:
+def load_normalizer(self: Celune) -> None:
     """Load the normalizer LLM."""
+    normalizer_backend = self.backend or self.right_backend
+    if normalizer_backend is None:
+        self.log(
+            "[NORMALIZER] No backend is available to load the normalizer.", "warning"
+        )
+        return
+
     load_epoch = self._normalizer_load_epoch + 1
     self._normalizer_load_epoch = load_epoch
 
@@ -678,7 +691,7 @@ def load_normalizer(self) -> None:
         try:
             loaded_tokenizer, loaded_llm = load_normalizer_components(
                 self.log,
-                self.backend,
+                normalizer_backend,
                 self.config,
                 progress_callback=None,
             )
@@ -733,7 +746,7 @@ def load_normalizer(self) -> None:
 
 
 def warmup(
-    self,
+    self: Celune,
     fatal_on_failure: bool = True,
     backend: Optional[CeluneBackend] = None,
     model: Optional[PreTrainedModel] = None,
@@ -800,7 +813,7 @@ def warmup(
 
     try:
         warmup_start = time.perf_counter()
-        run_warmup(active_model)
+        run_warmup(cast(Optional[PreTrainedModel], active_model))
         if self.exit_requested:
             return False
 
@@ -856,7 +869,7 @@ def warmup(
         return False
 
 
-def normalize(self, text: str) -> Optional[str]:
+def normalize(self: Celune, text: str) -> Optional[str]:
     """Normalize input text using CeluneNorm.
 
     Args:

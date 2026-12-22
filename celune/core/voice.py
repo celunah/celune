@@ -6,7 +6,7 @@ from __future__ import annotations
 import time
 import asyncio
 import threading
-from typing import Union, Literal, Optional
+from typing import TYPE_CHECKING, Union, Literal, Optional
 from pathlib import Path
 
 from . import reload as core_reload
@@ -40,8 +40,11 @@ from ..pipeline.playback import force_stop_speech as force_stop_pipeline
 from ..dataclasses.events import VoiceChangedEvent
 from ..extensions.manager import CeluneExtensionManager
 
+if TYPE_CHECKING:
+    from ..celune import Celune
 
-def set_voices(self, voices: tuple[str, ...]) -> None:
+
+def set_voices(self: Celune, voices: tuple[str, ...]) -> None:
     """Configure Celune's voice information.
 
     Args:
@@ -50,7 +53,7 @@ def set_voices(self, voices: tuple[str, ...]) -> None:
     self.voices = voices
 
 
-def reset_persona_conversation(self) -> None:
+def reset_persona_conversation(self: Celune) -> None:
     """Clear Persona conversation context when its character changes."""
     self.persona_history.clear()
     self.persona_session_summary = ""
@@ -62,7 +65,7 @@ def _bundle_path_string(bundle: Optional[BundleWithPath]) -> Optional[str]:
     return None if bundle is None else str(bundle.path)
 
 
-def load_voice_bundle(self, bundle: Optional[Union[str, Path]] = None) -> bool:
+def load_voice_bundle(self: Celune, bundle: Optional[Union[str, Path]] = None) -> bool:
     """Select and load a CEVOICE bundle into Celune's active voice set.
 
     Args:
@@ -152,7 +155,7 @@ def load_voice_bundle(self, bundle: Optional[Union[str, Path]] = None) -> bool:
     return bool(voices)
 
 
-def load_available_voices(self) -> bool:
+def load_available_voices(self: Celune) -> bool:
     """Load the active voice set appropriate for the selected backend.
 
     Returns:
@@ -180,7 +183,7 @@ def load_available_voices(self) -> bool:
     return bool(voices)
 
 
-def set_voice(self, name: str) -> bool:
+def set_voice(self: Celune, name: str) -> bool:
     """Extension method for changing Celune's voice.
 
     Args:
@@ -200,7 +203,7 @@ def set_voice(self, name: str) -> bool:
     return True
 
 
-def _prepare_voice_change(self, name: str) -> bool:
+def _prepare_voice_change(self: Celune, name: str) -> bool:
     """Wait for speech to drain before preparing one voice switch."""
     if self.backend is None or getattr(self.backend, "singing", False):
         message = string("celune.singing_voice_change_unavailable")
@@ -234,7 +237,7 @@ def _prepare_voice_change(self, name: str) -> bool:
     return True
 
 
-def set_voice_and_wait(self, name: str, timeout: float = 30.0) -> bool:
+def set_voice_and_wait(self: Celune, name: str, timeout: float = 30.0) -> bool:
     """Change Celune's voice and wait until the reload finishes.
 
     Args:
@@ -253,7 +256,7 @@ def set_voice_and_wait(self, name: str, timeout: float = 30.0) -> bool:
     return _voice_switch_succeeded(self, name)
 
 
-async def set_voice_async(self, name: str, timeout: float = 30.0) -> bool:
+async def set_voice_async(self: Celune, name: str, timeout: float = 30.0) -> bool:
     """Change Celune's voice without blocking the caller's event loop.
 
     Args:
@@ -292,7 +295,7 @@ async def set_voice_async(self, name: str, timeout: float = 30.0) -> bool:
     return _voice_switch_succeeded(self, name)
 
 
-def _run_voice_reload(self, name: str) -> None:
+def _run_voice_reload(self: Celune, name: str) -> None:
     """Run a voice reload and release its guard after the worker exits."""
     try:
         self.change_voice(name)
@@ -300,19 +303,19 @@ def _run_voice_reload(self, name: str) -> None:
         _clear_voice_reload_guard(self)
 
 
-def _clear_voice_reload_guard(self) -> None:
+def _clear_voice_reload_guard(self: Celune) -> None:
     """Clear the active voice reload marker."""
     with self._voice_reload_guard:
         self._voice_reload_active = False
 
 
-def _voice_switch_succeeded(self, name: str) -> bool:
+def _voice_switch_succeeded(self: Celune, name: str) -> bool:
     """Return whether the requested voice is now the active loaded voice."""
     return self.loaded and self.current_voice == name
 
 
 def _start_backend_reload(
-    self,
+    self: Celune,
     backend_spec: CoreBackendSpec,
     failure_message: Optional[str] = None,
 ) -> bool:
@@ -337,7 +340,7 @@ def _start_backend_reload(
 
 
 def set_backend(
-    self,
+    self: Celune,
     backend_spec: CoreBackendSpec,
 ) -> bool:
     """Request a hot reload into another TTS or VC backend.
@@ -365,7 +368,7 @@ def _backend_spec_requires_singing(backend_spec: CoreBackendSpec) -> bool:
 
 
 def _singing_backend_pack_issue(
-    self,
+    self: Celune,
     backend_spec: CoreBackendSpec,
 ) -> tuple[bool, Optional[str]]:
     """Return whether a singing backend lacks an active singing pack."""
@@ -387,7 +390,7 @@ def _singing_backend_pack_issue(
 
 
 def _log_singing_backend_pack_issue(
-    self,
+    self: Celune,
     character_name: Optional[str],
 ) -> None:
     """Explain why the active pack cannot be used for singing."""
@@ -407,7 +410,7 @@ def _log_singing_backend_pack_issue(
 
 
 def _reject_singing_backend(
-    self,
+    self: Celune,
     backend_spec: CoreBackendSpec,
 ) -> bool:
     """Log and reject a singing backend when no compatible pack is active."""
@@ -418,7 +421,7 @@ def _reject_singing_backend(
 
 
 def _prepare_backend_reload(
-    self,
+    self: Celune,
     backend_spec: CoreBackendSpec,
 ) -> bool:
     """Prepare runtime state for one backend reload before loading begins."""
@@ -482,7 +485,7 @@ def _prepare_backend_reload(
 
 
 def set_backend_and_wait(
-    self,
+    self: Celune,
     backend_spec: CoreBackendSpec,
     timeout: Optional[float] = None,
 ) -> bool:
@@ -506,7 +509,7 @@ def set_backend_and_wait(
 
 
 def recover_failed_backend(
-    self,
+    self: Celune,
     backend_slot: Literal["left", "right"] = "left",
 ) -> bool:
     """Recover a backend after its CEDTS worker exits.
@@ -553,6 +556,8 @@ def recover_failed_backend(
         return False
 
     backend_spec = core_reload.restorable_active_backend_spec(self)
+    if backend_spec is None:
+        return False
     if isinstance(backend, CeluneBackend):
         backend.model = None
     self.model = None
@@ -576,7 +581,7 @@ def recover_failed_backend(
 
 
 async def set_backend_async(
-    self,
+    self: Celune,
     backend_spec: CoreBackendSpec,
     timeout: Optional[float] = None,
 ) -> bool:
@@ -616,7 +621,7 @@ async def set_backend_async(
     return _backend_reload_succeeded(self, backend_spec)
 
 
-def _backend_reload_succeeded(self, backend_spec: CoreBackendSpec) -> bool:
+def _backend_reload_succeeded(self: Celune, backend_spec: CoreBackendSpec) -> bool:
     """Return whether the requested backend is now the active loaded runtime."""
     target_name = (
         backend_spec.name
@@ -629,7 +634,7 @@ def _backend_reload_succeeded(self, backend_spec: CoreBackendSpec) -> bool:
     )
 
 
-def set_cevoice(self, bundle: Optional[Union[str, Path]]) -> bool:
+def set_cevoice(self: Celune, bundle: Optional[Union[str, Path]]) -> bool:
     """Request a hot reload into another CEVOICE bundle.
 
     Args:
@@ -648,7 +653,7 @@ def set_cevoice(self, bundle: Optional[Union[str, Path]]) -> bool:
     return True
 
 
-def _prepare_cevoice_reload(self, bundle: Optional[Union[str, Path]]) -> bool:
+def _prepare_cevoice_reload(self: Celune, bundle: Optional[Union[str, Path]]) -> bool:
     """Prepare runtime state for one CEVOICE reload before loading begins."""
     with self.say_lock:
         if self._closed or self.exit_requested:
@@ -694,7 +699,7 @@ def _prepare_cevoice_reload(self, bundle: Optional[Union[str, Path]]) -> bool:
 
 
 def set_cevoice_and_wait(
-    self,
+    self: Celune,
     bundle: Optional[Union[str, Path]],
     timeout: Optional[float] = None,
 ) -> bool:
@@ -718,7 +723,7 @@ def set_cevoice_and_wait(
 
 
 async def set_cevoice_async(
-    self,
+    self: Celune,
     bundle: Optional[Union[str, Path]],
     timeout: Optional[float] = None,
 ) -> bool:
@@ -757,12 +762,12 @@ async def set_cevoice_async(
     return _cevoice_reload_succeeded(self, bundle)
 
 
-def _cevoice_reload_succeeded(self, bundle: Optional[Union[str, Path]]) -> bool:
+def _cevoice_reload_succeeded(self: Celune, bundle: Optional[Union[str, Path]]) -> bool:
     """Return whether the requested CEVOICE bundle is now the active loaded pack."""
     return self.loaded and active_bundle_path() == resolve_bundle_path(bundle)
 
 
-def speech_playback_active(self) -> bool:
+def speech_playback_active(self: Celune) -> bool:
     """Return whether speech generation or a speech source is active."""
     if self.locked or self.cur_state == "generating":
         return True
@@ -775,13 +780,13 @@ def speech_playback_active(self) -> bool:
     )
 
 
-def any_playback_active(self) -> bool:
+def any_playback_active(self: Celune) -> bool:
     """Return whether any registered audio source is still draining."""
     return bool(getattr(self, "playback_source_meta", {}))
 
 
 async def wait_until_idle_async(
-    self,
+    self: Celune,
     timeout: float = 30.0,
     *,
     wait_for_speech: Optional[bool] = None,
@@ -819,12 +824,29 @@ async def wait_until_idle_async(
         return (not self.locked) and self.loaded
 
 
-def setup_extensions(self) -> None:
+def setup_extensions(self: Celune) -> None:
     """Configure Celune's extension manager."""
+
+    def _extension_say(
+        text: str,
+        save: bool = True,
+        display_text: Optional[str] = None,
+        pause: float = 0.0,
+    ) -> bool:
+        return self.say(text, save, display_text, pause=pause)
+
+    def _extension_sing(
+        text: str,
+        save: bool = True,
+        display_text: Optional[str] = None,
+        pause: float = 0.0,
+    ) -> bool:
+        return self.sing(text, save, display_text, pause=pause)
+
     ctx = CeluneContext(
         log=self.log,
-        say=self.say,
-        sing=self.sing,
+        say=_extension_say,
+        sing=_extension_sing,
         think=self.think,
         play=self.play,
         status=self.status_callback,
@@ -852,7 +874,7 @@ def setup_extensions(self) -> None:
     )
 
 
-def sleep(self, seconds: float) -> None:
+def sleep(self: Celune, seconds: float) -> None:
     """Pause the current extension worker for a number of seconds.
 
     Args:
@@ -863,7 +885,7 @@ def sleep(self, seconds: float) -> None:
     time.sleep(seconds)
 
 
-def try_play_signal(self, signal_type: str) -> bool:
+def try_play_signal(self: Celune, signal_type: str) -> bool:
     """Play a runtime signal when the playback pipeline can accept it.
 
     Args:
@@ -887,7 +909,7 @@ def try_play_signal(self, signal_type: str) -> bool:
     return play_signal(self, signal_type)
 
 
-def voice_prompt_supported(self) -> bool:
+def voice_prompt_supported(self: Celune) -> bool:
     """Return whether the active TTS configuration supports voice prompts.
 
     Returns:
@@ -900,7 +922,7 @@ def voice_prompt_supported(self) -> bool:
     )
 
 
-def effective_voice_prompt(self) -> Optional[str]:
+def effective_voice_prompt(self: Celune) -> Optional[str]:
     """Return the active voice prompt only when the current model supports it.
 
     Returns:
@@ -911,7 +933,7 @@ def effective_voice_prompt(self) -> Optional[str]:
     return self.voice_prompt
 
 
-def change_voice(self, voice: str) -> None:
+def change_voice(self: Celune, voice: str) -> None:
     """Change Celune's voice parameters.
 
     Args:
@@ -1035,7 +1057,7 @@ def change_voice(self, voice: str) -> None:
         self.change_voice_lock_state_callback(locked=len(self.voices) < 2)
 
 
-def force_stop_speech(self) -> bool:
+def force_stop_speech(self: Celune) -> bool:
     """Forcefully stop Celune from speaking.
 
     Returns:

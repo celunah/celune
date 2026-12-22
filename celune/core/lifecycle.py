@@ -12,7 +12,7 @@ import shutil
 import asyncio
 import threading
 import contextlib
-from typing import Union, Optional, cast
+from typing import TYPE_CHECKING, Union, Optional, cast
 from pathlib import Path
 from functools import partial
 from collections.abc import Mapping, Callable, Generator
@@ -106,12 +106,15 @@ from ..dataclasses.celune import (
 )
 from ..dataclasses.events import ShutdownEvent
 
+if TYPE_CHECKING:
+    from ..celune import Celune
+
 TTS_KV_CACHE_BACKENDS = frozenset({"qwen3", "fireredtts3", "voxcpm2"})
 _SHUTDOWN_MODEL_LOCK_TIMEOUT_SECONDS = 1.0
 
 
 def initialize(
-    self,
+    self: Celune,
     config: Config,
     backend: Optional[CoreBackendSpec] = None,
     tts_backend: Optional[CoreBackendSpec] = None,
@@ -631,7 +634,7 @@ def _noop_caption(caption: Optional[str]) -> None:
 
 
 def finish_test_mode(
-    self,
+    self: Celune,
     mode: str,
     success: bool,
     *,
@@ -769,7 +772,7 @@ def finish_test_mode(
     return result
 
 
-def _stop_test_runtime(self) -> list[str]:
+def _stop_test_runtime(self: Celune) -> list[str]:
     """Stop test-owned workers without entering normal process shutdown."""
     from ..pipeline.playback import close_stream
 
@@ -871,7 +874,7 @@ def _stop_test_runtime(self) -> list[str]:
     return errors
 
 
-def _cleanup_residual_temp_data(self, temp_dir: Path) -> None:
+def _cleanup_residual_temp_data(self: Celune, temp_dir: Path) -> None:
     """Delete residual Celune temp artifacts that are not currently protected."""
     if not temp_dir.is_dir():
         return
@@ -908,7 +911,7 @@ def _cleanup_residual_temp_data(self, temp_dir: Path) -> None:
                 path.unlink(missing_ok=True)
 
 
-def _enter_fatal_error_state(self) -> None:
+def _enter_fatal_error_state(self: Celune) -> None:
     """Mark the runtime as unrecoverably failed before fatal handlers run."""
     if self.operation_state is OperationState.NORMAL:
         self.operation_state = OperationState.FATAL
@@ -1108,7 +1111,7 @@ def _resolve_core_backend_specs(
     return resolved_backend, vc_backend
 
 
-def _wrap_fatal_glow(self) -> None:
+def _wrap_fatal_glow(self: Celune) -> None:
     """Ensure fatal glow paths also stamp Celune's runtime state."""
     glow = self.glow
     if glow is None or getattr(glow, "_celune_fatal_wrapped", False):
@@ -1124,7 +1127,7 @@ def _wrap_fatal_glow(self) -> None:
     glow._celune_fatal_wrapped = True
 
 
-def is_voice_conversion_mode(self) -> bool:
+def is_voice_conversion_mode(self: Celune) -> bool:
     """Return whether the active left slot is a loaded voice-conversion runtime."""
     backend_pipe = getattr(self, "backend_pipe", None)
     slot = backend_pipe.left if backend_pipe is not None else None
@@ -1136,7 +1139,7 @@ def is_voice_conversion_mode(self) -> bool:
     )
 
 
-def active_runtime_backend_name(self) -> str:
+def active_runtime_backend_name(self: Celune) -> str:
     """Return the backend name representing an available runtime slot."""
     vc_backend = getattr(self, "vc_backend", None)
     if is_voice_conversion_mode(self) and vc_backend is not None:
@@ -1150,13 +1153,13 @@ def active_runtime_backend_name(self) -> str:
     return "unavailable"
 
 
-def api_settings(self) -> tuple[bool, str, int, Optional[str], int, str]:
+def api_settings(self: Celune) -> tuple[bool, str, int, Optional[str], int, str]:
     """Return normalized API settings and report invalid configuration."""
     return config_api_settings(self.config, self.log, path_factory=api_key_path)
 
 
 def acquire_component_lease(
-    self,
+    self: Celune,
     operation_id: str,
     component: ComponentLockName,
 ) -> tuple[bool, Optional[ComponentLockLease]]:
@@ -1182,7 +1185,7 @@ def acquire_component_lease(
 
 
 def acquire_model_loading_lease(
-    self,
+    self: Celune,
     operation_id: str,
 ) -> tuple[bool, Optional[ComponentLockLease]]:
     """Reserve the shared model lifecycle resource."""
@@ -1193,7 +1196,7 @@ def acquire_model_loading_lease(
     )
 
 
-def persona_conn(self) -> Optional[PersonaClient]:
+def persona_conn(self: Celune) -> Optional[PersonaClient]:
     """Create the optional Persona runtime client for this engine."""
     if not persona_enabled(self.config):
         return None
@@ -1206,7 +1209,7 @@ def persona_conn(self) -> Optional[PersonaClient]:
     return client
 
 
-def start_persona_background_load(self) -> None:
+def start_persona_background_load(self: Celune) -> None:
     """Load Persona after TTS startup without delaying speech readiness."""
     with self._model_lock:
         vision = self.vision
@@ -1246,7 +1249,7 @@ def _is_memory_related_error(error: BaseException) -> bool:
     return False
 
 
-def load_persona_background(self, vision: PersonaClient) -> None:
+def load_persona_background(self: Celune, vision: PersonaClient) -> None:
     """Load Persona in the background and publish its ready state."""
     acquired, component_lease = acquire_component_lease(
         self,
@@ -1296,7 +1299,7 @@ def load_persona_background(self, vision: PersonaClient) -> None:
             component_lease.release()
 
 
-def unload_persona_state(self) -> None:
+def unload_persona_state(self: Celune) -> None:
     """Release Persona state while reserving the model lifecycle resource."""
     from . import listening as core_listening
 
@@ -1314,7 +1317,7 @@ def unload_persona_state(self) -> None:
             component_lease.release()
 
 
-def _unload_persona_state_impl(self) -> None:
+def _unload_persona_state_impl(self: Celune) -> None:
     """Release Persona runtime state and clear the active client."""
     with self._model_lock:
         vision = self.vision
@@ -1334,7 +1337,7 @@ def _unload_persona_state_impl(self) -> None:
             vision.close()
 
 
-def unload_normalizer_components(self) -> None:
+def unload_normalizer_components(self: Celune) -> None:
     """Release normalizer references and invalidate pending loads."""
     from .reload import release_loaded_object
 
@@ -1350,7 +1353,7 @@ def unload_normalizer_components(self) -> None:
 
 
 def unload_runtime_state(
-    self,
+    self: Celune,
     include_normalizer: bool = False,
     include_vc: bool = True,
     close_backends: bool = False,
@@ -1383,7 +1386,7 @@ def unload_runtime_state(
 
 
 def _unload_runtime_state_impl(
-    self,
+    self: Celune,
     include_normalizer: bool = False,
     include_vc: bool = True,
     close_backends: bool = False,
@@ -1440,7 +1443,7 @@ def _unload_runtime_state_impl(
             torch.cuda.empty_cache()
 
 
-def close(self) -> None:
+def close(self: Celune) -> None:
     """Shut off Celune and release loaded runtime state."""
     self._exit_requested = True
     _abort_backend_operations(self)
@@ -1511,7 +1514,7 @@ def close(self) -> None:
             self.log("[ENGINE] close complete", loglevel="debug")
 
 
-def start_discord_presence(self) -> None:
+def start_discord_presence(self: Celune) -> None:
     """Start optional Rich Presence after a normal engine load."""
     from ..rpc import DiscordPresence
 
@@ -1542,12 +1545,12 @@ def start_discord_presence(self) -> None:
             self._discord_presence = None
 
 
-def run_pipeline_jobs(self) -> None:
+def run_pipeline_jobs(self: Celune) -> None:
     """Start Celune's async speech pipeline inside one engine thread."""
     asyncio.run(_pipeline_jobs(self))
 
 
-def _close_speech_pipeline(self) -> None:
+def _close_speech_pipeline(self: Celune) -> None:
     """Cancel and join speech workers before engine state is released."""
     from ..pipeline.playback import close_stream, invalidate_speech_work
 
@@ -1577,7 +1580,7 @@ def _close_speech_pipeline(self) -> None:
             manager.release_all()
 
 
-def stop_pipeline_jobs(self) -> None:
+def stop_pipeline_jobs(self: Celune) -> None:
     """Stop startup pipeline workers after an initialization failure."""
     with self.queue_lock:
         self.text_queue.put(self.sentinel)
@@ -1588,7 +1591,7 @@ def stop_pipeline_jobs(self) -> None:
         self.playback_thread.join()
 
 
-def _close_agent_tool_selector(self) -> None:
+def _close_agent_tool_selector(self: Celune) -> None:
     """Release the optional loaded Needle handler during engine shutdown."""
     selector = self.agent_needle_selector
     if isinstance(selector, NeedleToolSelector):
@@ -1598,7 +1601,7 @@ def _close_agent_tool_selector(self) -> None:
 
 
 @contextlib.contextmanager
-def _shutdown_runtime_lock(self) -> Generator[None, None, None]:
+def _shutdown_runtime_lock(self: Celune) -> Generator[None, None, None]:
     """Run shutdown cleanup without waiting for a reload operation."""
     acquired = self._async_runtime_lock.acquire(blocking=False)
     try:
@@ -1608,7 +1611,7 @@ def _shutdown_runtime_lock(self) -> Generator[None, None, None]:
             self._async_runtime_lock.release()
 
 
-async def _pipeline_jobs(self) -> None:
+async def _pipeline_jobs(self: Celune) -> None:
     """Run Celune's speech pipeline workers as async jobs."""
     from .reload import reload_model_for_language
     from ..pipeline.playback import playback_worker_job
@@ -1631,7 +1634,7 @@ async def _pipeline_jobs(self) -> None:
     await asyncio.gather(generation_task, playback_task)
 
 
-def _abort_backend_operations(self, *, force_active: bool = False) -> None:
+def _abort_backend_operations(self: Celune, *, force_active: bool = False) -> None:
     """Cancel backend work, optionally terminating the active TTS worker."""
     seen: set[int] = set()
     for backend in (
@@ -1655,7 +1658,7 @@ def _abort_backend_operations(self, *, force_active: bool = False) -> None:
                 abort()
 
 
-def fatal(self, *, semi_fatal: bool = False) -> None:
+def fatal(self: Celune, *, semi_fatal: bool = False) -> None:
     """Mark an unrecoverable runtime failure and trigger fatal handlers.
 
     Args:

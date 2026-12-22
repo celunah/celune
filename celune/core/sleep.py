@@ -6,7 +6,7 @@ from __future__ import annotations
 import gc
 import threading
 import contextlib
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import torch
 from transformers.modeling_utils import PreTrainedModel
@@ -23,8 +23,11 @@ from ..persona.impl import persona_enabled
 from ..config import config_int, config_value
 from ..vram import is_cuda_out_of_memory, release_cuda_after_oom
 
+if TYPE_CHECKING:
+    from ..celune import Celune
 
-def unload_normalizer_state(self, release_cuda_cache: bool = True) -> None:
+
+def unload_normalizer_state(self: Celune, release_cuda_cache: bool = True) -> None:
     """Unload only CeluneNorm components and release unused memory.
 
     Args:
@@ -40,7 +43,7 @@ def unload_normalizer_state(self, release_cuda_cache: bool = True) -> None:
             torch.cuda.empty_cache()
 
 
-def _sleep_config(self) -> tuple[bool, int, dict[str, bool]]:
+def _sleep_config(self: Celune) -> tuple[bool, int, dict[str, bool]]:
     """Return sleep enablement, timeout, and unload settings."""
     sleep_config = config_value(self.config, "sleep", {})
     if isinstance(sleep_config, bool):
@@ -81,7 +84,7 @@ def _sleep_config(self) -> tuple[bool, int, dict[str, bool]]:
     )
 
 
-def sleep_enabled(self) -> bool:
+def sleep_enabled(self: Celune) -> bool:
     """Return whether automatic sleep mode is enabled.
 
     Returns:
@@ -91,7 +94,7 @@ def sleep_enabled(self) -> bool:
     return enabled
 
 
-def sleep_timeout_seconds(self) -> float:
+def sleep_timeout_seconds(self: Celune) -> float:
     """Return the configured idle timeout in seconds.
 
     Returns:
@@ -101,7 +104,7 @@ def sleep_timeout_seconds(self) -> float:
     return timeout_minutes * 60.0
 
 
-def enter_sleep_mode(self) -> bool:
+def enter_sleep_mode(self: Celune) -> bool:
     """Put Celune to sleep and unload models according to configuration.
 
     Returns:
@@ -140,7 +143,8 @@ def enter_sleep_mode(self) -> bool:
         self.sleeping = True
         self.loaded = False
         self.cur_state = "sleeping"
-        self.glow.sleep()
+        if self.glow is not None:
+            self.glow.sleep()
 
     from . import listening as core_listening
 
@@ -184,7 +188,7 @@ def enter_sleep_mode(self) -> bool:
     return True
 
 
-def wake_from_sleep(self) -> bool:
+def wake_from_sleep(self: Celune) -> bool:
     """Wake Celune and reload anything unloaded by sleep mode.
 
     Returns:
@@ -351,7 +355,8 @@ def wake_from_sleep(self) -> bool:
                 self.loaded = True
                 self.sleeping = False
                 self.cur_state = "idle"
-                self.glow.wake()
+                if self.glow is not None:
+                    self.glow.wake()
 
             self.progress_callback(1, 1)
             self.status_callback(string("status.idle"))
@@ -397,7 +402,7 @@ def wake_from_sleep(self) -> bool:
             self.model_ready.set()
 
 
-def _start_wake_background_jobs(self, unload: dict[str, bool]) -> None:
+def _start_wake_background_jobs(self: Celune, unload: dict[str, bool]) -> None:
     """Start optional wake-up restoration after TTS becomes ready."""
     existing = self._wake_background_thread
     if existing is not None and existing.is_alive():
@@ -412,7 +417,7 @@ def _start_wake_background_jobs(self, unload: dict[str, bool]) -> None:
     thread.start()
 
 
-def _run_wake_background_jobs(self, unload: dict[str, bool]) -> None:
+def _run_wake_background_jobs(self: Celune, unload: dict[str, bool]) -> None:
     """Restore optional wake-up resources without delaying TTS readiness."""
     try:
         with self._wake_background_lock:

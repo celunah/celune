@@ -129,7 +129,7 @@ __all__ = (
 )
 
 
-def _start_vc_recording(self) -> bool:
+def _start_vc_recording(self: _app.CeluneUI) -> bool:
     """Start recording from the active system input device for VC."""
     _app.ensure_ui_runtime_dependencies()
     if self.celune is None or not self.is_voice_conversion_mode():
@@ -523,7 +523,7 @@ def _start_vc_recording(self) -> bool:
     return True
 
 
-def toggle_vc_recording(self) -> bool:
+def toggle_vc_recording(self: _app.CeluneUI) -> bool:
     """Toggle live VC recording for the current input device.
 
     Returns:
@@ -568,7 +568,7 @@ def toggle_vc_recording(self) -> bool:
     return self._start_vc_recording()
 
 
-def _shutdown_live_vc_recording(self) -> None:
+def _shutdown_live_vc_recording(self: _app.CeluneUI) -> None:
     """Stop live VC recording immediately for application shutdown."""
     self._shutdown_persona_recording()
     if self.celune is not None:
@@ -597,7 +597,7 @@ def _shutdown_live_vc_recording(self) -> None:
 
 
 def stop_vc_debug_capture(
-    self,
+    self: _app.CeluneUI,
     announce: bool = True,
     discard_pending: bool = False,
 ) -> bool:
@@ -643,7 +643,7 @@ def stop_vc_debug_capture(
     return True
 
 
-def tts_voice_changed(self, name: str) -> None:
+def tts_voice_changed(self: _app.CeluneUI, name: str) -> None:
     """Set UI state after changing Celune's voice.
 
     Args:
@@ -677,7 +677,7 @@ def tts_voice_changed(self, name: str) -> None:
 
 
 def tts_log(
-    self,
+    self: _app.CeluneUI,
     msg: str,
     severity: str = "info",
     *,
@@ -696,7 +696,7 @@ def tts_log(
     self.safe_log(msg, severity, loglevel=loglevel)
 
 
-def process_command(self, command: str, args: list[str]) -> None:
+def process_command(self: _app.CeluneUI, command: str, args: list[str]) -> None:
     """Process Celune control commands.
 
     Args:
@@ -706,7 +706,7 @@ def process_command(self, command: str, args: list[str]) -> None:
     _app.process_ui_command(self, command, args)
 
 
-def open_settings_menu(self, *, preview: bool = False) -> None:
+def open_settings_menu(self: _app.CeluneUI, *, preview: bool = False) -> None:
     """Open the configuration manager or a no-op preview of it."""
     if self.celune is None or (self._active_menu is not None and not preview):
         return
@@ -925,7 +925,7 @@ def _menu_footer(
     return _app.string("ui.menu_hint_separator").join(hints)
 
 
-def open_voice_menu(self, *, preview: bool = False) -> None:
+def open_voice_menu(self: _app.CeluneUI, *, preview: bool = False) -> None:
     """Open voice selection or a no-op preview of it."""
     if self.celune is None or (self._active_menu is not None and not preview):
         return
@@ -1046,7 +1046,7 @@ def _discard_menu_preview_result(result: None) -> None:
 
 
 def _show_menu(
-    self,
+    self: _app.CeluneUI,
     menu: _app.SelectMenuWidget,
     menu_kind: str,
     *,
@@ -1063,14 +1063,14 @@ def _show_menu(
     self.push_screen(overlay)
 
 
-def on_voice_button_held(self, event: _app.VoiceButton.Held) -> None:
+def on_voice_button_held(self: _app.CeluneUI, event: _app.VoiceButton.Held) -> None:
     """Open voice selection after the held voice button is released."""
     if event.button is self.style_button:
         self.open_voice_menu()
 
 
 def on_select_menu_widget_confirmed(
-    self, event: _app.SelectMenuWidget.Confirmed
+    self: _app.CeluneUI, event: _app.SelectMenuWidget.Confirmed
 ) -> None:
     """Apply a menu confirmation and close the active menu."""
     if event.menu is not self._active_menu:
@@ -1086,7 +1086,7 @@ def on_select_menu_widget_confirmed(
 
 
 def on_select_menu_widget_cancelled(
-    self, event: _app.SelectMenuWidget.Cancelled
+    self: _app.CeluneUI, event: _app.SelectMenuWidget.Cancelled
 ) -> None:
     """Close a menu without applying its changes."""
     if event.menu is not self._active_menu:
@@ -1094,7 +1094,7 @@ def on_select_menu_widget_cancelled(
     self._close_menu()
 
 
-def _close_menu(self) -> None:
+def _close_menu(self: _app.CeluneUI) -> None:
     """Remove a menu overlay after restoring focus to the input box."""
     self._active_menu = None
     overlay = self._active_menu_overlay
@@ -1105,7 +1105,7 @@ def _close_menu(self) -> None:
     self.set_focus(self.input_box)
 
 
-def _save_settings(self, menu: _app.SelectMenuWidget) -> None:
+def _save_settings(self: _app.CeluneUI, menu: _app.SelectMenuWidget) -> None:
     """Persist the edited configuration and request a launcher restart."""
     if self.celune is None or len(self._settings_paths) != len(menu.options):
         return
@@ -1135,7 +1135,7 @@ def _save_settings(self, menu: _app.SelectMenuWidget) -> None:
     self._request_restart()
 
 
-def _request_restart(self) -> None:
+def _request_restart(self: _app.CeluneUI) -> None:
     """Request the existing launcher-managed graceful restart path."""
     interaction_state = self._interaction_state
     if interaction_state.graceful_exit_started:
@@ -1154,7 +1154,9 @@ def _request_restart(self) -> None:
     self._graceful_exit(return_code=_app.ExitCodes.EXIT_PENDING_RESTART.value)
 
 
-def on_lifecycle_control_message(self, event: _app.LifecycleControlMessage) -> None:
+def on_lifecycle_control_message(
+    self: _app.CeluneUI, event: _app.LifecycleControlMessage
+) -> None:
     """Apply one queued external lifecycle request on the UI thread."""
     interaction_state = self._interaction_state
     if (
@@ -1185,7 +1187,7 @@ def _set_config_value(
     target[path[-1]] = value
 
 
-def consume_buffer(self, text_len: int) -> None:
+def consume_buffer(self: _app.CeluneUI, text_len: int) -> None:
     """Consume a sentence from live input and say it.
 
     Args:
@@ -1223,7 +1225,7 @@ def consume_buffer(self, text_len: int) -> None:
         self.celune.say(to_say)
 
 
-def _submit_text(self, text: str, process_commands: bool = True) -> bool:
+def _submit_text(self: _app.CeluneUI, text: str, process_commands: bool = True) -> bool:
     """Submit text through the same path as the input box."""
     text = text.strip()
 
@@ -1359,7 +1361,7 @@ def _submit_text(self, text: str, process_commands: bool = True) -> bool:
 
 
 def request_agent_test_response(
-    self,
+    self: _app.CeluneUI,
     prompt: str,
     timeout_seconds: float = 120.0,
 ) -> Optional[str]:
@@ -1397,7 +1399,9 @@ def request_agent_test_response(
         self.change_input_state(locked=True)
 
 
-def tutorial_after(self, delay: float, callback: Callable[[], None]) -> None:
+def tutorial_after(
+    self: _app.CeluneUI, delay: float, callback: Callable[[], None]
+) -> None:
     """Schedule a cancellable tutorial callback.
 
     Args:
@@ -1419,7 +1423,7 @@ def tutorial_after(self, delay: float, callback: Callable[[], None]) -> None:
     self._tutorial_timers.append(timer)
 
 
-def begin_tutorial(self) -> None:
+def begin_tutorial(self: _app.CeluneUI) -> None:
     """Start a new cancellable tutorial action sequence."""
     self.cancel_tutorial(stop_audio=True)
     self._tutorial_active = True
@@ -1429,7 +1433,7 @@ def begin_tutorial(self) -> None:
     self.change_voice_lock_state(locked=True)
 
 
-def finish_tutorial(self) -> None:
+def finish_tutorial(self: _app.CeluneUI) -> None:
     """Mark the current tutorial sequence as complete."""
     self._tutorial_active = False
     self._tutorial_timers.clear()
@@ -1441,7 +1445,7 @@ def finish_tutorial(self) -> None:
     )
 
 
-def cancel_tutorial(self, stop_audio: bool = True) -> bool:
+def cancel_tutorial(self: _app.CeluneUI, stop_audio: bool = True) -> bool:
     """Cancel pending tutorial actions and any active tutorial typing.
 
     Args:
@@ -1496,18 +1500,18 @@ def cancel_tutorial(self, stop_audio: bool = True) -> bool:
     return True
 
 
-async def action_quit(self) -> None:
+async def action_quit(self: _app.CeluneUI) -> None:
     """Exit through the startup-aware graceful shutdown path."""
     self._graceful_exit(return_code=self._startup_error_exit_code)
 
 
-def action_help_quit(self) -> None:
+def action_help_quit(self: _app.CeluneUI) -> None:
     """Show the Celune-specific hint for the conventional ^C key."""
     self.show_toast(_app.string("ui.ctrl_c_toast"))
 
 
 def show_toast(
-    self,
+    self: _app.CeluneUI,
     msg: str,
     duration: Optional[float] = None,
     *,
@@ -1524,7 +1528,7 @@ def show_toast(
 
 
 def _display_toast(
-    self,
+    self: _app.CeluneUI,
     msg: str,
     severity: str,
     duration: Optional[float],
@@ -1548,7 +1552,7 @@ def _display_toast(
         toast.show(msg, display_duration, severity=severity)
 
 
-def action_toggle_debug_inspector(self) -> None:
+def action_toggle_debug_inspector(self: _app.CeluneUI) -> None:
     """Open the inspector only while Celune's active log level is debug."""
     if self.cur_state == "exiting":
         return
@@ -1561,7 +1565,7 @@ def action_toggle_debug_inspector(self) -> None:
         self.push_screen(_app.DebugInspectorScreen(self, self._debug_call_trace))
 
 
-def open_audition_workspace(self) -> None:
+def open_audition_workspace(self: _app.CeluneUI) -> None:
     """Push the Audition screen after the engine is ready for interaction."""
     from .audition import AuditionScreen
 
@@ -1575,7 +1579,7 @@ def open_audition_workspace(self) -> None:
     self.push_screen(AuditionScreen(self))
 
 
-def action_toggle_audition_workspace(self) -> None:
+def action_toggle_audition_workspace(self: _app.CeluneUI) -> None:
     """Open Audition or return to speech while preserving engine state."""
     from .audition import AuditionScreen
 
@@ -1587,7 +1591,7 @@ def action_toggle_audition_workspace(self) -> None:
     self.open_audition_workspace()
 
 
-def enter_audition_workspace(self) -> None:
+def enter_audition_workspace(self: _app.CeluneUI) -> None:
     """Enter Audition while preserving the active engine mode and voice.
 
     Raises:
@@ -1605,7 +1609,7 @@ def enter_audition_workspace(self) -> None:
 
 
 def set_audition_cleanup(
-    self,
+    self: _app.CeluneUI,
     *,
     stop_preview: Optional[Callable[[], None]] = None,
     cancel_generation: Optional[Callable[[], None]] = None,
@@ -1625,7 +1629,7 @@ def set_audition_cleanup(
     self._audition_cancel_generation = cancel_generation
 
 
-def exit_audition_workspace(self) -> bool:
+def exit_audition_workspace(self: _app.CeluneUI) -> bool:
     """Stop Audition work and return to speech without changing the engine.
 
     Returns:
@@ -1653,7 +1657,7 @@ def exit_audition_workspace(self) -> bool:
     return True
 
 
-def on_key(self, event: _app.events.Key) -> None:
+def on_key(self: _app.CeluneUI, event: _app.events.Key) -> None:
     """Accept input and send text to Celune.
 
     Args:
@@ -1775,7 +1779,7 @@ def on_key(self, event: _app.events.Key) -> None:
             event.stop()
 
 
-def on_button_pressed(self, event: _app.Button.Pressed) -> None:
+def on_button_pressed(self: _app.CeluneUI, event: _app.Button.Pressed) -> None:
     """Change Celune's tone or open the Audition workspace.
 
     Args:
@@ -1837,7 +1841,7 @@ def on_button_pressed(self, event: _app.Button.Pressed) -> None:
     ).start()
 
 
-async def on_unmount(self) -> None:
+async def on_unmount(self: _app.CeluneUI) -> None:
     """Unload Celune."""
     restarting = self.cur_state == "restarting"
     if not restarting:
@@ -1881,7 +1885,7 @@ async def on_unmount(self) -> None:
     self.release_instance()
 
 
-def tts_idle(self) -> None:
+def tts_idle(self: _app.CeluneUI) -> None:
     """Reset UI state after Celune stops talking."""
     self._hide_caption_widgets()
     celune = self.celune
@@ -1945,7 +1949,7 @@ def tts_idle(self) -> None:
     self._schedule_sleep_timer()
 
 
-def tts_queue_avail(self) -> None:
+def tts_queue_avail(self: _app.CeluneUI) -> None:
     """Keep controls locked while Celune plays generated speech."""
     celune = self.celune
     if (
@@ -1987,7 +1991,7 @@ def tts_queue_avail(self) -> None:
         self.input_box.placeholder = _app.string("ui.tutorial_placeholder")
 
 
-def error(self, message: str) -> None:
+def error(self: _app.CeluneUI, message: str) -> None:
     """Show an error status and retain full startup failure details.
 
     Args:
@@ -2005,7 +2009,7 @@ def error(self, message: str) -> None:
         self.change_input_state(locked=False)
 
 
-def on_text_area_changed(self, event: _app.TextArea.Changed) -> None:
+def on_text_area_changed(self: _app.CeluneUI, event: _app.TextArea.Changed) -> None:
     """Monitor text area changes and perform actions.
 
     Args:
@@ -2038,7 +2042,9 @@ def on_text_area_changed(self, event: _app.TextArea.Changed) -> None:
         self.consume_buffer(len(text))
 
 
-def _signal_handler(self, sig: int, frame: Optional[types.FrameType]) -> None:
+def _signal_handler(
+    self: _app.CeluneUI, sig: int, frame: Optional[types.FrameType]
+) -> None:
     """Handle incoming signals."""
     from ..utils import discard
 
@@ -2051,7 +2057,7 @@ def _signal_handler(self, sig: int, frame: Optional[types.FrameType]) -> None:
     self.post_message(_app.LifecycleControlMessage(action))
 
 
-def _install_windows_signal_handler(self) -> None:
+def _install_windows_signal_handler(self: _app.CeluneUI) -> None:
     """Install Windows console shutdown handler."""
     winfunctype = getattr(ctypes, "WINFUNCTYPE", None)
     windll = getattr(ctypes, "windll", None)
@@ -2068,7 +2074,7 @@ def _install_windows_signal_handler(self) -> None:
     )
 
 
-def _signal_handler_windows(self, sig: int) -> bool:
+def _signal_handler_windows(self: _app.CeluneUI, sig: int) -> bool:
     """Handle incoming Windows signals."""
     if sig in (2, 5, 6):
         self._shutdown_from_windows_signal()
@@ -2076,13 +2082,13 @@ def _signal_handler_windows(self, sig: int) -> bool:
     return False
 
 
-def _shutdown_from_windows_signal(self) -> None:
+def _shutdown_from_windows_signal(self: _app.CeluneUI) -> None:
     """Queue graceful shutdown from a Windows console callback thread."""
     if not self.post_message(_app.LifecycleControlMessage("shutdown")):
         self._run_shutdown_step(self._shutdown_runtime)
 
 
-def _hide_scrollbars_for_exit(self) -> None:
+def _hide_scrollbars_for_exit(self: _app.CeluneUI) -> None:
     """Hide mounted scrollbars before painting the final transparent frame."""
     # noinspection PyBroadException
     try:
@@ -2108,7 +2114,7 @@ def _hide_scrollbars_for_exit(self) -> None:
             widget.refresh(layout=True, repaint=True)
 
 
-def _graceful_exit(self, return_code: Optional[int] = None) -> None:
+def _graceful_exit(self: _app.CeluneUI, return_code: Optional[int] = None) -> None:
     """Exit from Celune gracefully.
 
     Args:
@@ -2168,7 +2174,7 @@ def _graceful_exit(self, return_code: Optional[int] = None) -> None:
         finish_exit()
 
 
-def _run_shutdown_step(self, callback: Callable[[], None]) -> None:
+def _run_shutdown_step(self: _app.CeluneUI, callback: Callable[[], None]) -> None:
     """Run one shutdown action without allowing cleanup to crash the UI."""
     try:
         callback()
@@ -2176,7 +2182,7 @@ def _run_shutdown_step(self, callback: Callable[[], None]) -> None:
         self._report_shutdown_error(exc)
 
 
-def _report_shutdown_error(self, exc: Exception) -> None:
+def _report_shutdown_error(self: _app.CeluneUI, exc: Exception) -> None:
     """Write a shutdown error to both the log and original terminal stream."""
     log_level = getattr(
         self.celune,
@@ -2199,7 +2205,7 @@ def _report_shutdown_error(self, exc: Exception) -> None:
         stream.flush()
 
 
-def _shutdown_runtime(self) -> None:
+def _shutdown_runtime(self: _app.CeluneUI) -> None:
     """Stop live input and close the core at most once."""
     with self._interaction_state.runtime_shutdown_lock:
         if self._interaction_state.runtime_shutdown_complete:
@@ -2223,12 +2229,12 @@ def _shutdown_runtime(self) -> None:
             self._interaction_state.runtime_shutdown_complete = True
 
 
-def graceful_exit(self) -> None:
+def graceful_exit(self: _app.CeluneUI) -> None:
     """Exit the UI through the same graceful shutdown path as internal callers."""
     self._graceful_exit()
 
 
-def tutorial_token(self) -> int:
+def tutorial_token(self: _app.CeluneUI) -> int:
     """Return the active tutorial cancellation token.
 
     Returns:
@@ -2237,7 +2243,7 @@ def tutorial_token(self) -> int:
     return self._tutorial_token
 
 
-def tutorial_active(self) -> bool:
+def tutorial_active(self: _app.CeluneUI) -> bool:
     """Return whether a tutorial flow is currently active.
 
     Returns:
@@ -2290,7 +2296,7 @@ class InteractionHooks:
 
     def _close_menu(self) -> None:
         """Delegate to the interaction implementation."""
-        return _close_menu(self)
+        return _close_menu(cast(_app.CeluneUI, self))
 
     @staticmethod
     def _config_autocomplete(
@@ -2306,15 +2312,15 @@ class InteractionHooks:
 
     def _graceful_exit(self, return_code: Optional[int] = None) -> None:
         """Delegate to the interaction implementation."""
-        return _graceful_exit(self, return_code)
+        return _graceful_exit(cast(_app.CeluneUI, self), return_code)
 
     def _hide_scrollbars_for_exit(self) -> None:
         """Delegate to the interaction implementation."""
-        return _hide_scrollbars_for_exit(self)
+        return _hide_scrollbars_for_exit(cast(_app.CeluneUI, self))
 
     def _install_windows_signal_handler(self) -> None:
         """Delegate to the interaction implementation."""
-        return _install_windows_signal_handler(self)
+        return _install_windows_signal_handler(cast(_app.CeluneUI, self))
 
     @staticmethod
     def _menu_footer(
@@ -2334,19 +2340,19 @@ class InteractionHooks:
 
     def _report_shutdown_error(self, exc: Exception) -> None:
         """Delegate to the interaction implementation."""
-        return _report_shutdown_error(self, exc)
+        return _report_shutdown_error(cast(_app.CeluneUI, self), exc)
 
     def _run_shutdown_step(self, callback: Callable[[], None]) -> None:
         """Delegate to the interaction implementation."""
-        return _run_shutdown_step(self, callback)
+        return _run_shutdown_step(cast(_app.CeluneUI, self), callback)
 
     def _request_restart(self) -> None:
         """Delegate to the graceful restart implementation."""
-        return _request_restart(self)
+        return _request_restart(cast(_app.CeluneUI, self))
 
     def _save_settings(self, menu: _app.SelectMenuWidget) -> None:
         """Delegate to the interaction implementation."""
-        return _save_settings(self, menu)
+        return _save_settings(cast(_app.CeluneUI, self), menu)
 
     @staticmethod
     def _set_config_value(
@@ -2365,27 +2371,27 @@ class InteractionHooks:
         preview: bool = False,
     ) -> None:
         """Delegate menu opening with optional result discard for previews."""
-        return _show_menu(self, menu, menu_kind, preview=preview)
+        return _show_menu(cast(_app.CeluneUI, self), menu, menu_kind, preview=preview)
 
     def _shutdown_from_windows_signal(self) -> None:
         """Delegate to the interaction implementation."""
-        return _shutdown_from_windows_signal(self)
+        return _shutdown_from_windows_signal(cast(_app.CeluneUI, self))
 
     def _shutdown_live_vc_recording(self) -> None:
         """Delegate to the interaction implementation."""
-        return _shutdown_live_vc_recording(self)
+        return _shutdown_live_vc_recording(cast(_app.CeluneUI, self))
 
     def _shutdown_runtime(self) -> None:
         """Delegate to the interaction implementation."""
-        return _shutdown_runtime(self)
+        return _shutdown_runtime(cast(_app.CeluneUI, self))
 
     def _signal_handler(self, sig: int, frame: Optional[types.FrameType]) -> None:
         """Delegate to the interaction implementation."""
-        return _signal_handler(self, sig, frame)
+        return _signal_handler(cast(_app.CeluneUI, self), sig, frame)
 
     def _signal_handler_windows(self, sig: int) -> bool:
         """Delegate to the interaction implementation."""
-        return _signal_handler_windows(self, sig)
+        return _signal_handler_windows(cast(_app.CeluneUI, self), sig)
 
     @staticmethod
     def _split_command_input(text: str) -> list[str]:
@@ -2394,39 +2400,39 @@ class InteractionHooks:
 
     def _start_vc_recording(self) -> bool:
         """Delegate to the interaction implementation."""
-        return _start_vc_recording(self)
+        return _start_vc_recording(cast(_app.CeluneUI, self))
 
     def _submit_text(self, text: str, process_commands: bool = True) -> bool:
         """Delegate to the interaction implementation."""
-        return _submit_text(self, text, process_commands)
+        return _submit_text(cast(_app.CeluneUI, self), text, process_commands)
 
     async def action_quit(self) -> None:
         """Delegate to the interaction implementation."""
-        return await action_quit(self)
+        return await action_quit(cast(_app.CeluneUI, self))
 
     def action_help_quit(self) -> None:
         """Delegate Textual's ^C hint to the Celune toast."""
-        return action_help_quit(self)
+        return action_help_quit(cast(_app.CeluneUI, self))
 
     def action_toggle_debug_inspector(self) -> None:
         """Delegate the debug-inspector binding to the interaction module."""
-        return action_toggle_debug_inspector(self)
+        return action_toggle_debug_inspector(cast(_app.CeluneUI, self))
 
     def action_toggle_audition_workspace(self) -> None:
         """Delegate the Audition workspace binding to the interaction module."""
-        return action_toggle_audition_workspace(self)
+        return action_toggle_audition_workspace(cast(_app.CeluneUI, self))
 
     def open_audition_workspace(self) -> None:
         """Delegate Audition screen creation to the interaction implementation."""
-        return open_audition_workspace(self)
+        return open_audition_workspace(cast(_app.CeluneUI, self))
 
     def enter_audition_workspace(self) -> None:
         """Delegate Audition entry to the interaction implementation."""
-        return enter_audition_workspace(self)
+        return enter_audition_workspace(cast(_app.CeluneUI, self))
 
     def exit_audition_workspace(self) -> bool:
         """Delegate Audition cleanup and return to the speech workspace."""
-        return exit_audition_workspace(self)
+        return exit_audition_workspace(cast(_app.CeluneUI, self))
 
     def set_audition_cleanup(
         self,
@@ -2436,18 +2442,18 @@ class InteractionHooks:
     ) -> None:
         """Delegate Audition preview and generation cleanup registration."""
         return set_audition_cleanup(
-            self,
+            cast(_app.CeluneUI, self),
             stop_preview=stop_preview,
             cancel_generation=cancel_generation,
         )
 
     def begin_tutorial(self) -> None:
         """Delegate to the interaction implementation."""
-        return begin_tutorial(self)
+        return begin_tutorial(cast(_app.CeluneUI, self))
 
     def cancel_tutorial(self, stop_audio: bool = True) -> bool:
         """Delegate to the interaction implementation."""
-        return cancel_tutorial(self, stop_audio)
+        return cancel_tutorial(cast(_app.CeluneUI, self), stop_audio)
 
     @staticmethod
     def config_label(path: tuple[str, ...]) -> str:
@@ -2456,19 +2462,19 @@ class InteractionHooks:
 
     def consume_buffer(self, text_len: int) -> None:
         """Delegate to the interaction implementation."""
-        return consume_buffer(self, text_len)
+        return consume_buffer(cast(_app.CeluneUI, self), text_len)
 
     def error(self, message: str) -> None:
         """Delegate to the interaction implementation."""
-        return error(self, message)
+        return error(cast(_app.CeluneUI, self), message)
 
     def finish_tutorial(self) -> None:
         """Delegate to the interaction implementation."""
-        return finish_tutorial(self)
+        return finish_tutorial(cast(_app.CeluneUI, self))
 
     def graceful_exit(self) -> None:
         """Delegate to the interaction implementation."""
-        return graceful_exit(self)
+        return graceful_exit(cast(_app.CeluneUI, self))
 
     @staticmethod
     def iter_config_values(
@@ -2480,47 +2486,47 @@ class InteractionHooks:
 
     def on_button_pressed(self, event: _app.Button.Pressed) -> None:
         """Delegate to the interaction implementation."""
-        return on_button_pressed(self, event)
+        return on_button_pressed(cast(_app.CeluneUI, self), event)
 
     def on_key(self, event: _app.events.Key) -> None:
         """Delegate to the interaction implementation."""
-        return on_key(self, event)
+        return on_key(cast(_app.CeluneUI, self), event)
 
     def on_lifecycle_control_message(self, event: _app.LifecycleControlMessage) -> None:
         """Apply queued lifecycle requests on the UI thread."""
-        return on_lifecycle_control_message(self, event)
+        return on_lifecycle_control_message(cast(_app.CeluneUI, self), event)
 
     def on_select_menu_widget_cancelled(
         self, event: _app.SelectMenuWidget.Cancelled
     ) -> None:
         """Delegate to the interaction implementation."""
-        return on_select_menu_widget_cancelled(self, event)
+        return on_select_menu_widget_cancelled(cast(_app.CeluneUI, self), event)
 
     def on_select_menu_widget_confirmed(
         self, event: _app.SelectMenuWidget.Confirmed
     ) -> None:
         """Delegate to the interaction implementation."""
-        return on_select_menu_widget_confirmed(self, event)
+        return on_select_menu_widget_confirmed(cast(_app.CeluneUI, self), event)
 
     def on_text_area_changed(self, event: _app.TextArea.Changed) -> None:
         """Delegate to the interaction implementation."""
-        return on_text_area_changed(self, event)
+        return on_text_area_changed(cast(_app.CeluneUI, self), event)
 
     async def on_unmount(self) -> None:
         """Delegate to the interaction implementation."""
-        await on_unmount(self)
+        await on_unmount(cast(_app.CeluneUI, self))
 
     def on_voice_button_held(self, event: _app.VoiceButton.Held) -> None:
         """Delegate to the interaction implementation."""
-        return on_voice_button_held(self, event)
+        return on_voice_button_held(cast(_app.CeluneUI, self), event)
 
     def open_settings_menu(self, *, preview: bool = False) -> None:
         """Delegate configuration-menu opening or its no-op preview."""
-        return open_settings_menu(self, preview=preview)
+        return open_settings_menu(cast(_app.CeluneUI, self), preview=preview)
 
     def open_voice_menu(self, *, preview: bool = False) -> None:
         """Delegate voice-menu opening or its no-op preview."""
-        return open_voice_menu(self, preview=preview)
+        return open_voice_menu(cast(_app.CeluneUI, self), preview=preview)
 
     def show_toast(
         self,
@@ -2530,17 +2536,19 @@ class InteractionHooks:
         severity: str = "info",
     ) -> None:
         """Delegate transient message display to the interaction implementation."""
-        return show_toast(self, msg, duration, severity=severity)
+        return show_toast(cast(_app.CeluneUI, self), msg, duration, severity=severity)
 
     def process_command(self, command: str, args: list[str]) -> None:
         """Delegate to the interaction implementation."""
-        return process_command(self, command, args)
+        return process_command(cast(_app.CeluneUI, self), command, args)
 
     def request_agent_test_response(
         self, prompt: str, timeout_seconds: float = 120.0
     ) -> Optional[str]:
         """Delegate to the interaction implementation."""
-        return request_agent_test_response(self, prompt, timeout_seconds)
+        return request_agent_test_response(
+            cast(_app.CeluneUI, self), prompt, timeout_seconds
+        )
 
     @staticmethod
     def split_command_input(text: str) -> list[str]:
@@ -2551,15 +2559,17 @@ class InteractionHooks:
         self, announce: bool = True, discard_pending: bool = False
     ) -> bool:
         """Delegate to the interaction implementation."""
-        return stop_vc_debug_capture(self, announce, discard_pending)
+        return stop_vc_debug_capture(
+            cast(_app.CeluneUI, self), announce, discard_pending
+        )
 
     def toggle_vc_recording(self) -> bool:
         """Delegate to the interaction implementation."""
-        return toggle_vc_recording(self)
+        return toggle_vc_recording(cast(_app.CeluneUI, self))
 
     def tts_idle(self) -> None:
         """Delegate to the interaction implementation."""
-        return tts_idle(self)
+        return tts_idle(cast(_app.CeluneUI, self))
 
     def tts_log(
         self,
@@ -2569,24 +2579,24 @@ class InteractionHooks:
         loglevel: _app.LogLevel = "info",
     ) -> None:
         """Delegate to the interaction implementation."""
-        return tts_log(self, msg, severity, loglevel=loglevel)
+        return tts_log(cast(_app.CeluneUI, self), msg, severity, loglevel=loglevel)
 
     def tts_queue_avail(self) -> None:
         """Delegate to the interaction implementation."""
-        return tts_queue_avail(self)
+        return tts_queue_avail(cast(_app.CeluneUI, self))
 
     def tts_voice_changed(self, name: str) -> None:
         """Delegate to the interaction implementation."""
-        return tts_voice_changed(self, name)
+        return tts_voice_changed(cast(_app.CeluneUI, self), name)
 
     def tutorial_active(self) -> bool:
         """Delegate to the interaction implementation."""
-        return tutorial_active(self)
+        return tutorial_active(cast(_app.CeluneUI, self))
 
     def tutorial_after(self, delay: float, callback: Callable[[], None]) -> None:
         """Delegate to the interaction implementation."""
-        return tutorial_after(self, delay, callback)
+        return tutorial_after(cast(_app.CeluneUI, self), delay, callback)
 
     def tutorial_token(self) -> int:
         """Delegate to the interaction implementation."""
-        return tutorial_token(self)
+        return tutorial_token(cast(_app.CeluneUI, self))

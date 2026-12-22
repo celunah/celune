@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from ..backends.tts import BackendModel, CeluneBackend
     from ..persona.impl import PersonaClient
     from ..agent.routing import AgentInputRouter
+    from ..agent.persona import PersonaAgentBridge
     from ..agent.runtime import (
         AgentTool,
         AgentRuntime,
@@ -274,6 +275,7 @@ class CeluneStateAccessors:
     _agent_needle_error: Optional[str]
     _event_dispatcher: EventDispatcher
     _runtime_state: CeluneRuntimeState
+    _runtime_preflight_done: bool
     operation_state: OperationState
     _api_tunnel: Optional[CloudflaredQuickTunnel]
     _reload_backend: Optional[Union[CeluneBackend, CeluneVCBackend]]
@@ -429,6 +431,7 @@ class CeluneStateAccessors:
     _agent_tools: tuple[AgentTool, ...]
     _agent_tool_schemas: Mapping[str, AgentToolSchema]
     _agent_router: AgentInputRouter
+    _agent_persona_bridge: PersonaAgentBridge
     _agent_needle_selector: Optional[AgentToolSelector]
 
     @property

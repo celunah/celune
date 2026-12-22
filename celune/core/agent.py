@@ -7,7 +7,7 @@ import re
 import threading
 import contextlib
 from collections.abc import Sequence
-from typing import Union, Optional, cast
+from typing import TYPE_CHECKING, Union, Optional, cast
 
 from ..i18n import string
 from ..paths import huggingface_progress
@@ -34,6 +34,9 @@ from ..typing.agent import (
     AgentToolExecutionStatus,
     AgentClassificationResult,
 )
+
+if TYPE_CHECKING:
+    from ..celune import Celune
 
 _UNSAFE_AGENT_PREAMBLE_RE = re.compile(
     r"\b(?:i\s+will|i['’]ll|let\s+me|ready|available|standing|"
@@ -72,7 +75,7 @@ def _include_approval_choices(text: str) -> str:
     return f"{text.rstrip()} {string('agent.approval_reply_hint')}"
 
 
-def _wait_for_persona_initialization(self) -> bool:
+def _wait_for_persona_initialization(self: Celune) -> bool:
     """Wait for Persona initialization and VLM ownership to settle."""
     from .lifecycle import start_persona_background_load
 
@@ -98,7 +101,7 @@ def _wait_for_persona_initialization(self) -> bool:
     return False
 
 
-def interrupt_active_agent_for_input(self, text: str) -> bool:
+def interrupt_active_agent_for_input(self: Celune, text: str) -> bool:
     """Invalidate active agent work before accepting replacement user input."""
     discard(text)
     task = self.agent_runtime.get_active_task("default")
@@ -127,7 +130,7 @@ def interrupt_active_agent_for_input(self, text: str) -> bool:
 
 def classify_input(
     # me when PyCharm bugs me to docstring `self` because we're not working with a class method
-    self,
+    self: Celune,
     text: str,
     *,
     persona_ready: Optional[bool] = None,
@@ -146,7 +149,7 @@ def classify_input(
 
 
 def route_input(
-    self,
+    self: Celune,
     text: str,
     *,
     persona_ready: Optional[bool] = None,
@@ -169,7 +172,7 @@ def route_input(
 
 
 def _log_route_decision(
-    self,
+    self: Celune,
     request: str,
     result: AgentClassificationResult,
 ) -> None:
@@ -191,17 +194,17 @@ def _log_route_decision(
     self.log(f"[ROUTE] {' '.join(fields)}", loglevel="debug")
 
 
-def agent_needle_ready(self) -> bool:
+def agent_needle_ready(self: Celune) -> bool:
     """Return whether the production Needle selector is loaded and usable."""
     return self.agent_needle_selector is not None
 
 
-def agent_needle_error(self) -> Optional[str]:
+def agent_needle_error(self: Celune) -> Optional[str]:
     """Return the latest production Needle loading failure, if any."""
     return self._agent_needle_error
 
 
-def _load_agent_tool_selector(self) -> AgentToolSelector:
+def _load_agent_tool_selector(self: Celune) -> AgentToolSelector:
     """Load the verified Needle selector only when an agent task needs it."""
     if self.agent_needle_selector is not None:
         return self.agent_needle_selector
@@ -233,7 +236,7 @@ def _load_agent_tool_selector(self) -> AgentToolSelector:
 
 
 def select_agent_tool(
-    self,
+    self: Celune,
     context: AgentContext,
     output: AgentOutput,
 ) -> Optional[Union[ToolCall, Sequence[ToolCall]]]:
@@ -249,7 +252,7 @@ def select_agent_tool(
 
 
 def execute_agent_tool(
-    self,
+    self: Celune,
     _context: AgentContext,
     call: ToolCall,
 ) -> ToolExecutionResult:
@@ -287,7 +290,7 @@ def execute_agent_tool(
         }
 
 
-def run_agent_route(self, route: AgentClassificationResult) -> bool:
+def run_agent_route(self: Celune, route: AgentClassificationResult) -> bool:
     """Consume a routed task through the shared agent runtime."""
     if self.test_finished:
         return False
@@ -490,6 +493,6 @@ def run_agent_route(self, route: AgentClassificationResult) -> bool:
     return output["end"] and not delivery_failed
 
 
-def say_agent_classification_fallback(self, request: str) -> bool:
+def say_agent_classification_fallback(self: Celune, request: str) -> bool:
     """Speak the original input directly when semantic classification fails."""
     return self.say(request, maintain_status=True)
