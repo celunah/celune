@@ -302,6 +302,13 @@ def test_consent_error_prevents_stream_creation_and_releases_microphone() -> Non
         stream_factory=cast(Callable[..., sd.InputStream], stream_factory),
     )
     with (
+        mock.patch(
+            "celune.audio.session.resolve_audio_device_with_info",
+            return_value=(
+                "microphone",
+                {"max_input_channels": 1, "default_samplerate": 16000},
+            ),
+        ),
         mock.patch("celune.audio.session.persona_enabled", return_value=True),
         mock.patch(
             "celune.audio.session.persona_talkback_enabled",
