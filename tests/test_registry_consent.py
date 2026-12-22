@@ -30,6 +30,7 @@ from celune.registry.other import (
     SOULX_SINGER_RMVPE_MODEL_ID,
     SOULX_SINGER_RMVPE_REVISION,
 )
+from celune.registry.asr import KWS_WAKE_MODEL_ID, KWS_WAKE_MODEL_REVISION
 from celune.registry.consent import (
     ModelConsentStore,
     consent_prompt_text,
@@ -56,12 +57,17 @@ def test_catalogs_have_unique_pinned_models_and_explicit_unknown_terms() -> None
     model_ids = [metadata.model_id for metadata in ALL_MODELS]
 
     assert len(model_ids) == len(set(model_ids))
-    assert all(re.fullmatch(r"[0-9a-f]{40}", model.revision) for model in ALL_MODELS)
+    assert all(
+        re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", model.revision)
+        for model in ALL_MODELS
+    )
     assert all(
         model.license_id for model in ALL_MODELS if not model.terms_review_required
     )
     assert all(
-        model.repository_url.startswith("https://huggingface.co/")
+        model.repository_url.startswith(
+            ("https://huggingface.co/", "https://github.com/")
+        )
         for model in ALL_MODELS
     )
 
@@ -81,6 +87,58 @@ def test_catalogs_have_unique_pinned_models_and_explicit_unknown_terms() -> None
     assert unknown.non_commercial is None
     assert unknown.research_only is None
     assert unknown.requires_consent
+
+
+def test_wake_word_model_has_reviewed_pin_and_requires_terms_review() -> None:
+    """Pin the KWS artifact without overstating unresolved training-data terms."""
+    metadata = get_model_metadata(KWS_WAKE_MODEL_ID)
+
+    assert metadata is not None
+    assert metadata.revision == KWS_WAKE_MODEL_REVISION
+    assert re.fullmatch(r"[0-9a-f]{64}", metadata.revision)
+    assert metadata.license_id is None
+    assert metadata.license_url is None
+    assert metadata.non_commercial is None
+    assert metadata.research_only is None
+    assert metadata.terms_review_required
+    assert metadata.user_acknowledgement_required
+    assert not metadata.commercial_use_allowed
+    assert metadata.requires_consent
+    assert metadata.roles == ("wake_word",)
+    assert metadata.repository_url.startswith("https://github.com/k2-fsa/")
+
+
+def test_explicit_acknowledgement_gates_wake_model_before_download() -> None:
+    """Require the standard consent flow while KWS terms remain under review."""
+    metadata = get_model_metadata(KWS_WAKE_MODEL_ID)
+    assert metadata is not None
+    assert metadata.user_acknowledgement_required
+    assert metadata.terms_review_required
+    assert not metadata.commercial_use_allowed
+
+    with (
+        mock.patch("celune.registry.consent._STORE") as store,
+        mock.patch("celune.registry.consent._PENDING_CONSENTS", {}),
+        mock.patch("celune.registry.consent._CONSENT_HANDLER", None),
+    ):
+        store.has_acknowledged.return_value = False
+        with pytest.raises(ModelConsentRequired) as required:
+            require_model_consent(metadata.model_id)
+        assert required.value.metadata == metadata
+        store.set_acknowledged.assert_not_called()
+
+        store.has_acknowledged.return_value = True
+        assert require_model_consent(metadata.model_id) == metadata
+
+
+def test_wake_word_model_is_blocked_in_commercial_mode_pending_terms_review() -> None:
+    """Keep the GigaSpeech-derived artifact unavailable until commercial rights clear."""
+    set_commercial_mode(True)
+    try:
+        with pytest.raises(ModelCommercialUseRestricted):
+            require_model_consent(KWS_WAKE_MODEL_ID)
+    finally:
+        set_commercial_mode(False)
 
 
 def test_soulxsinger_rmvpe_checkpoint_has_reviewed_model_metadata() -> None:
@@ -275,6 +333,18 @@ def test_consent_api_records_and_withdraws_the_exact_revision(tmp_path: Path) ->
             )
 
     assert not store.has_acknowledged(metadata.model_id, metadata.revision)
+
+
+def test_consent_api_accepts_sha256_artifact_revisions() -> None:
+    """Accept the pinned archive digest used by the wake-word model catalog."""
+    request = api.ModelConsentRequest(
+        model_id=KWS_WAKE_MODEL_ID,
+        revision=KWS_WAKE_MODEL_REVISION,
+        accepted=True,
+    )
+
+    assert request.model_id == KWS_WAKE_MODEL_ID
+    assert request.revision == KWS_WAKE_MODEL_REVISION
 
 
 def test_missing_consent_uses_http_428_and_decline_uses_http_403() -> None:

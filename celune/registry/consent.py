@@ -22,6 +22,7 @@ from ..exceptions import (
 )
 
 _COMMIT_SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
+_IMMUTABLE_REVISION_PATTERN = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 _STORE_LOCK = threading.RLock()
 _PENDING_LOCK = threading.RLock()
 _POLICY_LOCK = threading.Lock()
@@ -32,7 +33,7 @@ _COMMERCIAL_MODE = False
 
 
 class ModelConsentStore:
-    """Persist acknowledgements by Hugging Face model ID and immutable SHA."""
+    """Persist acknowledgements by model ID and immutable revision or artifact digest."""
 
     def __init__(self, path: Optional[Path] = None) -> None:
         self.path = path or model_consent_path()
@@ -61,7 +62,7 @@ class ModelConsentStore:
             if (
                 isinstance(model_id, str)
                 and isinstance(revision, str)
-                and _COMMIT_SHA_PATTERN.fullmatch(revision) is not None
+                and _IMMUTABLE_REVISION_PATTERN.fullmatch(revision) is not None
             ):
                 self._acknowledged.add((model_id, revision))
 
@@ -84,8 +85,8 @@ class ModelConsentStore:
         acknowledged: bool,
     ) -> None:
         """Add or remove an acknowledgement and atomically persist the store."""
-        if _COMMIT_SHA_PATTERN.fullmatch(revision) is None:
-            raise ValueError("model consent requires an immutable commit SHA")
+        if _IMMUTABLE_REVISION_PATTERN.fullmatch(revision) is None:
+            raise ValueError("model consent requires an immutable revision or digest")
         with _STORE_LOCK:
             record = (model_id, revision)
             if acknowledged:
@@ -264,8 +265,8 @@ def record_model_consent(
     accepted: bool,
 ) -> ModelMetadata:
     """Record or decline consent for one exact model revision."""
-    if _COMMIT_SHA_PATTERN.fullmatch(revision) is None:
-        raise ValueError("model consent requires an immutable commit SHA")
+    if _IMMUTABLE_REVISION_PATTERN.fullmatch(revision) is None:
+        raise ValueError("model consent requires an immutable revision or digest")
     metadata = _catalog_model(model_id)
     if metadata is None:
         metadata = ModelMetadata(
@@ -365,8 +366,8 @@ def model_metadata_for_revision(model_id: str, revision: str) -> ModelMetadata:
         if metadata.revision != revision:
             raise ValueError("model revision does not match the registry pin")
         return metadata
-    if _COMMIT_SHA_PATTERN.fullmatch(revision) is None:
-        raise ValueError("model revision must be a full commit SHA")
+    if _IMMUTABLE_REVISION_PATTERN.fullmatch(revision) is None:
+        raise ValueError("model revision must be an immutable SHA or digest")
     return ModelMetadata(
         model_id=model_id,
         display_name=model_id,

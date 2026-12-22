@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Engine coordination for Persona microphone recording."""
+"""Engine coordination for Persona capture and wake-activated voice sessions."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from collections.abc import Callable
 
 if TYPE_CHECKING:
     from ..audio.recording import PersonaRecorder
+    from ..audio.session import VoiceSession
     from ..celune import Celune
     from ..typing.persona import WhisperModel
 
@@ -16,6 +17,9 @@ TranscriptCallback = Callable[[str], None]
 TranscriptionCallback = Callable[[str, Optional[Exception]], None]
 RecordingErrorCallback = Callable[[Exception], None]
 RecordingStoppingCallback = Callable[[], None]
+VoiceSessionPartialCallback = Callable[[str], None]
+VoiceSessionCompleteCallback = Callable[[str, Optional[Exception]], None]
+VoiceSessionStateCallback = Callable[[str], None]
 
 
 def start_persona_recording(
@@ -62,6 +66,80 @@ def persona_speech_model(engine: Celune) -> Optional[WhisperModel]:
     """Return the engine-owned Whisper model when it is loaded."""
     recorder = _persona_recorder(engine, create=False)
     return recorder.loaded_model if recorder is not None else None
+
+
+def start_voice_session(
+    engine: Celune,
+    *,
+    wake_word: str = "Cel",
+    prefixes: tuple[str, ...] = ("hey", "alright"),
+    on_partial: Optional[VoiceSessionPartialCallback] = None,
+    on_complete: Optional[VoiceSessionCompleteCallback] = None,
+    on_error: Optional[RecordingErrorCallback] = None,
+    on_state: Optional[VoiceSessionStateCallback] = None,
+) -> bool:
+    """Start the engine-owned wake-activated voice session."""
+    session = _voice_session(engine, create=True)
+    assert session is not None
+    engine._last_component_busy = None
+    return session.start(
+        wake_word=wake_word,
+        prefixes=prefixes,
+        on_partial=on_partial,
+        on_complete=on_complete,
+        on_error=on_error,
+        on_state=on_state,
+    )
+
+
+def stop_voice_session(engine: Celune) -> bool:
+    """Gracefully stop the listener and finalize a current utterance."""
+    session = _voice_session(engine, create=False)
+    return session.stop() if session is not None else False
+
+
+def cancel_voice_session(engine: Celune) -> None:
+    """Discard current voice-session audio during sleep or shutdown."""
+    session = _voice_session(engine, create=False)
+    if session is not None:
+        session.cancel()
+
+
+def voice_session_state(engine: Celune) -> str:
+    """Return the engine-owned voice listener's current lifecycle state."""
+    session = _voice_session(engine, create=False)
+    return session.state.value if session is not None else "off"
+
+
+def voice_session_active(engine: Celune) -> bool:
+    """Return whether the engine owns a starting or running voice listener."""
+    session = _voice_session(engine, create=False)
+    return session.active if session is not None else False
+
+
+def voice_session_speech_model(engine: Celune) -> Optional[WhisperModel]:
+    """Return the active listener's loaded Whisper model, if initialized."""
+    session = _voice_session(engine, create=False)
+    return session.loaded_model if session is not None else None
+
+
+def _voice_session(
+    engine: Celune,
+    *,
+    create: bool,
+) -> Optional[VoiceSession]:
+    """Read or lazily construct one engine-owned voice session."""
+    audio_state = getattr(engine, "_audio_state", None)
+    if audio_state is None:
+        return None
+    with audio_state.voice_session_lock:
+        session = audio_state.voice_session
+        if session is None and create:
+            from ..audio.session import VoiceSession
+
+            session = VoiceSession(engine)
+            audio_state.voice_session = session
+        return session
 
 
 def _persona_recorder(

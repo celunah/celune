@@ -51,6 +51,7 @@ from ..pipeline.sequencing import SpeechPipelineSequencer
 
 if TYPE_CHECKING:
     from ..audio.recording import PersonaRecorder
+    from ..audio.session import VoiceSession
 
 
 @dataclass
@@ -190,6 +191,8 @@ class CeluneAudioState:
     )
     persona_recorder_lock: threading.Lock = field(default_factory=threading.Lock)
     persona_recorder: Optional[PersonaRecorder] = None
+    voice_session_lock: threading.Lock = field(default_factory=threading.Lock)
+    voice_session: Optional[VoiceSession] = None
     audio_unavailable: bool = False
     can_use_rubberband: bool = True
     speed: float = 1.0

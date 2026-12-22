@@ -1303,6 +1303,7 @@ def unload_persona_state(self: Celune) -> None:
     """Release Persona state while reserving the model lifecycle resource."""
     from . import listening as core_listening
 
+    core_listening.cancel_voice_session(self)
     core_listening.cancel_persona_recording(self)
     acquired, component_lease = acquire_model_loading_lease(
         self,
@@ -1488,6 +1489,7 @@ def close(self: Celune) -> None:
         try:
             from . import listening as core_listening
 
+            core_listening.cancel_voice_session(self)
             core_listening.cancel_persona_recording(self)
             if self.extension_manager is not None:
                 self.extension_manager.unregister_all()

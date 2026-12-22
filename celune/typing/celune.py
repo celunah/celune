@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Union, Optional, Protocol
 from pathlib import Path
-from collections.abc import Mapping, Callable, Iterator
+from collections.abc import Mapping, Callable, Iterator, Sequence
 
 import torch
 from transformers.modeling_utils import PreTrainedModel
@@ -516,6 +516,37 @@ class CeluneStateAccessors:
 
     def cancel_persona_recording(self) -> None:
         """Discard active Persona recording during lifecycle teardown."""
+        raise NotImplementedError("typing surface only")
+
+    @property
+    def voice_session_state(self) -> str:
+        """Return the wake listener's current lifecycle state."""
+        raise NotImplementedError("typing surface only")
+
+    @property
+    def voice_session_active(self) -> bool:
+        """Return whether the engine owns a starting or running wake listener."""
+        raise NotImplementedError("typing surface only")
+
+    def start_voice_session(
+        self,
+        *,
+        wake_word: str = "Cel",
+        prefixes: Sequence[str] = ("hey", "alright"),
+        on_partial: Optional[Callable[[str], None]] = None,
+        on_complete: Optional[Callable[[str, Optional[Exception]], None]] = None,
+        on_error: Optional[Callable[[Exception], None]] = None,
+        on_state: Optional[Callable[[str], None]] = None,
+    ) -> bool:
+        """Start engine-owned, wake-activated Persona voice interaction."""
+        raise NotImplementedError("typing surface only")
+
+    def stop_voice_session(self) -> bool:
+        """Gracefully stop the wake listener and finalize current speech."""
+        raise NotImplementedError("typing surface only")
+
+    def cancel_voice_session(self) -> None:
+        """Discard active voice-session audio during lifecycle teardown."""
         raise NotImplementedError("typing surface only")
 
 

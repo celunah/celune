@@ -165,6 +165,20 @@ is unavailable or fails, capture falls back to the existing VAD/RMS path. The
 writer itself only publishes references; it never performs AEC or waits for the
 capture worker.
 
+`celune.audio.session.VoiceSession` is a separate engine-owned listener state
+machine (`off`, `starting`, `armed`, `active`, `stopping`, `error`). It holds the
+microphone lease while armed, but no ASR lease. The optional Sherpa-ONNX English
+KWS artifact is pinned and downloaded only after the model acknowledgement flow
+succeeds; the archive is SHA-256 verified before selective safe extraction. Its
+GigaSpeech-derived license and training-data terms remain unreviewed, so
+commercial mode rejects it until those rights are cleared. Default phrases are
+`Cel`, `hey Cel`, and `alright Cel`. Wake detection and AEC
+run on the session worker, never in the PortAudio callback. On activation the
+session acquires ASR ownership and lazily loads the existing Whisper provider,
+keeping it warm across turns until 30 seconds idle. It then unloads Whisper,
+releases ASR, and returns to armed. During Celune playback, listener processing
+is paused; barge-in remains a separate phase.
+
 Submission and prepared-audio requests share the same generation, buffering,
 playback, caption, and output owners. Contention policy stays with buffering,
 and timing constants stay inside the pipeline package.
@@ -299,10 +313,12 @@ warning-and-proceed path.
 Persona and agent context are capped at 2,048 and 8,192 tokens respectively.
 Emotion analysis calls the Qwen text decoder directly with hidden-state
 collection and KV caching disabled, retaining only `last_hidden_state`.
-Whisper is loaded for a Persona recording session and unloaded after its final
-queued transcription or cancellation. Profile keys include the cached Whisper
-revision. The default model is pinned to the measured commit, while custom
-model IDs without a fixed revision cannot match a measured profile.
+Whisper is loaded for a push-to-talk recording and unloaded after its final
+queued transcription or cancellation. In a wake session, it is loaded after
+activation and remains resident across turns until the listener rearms after
+idle or is stopped. Profile keys include the cached Whisper revision. The default
+model is pinned to the measured commit, while custom model IDs without a fixed
+revision cannot match a measured profile.
 
 An interrupted 8,192-token agent diagnostic reached 20.35 GiB during Persona's
 context prefill, before the Needle selector was loaded. The standalone Needle

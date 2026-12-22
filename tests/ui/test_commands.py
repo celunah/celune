@@ -279,6 +279,36 @@ class TestUICommand:
             ("Legend: allocated memory, reserved memory, peak memory", "info"),
         ]
 
+    def test_vram_command_includes_active_voice_session_whisper(self) -> None:
+        """Report Whisper loaded by wake listening when push-to-talk is idle."""
+        session_model = object()
+        report = {
+            "available": False,
+            "allocated_bytes": 0,
+            "reserved_bytes": 0,
+            "peak_allocated_bytes": 0,
+            "components": [],
+        }
+        with (
+            mock.patch(
+                "celune.core.listening.persona_speech_model",
+                return_value=None,
+            ),
+            mock.patch(
+                "celune.core.listening.voice_session_speech_model",
+                return_value=session_model,
+            ),
+            mock.patch(
+                "celune.ui.commands.runtime_vram_report",
+                return_value=report,
+            ) as runtime_report,
+        ):
+            self._process_command("vram", [])
+
+        assert runtime_report.call_args.args[1] == {
+            "speech/whisper": session_model,
+        }
+
     def test_vram_command_reports_cpu_only_components(self) -> None:
         """Verify /vram reports loaded components on the CPU."""
         report = {

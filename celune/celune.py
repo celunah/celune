@@ -5,7 +5,7 @@ import threading
 from contextlib import AbstractContextManager
 from typing import Never, Union, Literal, ClassVar, Optional, final
 from pathlib import Path
-from collections.abc import Mapping, Callable
+from collections.abc import Mapping, Callable, Sequence
 
 import numpy as np
 from . import vc as core_vc
@@ -1304,6 +1304,55 @@ class Celune(CeluneStateAccessors):
     def persona_recording_stopping(self) -> bool:
         """Return whether final Persona transcription has been queued."""
         return core_listening.persona_recording_stopping(self)
+
+    @property
+    def voice_session_state(self) -> str:
+        """Return the engine-owned wake listener's current lifecycle state."""
+        return core_listening.voice_session_state(self)
+
+    @property
+    def voice_session_active(self) -> bool:
+        """Return whether the engine owns a starting or running wake listener."""
+        return core_listening.voice_session_active(self)
+
+    def start_voice_session(
+        self,
+        *,
+        wake_word: str = "Cel",
+        prefixes: Sequence[str] = ("hey", "alright"),
+        on_partial: Optional[Callable[[str], None]] = None,
+        on_complete: Optional[Callable[[str, Optional[Exception]], None]] = None,
+        on_error: Optional[Callable[[Exception], None]] = None,
+        on_state: Optional[Callable[[str], None]] = None,
+    ) -> bool:
+        """Start engine-owned, wake-activated Persona voice interaction.
+
+        Capture is asynchronous. Once armed, the listener accepts the bare wake
+        word or any configured prefix followed by it. After activation, it keeps
+        Whisper warm across turns, returns to armed after 5 seconds with no first
+        utterance or 30 seconds idle after a turn, and sends finalized transcripts
+        through :meth:`think`.
+
+        Callbacks may run on engine worker threads. The caller should marshal
+        presentation updates to its own event loop.
+        """
+        return core_listening.start_voice_session(
+            self,
+            wake_word=wake_word,
+            prefixes=tuple(prefixes),
+            on_partial=on_partial,
+            on_complete=on_complete,
+            on_error=on_error,
+            on_state=on_state,
+        )
+
+    def stop_voice_session(self) -> bool:
+        """Gracefully stop the listener and finalize a current utterance."""
+        return core_listening.stop_voice_session(self)
+
+    def cancel_voice_session(self) -> None:
+        """Discard current listener audio during lifecycle teardown."""
+        return core_listening.cancel_voice_session(self)
 
     async def think_async(self: "Celune", text: str) -> bool:
         """

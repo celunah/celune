@@ -282,7 +282,7 @@ class ModelConsentRequest(BaseModel):
     """Exact-revision user decision submitted by an API or WebUI client."""
 
     model_id: str = Field(min_length=3, max_length=256)
-    revision: str = Field(pattern=r"^[0-9a-f]{40}$")
+    revision: str = Field(pattern=r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
     accepted: bool
 
 

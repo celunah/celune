@@ -1,0 +1,321 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Tests for engine-owned wake activation and persistent ASR sessions."""
+
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+from typing import Optional, cast
+from unittest import mock
+from collections.abc import Callable, Sequence
+from types import SimpleNamespace
+
+import numpy as np
+import sounddevice as sd
+
+from celune.audio.session import VoiceSession, VoiceSessionState, WakeSpotter
+from celune.vc import LiveVoiceActivityDetector
+from celune.celune import Celune
+from celune.core.concurrency import ComponentLockManager
+from celune.typing.locks import ComponentLockName
+
+
+class FakeInputStream:
+    """Capture the sounddevice callback without opening a device."""
+
+    def __init__(self, **kwargs: object) -> None:
+        callback = kwargs.get("callback")
+        self.callback = cast(Callable[..., None], callback)
+        self.stopped = False
+        self.closed = False
+
+    def start(self) -> None:
+        """Leave callback delivery under test control."""
+
+    def stop(self) -> None:
+        """Record stream shutdown."""
+        self.stopped = True
+
+    def close(self) -> None:
+        """Record stream cleanup."""
+        self.closed = True
+
+
+class FakeSpotter:
+    """Detect the wake phrase once and record cleanup."""
+
+    def __init__(self) -> None:
+        self.detected = False
+        self.calls = 0
+        self.closed = False
+        self.reset_count = 0
+
+    def process(self, _audio: np.ndarray, _sample_rate: int) -> Optional[str]:
+        """Return the configured phrase after one buffered frame."""
+        self.calls += 1
+        if self.detected or self.calls < 2:
+            return None
+        self.detected = True
+        return "Cel"
+
+    def reset(self) -> None:
+        """Record decoder reset."""
+        self.reset_count += 1
+
+    def close(self) -> None:
+        """Record decoder cleanup."""
+        self.closed = True
+
+
+class FakeVad:
+    """Return scripted VAD results and record cleanup."""
+
+    def __init__(self) -> None:
+        self.results = iter((True, False))
+        self.closed = False
+
+    def has_voice(self, _audio: np.ndarray, _sample_rate: int) -> bool:
+        """Return the next scripted voice-activity result."""
+        return next(self.results, False)
+
+    def reset(self) -> None:
+        """Reset is intentionally a no-op in this test double."""
+
+    def close(self) -> None:
+        """Record detector cleanup."""
+        self.closed = True
+
+
+def _engine() -> SimpleNamespace:
+    """Build the smallest engine surface used by VoiceSession."""
+    playback_done = threading.Event()
+    playback_done.set()
+    return SimpleNamespace(
+        config={"persona": {"talkback": True, "speech_end_delay_seconds": 0}},
+        input_mode="text_to_speech",
+        persona_ready=True,
+        sleeping=False,
+        exit_requested=False,
+        playback_done=playback_done,
+        component_locks=ComponentLockManager(),
+        _last_component_busy=None,
+        log=mock.Mock(),
+        think=mock.Mock(return_value=True),
+    )
+
+
+def test_wake_session_routes_final_transcript_and_reuses_active_asr(
+    tmp_path: Path,
+) -> None:
+    """Activate once, send final input through think, then release both leases."""
+    engine = _engine()
+    stream_ready = threading.Event()
+    armed = threading.Event()
+    complete = threading.Event()
+    off = threading.Event()
+    completion_stopped: list[bool] = []
+    states: list[str] = []
+    stream_box: list[FakeInputStream] = []
+    spotter = FakeSpotter()
+    vad = FakeVad()
+    transcriber = mock.Mock()
+    transcriber.transcribe.return_value = "a test command"
+
+    def stream_factory(**kwargs: object) -> FakeInputStream:
+        stream = FakeInputStream(**kwargs)
+        stream_box.append(stream)
+        stream_ready.set()
+        return stream
+
+    def make_spotter(model_dir: Path, phrases: Sequence[str]) -> FakeSpotter:
+        assert model_dir == tmp_path
+        assert phrases == ("Cel", "hey Cel", "alright Cel")
+        return spotter
+
+    session = VoiceSession(
+        cast(Celune, engine),
+        model_resolver=lambda: tmp_path,
+        spotter_factory=cast(
+            Callable[[Path, Sequence[str]], WakeSpotter], make_spotter
+        ),
+        stream_factory=cast(Callable[..., sd.InputStream], stream_factory),
+        vad_factory=lambda: cast(LiveVoiceActivityDetector, vad),
+    )
+    partials: list[str] = []
+
+    def on_complete(text: str, error: Optional[Exception]) -> None:
+        if text == "a test command" and error is None:
+            completion_stopped.append(session.stop())
+            complete.set()
+
+    def on_state(state: str) -> None:
+        states.append(state)
+        if state == "armed":
+            armed.set()
+        elif state == "off":
+            off.set()
+
+    with (
+        mock.patch(
+            "celune.audio.session.resolve_audio_device_with_info",
+            return_value=(
+                "microphone",
+                {"max_input_channels": 1, "default_samplerate": 16000},
+            ),
+        ),
+        mock.patch("celune.audio.session.persona_enabled", return_value=True),
+        mock.patch(
+            "celune.audio.session.persona_talkback_enabled",
+            return_value=True,
+        ),
+        mock.patch("celune.audio.session.vc_vad_hangover_frames", return_value=1),
+        mock.patch(
+            "celune.audio.session.WhisperTranscriber",
+            return_value=transcriber,
+        ) as transcriber_factory,
+    ):
+        assert session.start(
+            on_partial=partials.append,
+            on_complete=on_complete,
+            on_state=on_state,
+        )
+        assert stream_ready.wait(2.0)
+        assert armed.wait(2.0)
+        stream = stream_box[0]
+        assert session.state == VoiceSessionState.ARMED
+        stream.callback(
+            np.ones((1600, 1), dtype=np.float32),
+            1600,
+            None,
+            None,
+        )
+        stream.callback(
+            np.ones((1600, 1), dtype=np.float32),
+            1600,
+            None,
+            None,
+        )
+        stream.callback(
+            np.zeros((1600, 1), dtype=np.float32),
+            1600,
+            None,
+            None,
+        )
+        assert complete.wait(2.0)
+        assert off.wait(2.0)
+        assert engine.think.call_args.args == ("a test command",)
+        assert completion_stopped == [True]
+        assert session.state == VoiceSessionState.OFF
+
+    transcriber_factory.assert_called_once_with(
+        "openai/whisper-large-v3-turbo",
+        language=None,
+    )
+    transcriber.transcribe.assert_called_once()
+    assert transcriber.transcribe.call_args.args[0].shape == (4800, 1)
+    transcriber.unload.assert_called_once_with()
+    assert spotter.closed
+    assert vad.closed
+    assert stream.stopped and stream.closed
+    assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
+    assert engine.component_locks.owner_for(ComponentLockName.ASR) is None
+    assert "armed" in states and "active" in states and "off" in states
+
+
+def test_stop_from_starting_callback_is_safe_before_worker_launch() -> None:
+    """Allow an immediate stop without joining a thread that is not started."""
+    engine = _engine()
+    model_resolver = mock.Mock()
+    off = threading.Event()
+    session = VoiceSession(cast(Celune, engine), model_resolver=model_resolver)
+
+    def stop_on_start(state: str) -> None:
+        if state == "starting":
+            assert session.stop()
+        elif state == "off":
+            off.set()
+
+    assert session.start(on_state=stop_on_start)
+    assert off.wait(2.0)
+
+    model_resolver.assert_not_called()
+    assert session.state == VoiceSessionState.OFF
+    assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
+
+
+def test_missing_sherpa_runtime_fails_before_model_acquisition() -> None:
+    """Avoid consent prompts or downloads when the optional runtime is absent."""
+    engine = _engine()
+    model_resolver = mock.Mock()
+    errors: list[Exception] = []
+    error_ready = threading.Event()
+    session = VoiceSession(cast(Celune, engine), model_resolver=model_resolver)
+
+    def on_error(error: Exception) -> None:
+        errors.append(error)
+        error_ready.set()
+
+    with (
+        mock.patch("celune.audio.session.persona_enabled", return_value=True),
+        mock.patch(
+            "celune.audio.session.persona_talkback_enabled",
+            return_value=True,
+        ),
+        mock.patch(
+            "celune.audio.session.require_wake_runtime",
+            side_effect=RuntimeError("wake extra missing"),
+        ),
+    ):
+        assert session.start(on_error=on_error)
+        assert error_ready.wait(2.0)
+        thread = session._thread
+        if thread is not None:
+            thread.join(timeout=2.0)
+
+    assert model_resolver.call_count == 0
+    assert errors and str(errors[0]) == "wake extra missing"
+    assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
+
+
+def test_consent_error_prevents_stream_creation_and_releases_microphone() -> None:
+    """Surface consent failure before the engine opens its microphone stream."""
+    engine = _engine()
+    error_ready = threading.Event()
+    errors: list[Exception] = []
+    stream_factory = mock.Mock()
+    consent_error = RuntimeError("consent required")
+
+    def model_resolver() -> Path:
+        raise consent_error
+
+    def on_error(error: Exception) -> None:
+        errors.append(error)
+        error_ready.set()
+
+    session = VoiceSession(
+        cast(Celune, engine),
+        model_resolver=model_resolver,
+        spotter_factory=cast(
+            Callable[[Path, Sequence[str]], WakeSpotter],
+            mock.Mock(),
+        ),
+        stream_factory=cast(Callable[..., sd.InputStream], stream_factory),
+    )
+    with (
+        mock.patch("celune.audio.session.persona_enabled", return_value=True),
+        mock.patch(
+            "celune.audio.session.persona_talkback_enabled",
+            return_value=True,
+        ),
+    ):
+        assert session.start(on_error=on_error)
+        assert error_ready.wait(2.0)
+    thread = session._thread
+    if thread is not None:
+        thread.join(timeout=2.0)
+
+    assert session.state == VoiceSessionState.ERROR
+    assert errors == [consent_error]
+    stream_factory.assert_not_called()
+    assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
+    assert not session.active

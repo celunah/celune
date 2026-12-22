@@ -198,6 +198,11 @@ duplex-voice = [
     "pywebrtc-audio>=0.2.0,<0.3.0",
 ]
 
+# Install for local streaming wake-word detection.
+wake-word = [
+    "sherpa-onnx>=2.0.4,<3.0.0",
+]
+
 # Install to use OpenZL-compressed CECHAR v4 packages in Celune.
 cechar4-openzl = [
     "openzl",

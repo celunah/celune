@@ -36,5 +36,5 @@ if len(MODEL_BY_ID) != len(ALL_MODELS):
 
 
 def get_model_metadata(model_id: str) -> Optional[ModelMetadata]:
-    """Return the catalog entry for one exact Hugging Face repository ID."""
+    """Return the catalog entry for one exact model artifact ID."""
     return MODEL_BY_ID.get(model_id)

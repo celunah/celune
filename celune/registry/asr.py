@@ -9,6 +9,14 @@ WHISPER_TINY_MODEL_ID = "openai/whisper-tiny"
 WHISPER_TINY_MODEL_REVISION = "169d4a4341b33bc18d8881c4b69c2e104e1cc0af"
 WHISPER_BASE_MODEL_ID = "openai/whisper-base"
 WHISPER_BASE_MODEL_REVISION = "e37978b90ca9030d5170a5c07aadb050351a65bb"
+KWS_WAKE_MODEL_ID = "k2-fsa/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+KWS_WAKE_MODEL_REVISION = (
+    "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"
+)
+KWS_WAKE_MODEL_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/"
+    "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2"
+)
 
 _APACHE_2_LICENSE_URL = "https://www.apache.org/licenses/LICENSE-2.0"
 _MIT_LICENSE_URL = "https://opensource.org/license/mit"
@@ -50,5 +58,20 @@ ASR_MODELS: tuple[ModelMetadata, ...] = (
         research_only=False,
         repository_url=f"{_HUGGING_FACE_ROOT}{WHISPER_BASE_MODEL_ID}",
         roles=("tts_transcription",),
+    ),
+    # The GigaSpeech-derived model's artifact and training-data terms still need review.
+    ModelMetadata(
+        model_id=KWS_WAKE_MODEL_ID,
+        display_name="Sherpa-ONNX English wake-word model",
+        category="asr",
+        revision=KWS_WAKE_MODEL_REVISION,
+        license_id=None,
+        license_url=None,
+        non_commercial=None,
+        research_only=None,
+        repository_url=KWS_WAKE_MODEL_URL,
+        roles=("wake_word",),
+        terms_review_required=True,
+        user_acknowledgement_required=True,
     ),
 )

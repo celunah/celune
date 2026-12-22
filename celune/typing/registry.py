@@ -13,10 +13,11 @@ ModelCategory = Literal["tts", "llm", "asr", "other"]
 
 @dataclass(frozen=True)
 class ModelMetadata:
-    """Describe a Hugging Face model and the terms Celune has reviewed.
+    """Describe a model artifact and the terms Celune has reviewed.
 
-    ``None`` for a license or restriction flag means Celune does not know that
-    value. Unknown terms require an explicit acknowledgement before use.
+    ``revision`` is an immutable repository commit or artifact digest. ``None``
+    for a license or restriction flag means Celune does not know that value.
+    Unknown terms require an explicit acknowledgement before use.
     """
 
     model_id: str
@@ -32,6 +33,7 @@ class ModelMetadata:
     tier: Optional[Literal["standard", "smart"]] = None
     supports_vision: Optional[bool] = None
     terms_review_required: bool = False
+    user_acknowledgement_required: bool = False
 
     @property
     def requires_consent(self) -> bool:
@@ -44,6 +46,7 @@ class ModelMetadata:
             or self.non_commercial is True
             or self.research_only is True
             or self.terms_review_required
+            or self.user_acknowledgement_required
         )
 
     @property
@@ -74,6 +77,7 @@ class ModelMetadata:
             "tier": self.tier,
             "supports_vision": self.supports_vision,
             "terms_review_required": self.terms_review_required,
+            "user_acknowledgement_required": self.user_acknowledgement_required,
             "requires_consent": self.requires_consent,
         }
         if consented is not None:
