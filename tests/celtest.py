@@ -545,8 +545,17 @@ def _write_compact_summary_details(
 ) -> None:
     """Write concise failures and warnings below the compact totals."""
     failures = [record for record in runnable if record.status == "failed"]
-    errors = [record for record in runnable if record.status == "error"]
     timeouts = [record for record in runnable if record.status == "timeout"]
+    errors = [
+        record
+        for record in runnable
+        if record.status == "error"
+        or (
+            record.status == "timeout"
+            and record.failure_report is not None
+            and not _is_assertion_failure(record.failure_report)
+        )
+    ]
     if failures:
         _write_line("")
         _write_line(f"{_FAILURE_SYMBOL} failures", color="red")
@@ -635,6 +644,11 @@ def _is_timeout_failure(report: pytest.TestReport) -> bool:
     return (
         "from pytest-timeout." in longrepr
         or re.search(r"\b(?:TimeoutExpired|TimeoutError):", longrepr) is not None
+        or re.search(
+            r"(?m)^\s*>?\s*assert\s+(?!not\b)[^\n]*\.wait\(timeout\s*=",
+            longrepr,
+        )
+        is not None
     )
 
 
@@ -1223,7 +1237,25 @@ def _render_summary(
             detail = _timeout_message(record)
             _write_line(f"{record.description}: {detail}")
 
-    failures = [record for record in runnable if record.status in {"failed", "error"}]
+    errors = [
+        record
+        for record in runnable
+        if record.status == "error"
+        or (
+            record.status == "timeout"
+            and record.failure_report is not None
+            and not _is_assertion_failure(record.failure_report)
+        )
+    ]
+    if errors:
+        _write_line("")
+        _write_line(f"{_ERROR_SYMBOL} errors", color="red")
+        for record in errors:
+            _write_line(
+                f"{record.description}: {_failure_message(record.failure_report)}"
+            )
+
+    failures = [record for record in runnable if record.status == "failed"]
     if failures:
         _write_line("")
         _write_line("test failure hint")

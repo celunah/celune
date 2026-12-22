@@ -134,10 +134,14 @@ uv run --no-sync poe test_basic
 The basic task runs the complete `tests/` collection without xdist. Both
 tasks return pytest's exit status and include all selected tests.
 
-Every test has a 120-second timeout supplied by `pytest-timeout`. Celtest marks
+Every test has a 125-second timeout supplied by `pytest-timeout`. Celtest marks
 a timed-out test with a red `T`. On platforms with `SIGALRM`, pytest reports the
-timeout as a test failure and continues. On platforms without it, including
-Windows, the timeout plugin uses a timer thread, and Celtest prints `T` before
+timeout as a test failure and continues. Celtest also marks failed positive
+`Event.wait(timeout=...)` assertions with `T`, since they represent an expired
+synchronization deadline rather than an ordinary assertion. If a timeout is
+reported as an error, Celtest includes it in both the `T timeouts` and `E errors`
+details. On platforms without `SIGALRM`, including Windows, the timeout plugin
+uses a timer thread, and Celtest prints `T` before
 the plugin terminates the test process and writes thread traces. In serial mode,
 that hard exit prevents the normal final totals. With xdist, Celtest's controller
 watchdog records the timed-out worker and fails the run while preserving its

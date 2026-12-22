@@ -4,12 +4,12 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import time
-import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
-from pathlib import Path
 
 import pytest
 
@@ -289,6 +289,55 @@ version = "4.5.6"
         assert "T timeouts" in output
         assert "Timeout (>0.05s) from pytest-timeout." in output
 
+    def test_celtest_classifies_expired_event_wait_as_timeout(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Verify expired event waits use T instead of an ordinary assertion failure."""
+        test_file = tmp_path / "test_event_wait_timeout.py"
+        test_file.write_text(
+            """
+import threading
+from tests.celtest import celtest
+
+@celtest("expired event wait")
+def test_expired_event_wait():
+    assert threading.Event().wait(timeout=0.01)
+""",
+            encoding="utf-8",
+        )
+        project_root = str(Path(__file__).resolve().parents[1])
+        environment = os.environ.copy()
+        environment.pop("PYTEST_ADDOPTS", None)
+        environment["PYTHONPATH"] = project_root
+        environment["PYTHONIOENCODING"] = "utf-8"
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-p",
+                "tests.celtest",
+                "-v",
+                "--randomly-dont-reorganize",
+                str(test_file),
+            ],
+            cwd=project_root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+            env=environment,
+            timeout=15,
+        )
+        output = result.stdout + result.stderr
+
+        assert result.returncode == 1
+        assert "T expired event wait" in output
+        assert "T timeouts" in output
+        assert "F expired event wait" not in output
+        assert "assert threading.Event().wait(timeout=0.01)" in output
+
     def test_celtest_classifies_subprocess_timeout_as_timeout(
         self,
         tmp_path: Path,
@@ -335,8 +384,9 @@ def test_stalled_subprocess():
         assert result.returncode == 1
         assert "T stalled subprocess" in output
         assert "T timeouts" in output
+        assert "E errors" in output
+        assert "stalled subprocess:" in output
         assert "timed out after 0.05 seconds" in output
-        assert "E stalled subprocess" not in output
         assert "F stalled subprocess" not in output
 
     def test_celtest_marks_thread_timeout_before_pytest_exits(

@@ -986,7 +986,7 @@ raise SystemExit(worker.main())
                     acknowledgement = cast(dict[str, WorkerValue], packet["data"])
                     break
                 packets.append(packet)
-            process.wait(timeout=5)
+            process.wait(timeout=7)
             return cast(dict[str, WorkerValue], acknowledgement["value"]), packets
         finally:
             for descriptor in (

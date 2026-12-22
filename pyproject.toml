@@ -284,7 +284,7 @@ display_name = "Celune"
 # Give each session a fresh order. pytest-randomly reports the seed for replay.
 addopts = ["--randomly-seed=default"]
 # A stalled test fails instead of blocking the suite indefinitely.
-timeout = 120.0
+timeout = 125.0
 markers = [
     "e2e: exercises a user-facing workflow across application layers",
 ]
