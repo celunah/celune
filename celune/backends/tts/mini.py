@@ -413,7 +413,7 @@ class Mini(CeluneBackend[Union[TTSModel, AudioCppRuntime]]):
 
         Args:
             model_id: The Pocket TTS model ID to load.
-            kwargs: Additional keyword arguments to use while loading the model.
+            **kwargs: Additional keyword arguments to use while loading the model.
 
         Returns:
             Union[TTSModel, AudioCppRuntime]: A loaded native or GGUF model.
@@ -539,7 +539,7 @@ class Mini(CeluneBackend[Union[TTSModel, AudioCppRuntime]]):
 
         Args:
             model: The model to perform inference with.
-            kwargs: Keyword arguments to use for generation.
+            **kwargs: Keyword arguments to use for generation.
 
         Raises:
             ValueError: Received an empty input to be generated.

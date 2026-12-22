@@ -25,6 +25,16 @@ HOOK_PATH = ROOT / ".githooks" / "pre-push"
 class TestRunCi:
     """Verify staged output, failures, and process cleanup behavior."""
 
+    def test_pydoclint_is_part_of_the_pre_push_check_sequence(self) -> None:
+        """Run the docstring checker through the shared CI runner."""
+        check = next(
+            check
+            for check in run_ci._checks()
+            if check.label == "Checking docstrings..."
+        )
+
+        assert check.command == ("uv", "run", "--no-sync", "poe", "pydoclint")
+
     @WINDOWS_ONLY
     def test_windows_start_keeps_console_interrupts_on_runner(self) -> None:
         """Verify the child is not isolated from the runner's console group."""

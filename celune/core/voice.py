@@ -261,7 +261,7 @@ async def set_voice_async(self, name: str, timeout: float = 30.0) -> bool:
         timeout: Maximum time to wait for the reload.
 
     Returns:
-        ``True`` when the voice reload completed successfully.
+        bool: Whether the voice reload completed successfully.
 
     Raises:
         Exception: If the asynchronous reload worker raises unexpectedly.
@@ -587,7 +587,7 @@ async def set_backend_async(
         timeout: Maximum time to wait for the reload.
 
     Returns:
-        ``True`` when the backend reload completed successfully.
+        bool: Whether the backend reload completed successfully.
     """
     await run_in_daemon_thread(self._async_runtime_lock.acquire)
     try:
@@ -729,7 +729,7 @@ async def set_cevoice_async(
         timeout: Maximum time to wait for the reload.
 
     Returns:
-        ``True`` when the CEVOICE reload completed successfully.
+        bool: Whether the CEVOICE reload completed successfully.
     """
     await run_in_daemon_thread(self._async_runtime_lock.acquire)
     try:
@@ -793,7 +793,7 @@ async def wait_until_idle_async(
         wait_for_speech: Whether active speech must finish before returning.
 
     Returns:
-        ``True`` when Celune becomes ready before the timeout.
+        bool: Whether Celune became ready before the timeout.
     """
     ok = await run_in_daemon_thread(self._model_ready.wait, timeout)
     if not ok:

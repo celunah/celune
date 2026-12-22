@@ -734,7 +734,7 @@ class VoxCPM2(CeluneBackend[Union[VoxCPM, AudioCppRuntime]]):
 
         Args:
             model_id: The VoxCPM2 model repository ID to load.
-            kwargs: Additional keyword arguments to use while loading VoxCPM2.
+            **kwargs: Additional keyword arguments to use while loading VoxCPM2.
 
         Returns:
             Union[VoxCPM, AudioCppRuntime]: The loaded native or GGUF model.
@@ -912,16 +912,15 @@ class VoxCPM2(CeluneBackend[Union[VoxCPM, AudioCppRuntime]]):
 
     def generate_stream(
         self, model: Union[VoxCPM, AudioCppRuntime], **kwargs: BackendArgumentValue
-    ) -> Iterator[BackendGeneration]:
+    ) -> Generator[BackendGeneration, None, None]:
         """Generate Celune compatible audio chunks.
 
         Args:
             model: The loaded native or audio.cpp VoxCPM2 model.
-            kwargs: Streaming generation arguments passed to the backend.
+            **kwargs: Streaming generation arguments passed to the backend.
 
-        Returns:
-            Iterator[BackendGeneration]: An iterator of ``(audio, sample_rate, timing)`` tuples
-            suitable for Celune's playback pipeline.
+        Yields:
+            BackendGeneration: One ``(audio, sample_rate, timing)`` chunk for Celune's playback pipeline.
 
         Raises:
             ValueError: The requested voice is unknown or input text is empty.

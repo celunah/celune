@@ -270,8 +270,8 @@ async def run_in_daemon_thread[**Parameters, Result](
 
     Args:
         function: Blocking callable to execute.
-        args: Positional arguments for ``function``.
-        kwargs: Keyword arguments for ``function``.
+        *args: Positional arguments for ``function``.
+        **kwargs: Keyword arguments for ``function``.
 
     Returns:
         Result: The value returned by ``function``.

@@ -266,6 +266,9 @@ def play_audio(
 def test_audio(engine: Celune) -> bool:
     """Speak or play a test tone through each configured speaker channel.
 
+    Args:
+        engine: The Celune runtime whose output channels should be tested.
+
     Returns:
         bool: Whether every detected speaker channel completed its test.
 

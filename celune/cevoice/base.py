@@ -28,7 +28,7 @@ from .registry import (
 from ..paths import runtime_root, temp_data_dir, voices_data_dir
 from ..typing.cevoice import Manifest, ManifestValue, VoiceManifest
 from ..dataclasses.cevoice import (
-    CEVoicePersona as _CEVoicePersona,
+    CEVoicePersona,
     PersonaIdentity as _PersonaIdentity,
     PersonaStyleValues as _PersonaStyleValues,
 )
@@ -280,7 +280,7 @@ class CEVoice:
         """Return the top-level bundle asset manifest.
 
         Returns:
-            Manifest containing the bundle's top-level assets.
+            Manifest: The bundle's top-level assets.
         """
         assets = self.metadata.get("assets")
         if not isinstance(assets, dict):
@@ -1229,7 +1229,7 @@ def _text_tuple(value: ManifestValue) -> tuple[str, ...]:
 
 def persona_metadata_from_manifest(
     metadata: Mapping[str, ManifestValue],
-) -> Optional[_CEVoicePersona]:
+) -> Optional[CEVoicePersona]:
     """Return typed persona metadata from a CEVOICE manifest when present.
 
     Args:
@@ -1248,7 +1248,7 @@ def persona_metadata_from_manifest(
 def persona_metadata_from_voice(
     bundle: CEVoice,
     voice: Optional[str],
-) -> Optional[_CEVoicePersona]:
+) -> Optional[CEVoicePersona]:
     """Return optional Persona style metadata attached to one voice entry.
 
     Args:
@@ -1270,9 +1270,9 @@ def persona_metadata_from_voice(
 
 
 def merge_persona_metadata(
-    base: Optional[_CEVoicePersona],
-    voice_override: Optional[_CEVoicePersona],
-) -> Optional[_CEVoicePersona]:
+    base: Optional[CEVoicePersona],
+    voice_override: Optional[CEVoicePersona],
+) -> Optional[CEVoicePersona]:
     """Layer one voice's Persona style metadata on top of the base persona.
 
     Args:
@@ -1292,7 +1292,7 @@ def merge_persona_metadata(
 
     base_style = base.style
     voice_style = voice_override.style
-    return _CEVoicePersona(
+    return CEVoicePersona(
         identity=base.identity,
         speaking_style="\n\n".join(
             value
@@ -1319,7 +1319,7 @@ def merge_persona_metadata(
     )
 
 
-def _persona_from_manifest(raw_persona: Manifest) -> _CEVoicePersona:
+def _persona_from_manifest(raw_persona: Manifest) -> CEVoicePersona:
     """Build typed Persona metadata from one validated manifest object."""
 
     raw_identity = raw_persona.get("identity")
@@ -1329,7 +1329,7 @@ def _persona_from_manifest(raw_persona: Manifest) -> _CEVoicePersona:
 
     profile = raw_persona.get("profile")
     identity_profile = identity.get("profile")
-    return _CEVoicePersona(
+    return CEVoicePersona(
         identity=_PersonaIdentity(
             name=_manifest_text(identity.get("name")),
             age=_manifest_text(identity.get("age")),

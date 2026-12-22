@@ -9,7 +9,7 @@ import contextlib
 from typing import TYPE_CHECKING, Union, Literal, Optional, cast
 from pathlib import Path
 from dataclasses import dataclass
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 
 from transformers.modeling_utils import PreTrainedModel
 
@@ -1232,12 +1232,15 @@ def with_backend(
     self,
     backend_spec: CoreBackendSpec,
     timeout: float = 30.0,
-):
+) -> Generator[Celune, None, None]:
     """Temporarily switch Celune to another backend within a context block.
 
     Args:
         backend_spec: The backend name, type, or instance to activate temporarily.
         timeout: Maximum seconds to wait while switching or restoring the backend.
+
+    Yields:
+        Celune: The engine while the temporary backend is active.
 
     Raises:
         BackendError: Celune could not switch to or restore the requested backend.
@@ -1262,12 +1265,15 @@ def with_cevoice(
     self,
     bundle: Optional[Union[str, Path]],
     timeout: float = 30.0,
-):
+) -> Generator[Celune, None, None]:
     """Temporarily switch Celune to another CEVOICE bundle within a context block.
 
     Args:
         bundle: The CEVOICE bundle name or path to activate temporarily.
         timeout: Maximum seconds to wait while switching or restoring the CEVOICE pack.
+
+    Yields:
+        Celune: The engine while the temporary CEVOICE bundle is active.
 
     Raises:
         BackendError: Celune could not switch to or restore the requested CEVOICE pack.
@@ -1303,6 +1309,9 @@ def wait_until_idle(
     Args:
         timeout: Maximum time to wait for readiness.
         wait_for_speech: Whether active speech must finish before returning.
+
+    Returns:
+        bool: Whether the model and required speech are idle.
     """
     # don't wait a timeout while Celune is downloading a model
     ok = self._model_ready.wait(timeout=timeout)

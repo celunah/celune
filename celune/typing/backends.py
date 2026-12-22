@@ -71,6 +71,8 @@ class MiniModel(Protocol):
         Args:
             audio_conditioning: Backend-specific prompt descriptor for one voice sample.
 
+        Returns:
+            MiniPromptState: Cached prompt data for generation.
         """
         raise NotImplementedError("protocol not defined")
 
@@ -79,12 +81,14 @@ class MiniModel(Protocol):
         model_state: MiniPromptState,
         text_to_generate: str,
     ) -> Iterator[torch.Tensor]:
-        """Yield streamed audio chunks for one prompt state and text.
+        """Return an iterator of streamed audio chunks for one prompt state and text.
 
         Args:
             model_state: Prompt state cached for the active voice.
             text_to_generate: Text content to synthesize.
 
+        Returns:
+            Iterator[torch.Tensor]: The generated audio chunks in playback order.
         """
         raise NotImplementedError("protocol not defined")
 
@@ -106,7 +110,7 @@ class SeedVCWrapper(Protocol):
         """Run Seed-VC and return its generator-style conversion result.
 
         Args:
-            kwargs: String, numeric, and boolean conversion options accepted by Seed-VC.
+            **kwargs: String, numeric, and boolean conversion options accepted by Seed-VC.
 
         Returns:
             SeedVCGenerator: A generator whose return value is the converted waveform.

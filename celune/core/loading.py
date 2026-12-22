@@ -61,7 +61,7 @@ async def force_stop_speech_async(self) -> bool:
     """Forcefully stop Celune from speaking without blocking an async caller.
 
     Returns:
-        ``True`` when an active utterance was interrupted.
+        bool: Whether an active utterance was interrupted.
     """
     return await run_in_daemon_thread(force_stop_pipeline, self)
 
@@ -77,7 +77,7 @@ async def enter_sleep_mode_async(self) -> bool:
     """Put Celune to sleep without blocking the caller's event loop.
 
     Returns:
-        ``True`` when Celune enters sleep mode successfully.
+        bool: Whether Celune entered sleep mode successfully.
     """
     await run_in_daemon_thread(self._async_runtime_lock.acquire)
     try:
@@ -90,7 +90,7 @@ async def wake_from_sleep_async(self) -> bool:
     """Wake Celune without blocking the caller's event loop.
 
     Returns:
-        ``True`` when Celune wakes successfully.
+        bool: Whether Celune woke successfully.
     """
     await run_in_daemon_thread(self._async_runtime_lock.acquire)
     try:

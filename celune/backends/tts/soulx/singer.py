@@ -637,6 +637,12 @@ def _validate_score_timeline(events: tuple[_ScoreEvent, ...]) -> None:
 def decode_score(text: str) -> tuple[_ScoreSection, ...]:
     """Decode the backend payload produced by ``cesn_to_model``.
 
+    Args:
+        text: JSON payload produced by the CESN conversion pipeline.
+
+    Returns:
+        tuple[_ScoreSection, ...]: The validated score sections in playback order.
+
     Raises:
         CESNBackendFormatError: If the payload is invalid or violates its schema.
     """

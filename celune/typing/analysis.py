@@ -52,6 +52,8 @@ class EmbeddingModel(Protocol):
         Args:
             device: Destination device for the embedding model.
 
+        Returns:
+            torch.nn.Module: The embedding model on the requested device.
         """
         raise NotImplementedError("protocol not defined")
 

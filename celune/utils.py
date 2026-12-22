@@ -92,7 +92,7 @@ def to_rgb(color: str) -> tuple[int, int, int]:
         color: A 3-digit or 6-digit hexadecimal color string, optionally prefixed with ``#`` or ``0x``.
 
     Returns:
-        tuple[int, ...]: The parsed ``(red, green, blue)`` color components.
+        tuple[int, int, int]: The parsed ``(red, green, blue)`` color components.
 
     Raises:
         ValueError: ``color`` is not a valid 3- or 6-character hex code.
@@ -196,7 +196,7 @@ def range_interpolated(value: float, lo: float, hi: float, power: float = 3.0) -
         power: How strongly to interpolate the number.
 
     Returns:
-        Union[int, float]: The interpolated number.
+        float: The interpolated number.
     """
     clamped = max(0.0, min(1.0, value))
     value = clamped**power
@@ -273,9 +273,9 @@ def run_async(
 
     Args:
         func: The function to call.
+        *args: Positional arguments to pass to the function.
         daemon: Whether to use a daemon process. Defaults to ``True``.
-        args: The arguments to pass to the function.
-        kwargs: Keyword arguments to pass to the function.
+        **kwargs: Keyword arguments to pass to the function.
 
     Returns:
         multiprocessing.Process: The process object.
@@ -375,7 +375,7 @@ def get_caller() -> Optional[CallerInfo]:
     """Get information on the caller importing a package.
 
     Returns:
-        dict: The caller's information.
+        Optional[CallerInfo]: The caller's information, or ``None`` if it cannot be identified.
     """
     for frame in inspect.stack():
         filename = frame.filename
@@ -622,8 +622,8 @@ def typing_animation(text: str) -> Iterator[str]:
     Args:
         text: The text to iterate over.
 
-    Returns:
-        Iterator[str]: An iterator that yields characters in a typing-like way.
+    Yields:
+        str: The next character after its typing delay.
     """
 
     for char in text:

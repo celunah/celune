@@ -94,6 +94,7 @@ def say(
         save: Whether to save generated output artifacts.
         display_text: Optional text to show in logs instead of the synthesis text.
         maintain_status: Whether the engine should restore the previous status message after the call completes.
+        pause: Seconds to wait after this utterance before later host audio.
 
     Returns:
         bool: ``True`` when the text was queued successfully, otherwise ``False``.
@@ -378,6 +379,7 @@ async def say_async(
         text: The text to synthesize.
         save: Whether the generated utterance should be persisted to disk.
         display_text: Optional UI-facing text to associate with the request.
+        pause: Seconds to wait after this utterance before later host audio.
 
     Returns:
         bool: ``True`` when the request was queued successfully, otherwise ``False``.
@@ -1177,6 +1179,8 @@ async def queue_speech_async(
         play_audio: Whether generated audio should be sent to the host playback mixer.
         speed: Optional request-specific playback speed.
         instructions: Optional request-specific voice direction.
+        backend_slot: Backend slot that owns this request.
+        pause: Seconds to wait after this utterance before later host audio.
         request_id: Optional identity used for targeted cancellation and events.
 
     Returns:

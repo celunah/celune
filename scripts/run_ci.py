@@ -81,6 +81,7 @@ def _checks() -> tuple[_Check, ...]:
     prefix = ("uv", "run", "--no-sync", "poe")
     return (
         _Check("Checking formatting...", (*prefix, "format")),
+        _Check("Checking docstrings...", (*prefix, "pydoclint")),
         _Check("Linting...", (*prefix, "ruff")),
         _Check("Type checking...", (*prefix, "types")),
         _Check("Linting comprehensively...", (*prefix, lint_task)),

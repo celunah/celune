@@ -4,12 +4,12 @@
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Generator
 from typing import Optional
 
 from textual.timer import Timer
 from textual.widget import Widget
 from textual.widgets import Static
-from textual.app import ComposeResult
 from textual.css.query import NoMatches
 from textual.containers import Center, Vertical, Horizontal
 
@@ -55,11 +55,11 @@ class CeluneLoadingScreen(Widget):
         """Set the overlay opacity through its CSS styles."""
         self.styles.opacity = value
 
-    def compose(self) -> ComposeResult:
+    def compose(self) -> Generator[Widget, None, None]:
         """Compose the startup overlay widgets.
 
-        Returns:
-            ComposeResult: The loading overlay widget tree.
+        Yields:
+            Widget: A child widget in the loading overlay tree.
         """
         with Center(id="loading-center"), Vertical(id="loading-content"):
             with Horizontal(id="header-container"):

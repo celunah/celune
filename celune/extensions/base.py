@@ -1,13 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 """Celune's extension annotations and classes."""
 
+from __future__ import annotations
+
 from abc import ABC
 from pathlib import Path
-from typing import Union, Optional
+from typing import TYPE_CHECKING, Any, Union, Optional
+from contextlib import AbstractContextManager
 
 from ..typing.aliases import LogLevel
 from ..exceptions import IncompleteExtensionError
 from ..dataclasses.extensions import CeluneContext
+
+if TYPE_CHECKING:
+    from ..celune import Celune
 
 
 class CeluneExtension(ABC):
@@ -36,12 +42,12 @@ class CeluneExtension(ABC):
         """
         return self.ctx.get_state()
 
-    def invoke(self, *args, **kwargs) -> None:
+    def invoke(self, *args: Any, **kwargs: Any) -> None:
         """Run extension invocation logic.
 
         Args:
-            args: Positional arguments forwarded by the extension manager.
-            kwargs: Keyword arguments forwarded by the extension manager.
+            *args: Positional arguments forwarded by the extension manager.
+            **kwargs: Keyword arguments forwarded by the extension manager.
 
         Raises:
             IncompleteExtensionError: The extension does not override ``invoke``.
@@ -171,24 +177,27 @@ class CeluneExtension(ABC):
 
         return self.ctx.set_voice(voice)
 
-    def with_backend(self, backend_name: str):
+    def with_backend(self, backend_name: str) -> AbstractContextManager[Celune]:
         """Temporarily switch Celune to another backend inside a ``with`` block.
 
         Args:
             backend_name: The backend name to activate temporarily.
 
         Returns:
-            contextlib.AbstractContextManager[None]: A context manager that restores the previous backend on exit.
+            AbstractContextManager[Celune]: A context manager that restores the previous backend on exit.
         """
         return self.ctx.with_backend(backend_name)
 
-    def with_cevoice(self, bundle: Optional[Union[str, Path]]):
+    def with_cevoice(
+        self,
+        bundle: Optional[Union[str, Path]],
+    ) -> AbstractContextManager[Celune]:
         """Temporarily switch Celune to another CEVOICE bundle inside a ``with`` block.
 
         Args:
             bundle: The CEVOICE bundle name or path to activate temporarily.
 
         Returns:
-            contextlib.AbstractContextManager[None]: A context manager that restores the previous CEVOICE pack on exit.
+            AbstractContextManager[Celune]: A context manager that restores the previous CEVOICE pack on exit.
         """
         return self.ctx.with_cevoice(bundle)

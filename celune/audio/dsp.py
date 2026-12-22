@@ -140,7 +140,7 @@ def pad_note(
         warble_depth: Fractional gain drop at the trough, from 0 to 1.
 
     Returns:
-        Stereo float32 audio with shape ``(samples, 2)``.
+        AudioChunk: Stereo float32 audio with shape ``(samples, 2)``.
 
     Raises:
         ValueError: If the frequencies, duration, sample rate, timing,

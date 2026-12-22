@@ -163,7 +163,7 @@ def string(key: str, locale: Optional[str] = None, **kwargs) -> str:
     Args:
         key: The translation key to look up.
         locale: An optional locale override. When omitted, the current locale is used.
-        kwargs: Optional format values interpolated into the resolved string.
+        **kwargs: Optional format values interpolated into the resolved string.
 
     Returns:
         str: The translated string, or the key itself when no translation exists.
@@ -199,7 +199,7 @@ def tagged_string(
         key: The translation key to look up.
         tag: The stable diagnostic tag to prepend to the translated message.
         locale: An optional locale override.
-        kwargs: Optional format values interpolated into the translation.
+        **kwargs: Optional format values interpolated into the translation.
 
     Returns:
         str: The tagged translated message.

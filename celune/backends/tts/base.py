@@ -621,7 +621,7 @@ class CeluneBackend[ModelT](ABC):
 
         Args:
             model_id: The Hugging Face repository identifier to resolve.
-            kwargs: Reserved for backend-specific contract variants.
+            **kwargs: Reserved for backend-specific contract variants.
 
         Returns:
             ModelContract: The immutable artifact and tensor inventory contract.
@@ -672,7 +672,7 @@ class CeluneBackend[ModelT](ABC):
         Args:
             model: Loaded BF16 model instance.
             model_id: Model identifier used to resolve its pinned contract.
-            contract_kwargs: Backend-specific contract variant selectors.
+            **contract_kwargs: Backend-specific contract variant selectors.
 
         Returns:
             ModelT: The same model after in-place quantization.
@@ -893,7 +893,7 @@ class CeluneBackend[ModelT](ABC):
 
         Args:
             model_id: The backend-specific model identifier to load.
-            kwargs: Backend-specific load options (e.g., VoxCPM2's `load_denoiser` or `optimize`).
+            **kwargs: Backend-specific load options (e.g., VoxCPM2's `load_denoiser` or `optimize`).
 
         Returns:
             ModelT: The loaded backend model instance.
@@ -907,7 +907,7 @@ class CeluneBackend[ModelT](ABC):
 
         Args:
             model: The backend model instance to use for generation.
-            kwargs: Backend-specific generation parameters.
+            **kwargs: Backend-specific generation parameters.
 
         Returns:
             Iterator[BackendGeneration]: An iterator of audio chunks.

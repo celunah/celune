@@ -256,7 +256,7 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
 
         Args:
             model_id: The dots.tts model repository ID to load.
-            kwargs: Additional keyword arguments to use while loading dots.tts.
+            **kwargs: Additional keyword arguments to use while loading dots.tts.
 
         Returns:
             Union[DotsTtsRuntime, AudioCppRuntime]: The loaded native or GGUF runtime.
@@ -395,15 +395,15 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
         self,
         model: Union[DotsTtsRuntime, AudioCppRuntime],
         **kwargs: BackendArgumentValue,
-    ) -> Iterator[BackendGeneration]:
+    ) -> Generator[BackendGeneration, None, None]:
         """Generate Celune-compatible audio chunks.
 
         Args:
             model: The loaded native or audio.cpp DotTTS runtime instance.
-            kwargs: Streaming generation keyword arguments to use.
+            **kwargs: Streaming generation keyword arguments to use.
 
-        Returns:
-            Iterator[BackendGeneration]: An iterator of dots.tts streaming audio chunks.
+        Yields:
+            BackendGeneration: One dots.tts streaming audio chunk.
 
         Raises:
             ValueError: The requested voice is unsupported, or input text is empty.

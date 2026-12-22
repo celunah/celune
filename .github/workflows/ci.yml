@@ -85,6 +85,10 @@ jobs:
         if: matrix.kind == 'core'
         run: python scripts/ci_warnings.py -- uv run --no-sync ruff format --check .
 
+      - name: Check docstrings
+        if: matrix.kind == 'core'
+        run: python scripts/ci_warnings.py -- uv run --no-sync poe pydoclint
+
       - name: Run lint
         if: matrix.kind == 'core'
         run: python scripts/ci_warnings.py -- uv run --no-sync pylint -j 0 celune tests main.py

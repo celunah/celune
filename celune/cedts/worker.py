@@ -1077,6 +1077,9 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     Args:
         argv: Worker arguments, or ``None`` to read them from ``sys.argv``.
+
+    Returns:
+        int: Zero after a clean shutdown, or a nonzero worker exit code.
     """
     try:
         args = _parse_args(argv)

@@ -140,12 +140,14 @@ dev = [
     "pylint",
     # Type checker
     "pyrefly",
+    # Docstring checker
+    "pydoclint",
     # Test suite
     "pytest",
     # Randomize test order and report a seed for reproducing failures.
-    "pytest-randomly>=5.1.0",
+    "pytest-randomly",
     # Fail tests that exceed Celtest's per-test runtime limit.
-    "pytest-timeout>=2.4.0",
+    "pytest-timeout",
     # Installing these permits parallel test execution.
     # Parallel tests consume lots of memory. If your system is weaker, run the basic test suite instead.
     "pytest-testmon",
@@ -378,6 +380,24 @@ search-path = ["."]
 python-version = "3.14"
 min-severity = "warn"
 
+[tool.pydoclint]
+style = "google"
+arg-type-hints-in-signature = true
+arg-type-hints-in-docstring = false
+skip-checking-short-docstrings = true
+# Constructor-specific details are useful and not a style error.
+allow-init-docstring = true
+# AST-only Raises analysis misses propagated and caught exceptions.
+skip-checking-raises = true
+# Internal helpers are not part of the documented public contract.
+skip-checking-private-functions = true
+check-return-types = true
+check-yield-types = true
+# Remaining baseline entries are extracted mixin functions whose implicit ``self``
+# parameter is not recognized as a method by pydoclint.
+baseline = ".pydoclint-baseline"
+auto-regenerate-baseline = true
+
 [tool.poe.tasks]
 start = "python main.py"
 test = "pytest -v tests -n 2 --dist loadfile"
@@ -388,6 +408,7 @@ test_changed = "pytest -v tests --testmon"
 types = "pyrefly check"
 ruff = "ruff check"
 format = "ruff format --check"
+pydoclint = "pydoclint celune main.py configure.py"
 semgrep = "python scripts/run_semgrep.py"
 lint = "pylint -j 4 celune tests main.py"
 lint_basic = "pylint -j 2 celune tests main.py"
@@ -398,11 +419,11 @@ lines_tests = "pygount --format=summary --suffix=py tests"
 lines = { sequence = ["lines_launcher", "lines_core", "lines_docs", "lines_tests"] }
 
 [tool.poe.tasks.ci]
-sequence = ["ruff", "format", "lint", "types", "semgrep", "test_basic"]
+sequence = ["ruff", "format", "pydoclint", "lint", "types", "semgrep", "test_basic"]
 ignore_fail = "return_non_zero"
 
 [tool.poe.tasks.ci_basic]
-sequence = ["ruff", "format", "lint_basic", "types", "semgrep", "test_basic"]
+sequence = ["ruff", "format", "pydoclint", "lint_basic", "types", "semgrep", "test_basic"]
 ignore_fail = "return_non_zero"
 
 [tool.poe.tasks.build_configure]

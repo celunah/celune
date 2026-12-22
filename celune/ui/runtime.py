@@ -16,7 +16,7 @@ import itertools
 import threading
 import contextlib
 from io import TextIOWrapper
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from typing import Union, Optional, cast
 
 from rich.cells import cell_len
@@ -1022,7 +1022,7 @@ def run(
         loop: Optional event loop used by the Textual application.
 
     Returns:
-        Optional return value produced by the Textual application.
+        Optional[_app.ReturnType]: The value produced by the Textual application, if any.
     """
     original_stderr = sys.__stderr__
     output_stream = self._prepare_terminal_output_stream()
@@ -1048,11 +1048,11 @@ def run(
                 output_stream.close()
 
 
-def compose() -> _app.ComposeResult:
+def compose() -> Generator[_app.Widget, None, None]:
     """Define the UI.
 
-    Returns:
-        ComposeResult: The root widget tree for the interface.
+    Yields:
+        _app.Widget: A root widget in the interface.
     """
     with _app.Vertical(id="container"):
         with _app.Horizontal(id="header-container"):

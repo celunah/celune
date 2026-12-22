@@ -6,7 +6,7 @@ import inspect
 import contextlib
 from typing import Union, Optional, Protocol, cast
 from pathlib import Path
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 
 import torch
 import numpy as np
@@ -348,7 +348,7 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
 
         Args:
             model_id: The Qwen3 model repository ID to load.
-            kwargs: Additional keyword arguments to use.
+            **kwargs: Additional keyword arguments to use.
 
         Returns:
             Union[FasterQwen3TTS, AudioCppRuntime]: The loaded native or GGUF model.
@@ -428,15 +428,15 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
         self,
         model: Union[FasterQwen3TTS, AudioCppRuntime],
         **kwargs: BackendArgumentValue,
-    ) -> Iterator[BackendGeneration]:
+    ) -> Generator[BackendGeneration, None, None]:
         """Generate Celune compatible audio chunks.
 
         Args:
             model: The loaded native or audio.cpp Qwen3 model.
-            kwargs: Streaming generation keyword arguments to use.
+            **kwargs: Streaming generation keyword arguments to use.
 
-        Returns:
-            Iterator[BackendGeneration]: An iterator of Qwen3 streaming audio chunks.
+        Yields:
+            BackendGeneration: One Qwen3 streaming audio chunk.
 
         Raises:
             NotImplementedError: The installed Qwen package lacks VoiceDesign streaming.

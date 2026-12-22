@@ -100,12 +100,11 @@ def audio_bytes(
         output_format: Container to use for the completed audio payload.
         speed: Rubber Band speed for the completed waveform, applied in one pass.
 
-    Returns:
-        Iterator[bytes]: The audio chunk from the queue as raw bytes.
+    Yields:
+        bytes: One encoded audio payload containing the queued audio chunks.
 
     Raises:
-        item: An exception class was raised, causing the stream to be interrupted.
-        Exception: The stream was interrupted by Celune.
+        Exception: Any exception placed in the audio queue is re-raised.
     """
     audio_chunks: AudioChunks = []
     chunk_count = 0
@@ -145,11 +144,11 @@ def flac_stream_parts(
         on_disconnect: Callback used to stop speech if delivery ends early.
         output_format: Container to use for each audio part.
 
-    Returns:
-        Iterator[bytes]: Multipart framing and one payload per generated chunk.
+    Yields:
+        bytes: Multipart framing and one payload per generated audio chunk.
 
     Raises:
-        Exception: If the speech pipeline places an error in the audio queue.
+        Exception: Any exception placed in the audio queue is re-raised.
     """
     completed = False
     try:

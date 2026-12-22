@@ -179,7 +179,7 @@ def load_audio(voice: pathlib.Path) -> tuple[AudioChunk, int]:
         voice: Path to the voice sample to load.
 
     Returns:
-        tuple[npt.NDArray[np.float32], int]: The mono waveform and native sample rate.
+        tuple[AudioChunk, int]: The mono waveform and native sample rate.
     """
     y, sr = librosa.load(str(voice), sr=None, mono=True)
     return y, int(sr)

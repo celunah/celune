@@ -75,4 +75,7 @@ class CeluneVCBackend(ABC):
 
         Args:
             request: The voice-conversion request to process.
+
+        Returns:
+            AudioOutput: Converted audio and its sample rate.
         """

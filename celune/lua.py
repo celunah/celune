@@ -137,8 +137,8 @@ class LuaRuntimeManager:
         """Invoke the optional global Lua ``invoke`` function.
 
         Args:
-            args: Positional values forwarded to the Lua function.
-            kwargs: Keyword values forwarded to the Lua function.
+            *args: Positional values forwarded to the Lua function.
+            **kwargs: Keyword values forwarded to the Lua function.
         """
         with self._lock:
             self._ensure_open()
@@ -281,8 +281,8 @@ class LuaExtension(CeluneExtension):
         """Invoke the Lua extension's optional global function.
 
         Args:
-            args: Positional values forwarded to the Lua function.
-            kwargs: Keyword values forwarded to the Lua function.
+            *args: Positional values forwarded to the Lua function.
+            **kwargs: Keyword values forwarded to the Lua function.
         """
         self.runtime.invoke(*args, **kwargs)
 

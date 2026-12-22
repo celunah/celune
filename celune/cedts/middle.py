@@ -70,9 +70,7 @@ class MiddleSlot:
 
         Raises:
             ValueError: The batch contains no generation jobs.
-
-            Any exception raised by worker creation, preparation, or a
-            generation job propagates after cleanup.
+            Exception: Worker creation, preparation, or generation failures propagate after cleanup.
 
         Side effects:
             Serializes batches on this slot, publishes its active backend and

@@ -76,7 +76,7 @@ def resolve_backend(
         log: Optional log callback to expose during backend construction.
         fatal: Optional fatal callback to expose during backend construction.
         startup_progress_callback: Optional immediate callback for isolated environment setup.
-        backend_kwargs: Backend-specific constructor options.
+        **backend_kwargs: Backend-specific constructor options.
 
     Returns:
         CeluneBackend: The resolved backend instance.

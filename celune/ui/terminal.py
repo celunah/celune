@@ -82,7 +82,7 @@ class SelectMenu:
         """Start the selection menu.
 
         Returns:
-            str: The chosen option.
+            JSONSerializable: The selected raw value.
         """
         import readchar
 
@@ -109,20 +109,18 @@ class SelectMenu:
 class SelectMenuOption:
     """Describe one row in a :class:`SelectMenuWidget`.
 
-    Args:
-        label: Text displayed on the left side of the row.
-        value: Value displayed in brackets for an editable row.
-        editable: Whether the row has a value and can be updated.
-        keybind: Optional printable key that selects this row directly.
-        autocomplete_values: Optional values that Left/Right can cycle and
-            typing can search. Values keep their original JSON-compatible
-            types when selected.
-        display_value: Optional text to show in brackets instead of the
-            returned value.
-        show_value: Whether an editable value is rendered in brackets.
-        confirm_value: Optional value returned for a non-editable row.
-        explanation: Optional line shown above the footer hints.
-        allow_free_text: Whether typing can set values outside autocomplete.
+    Attributes:
+        label (str): Text displayed on the left side of the row.
+        value (JSONSerializable): The value displayed in brackets.
+        editable (bool): Whether the row has a value and can be updated.
+        keybind (Optional[str]): Optional printable key that selects this row directly.
+        autocomplete_values (Optional[abc.Collection[JSONSerializable]]): Values that can be cycled or searched.
+        display_value (Optional[str]): Text shown in brackets instead of the returned value.
+        show_value (bool): Whether an editable value is rendered in brackets.
+        confirm_value (Optional[JSONSerializable]): Value returned for a non-editable row.
+        explanation (Optional[str]): Optional line shown above the footer hints.
+        autocomplete_labels (Optional[abc.Sequence[str]]): Labels paired with autocomplete values.
+        allow_free_text (bool): Whether typing can set values outside autocomplete.
     """
 
     label: str
@@ -146,24 +144,8 @@ class SelectMenuWidget(Widget):
     after the longest label, and can be shown for every editable row or only
     for the selected row.
 
-    Args:
-        title: Header text rendered above the options.
-        options: Rows that can be selected.
-        footer: Optional hint or status text rendered below the options.
-        footer_builder: Optional callback that creates a dynamic footer from
-            the currently selected row.
-        value_display: Show editable values for ``"all"`` rows or only the
-            ``"current"`` row.
-        return_value: Whether confirmation messages contain the selected row's
-            value. Non-editable rows produce ``None`` unless they define a
-            ``confirm_value``.
-        keybinds: Optional mapping from a key to an option index. A keybind on
-            an option is merged with this mapping.
-        widget_id: Optional Textual widget id.
-
-    Raises:
-        ValueError: If no options are supplied, labels contain line breaks, or
-            a keybind points to an invalid or duplicate option.
+    Attributes:
+        can_focus (bool): Whether the widget accepts keyboard focus.
     """
 
     can_focus = True
@@ -206,6 +188,22 @@ class SelectMenuWidget(Widget):
             abc.Callable[[SelectMenuOption], Optional[str]]
         ] = None,
     ) -> None:
+        """Initialize the selection menu.
+
+        Args:
+            title: Header text rendered above the options.
+            options: Rows that can be selected.
+            footer: Optional hint or status text rendered below the options.
+            value_display: Show editable values for all rows or only the current row.
+            return_value: Whether confirmation messages contain the selected row's value.
+            keybinds: Key-to-index overrides merged with option keybinds.
+            widget_id: Optional Textual widget id.
+            footer_builder: Callback that creates a dynamic footer from the selected row.
+
+        Raises:
+            ValueError: If no options are supplied, labels contain line breaks, or
+                a keybind points to an invalid or duplicate option.
+        """
         super().__init__(id=widget_id)
         self.title = title
         self.options = tuple(options)

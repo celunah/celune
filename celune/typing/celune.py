@@ -85,8 +85,10 @@ class Generative(Protocol):
         """Generate token IDs from the provided model inputs.
 
         Args:
-            kwargs: Backend-specific generation keyword arguments.
+            **kwargs: Backend-specific generation keyword arguments.
 
+        Returns:
+            torch.Tensor: Generated token IDs.
         """
         raise NotImplementedError("protocol not defined")
 
@@ -120,6 +122,8 @@ class NormalizerTokenizer(Protocol):
         Args:
             tokens: Token text to resolve into an integer ID.
 
+        Returns:
+            Optional[int]: The token ID, or ``None`` when it is unknown.
         """
         raise NotImplementedError("protocol not defined")
 
@@ -145,6 +149,8 @@ class NormalizerTokenizer(Protocol):
             token_ids: Generated token IDs to decode.
             skip_special_tokens: Whether special tokens should be omitted.
 
+        Returns:
+            Union[str, list[str]]: Decoded text for one or more sequences.
         """
         raise NotImplementedError("protocol not defined")
 

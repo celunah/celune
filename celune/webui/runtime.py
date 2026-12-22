@@ -973,6 +973,7 @@ def api_log(
         action: The request made by the user.
         content: The request body sent by the user.
         suffix: The suffix to append to the log line.
+        session: The server session whose log buffer should receive the line.
     """
     timestamp = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M:%S")
     preview = content.replace("\n", "\\n").replace("\r", "\\r")[:64]

@@ -43,6 +43,9 @@ class LuaRuntimeProtocol(Protocol):
         Args:
             source: Lua source code to execute.
             name: Source name used in Lua diagnostics.
+
+        Returns:
+            LuaValue: The value returned by the executed Lua chunk.
         """
         raise NotImplementedError
 
@@ -61,5 +64,8 @@ class LuaRuntimeProtocol(Protocol):
         Args:
             values: Mapping of field names to Lua-compatible values.
             recursive: Whether nested mappings should also become Lua tables.
+
+        Returns:
+            LuaTable: The converted Lua table.
         """
         raise NotImplementedError

@@ -185,8 +185,8 @@ class CeluneExtensionManager:
 
         Args:
             name: The registered extension name to invoke.
-            args: Positional arguments forwarded to the extension.
-            kwargs: Keyword arguments forwarded to the extension.
+            *args: Positional arguments forwarded to the extension.
+            **kwargs: Keyword arguments forwarded to the extension.
 
         Raises:
             InvalidExtensionError: The requested extension is not registered.

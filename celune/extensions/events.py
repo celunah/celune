@@ -843,7 +843,7 @@ def subscribe(
         enabled: Whether the handler should be auto-registered when discovered.
 
     Returns:
-        Callable[..., Callable[..., None]]: Decorator that records the event name on the callback.
+        Callable[[_DecoratedCallback], _DecoratedCallback]: Decorator that records the event name on the callback.
     """
 
     def decorator(callback: _DecoratedCallback) -> _DecoratedCallback:

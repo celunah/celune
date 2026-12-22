@@ -2,6 +2,7 @@
 """Celune's public engine facade."""
 
 import threading
+from contextlib import AbstractContextManager
 from typing import Never, Union, Literal, ClassVar, Optional, final
 from pathlib import Path
 from collections.abc import Mapping, Callable
@@ -386,6 +387,9 @@ class Celune(CeluneStateAccessors):
         Args:
             timeout: Maximum time to wait for readiness.
             wait_for_speech: Whether active speech must finish before returning.
+
+        Returns:
+            bool: Whether the model and required speech are idle.
         """
         return core_reload.wait_until_idle(
             self,
@@ -397,12 +401,15 @@ class Celune(CeluneStateAccessors):
         self,
         backend_spec: CoreBackendSpec,
         timeout: float = 30.0,
-    ):
+    ) -> AbstractContextManager["Celune"]:
         """Temporarily switch Celune to another backend within a context block.
 
         Args:
             backend_spec: The backend name, type, or instance to activate temporarily.
             timeout: Maximum seconds to wait while switching or restoring the backend.
+
+        Returns:
+            AbstractContextManager[Celune]: A context that restores the prior backend afterward.
 
         Raises:
             BackendError: Celune could not switch to or restore the requested backend.
@@ -413,12 +420,15 @@ class Celune(CeluneStateAccessors):
         self,
         bundle: Optional[Union[str, Path]],
         timeout: float = 30.0,
-    ):
+    ) -> AbstractContextManager["Celune"]:
         """Temporarily switch Celune to another CEVOICE bundle within a context block.
 
         Args:
             bundle: The CEVOICE bundle name or path to activate temporarily.
             timeout: Maximum seconds to wait while switching or restoring the CEVOICE pack.
+
+        Returns:
+            AbstractContextManager[Celune]: A context that restores the prior bundle afterward.
 
         Raises:
             BackendError: Celune could not switch to or restore the requested CEVOICE pack.
@@ -636,6 +646,9 @@ class Celune(CeluneStateAccessors):
         Args:
             backend_spec: Backend specification to load.
             timeout: Maximum time to wait for the reload.
+
+        Returns:
+            bool: Whether the requested backend reload completed.
         """
         return await core_voice.set_backend_async(self, backend_spec, timeout)
 
@@ -718,6 +731,9 @@ class Celune(CeluneStateAccessors):
         Args:
             bundle: CEVOICE bundle path or ``None`` for the default bundle.
             timeout: Maximum time to wait for the reload.
+
+        Returns:
+            bool: Whether the requested bundle reload completed.
         """
         return await core_voice.set_cevoice_async(self, bundle, timeout)
 
@@ -753,6 +769,9 @@ class Celune(CeluneStateAccessors):
         Args:
             name: Voice name to load.
             timeout: Maximum time to wait for the reload.
+
+        Returns:
+            bool: Whether the requested voice reload completed.
 
         Raises:
             Exception: If the asynchronous reload worker raises unexpectedly.
@@ -826,6 +845,9 @@ class Celune(CeluneStateAccessors):
         Args:
             timeout: Maximum time to wait for model and playback readiness.
             wait_for_speech: Whether active speech must finish before returning.
+
+        Returns:
+            bool: Whether the model and requested speech are idle.
         """
         return await core_voice.wait_until_idle_async(
             self, timeout, wait_for_speech=wait_for_speech
@@ -838,8 +860,10 @@ class Celune(CeluneStateAccessors):
         return await core_loading.enter_sleep_mode_async(self)
 
     async def force_stop_speech_async(self) -> bool:
-        """
-        Forcefully stop Celune from speaking without blocking an async caller.
+        """Forcefully stop speech without blocking an async caller.
+
+        Returns:
+            bool: Whether a speech request was stopped.
         """
         return await core_loading.force_stop_speech_async(self)
 
@@ -882,11 +906,13 @@ class Celune(CeluneStateAccessors):
         return core_loading.load_normalizer(self)
 
     def normalize(self, text: str) -> Optional[str]:
-        """
-        Normalize input text using CeluneNorm.
+        """Normalize input text using CeluneNorm.
 
         Args:
             text: The raw text to normalize before speech generation.
+
+        Returns:
+            Optional[str]: Normalized text, or ``None`` when normalization is unavailable.
         """
         return core_loading.normalize(self, text)
 
@@ -1011,6 +1037,7 @@ class Celune(CeluneStateAccessors):
             save: Whether to save generated output artifacts.
             display_text: Optional text to show in logs instead of the synthesis text.
             maintain_status: Restore the current status after playback instead of setting it to idle.
+            pause: Seconds to wait after this utterance before later host audio.
 
         Returns:
             bool: ``True`` when the text was queued successfully, otherwise ``False``.
@@ -1043,6 +1070,7 @@ class Celune(CeluneStateAccessors):
             text: The text to synthesize.
             save: Whether the generated utterance should be persisted to disk.
             display_text: Optional UI-facing text to associate with the request.
+            pause: Seconds to wait after this utterance before later host audio.
 
         Returns:
             bool: ``True`` when the request was queued successfully, otherwise ``False``.
@@ -1105,6 +1133,7 @@ class Celune(CeluneStateAccessors):
             instructions: Optional request-specific voice direction.
             request_id: Optional identity used for targeted cancellation.
             cancel_event: Optional event that cancels this request before or during generation.
+            pause: Seconds to wait after this utterance before later host audio.
 
         Returns:
             Optional[SpeechStreamQueue]: Generated chunks, or ``None`` if rejected.
