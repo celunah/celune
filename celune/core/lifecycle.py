@@ -811,7 +811,7 @@ def _stop_test_runtime(self: Celune) -> list[str]:
         if worker is not None and worker is not current_thread:
             try:
                 worker.join(timeout=2)
-            except Exception as exc:
+            except RuntimeError as exc:
                 errors.append(
                     format_error_message(
                         string("test.cleanup_failed"),
@@ -824,7 +824,7 @@ def _stop_test_runtime(self: Celune) -> list[str]:
     if persona_thread is not None and persona_thread is not current_thread:
         try:
             persona_thread.join(timeout=2)
-        except Exception as exc:
+        except RuntimeError as exc:
             errors.append(
                 format_error_message(
                     string("test.cleanup_failed"),

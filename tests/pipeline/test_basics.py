@@ -39,9 +39,9 @@ from celune.typing.agent import (
 )
 from celune.typing.locks import ComponentLockName
 from celune.typing.common import JSON, JSONSerializable
-from celune.audio.reference import PlaybackReferenceTap
 from celune.audio.speakers import SpeakerChannel
 from celune.typing.aliases import AudioChunk
+from celune.audio.reference import PlaybackReferenceTap
 from celune.typing.pipeline import AudioQueueItem, SpeechStreamQueue
 from celune.core.concurrency import run_in_daemon_thread
 from celune.dataclasses.cevoice import (
@@ -1831,6 +1831,34 @@ class TestPipelineAsync:
             title = output.youtube_sfx_title("https://youtu.be/demo")
 
         assert title == "Fixture Video Title"
+
+    def test_youtube_sfx_title_falls_back_for_expected_fetch_errors(self) -> None:
+        """Return a generic title for transport and malformed-JSON failures."""
+        with mock.patch(
+            "celune.pipeline.output.urllib.request.urlopen",
+            side_effect=OSError("network unavailable"),
+        ):
+            assert output.youtube_sfx_title("https://youtu.be/demo") == "YouTube audio"
+
+        response = mock.MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = b"not json"
+        with mock.patch(
+            "celune.pipeline.output.urllib.request.urlopen",
+            return_value=response,
+        ):
+            assert output.youtube_sfx_title("https://youtu.be/demo") == "YouTube audio"
+
+    def test_youtube_sfx_title_does_not_hide_unexpected_errors(self) -> None:
+        """Let programming failures escape instead of disguising them as fetch errors."""
+        with (
+            mock.patch(
+                "celune.pipeline.output.urllib.request.urlopen",
+                side_effect=RuntimeError("unexpected failure"),
+            ),
+            pytest.raises(RuntimeError, match="unexpected failure"),
+        ):
+            output.youtube_sfx_title("https://youtu.be/demo")
 
     def test_play_accepts_youtube_url_via_downloaded_wav(self) -> None:
         """Verify YouTube URLs are resolved to a WAV and played as SFX."""

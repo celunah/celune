@@ -10,6 +10,7 @@ import json
 import pathlib
 import contextlib
 import subprocess
+import http.client
 import urllib.parse
 import urllib.request
 from typing import TYPE_CHECKING, Optional
@@ -98,11 +99,16 @@ def youtube_sfx_title(url: str) -> str:
     """Return a friendly title for one YouTube URL when available."""
     query = urllib.parse.urlencode({"url": url, "format": "json"})
     endpoint = f"https://www.youtube.com/oembed?{query}"
-    # noinspection PyBroadException
     try:
         with urllib.request.urlopen(endpoint, timeout=5) as response:
             payload = json.loads(response.read().decode("utf-8"))
-    except Exception:
+    except (
+        http.client.HTTPException,
+        OSError,
+        RecursionError,
+        UnicodeError,
+        ValueError,
+    ):
         return "YouTube audio"
 
     title = payload.get("title")
