@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for Persona microphone speech input."""
 
-from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
+from pathlib import Path
 from unittest import mock
 from collections.abc import Callable, Iterator
 
@@ -11,15 +11,15 @@ import numpy as np
 import pytest
 from textual import events
 
-from celune.ui.app import CeluneUI, ButtonActions
 from celune.i18n import string
-from celune.persona.asr import WhisperTranscriber
-from celune.persona.cpp import WhisperCppTranscriber
 from celune.config import (
     PERSONA_VOICE_INPUT_MODE_PUSH_TO_TALK,
     PERSONA_VOICE_INPUT_MODE_WAKE_SESSION,
     persona_voice_input_mode,
 )
+from celune.ui.app import CeluneUI, ButtonActions
+from celune.persona.asr import WhisperTranscriber
+from celune.persona.cpp import WhisperCppTranscriber
 from celune.registry.asr import (
     DEFAULT_PERSONA_SPEECH_MODEL_ID,
     DEFAULT_PERSONA_SPEECH_MODEL_REVISION,
@@ -270,6 +270,9 @@ class TestSpeechInput:
             input_mode="text_to_speech",
             log_level="info",
             persona_ready=True,
+            current_character_persona=SimpleNamespace(
+                identity=SimpleNamespace(name="Mira"),
+            ),
             voice_session_active=False,
             voice_session_state="off",
             vc_backend=None,
@@ -303,7 +306,7 @@ class TestSpeechInput:
             }
             callbacks["on_state"]("armed")
             engine.status_callback.assert_called_with(
-                string("ui.voice_session_listening"),
+                string("ui.voice_session_listening", wake_word="Mira"),
                 "info",
             )
 
@@ -318,12 +321,18 @@ class TestSpeechInput:
     ) -> None:
         """Use existing terminal states for armed and active ASR work."""
         ui = CeluneUI()
-        ui.celune = SimpleNamespace(voice_session_active=True, cur_state="idle")
+        ui.celune = SimpleNamespace(
+            voice_session_active=True,
+            cur_state="idle",
+            current_character_persona=SimpleNamespace(
+                identity=SimpleNamespace(name="Mira"),
+            ),
+        )
         ui.persona_recording_active = mock.Mock(return_value=False)
         ui.vc_recording_active = mock.Mock(return_value=False)
 
         assert ui._terminal_status_for(
-            string("ui.voice_session_listening"),
+            string("ui.voice_session_listening", wake_word="Mira"),
             "info",
         ) == ("listening", string("osc.action_listening_microphone"))
         assert ui._terminal_status_for(

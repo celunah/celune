@@ -4,22 +4,22 @@
 from __future__ import annotations
 
 import threading
-from pathlib import Path
+from types import SimpleNamespace
 from typing import Optional, cast
+from pathlib import Path
 from unittest import mock
 from collections.abc import Callable, Sequence
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import sounddevice as sd
 
-from celune.audio.reference import PlaybackReferenceTap
-from celune.audio.session import VoiceSession, VoiceSessionState, WakeSpotter
 from celune.vc import LiveVoiceActivityDetector
 from celune.celune import Celune
-from celune.core.concurrency import ComponentLockManager
 from celune.typing.locks import ComponentLockName
+from celune.audio.session import WakeSpotter, VoiceSession, VoiceSessionState
+from celune.audio.reference import PlaybackReferenceTap
+from celune.core.concurrency import ComponentLockManager
 
 
 class FakeInputStream:
@@ -186,6 +186,7 @@ def test_wake_session_routes_final_transcript_and_reuses_active_asr(
             on_complete=on_complete,
             on_state=on_state,
         )
+        assert session.wake_word == "Mira"
         assert stream_ready.wait(2.0)
         assert armed.wait(2.0)
         stream = stream_box[0]

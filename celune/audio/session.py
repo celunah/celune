@@ -3,58 +3,58 @@
 
 from __future__ import annotations
 
-import contextlib
+import time
 import queue
 import threading
-import time
+import contextlib
 from enum import StrEnum
 from uuid import uuid4
-from dataclasses import dataclass
+from typing import TYPE_CHECKING, Optional, Protocol
 from pathlib import Path
+from dataclasses import dataclass
 from collections import deque
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING, Optional, Protocol
 
 import numpy as np
 import sounddevice as sd
 
-from .duplex import DuplexAudioProcessor
-from .reference import (
-    PlaybackReferenceAligner,
-    PlaybackReferenceFrame,
-    PlaybackReferenceTap,
+from ..vc import (
+    LiveVoiceActivityDetector,
+    vc_input_has_voice,
+    vc_vad_hangover_frames,
+    create_live_voice_activity_detector,
 )
-from .recording import _capture_monotonic_time, _device_scalar_int, _shutdown_stream
 from .wake import (
-    DEFAULT_WAKE_PREFIXES,
     DEFAULT_WAKE_WORD,
+    DEFAULT_WAKE_PREFIXES,
     SherpaWakeWordSpotter,
+    wake_phrases,
     ensure_wake_model,
     require_wake_runtime,
-    wake_phrases,
 )
+from .duplex import DuplexAudioProcessor
 from ..config import resolve_audio_device_with_info
-from ..core.concurrency import ComponentLockLease
+from .recording import _shutdown_stream, _device_scalar_int, _capture_monotonic_time
+from .reference import (
+    PlaybackReferenceTap,
+    PlaybackReferenceFrame,
+    PlaybackReferenceAligner,
+)
 from ..persona.asr import (
     PERSONA_SPEECH_END_DELAY_SECONDS,
     PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS,
     WhisperTranscriber,
 )
-from ..registry.asr import DEFAULT_PERSONA_SPEECH_MODEL_ID
 from ..persona.impl import persona_config, persona_enabled, persona_talkback_enabled
-from ..typing.aliases import AudioChunk
-from ..typing.config import AudioDeviceInfo
+from ..registry.asr import DEFAULT_PERSONA_SPEECH_MODEL_ID
 from ..typing.locks import (
     ComponentLockName,
     ComponentLockOwner,
     ComponentLockRequirement,
 )
-from ..vc import (
-    LiveVoiceActivityDetector,
-    create_live_voice_activity_detector,
-    vc_input_has_voice,
-    vc_vad_hangover_frames,
-)
+from ..typing.config import AudioDeviceInfo
+from ..typing.aliases import AudioChunk
+from ..core.concurrency import ComponentLockLease
 
 if TYPE_CHECKING:
     from ..celune import Celune
@@ -163,6 +163,7 @@ class VoiceSession:
         self._stream: Optional[sd.InputStream] = None
         self._capture_discontinuity_pending = False
         self._last_error: Optional[Exception] = None
+        self._wake_word: Optional[str] = None
         self._on_partial: Optional[VoiceSessionPartialCallback] = None
         self._on_complete: Optional[VoiceSessionCompleteCallback] = None
         self._on_error: Optional[VoiceSessionErrorCallback] = None
@@ -192,6 +193,12 @@ class VoiceSession:
         """Return the most recent asynchronous startup or worker error."""
         with self._lock:
             return self._last_error
+
+    @property
+    def wake_word(self) -> Optional[str]:
+        """Return the normalized wake word selected for this session."""
+        with self._lock:
+            return self._wake_word
 
     @property
     def loaded_model(self) -> Optional[WhisperLoadedModel]:
@@ -231,6 +238,7 @@ class VoiceSession:
             _default_wake_word(self._engine) if wake_word is None else wake_word
         )
         phrases = wake_phrases(selected_wake_word, prefixes)
+        selected_wake_word = phrases[0]
         with self._lock:
             if self._state not in {VoiceSessionState.OFF, VoiceSessionState.ERROR} or (
                 self._thread is not None and self._thread.is_alive()
@@ -238,6 +246,7 @@ class VoiceSession:
                 return False
             self._state = VoiceSessionState.STARTING
             self._last_error = None
+            self._wake_word = selected_wake_word
             self._on_partial = on_partial
             self._on_complete = on_complete
             self._on_error = on_error

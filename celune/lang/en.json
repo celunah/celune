@@ -1106,7 +1106,7 @@
     "ui.persona_recording_started": "Speak now.",
     "ui.persona_transcribing": "Transcribing",
     "ui.persona_transcription_failed": "Could not transcribe voice input.",
-    "ui.voice_session_listening": "Listening for Cel",
+    "ui.voice_session_listening": "Listening for {wake_word}",
     "ui.voice_session_start_failed": "Could not start wake-activated listening.",
     "ui.voice_session_starting": "Starting wake-activated listening",
     "ui.voice_session_stopping": "Stopping wake-activated listening",

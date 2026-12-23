@@ -3,25 +3,25 @@
 
 from __future__ import annotations
 
-import hashlib
-import importlib
-import logging
 import re
-from collections.abc import Callable, Sequence
+import hashlib
+import logging
+import importlib
+from typing import Union, Optional, Protocol, cast
 from pathlib import Path
-from typing import Optional, Protocol, Union, cast
+from collections.abc import Callable, Sequence
 
 import numpy as np
 
-from ..dataclasses.asr import WhisperSegment, WhisperWord
 from ..paths import app_data_dir, huggingface_progress
 from ..registry.asr import (
-    WHISPER_CPP_MODEL_FILENAME,
     WHISPER_CPP_MODEL_ID,
-    WHISPER_CPP_MODEL_REVISION,
-    WHISPER_CPP_MODEL_SHA256,
     WHISPER_CPP_MODEL_SIZE,
+    WHISPER_CPP_MODEL_SHA256,
+    WHISPER_CPP_MODEL_FILENAME,
+    WHISPER_CPP_MODEL_REVISION,
 )
+from ..dataclasses.asr import WhisperWord, WhisperSegment
 from ..registry.consent import require_model_consent
 
 _LOGGER = logging.getLogger(__name__)
@@ -45,7 +45,13 @@ class WhisperCppSegment(Protocol):
 
 
 class WhisperCppBindings(Protocol):
-    """Low-level token access used to retain word timestamps."""
+    """Native logging and token access used by the adapter."""
+
+    def whisper_log_set(
+        self,
+        callback: Optional[Callable[[int, str], None]],
+    ) -> None:
+        """Set the process-wide native Whisper logging callback."""
 
     def whisper_full_n_tokens(self, context: object, segment_index: int) -> int:
         """Return the number of decoded tokens in one segment."""
@@ -195,6 +201,10 @@ def _verified_model(path: Path) -> bool:
         return False
 
 
+def _discard_whisper_cpp_log(_level: int, _message: str) -> None:
+    """Discard native Whisper logs before they reach Celune's stderr capture."""
+
+
 class WhisperCppTranscriber:
     """Run pinned large-v3 Turbo Q5_0 inference through pywhispercpp."""
 
@@ -222,6 +232,9 @@ class WhisperCppTranscriber:
                 bindings = cast(WhisperCppBindings, module.pw)
 
         self._bindings = bindings
+        # whisper.cpp uses a process-wide native callback. Keep its output out of
+        # Celune's stderr capture, where it would be misclassified as warnings.
+        bindings.whisper_log_set(_discard_whisper_cpp_log)
         self._language = _normalize_language(language)
         self._thread_count = max(1, thread_count)
         self._model: Optional[WhisperCppModel] = model_factory(

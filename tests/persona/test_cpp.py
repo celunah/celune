@@ -2,25 +2,25 @@
 """Tests for the optional native Whisper backend."""
 
 import hashlib
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
-from pathlib import Path
 from types import SimpleNamespace
-from typing import Optional, Union, cast
+from typing import Union, Optional, cast
+from pathlib import Path
 from unittest import mock
+from dataclasses import dataclass
+from collections.abc import Callable, Sequence
 
 import numpy as np
 import pytest
 
-from celune.dataclasses.asr import WhisperSegment, WhisperWord
 from celune.persona import cpp
 from celune.persona.cpp import (
-    WhisperCppBindings,
     WhisperCppModel,
     WhisperCppSegment,
+    WhisperCppBindings,
     WhisperCppTokenData,
     WhisperCppTranscriber,
 )
+from celune.dataclasses.asr import WhisperWord, WhisperSegment
 
 
 @dataclass(frozen=True)
@@ -147,8 +147,18 @@ class TestWhisperCppModel:
                     [_FakeSegment(t0=10, t1=100, text="Hello world.")],
                 )
 
+        log_callbacks: list[Callable[[int, str], None]] = []
+
         class FakeBindings:
-            """Expose the fixed token stream used by the adapter test."""
+            """Expose fixed tokens and capture the native log callback."""
+
+            def whisper_log_set(
+                self,
+                callback: Optional[Callable[[int, str], None]],
+            ) -> None:
+                """Retain the process-wide callback configured by the adapter."""
+                assert callback is not None
+                log_callbacks.append(callback)
 
             @staticmethod
             def whisper_full_n_tokens(_context: object, _segment_index: int) -> int:
@@ -181,6 +191,7 @@ class TestWhisperCppModel:
         def model_factory(
             **kwargs: Union[bool, int, str, dict[str, Union[bool, int]]],
         ) -> WhisperCppModel:
+            assert len(log_callbacks) == 1
             factory_arguments.update(kwargs)
             return cast(WhisperCppModel, FakeModel())
 
@@ -212,6 +223,8 @@ class TestWhisperCppModel:
                 ),
             ),
         )
+        assert len(log_callbacks) == 1
+        assert log_callbacks[0](2, "whisper.cpp native output") is None
         assert factory_arguments["context_params"] == {
             "use_gpu": True,
             "flash_attn": True,
@@ -242,6 +255,12 @@ class TestWhisperCppModel:
 
         class FakeBindings:
             """Expose an empty token stream for unload status checks."""
+
+            @staticmethod
+            def whisper_log_set(
+                _callback: Optional[Callable[[int, str], None]],
+            ) -> None:
+                """Ignore the process-wide log callback in unload checks."""
 
             @staticmethod
             def whisper_full_n_tokens(_context: object, _segment_index: int) -> int:

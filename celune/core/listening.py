@@ -4,16 +4,16 @@
 from __future__ import annotations
 
 import queue
+from typing import TYPE_CHECKING, Optional
 from collections.abc import Callable
-from typing import Optional, TYPE_CHECKING
 
 from ..dataclasses.celune import PersonaTurnInput
 
 if TYPE_CHECKING:
-    from ..audio.recording import PersonaRecorder
-    from ..audio.session import VoiceSession
     from ..celune import Celune
+    from ..audio.session import VoiceSession
     from ..typing.persona import WhisperLoadedModel
+    from ..audio.recording import PersonaRecorder
 
 
 TranscriptCallback = Callable[[str], None]
@@ -120,6 +120,17 @@ def voice_session_active(engine: Celune) -> bool:
     return session.active if session is not None else False
 
 
+def voice_session_wake_word(engine: Celune) -> str:
+    """Return the session wake word or the currently selected pack's default."""
+    session = _voice_session(engine, create=False)
+    if session is not None and session.wake_word is not None:
+        return session.wake_word
+
+    from ..audio.session import _default_wake_word
+
+    return _default_wake_word(engine)
+
+
 def voice_session_speech_model(engine: Celune) -> Optional[WhisperLoadedModel]:
     """Return the active listener's loaded Whisper model, if initialized."""
     session = _voice_session(engine, create=False)
@@ -128,8 +139,8 @@ def voice_session_speech_model(engine: Celune) -> Optional[WhisperLoadedModel]:
 
 def interrupt_voice_turn(engine: Celune) -> bool:
     """Invalidate the active Persona turn and cancel only its current speech source."""
-    from ..pipeline.sequencing import get_speech_sequencer
     from .conversation import invalidate_persona_turn
+    from ..pipeline.sequencing import get_speech_sequencer
 
     sequence_id = get_speech_sequencer(engine).active_sequence
     turn_active = sequence_id is not None or engine.cur_state in {

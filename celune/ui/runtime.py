@@ -16,8 +16,8 @@ import itertools
 import threading
 import contextlib
 from io import TextIOWrapper
-from collections.abc import Callable, Generator
 from typing import Union, Optional, cast
+from collections.abc import Callable, Generator
 
 from rich.cells import cell_len
 
@@ -1445,6 +1445,14 @@ def _terminal_status_for(
     self: _app.CeluneUI, msg: str, severity: str
 ) -> tuple[str, str]:
     """Resolve the terminal glossary state and action for one UI status."""
+    from ..core.listening import voice_session_wake_word
+
+    listening_status = _app.string(
+        "ui.voice_session_listening",
+        wake_word=(
+            voice_session_wake_word(self.celune) if self.celune is not None else "Cel"
+        ),
+    )
     status_actions = {
         _app.string("status.api_starting"): (
             "initializing",
@@ -1514,7 +1522,7 @@ def _terminal_status_for(
         ),
         _app.string("status.sleeping"): ("sleeping", _app.string("osc.action_idle")),
         _app.string("ui.sleeping_status"): ("sleeping", _app.string("osc.action_idle")),
-        _app.string("ui.voice_session_listening"): (
+        listening_status: (
             "listening",
             _app.string("osc.action_listening_microphone"),
         ),

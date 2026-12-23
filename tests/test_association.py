@@ -2,12 +2,12 @@
 """Tests for Windows character-pack file associations."""
 
 import sys
+from types import ModuleType, TracebackType
+from typing import Self, Optional
 from pathlib import Path
 from unittest import mock
-from typing import Optional, Self
-from types import ModuleType, TracebackType
 
-from celune import association, entrypoint
+from celune import entrypoint, association
 
 
 def _fake_winreg(writes: list[tuple[str, str, int, str]]) -> ModuleType:
@@ -100,6 +100,25 @@ def test_register_pack_associations_skips_non_windows_and_missing_launcher() -> 
     with (
         mock.patch.object(association.sys, "platform", "win32"),
         mock.patch.dict(association.os.environ, {}, clear=True),
+    ):
+        assert not association.register_pack_associations()
+
+
+def test_register_pack_associations_skips_when_winreg_is_unavailable(
+    tmp_path: Path,
+) -> None:
+    """Skip registration safely when a Windows registry module is unavailable."""
+    launcher = tmp_path / "celune.exe"
+    launcher.touch()
+
+    with (
+        mock.patch.object(association.sys, "platform", "win32"),
+        mock.patch.dict(
+            association.os.environ,
+            {"CELUNE_LAUNCHER_EXE": str(launcher)},
+            clear=False,
+        ),
+        mock.patch.dict(sys.modules, {"winreg": None}),
     ):
         assert not association.register_pack_associations()
 

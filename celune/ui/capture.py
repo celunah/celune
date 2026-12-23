@@ -4,18 +4,18 @@
 from __future__ import annotations
 
 import re
+import queue as queue_module
 import threading
 import contextlib
-import queue as queue_module
-from collections.abc import Callable
 from typing import Union, Optional, cast
+from collections.abc import Callable
 
 from textual.color import Color
 
 from . import app as _app
-from ..constants import APP_NAME
-from ..config import PERSONA_VOICE_INPUT_MODE_WAKE_SESSION, persona_voice_input_mode
 from .theme import with_brightness
+from ..config import PERSONA_VOICE_INPUT_MODE_WAKE_SESSION, persona_voice_input_mode
+from ..constants import APP_NAME
 from ..typing.modes import OperationState
 
 CAPTION_FADE_SECONDS = 0.36
@@ -632,7 +632,7 @@ def safe_status(self: _app.CeluneUI, msg: str, severity: str = "info") -> None:
         and getattr(self.celune, "voice_session_state", "off")
         in {"starting", "armed", "active"}
     ):
-        msg = _app.string("ui.voice_session_listening")
+        msg = _voice_session_listening_status(self.celune)
 
     ui_test_mode = self._is_ui_test_mode()
     if not ui_test_mode:
@@ -1017,6 +1017,16 @@ def _start_persona_recording(self: _app.CeluneUI) -> bool:
     return True
 
 
+def _voice_session_listening_status(engine: _app.Celune) -> str:
+    """Format the active character's wake word for the listening status."""
+    from ..core.listening import voice_session_wake_word
+
+    return _app.string(
+        "ui.voice_session_listening",
+        wake_word=voice_session_wake_word(engine),
+    )
+
+
 def _publish_voice_session_status(
     self: _app.CeluneUI,
     message: str,
@@ -1063,10 +1073,11 @@ def _start_voice_session(self: _app.CeluneUI) -> bool:
 
     def update_state(state: str) -> None:
         """Keep the existing status surface synchronized with listener state."""
+        listening_status = _voice_session_listening_status(engine)
         messages = {
             "starting": _app.string("ui.voice_session_starting"),
-            "armed": _app.string("ui.voice_session_listening"),
-            "active": _app.string("ui.voice_session_listening"),
+            "armed": listening_status,
+            "active": listening_status,
             "stopping": _app.string("ui.voice_session_stopping"),
             "off": _app.string("ui.idle_status"),
             "error": _app.string("ui.voice_session_start_failed"),
@@ -1102,7 +1113,7 @@ def _start_voice_session(self: _app.CeluneUI) -> bool:
         ):
             _publish_voice_session_status(
                 self,
-                _app.string("ui.voice_session_listening"),
+                _voice_session_listening_status(engine),
             )
 
     try:

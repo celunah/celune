@@ -4,7 +4,11 @@
 import os
 import sys
 import ctypes
+import importlib
+from typing import Optional, Protocol, cast
 from pathlib import Path
+from contextlib import AbstractContextManager
+from collections.abc import Callable
 
 _CLASSES_ROOT = r"Software\Classes"
 _CHARACTER_PACK_PROG_ID = "Celune.CharacterPack"
@@ -12,6 +16,25 @@ _CHARACTER_PACK_DESCRIPTION = "Celune character pack"
 _CHARACTER_PACK_EXTENSIONS = (".cechar", ".cevoice")
 _ASSOCIATION_CHANGED = 0x08000000
 _NOTIFY_IDLIST = 0x0000
+
+
+class _WindowsRegistry(Protocol):
+    """Registry operations used by character-pack association setup."""
+
+    HKEY_CURRENT_USER: object
+    KEY_WRITE: int
+    REG_SZ: int
+    CreateKeyEx: Callable[[object, str, int, int], AbstractContextManager[object]]
+    SetValueEx: Callable[[object, str, int, int, str], None]
+
+
+def _windows_registry() -> Optional[_WindowsRegistry]:
+    """Load the Windows registry surface when the runtime provides it."""
+    try:
+        registry = importlib.import_module("winreg")
+    except ImportError:
+        return None
+    return cast(_WindowsRegistry, registry)
 
 
 def register_pack_associations() -> bool:
@@ -23,74 +46,84 @@ def register_pack_associations() -> bool:
     if sys.platform != "win32":
         return False
 
-    launcher_value = os.environ.get("CELUNE_LAUNCHER_EXE")
+    launcher_value = os.environ.get("CELUNE_LAUNCHER_EXE", "")
     if not launcher_value:
         return False
 
+    launcher = Path(launcher_value)
     try:
-        launcher = Path(launcher_value).resolve(strict=True)
+        launcher = launcher.resolve(strict=True)
     except (OSError, RuntimeError):
         return False
     if not launcher.is_file():
         return False
 
-    import winreg
+    windows_registry = _windows_registry()
+    if windows_registry is None:
+        return False
+
+    registry = cast(_WindowsRegistry, windows_registry)
+    create_key = registry.CreateKeyEx
+    set_value = registry.SetValueEx
+    current_user = registry.HKEY_CURRENT_USER
+    key_write = registry.KEY_WRITE
+    registry_string = registry.REG_SZ
 
     try:
-        with winreg.CreateKeyEx(
-            winreg.HKEY_CURRENT_USER,
+        with create_key(
+            current_user,
             rf"{_CLASSES_ROOT}\{_CHARACTER_PACK_PROG_ID}",
             0,
-            winreg.KEY_WRITE,
+            key_write,
         ) as key:
-            winreg.SetValueEx(
+            set_value(
                 key,
                 "",
                 0,
-                winreg.REG_SZ,
+                registry_string,
                 _CHARACTER_PACK_DESCRIPTION,
             )
 
-        with winreg.CreateKeyEx(
-            winreg.HKEY_CURRENT_USER,
+        with create_key(
+            current_user,
             rf"{_CLASSES_ROOT}\{_CHARACTER_PACK_PROG_ID}\DefaultIcon",
             0,
-            winreg.KEY_WRITE,
+            key_write,
         ) as key:
-            winreg.SetValueEx(
+            set_value(
                 key,
                 "",
                 0,
-                winreg.REG_SZ,
+                registry_string,
                 f'"{launcher}",0',
             )
 
-        with winreg.CreateKeyEx(
-            winreg.HKEY_CURRENT_USER,
+        with create_key(
+            current_user,
             rf"{_CLASSES_ROOT}\{_CHARACTER_PACK_PROG_ID}\shell\open\command",
             0,
-            winreg.KEY_WRITE,
+            key_write,
         ) as key:
-            winreg.SetValueEx(
+            set_value(
                 key,
                 "",
                 0,
-                winreg.REG_SZ,
+                registry_string,
                 f'"{launcher}" "%1"',
             )
 
         for extension in _CHARACTER_PACK_EXTENSIONS:
-            with winreg.CreateKeyEx(
-                winreg.HKEY_CURRENT_USER,
+            with create_key(
+                current_user,
                 rf"{_CLASSES_ROOT}\{extension}",
                 0,
-                winreg.KEY_WRITE,
+                key_write,
             ) as key:
-                winreg.SetValueEx(
+                set_value(
                     key,
                     "",
                     0,
-                    winreg.REG_SZ,
+                    registry_string,
                     _CHARACTER_PACK_PROG_ID,
                 )
     except OSError:
