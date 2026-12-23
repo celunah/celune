@@ -174,7 +174,6 @@ COST_EQUIVALENTS = {
 }
 
 # Celune user agent
-# TODO: use in the agent web crawler (when?)
 CELUNE_UA = f"{APP_NAME}/{VERSION}"
 
 # public anti-tamper signing key

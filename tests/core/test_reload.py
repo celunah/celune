@@ -1496,7 +1496,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
             thread_cls.return_value.start = mock.Mock()
             assert (celune.load()) is True
         assert celune.loaded
-        assert (getattr(celune.glow, "entered")) is True  # noqa: B009
+        assert self._fake_glow(celune).entered
         celune.close()
 
         failing = self._make_celune(request, {})
@@ -1509,7 +1509,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
         with mock.patch("celune.core.voice.play_signal", return_value=False):
             assert (failing.load()) is False
         assert errors == ["TTS backend 'fake' could not initialize: boom"]
-        assert getattr(failing.glow, "fatal_called") is True  # noqa: B009
+        assert self._fake_glow(failing).fatal_called
 
     def test_load_does_not_report_warmup_failure_after_shutdown_starts(
         self, request: pytest.FixtureRequest
@@ -1539,7 +1539,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
             thread_cls.return_value.start = mock.Mock()
             assert celune.load() is False
 
-        assert getattr(celune.glow, "fatal_called") is False  # noqa: B009
+        assert not self._fake_glow(celune).fatal_called
         celune.error_callback.assert_not_called()
 
     def test_left_buffer_speed_alias_uses_the_per_slot_estimate(
@@ -1821,7 +1821,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
         assert celune.sleeping is True
         assert not celune.loaded
         assert celune.cur_state == "sleeping"
-        assert getattr(celune.glow, "sleep_called") is True  # noqa: B009
+        assert self._fake_glow(celune).sleep_called
         assert celune.model is None
         assert celune.model_name == ""
         assert celune.llm is None
@@ -1857,7 +1857,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
         assert not celune.sleeping
         assert celune.loaded
         assert celune.cur_state == "idle"
-        assert getattr(celune.glow, "wake_called") is True  # noqa: B009
+        assert self._fake_glow(celune).wake_called
         assert celune.model == {"model_id": "fake/balanced", "kwargs": {}}
         assert celune.model_name == "fake/balanced"
         warmup.assert_called_once_with(celune)
@@ -2078,7 +2078,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
             mock.patch("celune.core.voice.play_signal", return_value=False),
         ):
             assert (celune.wake_from_sleep()) is False
-        assert (getattr(celune.glow, "fatal_called")) is True  # noqa: B009
+        assert self._fake_glow(celune).fatal_called
 
     def test_concurrent_wake_requests_only_recreate_backend_once(
         self, request: pytest.FixtureRequest
@@ -2197,7 +2197,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
         assert result is False
         assert celune.cur_state == "reloading"
         assert celune.loaded
-        assert getattr(celune.glow, "fatal_called") is False  # noqa: B009
+        assert not self._fake_glow(celune).fatal_called
         celune.error_callback.assert_not_called()
 
     @pytest.mark.parametrize("raises", [False, True])
@@ -2224,5 +2224,5 @@ class TestCeluneReload(CeluneCoreTestSupport):
 
         celune.backend.generate_stream.assert_called_once()
         assert celune._last_warmup_error is None
-        assert getattr(celune.glow, "fatal_called") is False  # noqa: B009
+        assert not self._fake_glow(celune).fatal_called
         celune.error_callback.assert_not_called()

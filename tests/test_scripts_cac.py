@@ -7,11 +7,10 @@ import io
 import sys
 import contextlib
 import importlib.util
-from pathlib import Path
-from unittest import mock
 from types import ModuleType
+from pathlib import Path
 from tempfile import TemporaryDirectory
-
+from unittest import mock
 
 import numpy as np
 import soundfile as sf
@@ -26,21 +25,21 @@ def _load_cac_module():
         raise RuntimeError("could not load scripts/cac.py")
     module = importlib.util.module_from_spec(spec)
     fake_numpy = ModuleType("numpy")
-    setattr(fake_numpy, "mean", mock.Mock())  # noqa: B010
-    setattr(fake_numpy, "asarray", mock.Mock())  # noqa: B010
+    fake_numpy.__dict__["mean"] = mock.Mock()
+    fake_numpy.__dict__["asarray"] = mock.Mock()
     fake_celune = ModuleType("celune")
     fake_cevoice = ModuleType("celune.cevoice")
     fake_soundfile = ModuleType("soundfile")
-    setattr(fake_soundfile, "read", mock.Mock())  # noqa: B010
-    setattr(fake_soundfile, "info", mock.Mock())  # noqa: B010
-    setattr(fake_soundfile, "write", mock.Mock())  # noqa: B010
+    fake_soundfile.__dict__["read"] = mock.Mock()
+    fake_soundfile.__dict__["info"] = mock.Mock()
+    fake_soundfile.__dict__["write"] = mock.Mock()
     fake_scipy = ModuleType("scipy")
     fake_scipy_signal = ModuleType("scipy.signal")
-    setattr(fake_scipy_signal, "resample_poly", mock.Mock())  # noqa: B010
-    setattr(fake_cevoice, "write_cevoice", mock.Mock())  # noqa: B010
-    setattr(fake_cevoice, "write_cechar_v4", mock.Mock())  # noqa: B010
-    setattr(fake_cevoice, "write_cechar_v5", mock.Mock())  # noqa: B010
-    setattr(fake_cevoice, "SINGING_VOICE_NAME", "sing")  # noqa: B010
+    fake_scipy_signal.__dict__["resample_poly"] = mock.Mock()
+    fake_cevoice.__dict__["write_cevoice"] = mock.Mock()
+    fake_cevoice.__dict__["write_cechar_v4"] = mock.Mock()
+    fake_cevoice.__dict__["write_cechar_v5"] = mock.Mock()
+    fake_cevoice.__dict__["SINGING_VOICE_NAME"] = "sing"
 
     with mock.patch.dict(
         sys.modules,

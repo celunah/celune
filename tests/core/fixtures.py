@@ -3,7 +3,7 @@
 
 import queue
 import threading
-from typing import Optional
+from typing import Optional, cast
 from unittest import mock
 from functools import partial
 from collections.abc import Callable
@@ -12,6 +12,7 @@ import pytest
 
 from celune.core import lifecycle as core_lifecycle
 from celune.celune import Celune
+from celune.chroma import AudioRGBGlow
 from celune.typing.celune import ToastCallback
 from celune.core.lifecycle import _close_speech_pipeline as close_pipeline
 from celune.dataclasses.celune import (
@@ -32,6 +33,13 @@ class CeluneCoreTestSupport:
 
     _cached_celune: Optional[Celune] = None
     _cached_instance_keys: frozenset[str] = frozenset()
+
+    @staticmethod
+    def _fake_glow(celune: Celune) -> FakeGlow:
+        """Return the fake glow installed by the core test fixture."""
+        glow = celune.glow
+        assert isinstance(glow, FakeGlow), "Core test engine is missing FakeGlow."
+        return glow
 
     @staticmethod
     def _close_celune(celune: Celune) -> None:
@@ -107,7 +115,7 @@ class CeluneCoreTestSupport:
             log_level="info",
         )
         glow = FakeGlow("#cebaff", celune=celune)
-        setattr(celune, "glow", glow)  # noqa: B010
+        celune.glow = cast(AudioRGBGlow, glow)
         core_lifecycle._wrap_fatal_glow(celune)
         glow.start()
         celune._model_ready.set()

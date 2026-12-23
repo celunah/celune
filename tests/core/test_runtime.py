@@ -103,7 +103,7 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
         celune = self._make_celune(request, {})
         assert celune.backend is not None
         assert celune.chunk_size == 8
-        assert getattr(celune.glow, "started") is True  # noqa: B009
+        assert self._fake_glow(celune).started
         celune.close()
 
         with (

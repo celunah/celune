@@ -9,7 +9,7 @@ import asyncio
 import logging
 import tempfile
 import threading
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from typing import Optional, cast
 from pathlib import Path
 from unittest import mock
@@ -30,6 +30,7 @@ from celune.ui import terminal as ui_terminal
 from celune.ui import resources as ui_resources
 from celune.core import lifecycle as core_lifecycle
 from celune.i18n import string, tagged_string
+from celune.paths import main_window_log_path
 from celune.theme import colors
 from celune.utils import discard
 from celune.celune import Celune
@@ -44,7 +45,6 @@ from celune.ui.app import (
 )
 from celune.ui.log import SelectableRichLog as RichLog
 from celune.constants import APP_NAME, ExitCodes
-from celune.paths import main_window_log_path
 from celune.ui.headless import CeluneHeadlessUI
 from celune.typing.modes import OperationState
 from celune.extensions.events import EventDispatcher
@@ -1129,7 +1129,10 @@ class TestUIStartup:
             ui.attach_celune(fake_celune)
 
         assert (ui.celune) is (fake_celune)
-        assert fake_celune.log_callback == ui.tts_log  # pylint: disable=W0143
+        callback = cast(MethodType, fake_celune.log_callback)
+        tts_log = cast(MethodType, ui.tts_log)
+        assert callback.__self__ is ui
+        assert callback.__func__ is tts_log.__func__
         prepare_theme.assert_called_once_with()
         resources.prime_usage.assert_called_once_with()
         call_after_refresh.assert_called_once_with(start_init)

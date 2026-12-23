@@ -40,19 +40,18 @@ from celune.backends.vc import (
 )
 from celune.backends.tts import BACKEND_MANIFESTS, resolve_backend
 from celune.registry.tts import QWEN3_DEFAULT_MODEL_ID, SOULX_SINGER_CODE_REVISION
-from celune.typing.aliases import AudioChunk
 from celune.typing.common import JSON
+from celune.typing.aliases import AudioChunk
 from celune.extensions.base import CeluneContext, CeluneExtension
 from celune.typing.backends import (
-    BackendGeneration,
     BackendModel,
     SeedVCModelValue,
+    BackendGeneration,
     SeedVCRealtimeModule,
 )
 from celune.backends.tts.base import CeluneBackend
 from celune.backends.vc.seedvc import CeluneSeedVCBackend
 from celune.extensions.manager import CeluneExtensionManager
-from celune.dataclasses.pipeline import VoiceConversionRequest
 from celune.backends.tts.firered import (
     FireRedTTS3,
     FireRedModel,
@@ -60,6 +59,7 @@ from celune.backends.tts.firered import (
     FireRedIncrementalDecoder,
     create_firered_model,
 )
+from celune.dataclasses.pipeline import VoiceConversionRequest
 from celune.backends.tts.soulx.singer import (
     SoulXSinger,
     decode_score,
@@ -1125,7 +1125,7 @@ class TestBackend:
                 captured["cwd"] = Path.cwd()
                 return "model", "semantic", "vocoder", "campplus", "mel", {}
 
-            setattr(module, "load_models", load_models)  # noqa: B010
+            module.__dict__["load_models"] = load_models
             captured_stdout = io.StringIO()
             with (
                 contextlib.redirect_stdout(captured_stdout),
@@ -1152,7 +1152,7 @@ class TestBackend:
             print("0%| | 0/10", file=sys.stderr)
             return torch.zeros(4)
 
-        setattr(module, "custom_infer", custom_infer)  # noqa: B010
+        module.__dict__["custom_infer"] = custom_infer
         backend._live_module = cast(SeedVCRealtimeModule, module)
         backend._live_model_set = ("model",)
         backend._live_reference_path = Path("reference.wav")
@@ -1250,12 +1250,22 @@ class TestBackend:
             captured.append((repo_id, filename, cache_dir, revision))
             return str(Path(cache_dir) / filename)
 
-        setattr(fake_hf_utils, "hf_hub_download", fake_hf_hub_download)  # noqa: B010
-        setattr(  # noqa: B010
-            fake_hf_utils, "load_custom_model_from_hf", lambda *args, **kwargs: None
+        def fake_load_custom_model_from_hf(
+            _repo_id: str,
+            _model_filename: str,
+            _config_filename: Optional[str],
+        ) -> str:
+            """Return a placeholder until the backend installs its loader."""
+            return "unpatched"
+
+        fake_hf_utils.__dict__["hf_hub_download"] = fake_hf_hub_download
+        fake_hf_utils.__dict__["load_custom_model_from_hf"] = (
+            fake_load_custom_model_from_hf
         )
-        setattr(fake_wrapper, "load_custom_model_from_hf", lambda *args, **kwargs: None)  # noqa: B010
-        setattr(fake_wrapper, "SeedVCWrapper", type("FakeSeedVCWrapper", (), {}))  # noqa: B010
+        fake_wrapper.__dict__["load_custom_model_from_hf"] = (
+            fake_load_custom_model_from_hf
+        )
+        fake_wrapper.__dict__["SeedVCWrapper"] = type("FakeSeedVCWrapper", (), {})
 
         def import_module(name: str) -> ModuleType:
             if name == "seed_vc.hf_utils":
@@ -1278,10 +1288,7 @@ class TestBackend:
                 ),
             ):
                 backend._load_wrapper_type()
-                resolved = getattr(  # noqa: B009
-                    fake_wrapper,
-                    "load_custom_model_from_hf",
-                )(
+                resolved = fake_wrapper.__dict__["load_custom_model_from_hf"](
                     "funasr/campplus",
                     "campplus_cn_common.bin",
                     None,
