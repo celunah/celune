@@ -53,6 +53,7 @@ if TYPE_CHECKING:
         CeluneRuntimeState,
         CeluneCallbackState,
         CelunePipelineState,
+        PersonaTurnInput,
     )
     from ..extensions.manager import CeluneExtensionManager
     from ..dataclasses.cevoice import CEVoicePersona
@@ -323,9 +324,11 @@ class CeluneStateAccessors:
     _generation_thread: Optional[threading.Thread]
     _api_thread: Optional[threading.Thread]
     _persona_thread: Optional[threading.Thread]
+    persona_turn_generation: int
+    persona_turn_lock: threading.Lock
     _wake_background_thread: Optional[threading.Thread]
     _wake_background_lock: threading.Lock
-    _persona_queue: queue.Queue
+    _persona_queue: queue.Queue[PersonaTurnInput | str]
     _queue_lock: threading.Lock
     _utterance_force_stop: threading.Event
     _speech_generation: int
@@ -452,11 +455,11 @@ class CeluneStateAccessors:
         raise NotImplementedError("typing surface only")
 
     @property
-    def persona_queue(self) -> queue.Queue:
+    def persona_queue(self) -> queue.Queue[PersonaTurnInput | str]:
         """Return the queue receiving Persona input text.
 
         Returns:
-            queue.Queue: Celune's current Persona queue.
+            queue.Queue[PersonaTurnInput | str]: Celune's current Persona queue.
         """
         return self._persona_queue
 

@@ -5,7 +5,7 @@ import json
 import tempfile
 import threading
 from types import MappingProxyType
-from typing import Optional, cast
+from typing import Any, Optional, cast
 from pathlib import Path
 from unittest import mock
 from functools import partial
@@ -20,6 +20,7 @@ from celune.core import reload as core_reload
 from celune.core import loading as core_loading
 from celune.core import lifecycle as core_lifecycle
 from celune.core import conversation as core_conversation
+from celune.core import listening as core_listening
 from celune.agent import (
     AgentRequest,
     AgentSession,
@@ -31,7 +32,7 @@ from celune.celune import Celune
 from celune.config import Config
 from celune.constants import APP_NAME
 from celune.exceptions import BackendError, CEDTSTimeoutError
-from celune.persona.impl import persona_quantization
+from celune.persona.impl import PersonaClient, persona_quantization
 from celune.typing.agent import (
     AgentRoute,
     AgentInputClassification,
@@ -48,7 +49,10 @@ from celune.typing.modes import OperationState
 from celune.typing.common import JSONSerializable
 from celune.persona.emotion import PersonaEmotionAnalyzer
 from celune.pipeline.playback import play_signal
+from celune.pipeline.captions import register_playback_source
 from celune.dataclasses.events import StateChangedEvent
+from celune.dataclasses.celune import PersonaTurnInput
+from celune.dataclasses.pipeline import PlaybackSourceDone, SpeechRequest
 from celune.pipeline.buffering import release_pipeline
 from celune.pipeline.submission import handle_audio_input, convert_audio_input
 
@@ -1045,6 +1049,47 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
             duration=None,
         )
 
+    def test_interrupted_persona_turn_does_not_fall_back_to_stale_speech(
+        self,
+        request: pytest.FixtureRequest,
+    ) -> None:
+        """Never speak an old user prompt after barge-in invalidates its reply."""
+        celune = self._make_celune(request, {"mode": "converse", "vram": "high"})
+        celune.persona_ready = True
+        celune.persona_queue.put_nowait(PersonaTurnInput("stale prompt", 0))
+        route = AgentClassificationResult(
+            classification=AgentInputClassification.CONVERSATION,
+            confidence=1.0,
+            route=AgentRoute.CONVERSATION,
+        )
+
+        def interrupt_during_persona(
+            engine: Celune,
+            _text: str,
+            *,
+            turn_generation: int,
+        ) -> bool:
+            discard(turn_generation)
+            core_conversation.invalidate_persona_turn(engine)
+            return False
+
+        with (
+            mock.patch(
+                "celune.core.conversation.wait_for_persona_playback",
+                return_value=True,
+            ),
+            mock.patch("celune.core.agent.route_input", return_value=route),
+            mock.patch(
+                "celune.core.conversation.think_persona",
+                side_effect=interrupt_during_persona,
+            ),
+            mock.patch("celune.core.conversation.say") as say,
+        ):
+            core_conversation._think_worker(celune)
+
+        say.assert_not_called()
+        assert celune.persona_queue.empty()
+
     def test_load_voice_conversion_mode_skips_tts_model_load_and_warmup(
         self, request: pytest.FixtureRequest
     ) -> None:
@@ -1768,8 +1813,14 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
         celune.playback_done.clear()
         calls: list[str] = []
 
-        def process_request(engine: Celune, text: str) -> bool:
-            discard(engine)  # LOL, discarding Celune, why?
+        def process_request(
+            engine: Celune,
+            text: str,
+            *,
+            turn_generation: int,
+        ) -> bool:
+            discard(engine)
+            discard(turn_generation)
             calls.append(text)
             return True
 
@@ -1826,7 +1877,11 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
             assert persona_thread is not None
             persona_thread.join(timeout=2)
 
-        think_pipeline.assert_called_once_with(celune, "Delete the fixture.")
+        think_pipeline.assert_called_once_with(
+            celune,
+            "Delete the fixture.",
+            turn_generation=0,
+        )
         assert (celune.agent_runtime.get_active_task("default")) is None
 
     def test_think_falls_back_to_speech_when_persona_vram_is_incompatible(
@@ -1922,7 +1977,71 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
 
         celune.force_stop_speech.assert_not_called()
         assert task.state == AgentTaskState.INTERRUPTED
-        assert celune._persona_queue.get_nowait() == "Use the safer status check."
+        queued_input = celune._persona_queue.get_nowait()
+        assert isinstance(queued_input, PersonaTurnInput)
+        assert queued_input.text == "Use the safer status check."
+
+    def test_voice_barge_in_cancels_only_active_speech_sequence(
+        self,
+        request: pytest.FixtureRequest,
+    ) -> None:
+        """Cancel the current Persona turn without stopping unrelated SFX."""
+        celune = self._make_celune(request, {})
+        assert celune.backend is not None
+        sequence = celune.speech_sequencer.register_request(
+            SpeechRequest(
+                "current response",
+                "current response",
+                pipeline_reserved=False,
+                request_id="voice-turn",
+            )
+        )
+        assert sequence.sequence_id is not None
+        register_playback_source(
+            celune,
+            41,
+            kind="speech",
+            sequence_id=sequence.sequence_id,
+            request_id="voice-turn",
+        )
+        register_playback_source(celune, 42, kind="sfx")
+        cancel_backend = mock.Mock(return_value=True)
+        cast(Any, celune.backend).cancel_active_request = cancel_backend
+        celune.active_speech_requests[sequence.sequence_id] = sequence
+        vision = mock.Mock()
+        celune.vision = cast(PersonaClient, vision)
+        celune.cur_state = "speaking"
+        celune.persona_queue.put(PersonaTurnInput("stale turn", 0))
+        celune.persona_queue.put(PersonaTurnInput("new turn", 1))
+
+        assert core_listening.interrupt_voice_turn(celune)
+
+        assert celune.persona_turn_generation == 1
+        assert celune.persona_queue.get_nowait() == PersonaTurnInput("new turn", 1)
+        assert celune.persona_queue.empty()
+        assert sequence.cancel_event is not None and sequence.cancel_event.is_set()
+        assert celune.speech_sequencer.is_source_cancelled(41)
+        assert not celune.speech_sequencer.is_source_cancelled(42)
+        assert isinstance(celune.audio_queue.get_nowait(), PlaybackSourceDone)
+        assert not celune.utterance_force_stop.is_set()
+        cancel_backend.assert_called_once_with("voice-turn", wait_for_ack=False)
+        vision.interrupt.assert_called_once_with()
+        celune.speech_sequencer.invalidate()
+
+    def test_voice_barge_in_releases_thinking_state_without_speech_sequence(
+        self,
+        request: pytest.FixtureRequest,
+    ) -> None:
+        """Clear the thinking indicator when interrupted Persona work has no audio."""
+        celune = self._make_celune(request, {})
+        celune.cur_state = "thinking"
+        vision = mock.Mock()
+        celune.vision = cast(PersonaClient, vision)
+
+        assert core_listening.interrupt_voice_turn(celune)
+
+        assert celune.cur_state == "idle"
+        vision.interrupt.assert_called_once_with()
 
     def test_say_does_not_stop_active_speech(
         self, request: pytest.FixtureRequest

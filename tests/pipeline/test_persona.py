@@ -43,6 +43,7 @@ from celune.typing.agent import (
 )
 from celune.typing.common import JSON, JSONSerializable
 from celune.typing.backends import BackendGeneration
+from celune.typing.locks import ComponentLockName
 from celune.persona.prompts import PersonaPromptBuilder, render_markdown_subsection
 from celune.dataclasses.cevoice import (
     CEVoicePersona,
@@ -1383,6 +1384,42 @@ class TestPipelineAsync:
             save=False,
             display_text="Generated reply.",
         )
+
+    def test_interrupted_persona_generation_does_not_queue_stale_response(self) -> None:
+        """Discard a VLM result that returns after the voice turn was interrupted."""
+        engine = make_pipeline_engine()
+        engine.dev = False
+        engine.persona_history = []
+        response = mock.Mock()
+        response.json.return_value = {"response": "Stale response."}
+
+        def interrupt_during_post(**_kwargs: object) -> mock.Mock:
+            core_conversation.invalidate_persona_turn(cast(Celune, engine))
+            return response
+
+        engine.vision = SimpleNamespace(
+            post=mock.Mock(side_effect=interrupt_during_post),
+        )
+        with (
+            mock.patch("celune.core.conversation.store_persona_memories"),
+            mock.patch(
+                "celune.core.conversation.build_persona_request",
+                return_value={},
+            ),
+            mock.patch(
+                "celune.core.conversation.queue_speech",
+                return_value=True,
+            ) as queue_speech,
+        ):
+            assert not core_conversation.think_persona(
+                cast(Celune, engine),
+                "Interrupt this turn.",
+                turn_generation=0,
+            )
+
+        assert engine.persona_history == []
+        queue_speech.assert_not_called()
+        assert engine.component_locks.owner_for(ComponentLockName.VLM) is None
 
     def test_persona_prompt_builder_includes_compacted_summary_when_present(
         self,

@@ -6,7 +6,7 @@ from __future__ import annotations
 import queue
 import threading
 from uuid import uuid4
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from ..i18n import string
 from ..utils import format_error_message, strip_reasoning_traces
@@ -26,6 +26,7 @@ from ..persona.conversation import (
     store_persona_memories,
     classify_persona_memories,
 )
+from ..dataclasses.celune import PersonaTurnInput
 
 if TYPE_CHECKING:
     from ..celune import Celune
@@ -55,6 +56,8 @@ def think(engine: Celune, text: str) -> bool:
 
     from . import agent as core_agent
 
+    with engine.persona_turn_lock:
+        turn_generation = engine.persona_turn_generation
     with engine.say_lock:
         if engine.persona_queue.full():
             message = string("webui.busy_try_again")
@@ -62,7 +65,7 @@ def think(engine: Celune, text: str) -> bool:
             engine.toast(message, severity="warning")
             return False
         core_agent.interrupt_active_agent_for_input(engine, text)
-        engine.persona_queue.put_nowait(text)
+        engine.persona_queue.put_nowait(PersonaTurnInput(text, turn_generation))
         thread = engine.persona_thread
         if thread is not None and thread.is_alive():
             return True
@@ -79,6 +82,32 @@ def think(engine: Celune, text: str) -> bool:
 async def think_async(engine: Celune, text: str) -> bool:
     """Queue one Persona input without blocking an async caller."""
     return await run_in_daemon_thread(think, engine, text)
+
+
+def current_persona_turn_generation(engine: Celune) -> int:
+    """Return the generation that identifies current Persona work."""
+    with engine.persona_turn_lock:
+        return engine.persona_turn_generation
+
+
+def invalidate_persona_turn(engine: Celune) -> int:
+    """Invalidate work from the current Persona turn and return the new generation."""
+    with engine.persona_turn_lock:
+        engine.persona_turn_generation += 1
+        return engine.persona_turn_generation
+
+
+def _persona_turn_is_current(engine: Celune, generation: int) -> bool:
+    """Return whether one Persona turn has not been superseded by barge-in."""
+    return current_persona_turn_generation(engine) == generation
+
+
+def _say_for_persona_turn(engine: Celune, text: str, generation: int) -> bool:
+    """Queue Persona fallback speech only while its originating turn remains current."""
+    with engine.persona_turn_lock:
+        if engine.persona_turn_generation != generation:
+            return False
+        return say(engine, text)
 
 
 def deliver_persona_response(
@@ -129,13 +158,24 @@ def deliver_persona_response(
     return queued
 
 
-def think_persona(engine: Celune, request: str) -> bool:
+def think_persona(
+    engine: Celune,
+    request: str,
+    *,
+    turn_generation: Optional[int] = None,
+) -> bool:
     """Generate, record, and speak one ordinary Persona response."""
+    if turn_generation is None:
+        turn_generation = current_persona_turn_generation(engine)
     if getattr(engine.backend, "singing", False):
         engine.log(string("celune.persona_unavailable_singing"), "warning")
         return False
 
+    if not _persona_turn_is_current(engine, turn_generation):
+        return False
     store_persona_memories(engine, request)
+    if not _persona_turn_is_current(engine, turn_generation):
+        return False
     payload = build_persona_request(engine, request)
     attachments = getattr(engine, "persona_attachments", None)
     lease = None
@@ -162,6 +202,8 @@ def think_persona(engine: Celune, request: str) -> bool:
         response = vision.post(json=payload)
         response.raise_for_status()
         spoken_text = extract_persona_text(response.json())
+        if not _persona_turn_is_current(engine, turn_generation):
+            return False
     except Exception as error:
         engine.log(
             format_error_message(
@@ -182,21 +224,26 @@ def think_persona(engine: Celune, request: str) -> bool:
         engine.log(string("pipeline.persona_empty_response"), "warning")
         return False
 
-    history = getattr(engine, "persona_history", None)
-    if isinstance(history, list):
-        history.extend(
-            [
-                {"role": "user", "content": request.strip()},
-                {"role": "assistant", "content": spoken_text},
-            ]
-        )
+    with engine.persona_turn_lock:
+        if engine.persona_turn_generation != turn_generation:
+            return False
+        history = getattr(engine, "persona_history", None)
+        if isinstance(history, list):
+            history.extend(
+                [
+                    {"role": "user", "content": request.strip()},
+                    {"role": "assistant", "content": spoken_text},
+                ]
+            )
 
-    queued = queue_speech(
-        engine,
-        spoken_text,
-        save=False,
-        display_text=spoken_text,
-    )
+        queued = queue_speech(
+            engine,
+            spoken_text,
+            save=False,
+            display_text=spoken_text,
+        )
+    if not _persona_turn_is_current(engine, turn_generation):
+        return queued
     if isinstance(history, list):
         compact_persona_history(engine)
     classify_persona_memories(engine, request)
@@ -212,7 +259,7 @@ def _think_worker(engine: Celune) -> None:
     try:
         while not engine.exit_requested:
             try:
-                text = engine.persona_queue.get(timeout=0.1)
+                turn_input = engine.persona_queue.get(timeout=0.1)
             except queue.Empty:
                 with engine.say_lock:
                     if not engine.persona_queue.empty():
@@ -221,8 +268,18 @@ def _think_worker(engine: Celune) -> None:
                         engine._persona_thread = None
                     return
 
-            if not wait_for_persona_playback(engine):
-                return
+            if isinstance(turn_input, PersonaTurnInput):
+                text = turn_input.text
+                turn_generation = turn_input.generation
+            else:
+                text = turn_input
+                turn_generation = current_persona_turn_generation(engine)
+            if not _persona_turn_is_current(engine, turn_generation):
+                continue
+            if not wait_for_persona_playback(engine, turn_generation):
+                if engine.exit_requested:
+                    return
+                continue
 
             engine.status_callback(string("status.thinking"))
             engine.cur_state = "thinking"
@@ -234,6 +291,8 @@ def _think_worker(engine: Celune) -> None:
                 vision = engine.vision
 
             route = core_agent.route_input(engine, text, persona_ready=persona_ready)
+            if not _persona_turn_is_current(engine, turn_generation):
+                continue
             if route.failure is not None:
                 can_prepare_persona = (
                     route.failure.kind
@@ -241,19 +300,26 @@ def _think_worker(engine: Celune) -> None:
                     and not persona_ready
                 )
                 if not can_prepare_persona:
-                    core_agent.say_agent_classification_fallback(engine, text)
+                    with engine.persona_turn_lock:
+                        if engine.persona_turn_generation == turn_generation:
+                            core_agent.say_agent_classification_fallback(engine, text)
                     continue
             if route.route == AgentRoute.CLARIFICATION:
                 clarification = route.clarification_prompt
                 if clarification:
-                    say(engine, clarification)
+                    _say_for_persona_turn(engine, clarification, turn_generation)
                 continue
             if route.route != AgentRoute.CONVERSATION:
-                core_agent.run_agent_route(engine, route)
+                if _persona_turn_is_current(engine, turn_generation):
+                    core_agent.run_agent_route(
+                        engine,
+                        route,
+                        turn_generation=turn_generation,
+                    )
                 continue
 
             if persona_loading:
-                say(engine, text)
+                _say_for_persona_turn(engine, text, turn_generation)
                 continue
 
             if not persona_ready:
@@ -263,15 +329,17 @@ def _think_worker(engine: Celune) -> None:
                             engine.vision = persona_conn(engine)
                         vision = engine.vision
                 if vision is None:
-                    say(engine, text)
+                    _say_for_persona_turn(engine, text, turn_generation)
                     continue
                 start_persona_background_load(engine)
-                say(engine, text)
+                _say_for_persona_turn(engine, text, turn_generation)
                 continue
 
-            if think_persona(engine, text):
+            if think_persona(engine, text, turn_generation=turn_generation):
                 continue
-            if say(engine, text):
+            if not _persona_turn_is_current(engine, turn_generation):
+                continue
+            if _say_for_persona_turn(engine, text, turn_generation):
                 message = string("celune.persona_fallback_notice")
                 engine.log(message, "warning")
                 engine.toast(message, severity="warning")
@@ -281,9 +349,17 @@ def _think_worker(engine: Celune) -> None:
                 engine._persona_thread = None
 
 
-def wait_for_persona_playback(engine: Celune) -> bool:
-    """Wait until the shared speech pipeline is available for another Persona turn."""
+def wait_for_persona_playback(
+    engine: Celune,
+    turn_generation: Optional[int] = None,
+) -> bool:
+    """Wait until playback is available, unless this turn has been interrupted."""
     while not engine.exit_requested:
+        if turn_generation is not None and not _persona_turn_is_current(
+            engine,
+            turn_generation,
+        ):
+            return False
         engine.playback_done.wait(timeout=0.1)
         with engine.say_lock:
             if engine.reload_pending or engine.cur_state == "reloading":

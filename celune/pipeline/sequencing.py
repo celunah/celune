@@ -39,6 +39,7 @@ class _SequenceEntry:
     staged: deque[abc.Callable[[], bool]] = field(default_factory=deque)
     flushing: bool = False
     completion_published: bool = False
+    cancelled: bool = False
 
 
 class SpeechPipelineSequencer:
@@ -55,6 +56,8 @@ class SpeechPipelineSequencer:
 
     def register_request(self, request: SpeechRequest) -> SpeechRequest:
         """Assign and register one utterance sequence before queue insertion."""
+        if request.cancel_event is None:
+            request = replace(request, cancel_event=threading.Event())
         with self._lock:
             sequence_id = request.sequence_id
             if sequence_id is None:
@@ -102,6 +105,69 @@ class SpeechPipelineSequencer:
         """Return the oldest pending request that can produce host playback."""
         with self._lock:
             return self._active_sequence_locked()
+
+    def cancel_sequence(self, engine: Celune, sequence_id: int) -> bool:
+        """Cancel one speech request and its host sources without stopping other audio."""
+        with engine.queue_lock, self._lock:
+            entry = self._entries.get(sequence_id)
+            if entry is None:
+                return False
+            cancel_event = entry.request.cancel_event
+            if cancel_event is None:
+                cancel_event = threading.Event()
+                entry.request = replace(entry.request, cancel_event=cancel_event)
+            already_cancelled = entry.cancelled or cancel_event.is_set()
+            cancel_event.set()
+            entry.cancelled = True
+            source_ids = tuple(entry.source_ids)
+
+        if not already_cancelled:
+            active_request = None
+            with engine.say_lock:
+                requests = getattr(engine, "active_speech_requests", {})
+                if isinstance(requests, dict):
+                    active_request = requests.get(sequence_id)
+            if active_request is not None:
+                backend = (
+                    engine.backend
+                    if active_request.backend_slot == "left"
+                    else engine.right_backend
+                )
+                cancel_active_request = getattr(
+                    backend,
+                    "cancel_active_request",
+                    None,
+                )
+                if callable(cancel_active_request):
+                    try:
+                        if active_request.request_id is None:
+                            cancel_active_request(wait_for_ack=False)
+                        else:
+                            cancel_active_request(
+                                active_request.request_id,
+                                wait_for_ack=False,
+                            )
+                    except Exception as error:
+                        engine.log(
+                            f"Speech sequence cancellation was incomplete: {error}",
+                            "warning",
+                        )
+
+        from .buffering import queue_playback_done
+
+        for source_id in source_ids:
+            queue_playback_done(engine, source_id)
+        return not already_cancelled
+
+    def is_source_cancelled(self, source_id: int) -> bool:
+        """Return whether the speech request owning one source was cancelled."""
+        with self._lock:
+            sequence_id = self._source_sequences.get(source_id)
+            entry = self._entries.get(sequence_id) if sequence_id is not None else None
+            event = entry.request.cancel_event if entry is not None else None
+            return bool(
+                entry is not None and (entry.cancelled or (event and event.is_set()))
+            )
 
     def is_managed(self, sequence_id: int) -> bool:
         """Return whether the sequence is tracked by this coordinator."""
@@ -327,14 +393,20 @@ class SpeechPipelineSequencer:
         for sequence_id, entry in tuple(self._entries.items()):
             if not entry.host_playback:
                 if entry.generation_done and not entry.source_ids:
-                    self._publish_request_completion(entry)
+                    self._publish_request_completion(
+                        entry,
+                        cancelled=entry.cancelled,
+                    )
                     self._entries.pop(sequence_id)
                     entry.staged.clear()
                     retired = True
                 continue
             if not entry.generation_done or entry.source_ids:
                 break
-            self._publish_request_completion(entry)
+            self._publish_request_completion(
+                entry,
+                cancelled=entry.cancelled,
+            )
             if entry.request.pause > 0.0 and not entry.pause_elapsed:
                 cancel_event = entry.request.cancel_event
                 if cancel_event is not None and cancel_event.is_set():

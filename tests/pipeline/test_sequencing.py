@@ -6,7 +6,7 @@ import queue
 import asyncio
 import threading
 from types import SimpleNamespace
-from typing import Optional, cast
+from typing import Any, Optional, cast
 from unittest import mock
 from collections.abc import Callable
 
@@ -24,7 +24,7 @@ from celune.pipeline.captions import (
     register_playback_source,
 )
 from celune.pipeline.sequencing import get_speech_sequencer
-from celune.dataclasses.pipeline import SpeechRequest
+from celune.dataclasses.pipeline import PlaybackSourceDone, SpeechRequest
 
 from .helpers import run_playback_worker
 from ..support import FakeStream, make_pipeline_engine
@@ -254,6 +254,98 @@ def test_speech_sequencer_drops_chunks_for_cancelled_staged_request() -> None:
     sequencer.register_source(second.sequence_id, 2)
     cancel_event.set()
     assert not sequencer.route_chunk(2, lambda: True)
+
+
+def test_cancel_sequence_stops_its_sources_without_invalidating_other_audio() -> None:
+    """Cancel one speech sequence while preserving unrelated playback sources."""
+    engine = cast(Celune, make_pipeline_engine())
+    sequencer = get_speech_sequencer(engine)
+    request = sequencer.register_request(
+        SpeechRequest(
+            "interrupted response",
+            "interrupted response",
+            pipeline_reserved=False,
+            request_id="voice-turn",
+        )
+    )
+    assert request.sequence_id is not None
+    register_playback_source(
+        engine,
+        41,
+        kind="speech",
+        sequence_id=request.sequence_id,
+        request_id="voice-turn",
+    )
+    register_playback_source(engine, 42, kind="sfx")
+    cancel_backend = mock.Mock(return_value=True)
+    backend = engine.backend
+    assert backend is not None
+    cast(Any, backend).cancel_active_request = cancel_backend
+    engine.active_speech_requests[request.sequence_id] = request
+
+    assert sequencer.cancel_sequence(engine, request.sequence_id)
+
+    assert request.cancel_event is not None and request.cancel_event.is_set()
+    assert sequencer.is_source_cancelled(41)
+    assert not sequencer.is_source_cancelled(42)
+    cancel_backend.assert_called_once_with("voice-turn", wait_for_ack=False)
+    assert isinstance(engine.audio_queue.get_nowait(), PlaybackSourceDone)
+    assert not sequencer.cancel_sequence(engine, request.sequence_id)
+
+
+def test_cancelled_speech_source_leaves_overlapping_sfx_playing() -> None:
+    """Barge-in removes speech from the mixer but preserves concurrent SFX."""
+    engine = cast(Celune, make_pipeline_engine())
+    engine.sentinel = PipelineStates.TERMINATE
+    engine.force_stop_marker = PipelineStates.UTTERANCE_FORCE_END
+    engine.dev = False
+    engine.idle_callback = mock.Mock()
+    engine.queue_avail_callback = mock.Mock()
+    engine.glow = cast(
+        AudioRGBGlow,
+        SimpleNamespace(schedule=mock.Mock()),
+    )
+    sequencer = get_speech_sequencer(engine)
+    request = sequencer.register_request(
+        SpeechRequest("response", "response", pipeline_reserved=False)
+    )
+    assert request.sequence_id is not None
+    register_playback_source(
+        engine,
+        51,
+        kind="speech",
+        sequence_id=request.sequence_id,
+    )
+    register_playback_source(engine, 52, kind="sfx")
+    assert buffering.queue_playback_chunk(
+        engine,
+        51,
+        np.full((2400, 2), 0.2, dtype=np.float32),
+        BASE_SR,
+    )
+    assert buffering.queue_playback_done(engine, 51)
+    assert buffering.queue_playback_chunk(
+        engine,
+        52,
+        np.full((2400, 2), 0.3, dtype=np.float32),
+        BASE_SR,
+    )
+    assert buffering.queue_playback_done(engine, 52)
+    assert sequencer.cancel_sequence(engine, request.sequence_id)
+    sequencer.generation_finished(engine, request.sequence_id)
+    engine.audio_queue.put(engine.sentinel)
+    fake_stream = FakeStream()
+
+    with mock.patch(
+        "celune.pipeline.playback.sd.OutputStream",
+        return_value=fake_stream,
+    ):
+        asyncio.run(run_playback_worker(engine))
+
+    audio = np.concatenate(fake_stream.written)
+    assert audio.shape == (2400, 2)
+    np.testing.assert_allclose(audio, 0.3, atol=1e-6)
+    assert not sequencer.has_pending
 
 
 def test_playback_mixes_sequenced_utterances_without_overlap() -> None:

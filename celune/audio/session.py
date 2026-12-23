@@ -62,6 +62,7 @@ if TYPE_CHECKING:
 
 
 VOICE_ACTIVE_IDLE_TIMEOUT_SECONDS = 30.0
+_BARGE_IN_MINIMUM_SECONDS = 0.18
 _CAPTURE_QUEUE_SIZE = 16
 _TRANSCRIPTION_QUEUE_SIZE = 1
 
@@ -81,6 +82,14 @@ VoiceSessionStateCallback = Callable[[str], None]
 VoiceSessionPartialCallback = Callable[[str], None]
 VoiceSessionCompleteCallback = Callable[[str, Optional[Exception]], None]
 VoiceSessionErrorCallback = Callable[[Exception], None]
+
+
+def _assistant_turn_active(engine: Celune) -> bool:
+    """Return whether an assistant response is thinking or producing speech."""
+    if getattr(engine, "cur_state", None) == "thinking":
+        return True
+    sequencer = getattr(engine, "speech_sequencer", None)
+    return getattr(sequencer, "active_sequence", None) is not None
 
 
 class WakeSpotter(Protocol):
@@ -530,6 +539,8 @@ class VoiceSession:
         active_at = 0.0
         last_voice_at = 0.0
         last_partial_at = 0.0
+        barge_in_samples = 0
+        barge_in_triggered = False
 
         def buffer_preroll(audio: AudioChunk) -> None:
             """Retain at most half a second before voice endpointing begins."""
@@ -573,6 +584,8 @@ class VoiceSession:
                             preroll.clear()
                             preroll_samples = 0
                             had_utterance = False
+                            barge_in_samples = 0
+                            barge_in_triggered = False
                             spotter.reset()
                             if vad is not None:
                                 vad.reset()
@@ -591,8 +604,11 @@ class VoiceSession:
                         preroll_samples = 0
                         speech_started = False
                         silence_frames = 0
+                        barge_in_samples = 0
+                        barge_in_triggered = False
 
                     processed_audio = packet.audio
+                    reference_gap = False
                     if duplex_processor is not None and reference_aligner is not None:
                         far_audio, reference_gap = reference_aligner.align(
                             packet.captured_at,
@@ -620,7 +636,12 @@ class VoiceSession:
                             reference_aligner = None
                             processed_audio = packet.audio
 
-                    if not self._engine.playback_done.is_set():
+                    playback_active = not self._engine.playback_done.is_set()
+                    if playback_active and (
+                        duplex_processor is None
+                        or reference_aligner is None
+                        or reference_gap
+                    ):
                         spotter.reset()
                         if vad is not None:
                             vad.reset()
@@ -629,6 +650,8 @@ class VoiceSession:
                         preroll_samples = 0
                         speech_started = False
                         silence_frames = 0
+                        barge_in_samples = 0
+                        barge_in_triggered = False
                         if self._state is VoiceSessionState.ACTIVE:
                             last_voice_at = time.monotonic()
                         continue
@@ -658,6 +681,12 @@ class VoiceSession:
                             buffer_preroll(processed_audio)
                             continue
                         asr_lease = candidate_lease
+                        if playback_active:
+                            from ..core.listening import interrupt_voice_turn
+
+                            interrupt_voice_turn(self._engine)
+                            barge_in_triggered = True
+                            barge_in_samples = 0
                         transcriber = self._get_transcriber()
                         with self._lock:
                             self._asr_lease = asr_lease
@@ -668,6 +697,8 @@ class VoiceSession:
                         had_utterance = False
                         speech_started = False
                         silence_frames = 0
+                        barge_in_samples = 0
+                        barge_in_triggered = playback_active
                         chunks.clear()
                         if vad is not None:
                             vad.reset()
@@ -688,6 +719,38 @@ class VoiceSession:
                     captured_end = (
                         packet.captured_at + len(processed_audio) / sample_rate
                     )
+                    assistant_turn_active = _assistant_turn_active(self._engine)
+                    if assistant_turn_active and not barge_in_triggered:
+                        if voice_detected:
+                            barge_in_samples += len(processed_audio)
+                        else:
+                            barge_in_samples = 0
+                        if barge_in_samples >= round(
+                            sample_rate * _BARGE_IN_MINIMUM_SECONDS
+                        ):
+                            from ..core.listening import interrupt_voice_turn
+
+                            interrupt_voice_turn(self._engine)
+                            barge_in_triggered = True
+                            barge_in_samples = 0
+                    elif not assistant_turn_active:
+                        barge_in_samples = 0
+                        barge_in_triggered = False
+
+                    if playback_active and assistant_turn_active and not speech_started:
+                        buffer_preroll(processed_audio)
+                        last_voice_at = time.monotonic()
+                        if barge_in_triggered:
+                            chunks.extend(preroll)
+                            preroll.clear()
+                            preroll_samples = 0
+                            speech_started = True
+                            silence_frames = 0
+                            last_partial_at = captured_end
+                        else:
+                            continue
+                        continue
+
                     if voice_detected:
                         if not speech_started:
                             chunks.extend(preroll)
@@ -731,6 +794,8 @@ class VoiceSession:
                         speech_started = False
                         silence_frames = 0
                         had_utterance = True
+                        barge_in_samples = 0
+                        barge_in_triggered = False
                         last_voice_at = time.monotonic()
                 finally:
                     capture_queue.task_done()

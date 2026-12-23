@@ -176,16 +176,26 @@ commercial mode rejects it until those rights are cleared. Default phrases are
 run on the session worker, never in the PortAudio callback. On activation the
 session acquires ASR ownership and lazily loads the existing Whisper provider,
 keeping it warm across turns until 30 seconds idle. It then unloads Whisper,
-releases ASR, and returns to armed. During Celune playback, listener processing
-is paused; barge-in remains a separate phase.
+releases ASR, and returns to armed. With a continuous, gap-free playback
+reference, the listener runs wake detection while armed and debounced VAD while
+active during assistant output. A wake hit or 180 ms of sustained post-AEC user
+speech invalidates the current Persona turn and cancels its sequenced speech
+source. The mixer preserves unrelated SFX; a mixed block already submitted to
+the output writer may still drain. Turn-generation checks suppress late Persona
+and agent responses. During output, barge-in is gated off when AEC is absent or
+its reference is discontinuous; ordinary capture continues while output is
+idle.
 
 Submission and prepared-audio requests share the same generation, buffering,
 playback, caption, and output owners. Contention policy stays with buffering,
 and timing constants stay inside the pipeline package.
 
-Cancellation travels through the same queue and worker boundary. It does not
-create a second “stop” path that could leave a backend generation alive.
-Playback completion is source-aware: speech completion closes speech captions
+Cancellation travels through the same queue and worker boundary. Barge-in
+sets a request-local cancellation event, cancels the matching backend request
+when possible, and retires only that request's playback sources rather than
+aborting the shared output stream. It does not create a second “stop” path that
+could leave a backend generation alive. Playback completion is source-aware:
+speech completion closes speech captions
 without waiting for unrelated SFX overlays, while the global idle transition
 still waits for every source and deferred queue-reader handoffs. A completion
 marker retains its idle notification until the final playback stage drains, so

@@ -123,6 +123,14 @@ class CeluneVoiceState:
     voice_prompt: Optional[str] = None
 
 
+@dataclass(frozen=True)
+class PersonaTurnInput:
+    """One queued Persona input tied to the conversation generation that accepted it."""
+
+    text: str
+    generation: int
+
+
 @dataclass
 class CelunePipelineState:
     """Queues, worker threads, locks, and playback coordination."""
@@ -133,9 +141,13 @@ class CelunePipelineState:
     generation_thread: Optional[threading.Thread] = None
     api_thread: Optional[threading.Thread] = None
     persona_thread: Optional[threading.Thread] = None
+    persona_turn_generation: int = 0
+    persona_turn_lock: threading.Lock = field(default_factory=threading.Lock)
     wake_background_thread: Optional[threading.Thread] = None
     wake_background_lock: threading.Lock = field(default_factory=threading.Lock)
-    persona_queue: queue.Queue = field(default_factory=lambda: queue.Queue(maxsize=4))
+    persona_queue: queue.Queue[PersonaTurnInput | str] = field(
+        default_factory=lambda: queue.Queue(maxsize=4)
+    )
     queue_lock: threading.Lock = field(default_factory=threading.Lock)
     utterance_force_stop: threading.Event = field(default_factory=threading.Event)
     speech_generation: int = 0
@@ -364,6 +376,17 @@ CELUNE_FORWARDED_PROPERTIES = (
     ForwardedPropertySpec("_generation_thread", "_pipeline_state", "generation_thread"),
     ForwardedPropertySpec("_api_thread", "_pipeline_state", "api_thread"),
     ForwardedPropertySpec("_persona_thread", "_pipeline_state", "persona_thread"),
+    ForwardedPropertySpec(
+        "persona_turn_generation",
+        "_pipeline_state",
+        "persona_turn_generation",
+    ),
+    ForwardedPropertySpec(
+        "persona_turn_lock",
+        "_pipeline_state",
+        "persona_turn_lock",
+        read_only=True,
+    ),
     ForwardedPropertySpec(
         "_wake_background_thread",
         "_pipeline_state",

@@ -263,9 +263,15 @@ Whisper is loaded after activation and kept
 warm across turns. If no first utterance follows within Persona's 5-second
 no-input timeout, the session returns to armed; after a completed turn, it stays
 warm for up to 30 seconds without user speech before releasing Whisper and the
-ASR lease. Playback audio is ignored by this listener, so barge-in is not
-enabled. The engine routes final transcripts through `think()`; callbacks may
-run on worker threads and callers must marshal UI updates themselves.
+ASR lease. With the `duplex-voice` extra and a continuous playback reference,
+armed wake-word detection and active-session VAD can interrupt assistant output.
+A wake hit or 180 ms of sustained post-AEC speech cancels only the current
+sequenced speech request, preserves unrelated SFX, and invalidates late Persona
+responses. A block already submitted to the output writer may finish. Playback-
+time barge-in is disabled when AEC is unavailable or its reference is
+interrupted; capture still works while output is idle. The engine routes final
+transcripts through `think()`; callbacks may run on worker threads and callers
+must marshal UI updates themselves.
 
 Celune core routes `say()` to the left TTS slot and `sing()` to the right
 singing slot, independently of worker protocol version. Legacy CEDTS 1.x

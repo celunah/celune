@@ -3,8 +3,11 @@
 
 from __future__ import annotations
 
+import queue
 from typing import TYPE_CHECKING, Optional
 from collections.abc import Callable
+
+from ..dataclasses.celune import PersonaTurnInput
 
 if TYPE_CHECKING:
     from ..audio.recording import PersonaRecorder
@@ -121,6 +124,68 @@ def voice_session_speech_model(engine: Celune) -> Optional[WhisperModel]:
     """Return the active listener's loaded Whisper model, if initialized."""
     session = _voice_session(engine, create=False)
     return session.loaded_model if session is not None else None
+
+
+def interrupt_voice_turn(engine: Celune) -> bool:
+    """Invalidate the active Persona turn and cancel only its current speech source."""
+    from ..pipeline.sequencing import get_speech_sequencer
+    from .conversation import invalidate_persona_turn
+
+    sequence_id = get_speech_sequencer(engine).active_sequence
+    turn_active = sequence_id is not None or engine.cur_state in {
+        "thinking",
+        "generating",
+        "speaking",
+    }
+    if not turn_active:
+        return False
+
+    turn_generation = invalidate_persona_turn(engine)
+    with engine.say_lock:
+        retained_inputs: list[PersonaTurnInput] = []
+        while True:
+            try:
+                queued_input = engine.persona_queue.get_nowait()
+            except queue.Empty:
+                break
+            if (
+                isinstance(queued_input, PersonaTurnInput)
+                and queued_input.generation >= turn_generation
+            ):
+                retained_inputs.append(queued_input)
+        for queued_input in retained_inputs:
+            engine.persona_queue.put_nowait(queued_input)
+
+        from . import agent as core_agent
+
+        agent_interrupted = core_agent.interrupt_active_agent_for_input(engine, "")
+        if not agent_interrupted:
+            interrupt = getattr(engine.vision, "interrupt", None)
+            if callable(interrupt):
+                try:
+                    interrupt()
+                except Exception as error:
+                    engine.log(
+                        f"Persona turn cancellation was incomplete: {error}",
+                        "warning",
+                    )
+
+    sequence_id = get_speech_sequencer(engine).active_sequence
+    if sequence_id is not None:
+        get_speech_sequencer(engine).cancel_sequence(engine, sequence_id)
+    elif not agent_interrupted:
+        notify_idle = False
+        with engine.say_lock:
+            if engine.persona_queue.empty() and engine.cur_state in {
+                "thinking",
+                "generating",
+                "speaking",
+            }:
+                engine.cur_state = "idle"
+                notify_idle = True
+        if notify_idle:
+            engine.idle_callback()
+    return True
 
 
 def _voice_session(

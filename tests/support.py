@@ -359,6 +359,8 @@ def make_pipeline_engine() -> SimpleNamespace:
     engine.playback_done = threading.Event()
     engine.playback_done.set()
     engine.persona_queue = queue.Queue()
+    engine.persona_turn_generation = 0
+    engine.persona_turn_lock = threading.Lock()
     engine.utterance_force_stop = threading.Event()
     engine.speech_generation = 0
     engine._playback_generation = 0

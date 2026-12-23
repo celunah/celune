@@ -1361,6 +1361,8 @@ async def playback_worker_job(engine: Celune) -> None:
             if isinstance(pending, PlaybackChunk):
                 if pending.generation != getattr(engine, "_playback_generation", 0):
                     continue
+                if get_speech_sequencer(engine).is_source_cancelled(pending.source_id):
+                    continue
                 blocking = _playback_blocks(pending)
                 if blocking:
                     source_buffers.setdefault(pending.source_id, deque()).extend(
@@ -1429,6 +1431,8 @@ async def playback_worker_job(engine: Celune) -> None:
 
         if isinstance(item, PlaybackChunk):
             if item.generation != getattr(engine, "_playback_generation", 0):
+                continue
+            if get_speech_sequencer(engine).is_source_cancelled(item.source_id):
                 continue
             stop_cleanup_generation = None
             blocks = _playback_blocks(item)
@@ -1499,12 +1503,28 @@ async def playback_worker_job(engine: Celune) -> None:
 
             writer.start()
 
-            active_sequence = get_speech_sequencer(engine).active_sequence
+            sequencer = get_speech_sequencer(engine)
+            cancelled_source_ids = tuple(
+                source_id
+                for source_id in source_buffers
+                if sequencer.is_source_cancelled(source_id)
+            )
+            for source_id in cancelled_source_ids:
+                cancelled_blocks = source_buffers.pop(source_id)
+                buffered_seconds -= sum(
+                    len(block) / BASE_SR for block, _timing in cancelled_blocks
+                )
+            if cancelled_source_ids:
+                buffered_seconds = max(0.0, buffered_seconds)
+                publish_buffered_seconds()
+
+            active_sequence = sequencer.active_sequence
             playback_meta = playback_source_meta(engine)
             active_source_buffers = {
                 source_id: blocks
                 for source_id, blocks in source_buffers.items()
                 if blocks
+                and not sequencer.is_source_cancelled(source_id)
                 and (
                     not isinstance(playback_meta.get(source_id), dict)
                     or not isinstance(playback_meta[source_id].get("sequence_id"), int)

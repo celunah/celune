@@ -290,10 +290,55 @@ def execute_agent_tool(
         }
 
 
-def run_agent_route(self: Celune, route: AgentClassificationResult) -> bool:
+def run_agent_route(
+    self: Celune,
+    route: AgentClassificationResult,
+    *,
+    turn_generation: Optional[int] = None,
+) -> bool:
     """Consume a routed task through the shared agent runtime."""
     if self.test_finished:
         return False
+    if turn_generation is not None:
+        from .conversation import current_persona_turn_generation
+
+        if current_persona_turn_generation(self) != turn_generation:
+            return False
+
+    def say_for_turn(text: str, *, maintain_status: bool = True) -> bool:
+        """Queue agent speech only while its originating turn remains current."""
+        if turn_generation is None:
+            return self.say(text, maintain_status=maintain_status)
+        with self.persona_turn_lock:
+            if self.persona_turn_generation != turn_generation:
+                return False
+            return self.say(text, maintain_status=maintain_status)
+
+    def respond_for_turn(request_text: str, text: str) -> bool:
+        """Queue a Persona-style agent response only for the current turn."""
+        if turn_generation is None:
+            return deliver_persona_response(
+                self,
+                request_text,
+                text,
+                maintain_status=True,
+            )
+        with self.persona_turn_lock:
+            if self.persona_turn_generation != turn_generation:
+                return False
+            return deliver_persona_response(
+                self,
+                request_text,
+                text,
+                maintain_status=True,
+            )
+
+    def wait_for_turn_playback() -> bool:
+        """Wait for playback and stop waiting when this turn is invalidated."""
+        if turn_generation is None:
+            return wait_for_persona_playback(self)
+        return wait_for_persona_playback(self, turn_generation)
+
     request = route.task_request
     metadata = route.routing_metadata
     task_id = metadata.get("task_id") if isinstance(metadata, dict) else None
@@ -318,7 +363,15 @@ def run_agent_route(self: Celune, route: AgentClassificationResult) -> bool:
         if not _wait_for_persona_initialization(self):
             return False
         try:
-            self.agent_runtime.start_task(initial_task.task_id)
+            if turn_generation is None:
+                self.agent_runtime.start_task(initial_task.task_id)
+            else:
+                from .conversation import current_persona_turn_generation
+
+                with self.persona_turn_lock:
+                    if self.persona_turn_generation != turn_generation:
+                        return False
+                    self.agent_runtime.start_task(initial_task.task_id)
         except ValueError:
             opening_pending = False
     if opening_pending:
@@ -353,8 +406,8 @@ def run_agent_route(self: Celune, route: AgentClassificationResult) -> bool:
                 )
         if opening_preamble is not None:
             try:
-                if self.say(opening_preamble, maintain_status=True):
-                    wait_for_persona_playback(self)
+                if say_for_turn(opening_preamble) and not wait_for_turn_playback():
+                    return False
             except Exception as exc:
                 self.log(
                     format_error_message(
@@ -369,6 +422,12 @@ def run_agent_route(self: Celune, route: AgentClassificationResult) -> bool:
     def deliver_output(out: AgentOutput) -> None:
         """Deliver generated agent responses through the shared speech path."""
         nonlocal delivery_failed, suppress_initial_plan
+        if turn_generation is not None:
+            from .conversation import current_persona_turn_generation
+
+            if current_persona_turn_generation(self) != turn_generation:
+                delivery_failed = True
+                return
         terminal = out.get("terminal")
         if suppress_initial_plan and terminal is None:
             suppress_initial_plan = False
@@ -378,7 +437,7 @@ def run_agent_route(self: Celune, route: AgentClassificationResult) -> bool:
         if terminal is not None:
             if terminal.state == AgentTaskState.COMPLETED:
                 return
-            if not wait_for_persona_playback(self):
+            if not wait_for_turn_playback():
                 delivery_failed = True
                 return
             if task_id is None:
@@ -390,9 +449,7 @@ def run_agent_route(self: Celune, route: AgentClassificationResult) -> bool:
                 response = response_output.get("response")
                 if not isinstance(response, str) or not response.strip():
                     raise RuntimeError("agent failure response was empty")
-                if not deliver_persona_response(
-                    self, request.request, response, maintain_status=True
-                ):
+                if not respond_for_turn(request.request, response):
                     raise RuntimeError("agent failure response could not be queued")
             except Exception as exception:
                 self.log(
@@ -414,7 +471,7 @@ def run_agent_route(self: Celune, route: AgentClassificationResult) -> bool:
                     fallback = string("agent.stuck_final")
                 elif terminal.state == AgentTaskState.ABORTED:
                     fallback = string("agent.limit_final")
-                if not self.say(fallback, maintain_status=True):
+                if not say_for_turn(fallback):
                     delivery_failed = True
             return
         if self.backend_mode == "agent_test" and not out.get("end"):
@@ -422,15 +479,17 @@ def run_agent_route(self: Celune, route: AgentClassificationResult) -> bool:
         response = out.get("response")
         if not isinstance(response, str) or not response.strip():
             return
-        if self.cur_state in {
-            "generating",
-            "speaking",
-        } and not wait_for_persona_playback(self):
+        if (
+            self.cur_state
+            in {
+                "generating",
+                "speaking",
+            }
+            and not wait_for_turn_playback()
+        ):
             delivery_failed = True
             raise RuntimeError("agent response speech was interrupted")
-        if not deliver_persona_response(
-            self, request.request, response, maintain_status=True
-        ):
+        if not respond_for_turn(request.request, response):
             delivery_failed = True
             raise RuntimeError("agent response speech could not be queued")
 
@@ -460,12 +519,7 @@ def run_agent_route(self: Celune, route: AgentClassificationResult) -> bool:
                         loglevel="verbose",
                     )
                 approval_text = _include_approval_choices(approval_text)
-                if not deliver_persona_response(
-                    self,
-                    request.request,
-                    approval_text,
-                    maintain_status=True,
-                ):
+                if not respond_for_turn(request.request, approval_text):
                     self.log(
                         "[AGENT] approval_response_speech_failed",
                         "warning",

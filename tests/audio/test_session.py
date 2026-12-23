@@ -11,8 +11,10 @@ from collections.abc import Callable, Sequence
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import sounddevice as sd
 
+from celune.audio.reference import PlaybackReferenceTap
 from celune.audio.session import VoiceSession, VoiceSessionState, WakeSpotter
 from celune.vc import LiveVoiceActivityDetector
 from celune.celune import Celune
@@ -220,6 +222,313 @@ def test_wake_session_routes_final_transcript_and_reuses_active_asr(
     assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
     assert engine.component_locks.owner_for(ComponentLockName.ASR) is None
     assert "armed" in states and "active" in states and "off" in states
+
+
+@pytest.mark.parametrize(
+    ("aec_available", "expected_interrupts"),
+    ((True, 1), (False, 0)),
+)
+def test_wake_phrase_during_playback_interrupts_only_with_aec(
+    tmp_path: Path,
+    aec_available: bool,
+    expected_interrupts: int,
+) -> None:
+    """Interrupt playback only with AEC, then retain the wake-activated query."""
+    engine = _engine()
+    engine.playback_done.clear()
+    engine.cur_state = "thinking"
+    if aec_available:
+        engine.playback_reference_tap = PlaybackReferenceTap()
+    stream_ready = threading.Event()
+    armed = threading.Event()
+    complete = threading.Event()
+    off = threading.Event()
+    stream_box: list[FakeInputStream] = []
+    interrupt_calls: list[object] = []
+    spotter = FakeSpotter()
+    vad = FakeVad()
+    transcriber = mock.Mock()
+    transcriber.transcribe.return_value = "a new request"
+
+    class FakeAligner:
+        """Provide uninterrupted reference blocks without real DSP alignment."""
+
+        output_latency_seconds = 0.02
+
+        def __init__(self, _reference_queue: object) -> None:
+            """Accept the subscribed reference queue."""
+
+        def align(
+            self,
+            _captured_at: float,
+            frames: int,
+            _sample_rate: int,
+            channels: int,
+        ) -> tuple[np.ndarray, bool]:
+            """Return a synchronized zero reference for the fake processor."""
+            return np.zeros((frames, channels), dtype=np.float32), False
+
+    class FakeProcessor:
+        """Pass microphone blocks through while recording reset/configuration."""
+
+        def set_stream_delay_ms(self, _delay_ms: int) -> None:
+            """Accept the provider delay hint."""
+
+        def process(self, near: np.ndarray, _far: np.ndarray) -> np.ndarray:
+            """Return the microphone block as the AEC-clean test signal."""
+            return near
+
+        def reset(self) -> None:
+            """No provider state needs resetting in this test."""
+
+    def stream_factory(**kwargs: object) -> FakeInputStream:
+        stream = FakeInputStream(**kwargs)
+        stream_box.append(stream)
+        stream_ready.set()
+        return stream
+
+    def interrupt(engine_arg: object) -> bool:
+        interrupt_calls.append(engine_arg)
+        engine.playback_done.set()
+        return True
+
+    session = VoiceSession(
+        cast(Celune, engine),
+        model_resolver=lambda: tmp_path,
+        spotter_factory=cast(
+            Callable[[Path, Sequence[str]], WakeSpotter],
+            lambda _path, _phrases: spotter,
+        ),
+        stream_factory=cast(Callable[..., sd.InputStream], stream_factory),
+        vad_factory=lambda: cast(LiveVoiceActivityDetector, vad),
+    )
+
+    def on_complete(text: str, error: Optional[Exception]) -> None:
+        if text == "a new request" and error is None:
+            session.stop()
+            complete.set()
+
+    def on_state(state: str) -> None:
+        if state == "armed":
+            armed.set()
+        elif state == "off":
+            off.set()
+
+    with (
+        mock.patch(
+            "celune.audio.session.resolve_audio_device_with_info",
+            return_value=(
+                "microphone",
+                {"max_input_channels": 1, "default_samplerate": 16000},
+            ),
+        ),
+        mock.patch("celune.audio.session.persona_enabled", return_value=True),
+        mock.patch(
+            "celune.audio.session.persona_talkback_enabled",
+            return_value=True,
+        ),
+        mock.patch("celune.audio.session.vc_vad_hangover_frames", return_value=1),
+        mock.patch("celune.audio.session.PlaybackReferenceAligner", FakeAligner),
+        mock.patch(
+            "celune.audio.session.DuplexAudioProcessor",
+            return_value=FakeProcessor(),
+        ),
+        mock.patch(
+            "celune.core.listening.interrupt_voice_turn",
+            side_effect=interrupt,
+        ),
+        mock.patch(
+            "celune.audio.session.WhisperTranscriber",
+            return_value=transcriber,
+        ),
+    ):
+        assert session.start(on_complete=on_complete, on_state=on_state)
+        assert stream_ready.wait(2.0)
+        assert armed.wait(2.0)
+        stream = stream_box[0]
+        for _ in range(2 if not aec_available else 3):
+            stream.callback(
+                np.ones((1600, 1), dtype=np.float32),
+                1600,
+                None,
+                None,
+            )
+        if not aec_available:
+            engine.playback_done.set()
+            for _ in range(3):
+                stream.callback(
+                    np.ones((1600, 1), dtype=np.float32),
+                    1600,
+                    None,
+                    None,
+                )
+        assert complete.wait(2.0)
+        assert off.wait(2.0)
+
+    assert len(interrupt_calls) == expected_interrupts
+    assert engine.think.call_args.args == ("a new request",)
+    assert transcriber.transcribe.call_count == 1
+
+
+def test_sustained_speech_during_playback_interrupts_active_persona_turn(
+    tmp_path: Path,
+) -> None:
+    """Debounced AEC-clean speech stops only the active response and is retained."""
+    engine = _engine()
+    engine.cur_state = "idle"
+    engine.playback_reference_tap = PlaybackReferenceTap()
+    engine.speech_sequencer = SimpleNamespace(active_sequence=7)
+    stream_ready = threading.Event()
+    armed = threading.Event()
+    first_complete = threading.Event()
+    barge_ready = threading.Event()
+    second_complete = threading.Event()
+    off = threading.Event()
+    stream_box: list[FakeInputStream] = []
+    interrupt_calls: list[object] = []
+    spotter = FakeSpotter()
+    vad = FakeVad()
+    vad.results = iter((True, False, True, True, False))
+    transcriber = mock.Mock()
+    transcriber.transcribe.side_effect = (
+        "first request",
+        "interrupted request",
+    )
+
+    class FakeAligner:
+        """Provide uninterrupted reference blocks without real DSP alignment."""
+
+        output_latency_seconds = 0.02
+
+        def __init__(self, _reference_queue: object) -> None:
+            """Accept the subscribed reference queue."""
+
+        def align(
+            self,
+            _captured_at: float,
+            frames: int,
+            _sample_rate: int,
+            channels: int,
+        ) -> tuple[np.ndarray, bool]:
+            """Return a synchronized zero reference for the fake processor."""
+            return np.zeros((frames, channels), dtype=np.float32), False
+
+    class FakeProcessor:
+        """Pass microphone blocks through as AEC-clean test audio."""
+
+        def set_stream_delay_ms(self, _delay_ms: int) -> None:
+            """Accept the provider delay hint."""
+
+        def process(self, near: np.ndarray, _far: np.ndarray) -> np.ndarray:
+            """Return the simulated clean microphone signal."""
+            return near
+
+        def reset(self) -> None:
+            """No provider state needs resetting in this test."""
+
+    def stream_factory(**kwargs: object) -> FakeInputStream:
+        stream = FakeInputStream(**kwargs)
+        stream_box.append(stream)
+        stream_ready.set()
+        return stream
+
+    def interrupt(engine_arg: object) -> bool:
+        interrupt_calls.append(engine_arg)
+        engine.playback_done.set()
+        engine.cur_state = "idle"
+        engine.speech_sequencer.active_sequence = None
+        barge_ready.set()
+        return True
+
+    session = VoiceSession(
+        cast(Celune, engine),
+        model_resolver=lambda: tmp_path,
+        spotter_factory=cast(
+            Callable[[Path, Sequence[str]], WakeSpotter],
+            lambda _path, _phrases: spotter,
+        ),
+        stream_factory=cast(Callable[..., sd.InputStream], stream_factory),
+        vad_factory=lambda: cast(LiveVoiceActivityDetector, vad),
+    )
+
+    def on_complete(text: str, error: Optional[Exception]) -> None:
+        if error is not None:
+            return
+        if text == "first request":
+            engine.cur_state = "speaking"
+            engine.playback_done.clear()
+            first_complete.set()
+        elif text == "interrupted request":
+            session.stop()
+            second_complete.set()
+
+    def on_state(state: str) -> None:
+        if state == "armed":
+            armed.set()
+        elif state == "off":
+            off.set()
+
+    with (
+        mock.patch(
+            "celune.audio.session.resolve_audio_device_with_info",
+            return_value=(
+                "microphone",
+                {"max_input_channels": 1, "default_samplerate": 16000},
+            ),
+        ),
+        mock.patch("celune.audio.session.persona_enabled", return_value=True),
+        mock.patch(
+            "celune.audio.session.persona_talkback_enabled",
+            return_value=True,
+        ),
+        mock.patch("celune.audio.session.vc_vad_hangover_frames", return_value=1),
+        mock.patch("celune.audio.session.PlaybackReferenceAligner", FakeAligner),
+        mock.patch(
+            "celune.audio.session.DuplexAudioProcessor",
+            return_value=FakeProcessor(),
+        ),
+        mock.patch(
+            "celune.core.listening.interrupt_voice_turn",
+            side_effect=interrupt,
+        ),
+        mock.patch(
+            "celune.audio.session.WhisperTranscriber",
+            return_value=transcriber,
+        ),
+    ):
+        assert session.start(on_complete=on_complete, on_state=on_state)
+        assert stream_ready.wait(2.0)
+        assert armed.wait(2.0)
+        stream = stream_box[0]
+        for _ in range(3):
+            stream.callback(
+                np.ones((1600, 1), dtype=np.float32),
+                1600,
+                None,
+                None,
+            )
+        assert first_complete.wait(2.0)
+        for _ in range(2):
+            stream.callback(
+                np.ones((1600, 1), dtype=np.float32),
+                1600,
+                None,
+                None,
+            )
+        assert barge_ready.wait(2.0)
+        assert len(interrupt_calls) == 1
+        stream.callback(
+            np.zeros((1600, 1), dtype=np.float32),
+            1600,
+            None,
+            None,
+        )
+        assert second_complete.wait(2.0)
+        assert off.wait(2.0)
+
+    assert engine.think.call_args_list[0].args == ("first request",)
+    assert engine.think.call_args_list[1].args == ("interrupted request",)
+    assert transcriber.transcribe.call_count == 2
 
 
 def test_stop_from_starting_callback_is_safe_before_worker_launch() -> None:
