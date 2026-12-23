@@ -197,16 +197,23 @@ class WhisperTranscriber:
         audio: AudioChunk,
         sample_rate: int,
         return_segments: bool = False,
+        initial_prompt: Optional[str] = None,
     ) -> Union[str, tuple[_WhisperSegment, ...]]:
         """Serialize one Whisper inference and decode its result."""
         with self._inference_lock:
-            return self._decode_unlocked(audio, sample_rate, return_segments)
+            return self._decode_unlocked(
+                audio,
+                sample_rate,
+                return_segments,
+                initial_prompt,
+            )
 
     def _decode_unlocked(
         self,
         audio: AudioChunk,
         sample_rate: int,
         return_segments: bool = False,
+        initial_prompt: Optional[str] = None,
     ) -> Union[str, tuple[_WhisperSegment, ...]]:
         """Prepare audio, generate Whisper tokens, and decode the transcript."""
         self._load_model()
@@ -215,6 +222,7 @@ class WhisperTranscriber:
             return cpp_transcriber.transcribe(
                 np.asarray(audio, dtype=np.float32),
                 return_segments=return_segments,
+                initial_prompt=initial_prompt,
             )
 
         processor = self._processor
@@ -235,6 +243,13 @@ class WhisperTranscriber:
         model_inputs: dict[str, Union[torch.Tensor, str]] = {
             "input_features": input_features.to(device=device, dtype=dtype),
         }
+        prompt_ids: Optional[torch.Tensor] = None
+        if initial_prompt is not None and initial_prompt.strip():
+            prompt_ids = processor.get_prompt_ids(
+                initial_prompt.strip(),
+                return_tensors="pt",
+            ).to(device=device)
+            model_inputs["prompt_ids"] = prompt_ids
         attention_mask = processed.attention_mask
         if attention_mask is not None:
             model_inputs["attention_mask"] = attention_mask.to(device=device)
@@ -267,7 +282,17 @@ class WhisperTranscriber:
             )
 
         generated_ids = cast(torch.Tensor, generated)
-        decoded = processor.batch_decode(generated_ids, skip_special_tokens=True)
+        if prompt_ids is None:
+            decoded = processor.batch_decode(
+                generated_ids,
+                skip_special_tokens=True,
+            )
+        else:
+            decoded = processor.batch_decode(
+                generated_ids,
+                skip_special_tokens=True,
+                prompt_ids=prompt_ids,
+            )
         return decoded[0].strip() if decoded else ""
 
     @staticmethod
@@ -439,12 +464,16 @@ class WhisperTranscriber:
         self,
         audio: AudioChunk,
         sample_rate: int,
+        *,
+        initial_prompt: Optional[str] = None,
     ) -> str:
         """Transcribe one captured microphone snapshot.
 
         Args:
             audio: Mono or multichannel microphone audio samples.
             sample_rate: Sample rate of the captured audio in hertz.
+            initial_prompt: Optional short text hint for names or terms that may
+                appear in this audio. It biases spelling but does not detect speech.
 
         Returns:
             str: The transcribed speech, or an empty string when no audio is available.
@@ -473,7 +502,11 @@ class WhisperTranscriber:
                 np.mean(resampled, axis=1, dtype=np.float32),
                 dtype=np.float32,
             )
-        decoded = self._decode(mono_audio, WHISPER_SAMPLE_RATE)
+        decoded = self._decode(
+            mono_audio,
+            WHISPER_SAMPLE_RATE,
+            initial_prompt=initial_prompt,
+        )
         return decoded if isinstance(decoded, str) else ""
 
     def transcribe_segments(

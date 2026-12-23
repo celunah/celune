@@ -125,6 +125,7 @@ class _TranscriptionTask:
     sample_rate: int
     final: bool
     transcriber: WhisperTranscriber
+    initial_prompt: Optional[str]
 
 
 class VoiceSession:
@@ -202,7 +203,7 @@ class VoiceSession:
     def start(
         self,
         *,
-        wake_word: str = DEFAULT_WAKE_WORD,
+        wake_word: Optional[str] = None,
         prefixes: Sequence[str] = DEFAULT_WAKE_PREFIXES,
         on_partial: Optional[VoiceSessionPartialCallback] = None,
         on_complete: Optional[VoiceSessionCompleteCallback] = None,
@@ -212,7 +213,8 @@ class VoiceSession:
         """Start the asynchronous wake listener with optional phrase variants.
 
         Args:
-            wake_word: The bare activation word, defaulting to ``Cel``.
+            wake_word: Bare activation word. Defaults to the selected character's
+                CECHAR identity name, or ``Cel`` when no usable name is available.
             prefixes: Optional spoken prefixes. Each creates an alternate phrase.
             on_partial: Receives partial Whisper transcripts from the ASR worker.
             on_complete: Receives finalized transcripts and any decode error.
@@ -225,7 +227,10 @@ class VoiceSession:
         Raises:
             ValueError: If a wake phrase or prefix is invalid.
         """
-        phrases = wake_phrases(wake_word, prefixes)
+        selected_wake_word = (
+            _default_wake_word(self._engine) if wake_word is None else wake_word
+        )
+        phrases = wake_phrases(selected_wake_word, prefixes)
         with self._lock:
             if self._state not in {VoiceSessionState.OFF, VoiceSessionState.ERROR} or (
                 self._thread is not None and self._thread.is_alive()
@@ -459,6 +464,7 @@ class VoiceSession:
                 reference_aligner,
                 sample_rate,
                 channel_count,
+                phrases[0],
             )
         except Exception as error:
             failed = not self._stop_event.is_set()
@@ -522,8 +528,10 @@ class VoiceSession:
         reference_aligner: Optional[PlaybackReferenceAligner],
         sample_rate: int,
         channels: int,
+        wake_word: str,
     ) -> None:
         """Run KWS, endpointing, and bounded ASR snapshot submission."""
+        name_prompt = f"The name is {wake_word}."
         hangover_frames = vc_vad_hangover_frames(sample_rate) + int(
             sample_rate * _speech_end_delay_seconds(self._engine)
         )
@@ -772,6 +780,9 @@ class VoiceSession:
                                 final=False,
                                 transcriber=transcriber,
                                 sample_rate=sample_rate,
+                                initial_prompt=(
+                                    name_prompt if not had_utterance else None
+                                ),
                                 asr_queue=asr_queue,
                                 asr_idle=asr_idle,
                                 task_lock=task_lock,
@@ -784,6 +795,7 @@ class VoiceSession:
                             final=True,
                             transcriber=transcriber,
                             sample_rate=sample_rate,
+                            initial_prompt=(name_prompt if not had_utterance else None),
                             asr_queue=asr_queue,
                             asr_idle=asr_idle,
                             task_lock=task_lock,
@@ -810,6 +822,7 @@ class VoiceSession:
                     final=True,
                     transcriber=transcriber,
                     sample_rate=sample_rate,
+                    initial_prompt=(name_prompt if not had_utterance else None),
                     asr_queue=asr_queue,
                     asr_idle=asr_idle,
                     task_lock=task_lock,
@@ -826,6 +839,7 @@ class VoiceSession:
         final: bool,
         transcriber: Optional[WhisperTranscriber],
         sample_rate: int,
+        initial_prompt: Optional[str],
         asr_queue: queue.Queue[_TranscriptionTask | None],
         asr_idle: threading.Event,
         task_lock: threading.Lock,
@@ -838,7 +852,9 @@ class VoiceSession:
             if chunks
             else np.zeros(0, dtype=np.float32)
         )
-        task = _TranscriptionTask(audio.copy(), sample_rate, final, transcriber)
+        task = _TranscriptionTask(
+            audio.copy(), sample_rate, final, transcriber, initial_prompt
+        )
         with task_lock:
             if final:
                 while True:
@@ -875,6 +891,7 @@ class VoiceSession:
                         transcript = task.transcriber.transcribe(
                             task.audio,
                             task.sample_rate,
+                            initial_prompt=task.initial_prompt,
                         )
                     except Exception as exc:
                         error = exc
@@ -987,6 +1004,24 @@ class VoiceSession:
         if callback is not None:
             with contextlib.suppress(Exception):
                 callback(error)
+
+
+def _default_wake_word(engine: Celune) -> str:
+    """Choose the selected CECHAR name or the legacy fallback wake word."""
+    persona = getattr(engine, "current_character_persona", None)
+    identity = getattr(persona, "identity", None)
+    candidates = (
+        getattr(identity, "name", None),
+        getattr(engine, "current_character", None),
+    )
+    for candidate in candidates:
+        if not isinstance(candidate, str) or not candidate.strip():
+            continue
+        try:
+            return wake_phrases(candidate, ())[0]
+        except ValueError:
+            continue
+    return DEFAULT_WAKE_WORD
 
 
 def _speech_end_delay_seconds(engine: Celune) -> float:

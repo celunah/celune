@@ -534,14 +534,18 @@ class CeluneStateAccessors:
     def start_voice_session(
         self,
         *,
-        wake_word: str = "Cel",
+        wake_word: Optional[str] = None,
         prefixes: Sequence[str] = ("hey", "alright"),
         on_partial: Optional[Callable[[str], None]] = None,
         on_complete: Optional[Callable[[str, Optional[Exception]], None]] = None,
         on_error: Optional[Callable[[Exception], None]] = None,
         on_state: Optional[Callable[[str], None]] = None,
     ) -> bool:
-        """Start engine-owned, wake-activated Persona voice interaction."""
+        """Start wake-activated Persona voice interaction.
+
+        An omitted wake word uses the selected CECHAR identity name, or ``Cel``
+        when no usable name is available.
+        """
         raise NotImplementedError("typing surface only")
 
     def stop_voice_session(self) -> bool:

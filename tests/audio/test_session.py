@@ -46,7 +46,8 @@ class FakeInputStream:
 class FakeSpotter:
     """Detect the wake phrase once and record cleanup."""
 
-    def __init__(self) -> None:
+    def __init__(self, phrase: str = "Cel") -> None:
+        self.phrase = phrase
         self.detected = False
         self.calls = 0
         self.closed = False
@@ -58,7 +59,7 @@ class FakeSpotter:
         if self.detected or self.calls < 2:
             return None
         self.detected = True
-        return "Cel"
+        return self.phrase
 
     def reset(self) -> None:
         """Record decoder reset."""
@@ -109,8 +110,12 @@ def _engine() -> SimpleNamespace:
 def test_wake_session_routes_final_transcript_and_reuses_active_asr(
     tmp_path: Path,
 ) -> None:
-    """Activate once, send final input through think, then release both leases."""
+    """Use CECHAR identity as wake name and first-turn ASR prompt."""
     engine = _engine()
+    engine.current_character_persona = SimpleNamespace(
+        identity=SimpleNamespace(name="Mira")
+    )
+    engine.current_character = "Different metadata fallback"
     stream_ready = threading.Event()
     armed = threading.Event()
     complete = threading.Event()
@@ -118,7 +123,7 @@ def test_wake_session_routes_final_transcript_and_reuses_active_asr(
     completion_stopped: list[bool] = []
     states: list[str] = []
     stream_box: list[FakeInputStream] = []
-    spotter = FakeSpotter()
+    spotter = FakeSpotter("Mira")
     vad = FakeVad()
     transcriber = mock.Mock()
     transcriber.transcribe.return_value = "a test command"
@@ -131,7 +136,7 @@ def test_wake_session_routes_final_transcript_and_reuses_active_asr(
 
     def make_spotter(model_dir: Path, phrases: Sequence[str]) -> FakeSpotter:
         assert model_dir == tmp_path
-        assert phrases == ("Cel", "hey Cel", "alright Cel")
+        assert phrases == ("Mira", "hey Mira", "alright Mira")
         return spotter
 
     session = VoiceSession(
@@ -213,7 +218,11 @@ def test_wake_session_routes_final_transcript_and_reuses_active_asr(
         "openai/whisper-large-v3-turbo",
         language=None,
     )
-    transcriber.transcribe.assert_called_once()
+    transcriber.transcribe.assert_called_once_with(
+        mock.ANY,
+        16000,
+        initial_prompt="The name is Mira.",
+    )
     assert transcriber.transcribe.call_args.args[0].shape == (4800, 1)
     transcriber.unload.assert_called_once_with()
     assert spotter.closed

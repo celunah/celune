@@ -74,7 +74,7 @@ def persona_speech_model(engine: Celune) -> Optional[WhisperLoadedModel]:
 def start_voice_session(
     engine: Celune,
     *,
-    wake_word: str = "Cel",
+    wake_word: Optional[str] = None,
     prefixes: tuple[str, ...] = ("hey", "alright"),
     on_partial: Optional[VoiceSessionPartialCallback] = None,
     on_complete: Optional[VoiceSessionCompleteCallback] = None,

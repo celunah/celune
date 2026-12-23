@@ -220,7 +220,7 @@ async form.
 | `stop_persona_recording() -> bool`                                                                                                                        | Queue the active recording for final transcription.                                                                                                            |
 | `cancel_persona_recording() -> None`                                                                                                                      | Discard active capture during shutdown or mode changes.                                                                                                        |
 | `persona_recording_active`, `persona_recording_stopping`                                                                                                  | Read whether capture is active and whether final transcription is queued.                                                                                     |
-| `start_voice_session(*, wake_word="Cel", prefixes=("hey", "alright"), on_partial=None, on_complete=None, on_error=None, on_state=None) -> bool`          | Start engine-owned wake activation and persistent Persona listening.                                                                                          |
+| `start_voice_session(*, wake_word=None, prefixes=("hey", "alright"), on_partial=None, on_complete=None, on_error=None, on_state=None) -> bool`          | Start engine-owned wake activation and persistent Persona listening.                                                                                          |
 | `stop_voice_session() -> bool`                                                                                                                             | Gracefully stop the listener and finalize a current utterance.                                                                                                |
 | `cancel_voice_session() -> None`                                                                                                                           | Discard current listener audio during lifecycle teardown.                                                                                                    |
 | `voice_session_state`, `voice_session_active`                                                                                                               | Read the listener state and whether it is starting or running.                                                                                               |
@@ -255,15 +255,22 @@ final playback mix on a worker thread and resets AEC after a reference gap. If
 the extra is absent or processing fails, capture falls back to the existing
 VAD/RMS path.
 
-Install the `wake-word` extra for engine-owned listening. The default wake
-phrases are "Cel", "hey Cel", and "alright Cel"; callers can configure the
-optional prefixes. In the Textual UI, set `persona.voice_input_mode` to
-`wake_session` through `/settings` to reuse `^R` for session start/stop. The
+Install the `wake-word` extra for engine-owned listening. When omitted,
+`wake_word` comes from the selected CECHAR identity name, falling back to "Cel"
+when that name is unavailable. The default phrases are the bare name, "hey"
+plus the name, and "alright" plus the name; callers can configure the optional
+prefixes or provide an explicit wake word. Whisper snapshots for the first
+post-activation utterance use `The name is <wake word>.` as a short spelling
+prompt. In the
+Textual UI, set `persona.voice_input_mode` to `wake_session` through `/settings`
+to reuse `^R` for session start/stop. The
 WebUI recording control follows the same mode. Both retain their existing
-push-to-talk behavior by default. `start_voice_session()` downloads the pinned English
-Sherpa-ONNX KWS model only after the standard model acknowledgement is recorded,
-then verifies the release SHA-256. The GigaSpeech-derived model and training-data
-terms are still under review, so commercial mode blocks this model for now.
+push-to-talk behavior by default. `start_voice_session()` downloads the pinned
+English Sherpa-ONNX KWS model only after the standard model acknowledgement is recorded,
+then verifies the release SHA-256. The GigaSpeech-derived model and
+training-data terms are still under review, so commercial mode blocks this model
+for now.
+Prompting biases ASR spelling only and does not change Sherpa wake detection.
 Whisper is loaded after activation and kept
 warm across turns. If no first utterance follows within Persona's 5-second
 no-input timeout, the session returns to armed; after a completed turn, it stays

@@ -191,7 +191,13 @@ class TestWhisperCppModel:
             bindings=cast(WhisperCppBindings, FakeBindings()),
         )
 
-        assert transcriber.transcribe(np.ones(1600, dtype=np.float32)) == "Hello world."
+        assert (
+            transcriber.transcribe(
+                np.ones(1600, dtype=np.float32),
+                initial_prompt="Mira",
+            )
+            == "Hello world."
+        )
         assert transcriber.transcribe(
             np.ones(1600, dtype=np.float32),
             return_segments=True,
@@ -211,6 +217,8 @@ class TestWhisperCppModel:
             "flash_attn": True,
             "gpu_device": 0,
         }
+        assert model_calls[0]["initial_prompt"] == "Mira"
+        assert model_calls[1]["initial_prompt"] == ""
         assert model_calls[0]["no_timestamps"] is True
         assert model_calls[0]["token_timestamps"] is False
         assert model_calls[1]["no_timestamps"] is False

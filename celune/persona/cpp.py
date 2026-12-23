@@ -79,6 +79,7 @@ class WhisperCppModel(Protocol):
         n_threads: int,
         language: str,
         no_context: bool,
+        initial_prompt: str,
         no_timestamps: bool,
         token_timestamps: bool,
         print_progress: bool,
@@ -242,12 +243,14 @@ class WhisperCppTranscriber:
         audio: np.ndarray,
         *,
         return_segments: bool = False,
+        initial_prompt: Optional[str] = None,
     ) -> Union[str, tuple[WhisperSegment, ...]]:
         """Transcribe one mono 16 kHz audio buffer.
 
         Args:
             audio: Normalized mono float32 audio at 16 kHz.
             return_segments: Whether to retain segment and word timestamps.
+            initial_prompt: Optional text hint for proper names or vocabulary.
 
         Returns:
             Union[str, tuple[WhisperSegment, ...]]: Transcript text or timed
@@ -265,6 +268,11 @@ class WhisperCppTranscriber:
             n_threads=self._thread_count,
             language=self._language,
             no_context=True,
+            initial_prompt=(
+                initial_prompt.strip()
+                if initial_prompt is not None and initial_prompt.strip()
+                else ""
+            ),
             no_timestamps=not return_segments,
             token_timestamps=return_segments,
             print_progress=False,

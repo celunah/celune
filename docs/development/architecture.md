@@ -171,10 +171,11 @@ microphone lease while armed, but no ASR lease. The optional Sherpa-ONNX English
 KWS artifact is pinned and downloaded only after the model acknowledgement flow
 succeeds; the archive is SHA-256 verified before selective safe extraction. Its
 GigaSpeech-derived license and training-data terms remain unreviewed, so
-commercial mode rejects it until those rights are cleared. Default phrases are
-`Cel`, `hey Cel`, and `alright Cel`. Wake detection and AEC
-run on the session worker, never in the PortAudio callback. On activation the
-session acquires ASR ownership and lazily loads the existing Whisper provider,
+commercial mode rejects it until those rights are cleared. By default, wake
+phrases use the selected CECHAR identity name, with `Cel` as a fallback, and
+accept that name alone or after `hey`/`alright`. Wake detection and AEC run on
+the session worker, never in the PortAudio callback. On activation the session
+acquires ASR ownership and lazily loads the existing Whisper provider,
 keeping it warm across turns until 30 seconds idle. It then unloads Whisper,
 releases ASR, and returns to armed. With a continuous, gap-free playback
 reference, the listener runs wake detection while armed and debounced VAD while
@@ -192,7 +193,11 @@ default Whisper model, it selects `celune.persona.cpp.WhisperCppTranscriber`
 only when the optional `pywhispercpp` extension reports a CUDA build. The
 adapter downloads the large-v3 Turbo Q5_0 artifact at its pinned repository
 revision and verifies its SHA-256 before loading. Custom model IDs and CPU-only
-or unavailable native builds retain the Transformers path. Native token timing
+or unavailable native builds retain the Transformers path. Snapshots for the
+first post-activation utterance receive `The name is <wake name>.` as a short
+spelling prompt, translated to `prompt_ids` for Transformers or `initial_prompt`
+for whisper.cpp. This can bias spelling but does not change Sherpa detection and
+may bias output when the name was not spoken. Native token timing
 is adapted into Celune's existing segment and word records. PyTorch cannot see
 the native CUDA allocator, so `/vram` marks that component's detailed memory
 report unavailable rather than reporting a misleading zero. The PyPI

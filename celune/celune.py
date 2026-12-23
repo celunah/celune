@@ -1318,7 +1318,7 @@ class Celune(CeluneStateAccessors):
     def start_voice_session(
         self,
         *,
-        wake_word: str = "Cel",
+        wake_word: Optional[str] = None,
         prefixes: Sequence[str] = ("hey", "alright"),
         on_partial: Optional[Callable[[str], None]] = None,
         on_complete: Optional[Callable[[str, Optional[Exception]], None]] = None,
@@ -1327,11 +1327,14 @@ class Celune(CeluneStateAccessors):
     ) -> bool:
         """Start engine-owned, wake-activated Persona voice interaction.
 
-        Capture is asynchronous. Once armed, the listener accepts the bare wake
-        word or any configured prefix followed by it. After activation, it keeps
-        Whisper warm across turns, returns to armed after 5 seconds with no first
-        utterance or 30 seconds idle after a turn, and sends finalized transcripts
-        through :meth:`think`.
+        Capture is asynchronous. When ``wake_word`` is omitted, the listener uses
+        the selected CECHAR identity name, falling back to ``Cel`` if unavailable.
+        It accepts the bare name or any configured prefix followed by it. A short
+        context prompt naming it biases the first Whisper snapshots toward its
+        correct spelling, but does not affect KWS detection. After activation,
+        Whisper stays warm across turns, returns to
+        armed after 5 seconds with no first utterance or 30 seconds idle after a
+        turn, and sends finalized transcripts through :meth:`think`.
 
         Callbacks may run on engine worker threads. The caller should marshal
         presentation updates to its own event loop.

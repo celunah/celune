@@ -46,6 +46,9 @@ class TestSpeechInput:
             attention_mask=None,
         )
         fake_processor.batch_decode.return_value = [" hello "]
+        prompt_ids = mock.Mock()
+        prompt_ids.to.return_value = prompt_ids
+        fake_processor.get_prompt_ids.return_value = prompt_ids
         fake_model = mock.Mock()
         fake_parameter = mock.Mock()
         fake_parameter.device = "cuda:0"
@@ -72,6 +75,7 @@ class TestSpeechInput:
                 transcriber.transcribe(
                     np.ones((4800, 2), dtype=np.float32),
                     48000,
+                    initial_prompt="The name is Mira.",
                 )
                 == "hello"
             )
@@ -92,6 +96,16 @@ class TestSpeechInput:
         assert fake_processor.call_args.args[0].shape == (1600,)
         assert fake_processor.call_args.kwargs["sampling_rate"] == 16000
         assert fake_model.generate.call_args.kwargs["task"] == "transcribe"
+        fake_processor.get_prompt_ids.assert_called_once_with(
+            "The name is Mira.",
+            return_tensors="pt",
+        )
+        assert fake_model.generate.call_args.kwargs["prompt_ids"] is prompt_ids
+        fake_processor.batch_decode.assert_called_once_with(
+            mock.ANY,
+            skip_special_tokens=True,
+            prompt_ids=prompt_ids,
+        )
 
     def test_default_whisper_uses_cuda_cpp_when_available(self) -> None:
         """Prefer the native backend only after CUDA capability is confirmed."""
@@ -126,6 +140,7 @@ class TestSpeechInput:
         native_model.transcribe.assert_called_once_with(
             mock.ANY,
             return_segments=False,
+            initial_prompt=None,
         )
         hf_consent.assert_not_called()
         assert transcriber.loaded_model is native_model
