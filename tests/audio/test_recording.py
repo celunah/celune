@@ -225,8 +225,12 @@ class TestPersonaRecorder:
                 return_value={"speech_model_id": "fixture/whisper"},
             ),
             mock.patch(
-                "celune.audio.recording.time.monotonic",
-                side_effect=(0.0, PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS),
+                "celune.audio.recording.time",
+                SimpleNamespace(
+                    monotonic=mock.Mock(
+                        side_effect=(0.0, PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS)
+                    )
+                ),
             ),
             mock.patch(
                 "celune.audio.recording.WhisperTranscriber",
