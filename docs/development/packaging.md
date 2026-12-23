@@ -77,6 +77,13 @@ Python and package dependencies. Python 3.14 remains available for source
 development and source-based launches. A Python 3.14 `.venv` cannot run the
 compiled 3.13 executable.
 
+Each packaged Windows launcher run sets `CELUNE_LAUNCHER_EXE`. The Python
+entrypoint uses that path to register `.cevoice` and `.cechar` under the
+current user's `HKCU\Software\Classes`, with a `Celune.CharacterPack` open
+command that quotes the launcher and passes the selected pack path. Source
+launches do not write associations. The current CLI does not yet interpret the
+pack path, so double-clicking starts Celune but does not load the pack.
+
 Windows builds use CMake, Visual Studio C++ tools, the launcher C sources, the
 project icon/resource, and `scripts/write_update_manifest.py`. Linux builds
 use CMake, GCC, Make, and `appimagetool`. Release preparation compares running

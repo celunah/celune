@@ -130,6 +130,10 @@ The packaged launchers are preferred for compiled builds:
 user-facing `celune` launcher so environment setup, update checks, process
 ownership, and shutdown behavior remain intact.
 
+On Windows, the packaged launcher registers `.cevoice` and `.cechar` as Celune
+character packs for the current user. Double-clicking a pack starts Celune with
+its path, but loading a pack from that argument is not implemented yet.
+
 ## First model download
 
 The first load downloads the selected model and backend assets from their

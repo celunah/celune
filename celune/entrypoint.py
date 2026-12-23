@@ -2394,6 +2394,12 @@ def main(argv: Optional[list[str]] = None) -> None:
         sys.exit(cedts_worker_main(args[1:]))
     if args and args[0] in {"shutdown", "restart"}:
         sys.exit(_handle_process_control(args[0], args[1:], resolved_argv[0]))
+
+    if LAUNCHED_VIA_LAUNCHER:
+        from celune.association import register_pack_associations
+
+        register_pack_associations()
+
     if not args:
         if _stdin_is_piped():
             piped_input = sys.stdin.read()
