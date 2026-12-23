@@ -28,6 +28,7 @@ browser UI, API, and extension surfaces.
   instead of growing a long top-level module when responsibilities form a
   boundary. Python source files, including tests and scripts, should usually
   stay at or below 100 KB. This is a recommendation, not a hard limit.
+- **Search commands.** Prefer `rg` over plain `grep` for repository searches.
 - **Choose the right workflow.** Use one agent for coupled, small, or unclear
   work. Delegate only independent work when it saves coordination time. Give
   each worker exclusive files and keep integration, final review, docs,
