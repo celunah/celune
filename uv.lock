@@ -355,6 +355,7 @@ duplex-voice = [
     { name = "pywebrtc-audio" },
 ]
 wake-word = [
+    { name = "pypinyin" },
     { name = "sherpa-onnx" },
 ]
 
@@ -412,6 +413,7 @@ requires-dist = [
     { name = "platformdirs" },
     { name = "psutil" },
     { name = "pydantic", marker = "extra == 'api'" },
+    { name = "pypinyin", marker = "extra == 'wake-word'", specifier = ">=0.50.0,<1.0.0" },
     { name = "pypresence" },
     { name = "pyrubberband" },
     { name = "python-multipart", marker = "extra == 'api'" },
@@ -3495,6 +3497,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/f3/91/9c6ee907786a473bf81c5f53cf703ba0957b23ab84c264080fb5a450416f/pyparsing-3.3.2.tar.gz", hash = "sha256:c777f4d763f140633dcb6d8a3eda953bf7a214dc4eff598413c070bcdc117cbc", size = 6851574, upload-time = "2026-01-21T03:57:59.36Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/10/bd/c038d7cc38edc1aa5bf91ab8068b63d4308c66c4c8bb3cbba7dfbc049f9c/pyparsing-3.3.2-py3-none-any.whl", hash = "sha256:850ba148bd908d7e2411587e247a1e4f0327839c40e2e5e6d05a007ecc69911d", size = 122781, upload-time = "2026-01-21T03:57:55.912Z" },
+]
+
+[[package]]
+name = "pypinyin"
+version = "0.56.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ea/26/85f263a1111ab9adda8ef9fe99f3046e7d4a3f6946d857600d3c02986b06/pypinyin-0.56.0.tar.gz", hash = "sha256:777702eddb51da64b32872c21690df48cbfbdacc1f0bb574881f589628e79a67", size = 859221, upload-time = "2026-12-20T13:36:16.119Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/56/b3/22faa9366922669d356cb01edf1daae4d7bc8cdbe9738c4e3c8d6eb6bc03/pypinyin-0.56.0-py2.py3-none-any.whl", hash = "sha256:6b7d286e06e362ad8a099112e0b53ab0159fb9e6239940f50b27b2873eba24fa", size = 855311, upload-time = "2026-12-20T13:35:59.069Z" },
 ]
 
 [[package]]

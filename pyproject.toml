@@ -200,6 +200,7 @@ duplex-voice = [
 
 # Install for local streaming wake-word detection.
 wake-word = [
+    "pypinyin>=0.50.0,<1.0.0",
     "sherpa-onnx>=2.0.4,<3.0.0",
 ]
 
