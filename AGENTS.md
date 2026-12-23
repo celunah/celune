@@ -33,7 +33,7 @@ browser UI, API, and extension surfaces.
   work. Delegate only independent work when it saves coordination time. Give
   each worker exclusive files and keep integration, final review, docs,
   localization, formatting, and validation with the lead. When controls exist,
-  use GPT-6.1 Sol medium for Codex solo/lead work and GPT-6 Luna xhigh for
+  use GPT-6.2 Sol medium for Codex solo/lead work and GPT-6 Luna xhigh for
   workers. Use Opus 5.5 medium / Sonnet 5.5 xhigh in Claude.
 - **Use project conventions.** Prefer concrete types and classic `Union` /
   `Optional` unions. Reuse existing values and helpers. Keep standard-library,
