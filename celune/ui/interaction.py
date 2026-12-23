@@ -25,6 +25,10 @@ from .toast import CeluneToast
 from ..constants import SIGTSTP, APP_NAME
 from ..typing.agent import AgentTaskState
 from ..cesn import contains_cesn_note_event
+from ..config import (
+    PERSONA_VOICE_INPUT_MODE_PUSH_TO_TALK,
+    PERSONA_VOICE_INPUT_MODE_WAKE_SESSION,
+)
 from ..typing.modes import OPERATION_MODES, OperationState
 
 _FATAL_TEXT_EDITOR_BLOCKED_KEYS = frozenset(
@@ -794,6 +798,10 @@ def _config_autocomplete(
         ("vram",): ("low", "medium", "high", "xhigh"),
         ("audio_api",): (None, "wasapi", "directsound"),
         ("persona", "speech_language"): ("auto",),
+        ("persona", "voice_input_mode"): (
+            PERSONA_VOICE_INPUT_MODE_PUSH_TO_TALK,
+            PERSONA_VOICE_INPUT_MODE_WAKE_SESSION,
+        ),
     }
     if path in candidates:
         values = candidates[path]

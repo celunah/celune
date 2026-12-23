@@ -45,9 +45,17 @@ or adding a routine follow-up question.
 ## Text and speech input
 
 Type directly in the UI and press `^ENTER`, call `Celune.think()` or
-`think_async()`, or post to `/v1/think`. In the Textual UI, `^R` toggles
-Persona speech capture. Whisper uses the configured speech model, automatic
-language detection by default, a five-second no-input timeout, and a 1.5-second
+`think_async()`, or post to `/v1/think`. In the Textual UI, `^R` uses the
+configured `persona.voice_input_mode`. The default `push_to_talk` mode preserves
+one-shot recording. Set it to `wake_session` in `/settings` to make the same
+`^R` shortcut start or stop wake-activated listening. The WebUI recording control
+uses the same mode and reflects whether listening is active. The app status
+returns to listening while idle, and uses its normal thinking and speaking
+statuses during a reply. Wake mode requires the `wake-word` extra and explicit
+acknowledgement of its pinned KWS model. The GigaSpeech-derived model and data
+terms remain under review, so commercial mode blocks it. Whisper uses the
+configured speech model, automatic language detection by default, a five-second
+no-input timeout, and a 1.5-second
 speech-end delay. The default large-v3 Turbo model uses the optional `whisper-cpp`
 backend only when its native extension reports CUDA support. Add
 `--extra whisper-cpp` to your existing `uv sync` command to install the runtime.

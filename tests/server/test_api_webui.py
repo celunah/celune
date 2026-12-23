@@ -1870,6 +1870,78 @@ class TestApiWebUI:
 
         assert string("webui.recording_voice_hint") in resources_html
 
+    def test_webui_wake_mode_updates_existing_recording_control(self) -> None:
+        """Show start/stop guidance and labels on the existing browser control."""
+        celune = SimpleNamespace(
+            current_voice="balanced",
+            voices=("balanced",),
+            is_in_tutorial=False,
+            locked=False,
+            cur_state="idle",
+            persona_ready=True,
+            input_mode="text_to_speech",
+            vc_backend=None,
+            voice_session_active=False,
+            config={"persona": {"voice_input_mode": "wake_session"}},
+        )
+        api.server_session.bound_celune = cast(Celune, celune)
+        api.server_session.webui_input_locked = False
+
+        with (
+            mock.patch.object(api.CeluneUI, "_instance", object()),
+            mock.patch("celune.webui.runtime.persona_enabled", return_value=True),
+            mock.patch(
+                "celune.webui.runtime.persona_talkback_enabled", return_value=True
+            ),
+            mock.patch(
+                "celune.webui.runtime.ui_resources.resource_pages",
+                return_value=("VRAM: available",),
+            ),
+        ):
+            resources_html = api.webui_resources_html()
+
+        assert string("webui.voice_session_start_hint") in resources_html
+
+        with (
+            mock.patch.object(
+                webui_actions.CeluneUI,
+                "get_instance",
+                return_value=object(),
+            ),
+            mock.patch(
+                "celune.webui.actions._webui_persona_input_available",
+                return_value=True,
+            ),
+        ):
+            update = webui_actions._webui_record_button_update(api.server_session)
+
+        assert update["value"] == string("webui.voice_session_start_button")
+        assert update["interactive"] is True
+
+        celune.voice_session_active = True
+        api.server_session.webui_input_locked = True
+        with mock.patch.object(api.CeluneUI, "_instance", object()):
+            assert string(
+                "webui.voice_session_stop_hint"
+            ) in webui._webui_recording_hint(
+                cast(Celune, celune),
+                api.server_session,
+            )
+        with (
+            mock.patch.object(
+                webui_actions.CeluneUI,
+                "get_instance",
+                return_value=object(),
+            ),
+            mock.patch(
+                "celune.webui.actions._webui_persona_input_available",
+                return_value=True,
+            ),
+        ):
+            update = webui_actions._webui_record_button_update(api.server_session)
+        assert update["value"] == string("webui.voice_session_stop_button")
+        assert update["interactive"] is True
+
     def test_webui_probe_logs_sleep_transition(self) -> None:
         """Verify the browser log mirrors the sleep transition message."""
         api.server_session.bound_celune = cast(

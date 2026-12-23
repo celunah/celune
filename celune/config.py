@@ -23,6 +23,12 @@ from .typing.aliases import LogLevel
 ENABLED_ENV_VALUES = {"1", "true", "on", "yes", "enabled"}
 LOG_LEVELS: tuple[LogLevel, ...] = ("info", "verbose", "debug")
 INFERENCE_MODES = ("native", "gguf")
+PERSONA_VOICE_INPUT_MODE_PUSH_TO_TALK = "push_to_talk"
+PERSONA_VOICE_INPUT_MODE_WAKE_SESSION = "wake_session"
+PERSONA_VOICE_INPUT_MODES = (
+    PERSONA_VOICE_INPUT_MODE_PUSH_TO_TALK,
+    PERSONA_VOICE_INPUT_MODE_WAKE_SESSION,
+)
 
 
 def inference_mode(config: Optional[Mapping[str, JSONSerializable]]) -> str:
@@ -85,6 +91,23 @@ def config_value(
     if not config:
         return default
     return config.get(key, default)
+
+
+def persona_voice_input_mode(config: Mapping[str, JSONSerializable]) -> str:
+    """Return a supported Persona voice-input mode, defaulting to push-to-talk.
+
+    Args:
+        config: Celune's current configuration.
+
+    Returns:
+        str: ``push_to_talk`` or ``wake_session``.
+    """
+    raw_persona = config.get("persona", config.get("pyop", {}))
+    if isinstance(raw_persona, dict):
+        configured = raw_persona.get("voice_input_mode")
+        if isinstance(configured, str) and configured in PERSONA_VOICE_INPUT_MODES:
+            return configured
+    return PERSONA_VOICE_INPUT_MODE_PUSH_TO_TALK
 
 
 def config_int(value: JSONSerializable, default: int) -> int:

@@ -1514,6 +1514,18 @@ def _terminal_status_for(
         ),
         _app.string("status.sleeping"): ("sleeping", _app.string("osc.action_idle")),
         _app.string("ui.sleeping_status"): ("sleeping", _app.string("osc.action_idle")),
+        _app.string("ui.voice_session_listening"): (
+            "listening",
+            _app.string("osc.action_listening_microphone"),
+        ),
+        _app.string("ui.voice_session_starting"): (
+            "initializing",
+            _app.string("osc.action_starting"),
+        ),
+        _app.string("ui.voice_session_stopping"): (
+            "initializing",
+            _app.string("osc.action_stopped"),
+        ),
         _app.string("status.speaking"): (
             "speaking",
             _app.string("osc.action_playing_audio"),
@@ -1552,6 +1564,14 @@ def _terminal_status_for(
         ):
             return "recording", _app.string("osc.action_transcribing_speech")
         return "recording", _app.string("osc.action_listening_microphone")
+
+    if (
+        self.celune is not None
+        and getattr(self.celune, "voice_session_active", False)
+        and getattr(self.celune, "cur_state", "idle") == "idle"
+        and msg == _app.string("ui.persona_transcribing")
+    ):
+        return "recording", _app.string("osc.action_transcribing_speech")
 
     runtime_state = getattr(self.celune, "cur_state", "idle")
     if runtime_state == "stopped":

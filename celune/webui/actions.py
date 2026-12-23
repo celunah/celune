@@ -41,6 +41,7 @@ from .commands import WebUiCommandHost
 from ..constants import BASE_SR, APP_NAME
 from ..exceptions import AudioUploadLimitError
 from ..typing.api import WebUiUpdate, WebUiAudioValue, WebUiInputAudioValue
+from ..config import PERSONA_VOICE_INPUT_MODE_WAKE_SESSION, persona_voice_input_mode
 from ..persona.impl import persona_talkback_enabled
 from ..server.runtime import run_async_runtime_call
 from ..server.session import ServerSession, server_session
@@ -730,13 +731,31 @@ def _webui_record_button_update(
     """Return whether the browser can delegate live capture to the TUI runtime."""
     celune = session.bound_celune
     ui = CeluneUI.get_instance()
-    if celune is None or ui is None or session.webui_input_locked:
+    if celune is None or ui is None:
         return gr.update(interactive=False)
-    if getattr(celune, "is_in_tutorial", False):
+    voice_session_active = bool(getattr(celune, "voice_session_active", False))
+    if session.webui_input_locked and not voice_session_active:
         return gr.update(interactive=False)
+    if getattr(celune, "is_in_tutorial", False) and not voice_session_active:
+        return gr.update(interactive=False)
+    voice_session_mode = (
+        not webui_vc_mode_active(celune)
+        and persona_voice_input_mode(celune.config)
+        == PERSONA_VOICE_INPUT_MODE_WAKE_SESSION
+    )
+    if voice_session_active or voice_session_mode:
+        value = string(
+            "webui.voice_session_stop_button"
+            if voice_session_active
+            else "webui.voice_session_start_button"
+        )
+    else:
+        value = string("webui.recording_toggle_button")
     return gr.update(
-        interactive=webui_vc_mode_active(celune)
-        or _webui_persona_input_available(celune)
+        value=value,
+        interactive=voice_session_active
+        or webui_vc_mode_active(celune)
+        or _webui_persona_input_available(celune),
     )
 
 

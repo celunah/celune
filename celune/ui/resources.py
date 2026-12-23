@@ -16,6 +16,7 @@ import torch
 import psutil
 
 from ..i18n import string
+from ..config import PERSONA_VOICE_INPUT_MODE_WAKE_SESSION, persona_voice_input_mode
 from ..persona.impl import persona_talkback_enabled
 from ..utils import lunar_info, lunar_phase, celune_day_status
 
@@ -40,6 +41,8 @@ _RESOURCE_PAGE_CACHE: Optional[
             Optional[int],
             str,
             bool,
+            bool,
+            str,
             bool,
             str,
         ],
@@ -227,6 +230,8 @@ def resource_pages(celune: Celune, theme_name: Optional[str] = None) -> tuple[st
         getattr(celune, "persona_ready", getattr(celune, "vision", None) is not None)
     )
     tutorial = bool(getattr(celune, "is_in_tutorial", False))
+    voice_input_mode = persona_voice_input_mode(celune.config)
+    voice_session_active = bool(getattr(celune, "voice_session_active", False))
     raw_configured_theme = celune.config.get("theme", "dark")
     configured_theme = (
         raw_configured_theme if isinstance(raw_configured_theme, str) else "dark"
@@ -239,6 +244,8 @@ def resource_pages(celune: Celune, theme_name: Optional[str] = None) -> tuple[st
         input_mode,
         persona_ready,
         tutorial,
+        voice_input_mode,
+        voice_session_active,
         configured_theme,
     )
     cached = _RESOURCE_PAGE_CACHE
@@ -270,7 +277,9 @@ def resource_pages(celune: Celune, theme_name: Optional[str] = None) -> tuple[st
         if current_character is not None:
             pages.append(f"{current_character} is the active character")
 
-        if input_mode == "voice_conversion":
+        if voice_session_active:
+            pages.append(string("ui.footer_voice_session_stop"))
+        elif input_mode == "voice_conversion":
             pages.append(string("ui.footer_toggle_recording"))
         elif (
             getattr(
@@ -279,7 +288,10 @@ def resource_pages(celune: Celune, theme_name: Optional[str] = None) -> tuple[st
             and persona_ready
             and persona_talkback_enabled(celune.config)
         ):
-            pages.append(string("ui.footer_voice_input"))
+            if voice_input_mode == PERSONA_VOICE_INPUT_MODE_WAKE_SESSION:
+                pages.append(string("ui.footer_voice_session_start"))
+            else:
+                pages.append(string("ui.footer_voice_input"))
 
         active_theme = theme_name
         enter_action = "skip" if tutorial else "say"

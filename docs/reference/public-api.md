@@ -257,7 +257,10 @@ VAD/RMS path.
 
 Install the `wake-word` extra for engine-owned listening. The default wake
 phrases are "Cel", "hey Cel", and "alright Cel"; callers can configure the
-optional prefixes. `start_voice_session()` downloads the pinned English
+optional prefixes. In the Textual UI, set `persona.voice_input_mode` to
+`wake_session` through `/settings` to reuse `^R` for session start/stop. The
+WebUI recording control follows the same mode. Both retain their existing
+push-to-talk behavior by default. `start_voice_session()` downloads the pinned English
 Sherpa-ONNX KWS model only after the standard model acknowledgement is recorded,
 then verifies the release SHA-256. The GigaSpeech-derived model and training-data
 terms are still under review, so commercial mode blocks this model for now.

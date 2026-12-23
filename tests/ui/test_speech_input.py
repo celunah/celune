@@ -15,6 +15,11 @@ from celune.ui.app import CeluneUI, ButtonActions
 from celune.i18n import string
 from celune.persona.asr import WhisperTranscriber
 from celune.persona.cpp import WhisperCppTranscriber
+from celune.config import (
+    PERSONA_VOICE_INPUT_MODE_PUSH_TO_TALK,
+    PERSONA_VOICE_INPUT_MODE_WAKE_SESSION,
+    persona_voice_input_mode,
+)
 from celune.registry.asr import (
     DEFAULT_PERSONA_SPEECH_MODEL_ID,
     DEFAULT_PERSONA_SPEECH_MODEL_REVISION,
@@ -219,6 +224,97 @@ class TestSpeechInput:
         assert [(segment.text, segment.start, segment.end) for segment in segments] == [
             ("hello world", 0.0, 1.0)
         ]
+
+    @staticmethod
+    def test_voice_input_mode_defaults_to_push_to_talk_and_rejects_unknown_values() -> (
+        None
+    ):
+        """Keep push-to-talk as the fallback for missing or invalid settings."""
+        assert persona_voice_input_mode({}) == PERSONA_VOICE_INPUT_MODE_PUSH_TO_TALK
+        assert (
+            persona_voice_input_mode({"persona": {"voice_input_mode": "wake_session"}})
+            == PERSONA_VOICE_INPUT_MODE_WAKE_SESSION
+        )
+        assert (
+            persona_voice_input_mode({"persona": {"voice_input_mode": "unknown"}})
+            == PERSONA_VOICE_INPUT_MODE_PUSH_TO_TALK
+        )
+
+    def test_selected_wake_mode_routes_existing_toggle_to_voice_session(self) -> None:
+        """Reuse the existing Persona toggle for starting and stopping wake mode."""
+        ui = CeluneUI()
+        callbacks: dict[str, Callable[..., None]] = {}
+
+        def start_session(**kwargs) -> bool:
+            callbacks.update(kwargs)
+            return True
+
+        engine = SimpleNamespace(
+            config={"persona": {"voice_input_mode": "wake_session"}},
+            cur_state="idle",
+            input_mode="text_to_speech",
+            log_level="info",
+            persona_ready=True,
+            voice_session_active=False,
+            voice_session_state="off",
+            vc_backend=None,
+            start_voice_session=mock.Mock(side_effect=start_session),
+            stop_voice_session=mock.Mock(return_value=True),
+            status_callback=mock.Mock(),
+        )
+        ui.celune = engine
+        ui.safe_log = mock.Mock()
+
+        with (
+            mock.patch(
+                "celune.ui.app.persona_talkback_enabled",
+                return_value=True,
+                create=True,
+            ),
+            mock.patch.object(ui, "_persona_loaded", return_value=True),
+            mock.patch.object(
+                ui,
+                "_run_on_ui_thread",
+                side_effect=lambda callback: callback(),
+            ),
+        ):
+            assert ui.toggle_persona_recording()
+            engine.start_voice_session.assert_called_once()
+            assert set(callbacks) == {
+                "on_partial",
+                "on_complete",
+                "on_error",
+                "on_state",
+            }
+            callbacks["on_state"]("armed")
+            engine.status_callback.assert_called_with(
+                string("ui.voice_session_listening"),
+                "info",
+            )
+
+            engine.voice_session_active = True
+            engine.voice_session_state = "armed"
+            assert ui.toggle_persona_recording()
+
+        engine.stop_voice_session.assert_called_once_with()
+
+    def test_voice_session_status_distinguishes_listening_and_transcribing(
+        self,
+    ) -> None:
+        """Use existing terminal states for armed and active ASR work."""
+        ui = CeluneUI()
+        ui.celune = SimpleNamespace(voice_session_active=True, cur_state="idle")
+        ui.persona_recording_active = mock.Mock(return_value=False)
+        ui.vc_recording_active = mock.Mock(return_value=False)
+
+        assert ui._terminal_status_for(
+            string("ui.voice_session_listening"),
+            "info",
+        ) == ("listening", string("osc.action_listening_microphone"))
+        assert ui._terminal_status_for(
+            string("ui.persona_transcribing"),
+            "info",
+        ) == ("recording", string("osc.action_transcribing_speech"))
 
     @staticmethod
     def test_ctrl_r_routes_persona_and_vc_to_separate_recorders() -> None:

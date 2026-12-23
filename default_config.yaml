@@ -249,6 +249,8 @@ persona:
   speech_model_id: openai/whisper-large-v3-turbo
   # Whisper language code/name, or auto to detect the spoken language
   speech_language: auto
+  # Push-to-talk or wake phrase listener on the existing ^R input action
+  voice_input_mode: push_to_talk
   # Extra silence after VAD stops hearing speech before submitting voice input
   speech_end_delay_seconds: 1.5
   # memory settings

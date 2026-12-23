@@ -43,6 +43,7 @@ from ..server.jobs import (
     publish_active_task_log,
     publish_active_task_progress,
 )
+from ..config import PERSONA_VOICE_INPUT_MODE_WAKE_SESSION, persona_voice_input_mode
 from ..persona.impl import persona_enabled, persona_talkback_enabled
 from ..typing.events import EventName, EventCallback
 from ..dataclasses.ui import UiTimedUpdate as _UiTimedUpdate
@@ -1088,16 +1089,23 @@ def _webui_recording_hint(
     session: ServerSession = server_session,
 ) -> str:
     """Return the live-recording shortcut shown in the browser footer."""
+    if celune is None or CeluneUI.get_instance() is None:
+        return ""
+    voice_session_active = bool(getattr(celune, "voice_session_active", False))
     if (
-        celune is None
-        or CeluneUI.get_instance() is None
-        or session.webui_input_locked
-        or getattr(celune, "is_in_tutorial", False)
-    ):
+        session.webui_input_locked or getattr(celune, "is_in_tutorial", False)
+    ) and not voice_session_active:
         return ""
     if webui_vc_mode_active(celune):
         return string("webui.recording_toggle_hint")
+    if voice_session_active:
+        return string("webui.voice_session_stop_hint")
     if _webui_persona_input_available(celune):
+        if (
+            persona_voice_input_mode(celune.config)
+            == PERSONA_VOICE_INPUT_MODE_WAKE_SESSION
+        ):
+            return string("webui.voice_session_start_hint")
         return string("webui.recording_voice_hint")
     return ""
 

@@ -460,6 +460,21 @@ class TestUIStartup:
             ("persona", "context_size"),
         )
 
+    def test_settings_menu_offers_persona_voice_input_modes(self) -> None:
+        """Expose push-to-talk and wake-session selection in existing settings."""
+        ui = CeluneUI()
+        ui.celune = cast(
+            Celune,
+            SimpleNamespace(config={"persona": {"voice_input_mode": "push_to_talk"}}),
+        )
+
+        with mock.patch.object(ui, "_show_menu") as show_menu:
+            ui.open_settings_menu()
+
+        option = show_menu.call_args.args[0].options[0]
+        assert option.autocomplete_values == ("push_to_talk", "wake_session")
+        assert "wake-activated listening" in option.explanation
+
     def test_settings_menu_offers_the_api_access_levels(self) -> None:
         """Verify the API setting exposes Celune's three network-access modes."""
         ui = CeluneUI()
@@ -2331,6 +2346,36 @@ class TestUIStartup:
         pages = ui_resources.resource_pages(celune, "celune")
 
         assert "^R toggle recording" in pages
+
+    def test_textual_resource_footer_shows_wake_session_toggle_state(self) -> None:
+        """Reflect wake-listener start and stop on the existing footer page."""
+        instance = SimpleNamespace(
+            is_in_tutorial=False,
+            config={
+                "theme": "dark",
+                "persona": {"voice_input_mode": "wake_session"},
+            },
+            backend=SimpleNamespace(current_seed=None),
+            input_mode="text_to_speech",
+            persona_ready=True,
+            voice_session_active=False,
+        )
+        celune = cast(Celune, instance)
+
+        with mock.patch(
+            "celune.ui.resources.persona_talkback_enabled",
+            return_value=True,
+        ):
+            pages = ui_resources.resource_pages(celune, "celune")
+        assert string("ui.footer_voice_session_start") in pages
+
+        instance.voice_session_active = True
+        with mock.patch(
+            "celune.ui.resources.persona_talkback_enabled",
+            return_value=True,
+        ):
+            pages = ui_resources.resource_pages(celune, "celune")
+        assert string("ui.footer_voice_session_stop") in pages
 
     def test_textual_resource_footer_keeps_savings_out_of_rotating_pages(self) -> None:
         """Keep API cost comparisons in their on-demand command report."""

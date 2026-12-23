@@ -14,6 +14,7 @@ from textual.color import Color
 
 from . import app as _app
 from ..constants import APP_NAME
+from ..config import PERSONA_VOICE_INPUT_MODE_WAKE_SESSION, persona_voice_input_mode
 from .theme import with_brightness
 from ..typing.modes import OperationState
 
@@ -625,6 +626,14 @@ def safe_status(self: _app.CeluneUI, msg: str, severity: str = "info") -> None:
     ):
         return
 
+    if (
+        self.celune is not None
+        and msg in {_app.string("status.idle"), _app.string("ui.idle_status")}
+        and getattr(self.celune, "voice_session_state", "off")
+        in {"starting", "armed", "active"}
+    ):
+        msg = _app.string("ui.voice_session_listening")
+
     ui_test_mode = self._is_ui_test_mode()
     if not ui_test_mode:
         _app.ensure_ui_runtime_dependencies()
@@ -1008,10 +1017,143 @@ def _start_persona_recording(self: _app.CeluneUI) -> bool:
     return True
 
 
+def _publish_voice_session_status(
+    self: _app.CeluneUI,
+    message: str,
+    severity: str = "info",
+) -> None:
+    """Publish a voice-session status through the shared UI callback."""
+    engine = self.celune
+    if engine is None:
+        return
+
+    def update() -> None:
+        status_callback = getattr(engine, "status_callback", None)
+        if callable(status_callback):
+            status_callback(message, severity)
+        else:
+            self.safe_status(message, severity)
+
+    self._run_on_ui_thread(update)
+
+
+def _start_voice_session(self: _app.CeluneUI) -> bool:
+    """Start the engine-owned wake listener from the existing microphone action."""
+    engine = self.celune
+    if (
+        engine is None
+        or self.is_voice_conversion_mode()
+        or not self._persona_loaded()
+        or not _app.persona_talkback_enabled(engine.config)
+    ):
+        return False
+
+    start_session = getattr(engine, "start_voice_session", None)
+    if not callable(start_session):
+        return False
+
+    def report_error(error: Exception) -> None:
+        """Log one asynchronous voice-session failure with its detail."""
+        message = _app.format_error_message(
+            _app.string("ui.voice_session_start_failed"),
+            error,
+            getattr(engine, "log_level", "info"),
+        )
+        self._run_on_ui_thread(lambda: self.safe_log(message, "error"))
+
+    def update_state(state: str) -> None:
+        """Keep the existing status surface synchronized with listener state."""
+        messages = {
+            "starting": _app.string("ui.voice_session_starting"),
+            "armed": _app.string("ui.voice_session_listening"),
+            "active": _app.string("ui.voice_session_listening"),
+            "stopping": _app.string("ui.voice_session_stopping"),
+            "off": _app.string("ui.idle_status"),
+            "error": _app.string("ui.voice_session_start_failed"),
+        }
+        message = messages.get(state)
+        if message is None:
+            return
+        runtime_state = getattr(engine, "cur_state", "idle")
+        if state in {"starting", "armed", "active", "stopping", "off"} and (
+            runtime_state in {"thinking", "generating", "speaking"}
+        ):
+            return
+        _publish_voice_session_status(
+            self,
+            message,
+            "error" if state == "error" else "info",
+        )
+
+    def update_partial(_transcript: str) -> None:
+        """Show ASR work in progress without adding a separate status widget."""
+        if getattr(engine, "cur_state", "idle") == "idle":
+            _publish_voice_session_status(
+                self,
+                _app.string("ui.persona_transcribing"),
+            )
+
+    def complete(transcript: str, error: Optional[Exception]) -> None:
+        """Restore listening status when a finalized utterance has no text."""
+        if (
+            error is None
+            and not transcript.strip()
+            and bool(getattr(engine, "voice_session_active", False))
+        ):
+            _publish_voice_session_status(
+                self,
+                _app.string("ui.voice_session_listening"),
+            )
+
+    try:
+        started = bool(
+            start_session(
+                on_partial=update_partial,
+                on_complete=complete,
+                on_error=report_error,
+                on_state=update_state,
+            )
+        )
+    except Exception as error:
+        report_error(error)
+        return False
+
+    if not started:
+        busy = getattr(engine, "last_component_busy", None)
+        if busy is not None:
+            labels = ", ".join(component.name for component in busy.components)
+            self.safe_log(
+                _app.string("pipeline.busy_components", components=labels),
+                "warning",
+            )
+        else:
+            _publish_voice_session_status(
+                self,
+                _app.string("ui.voice_session_start_failed"),
+                "warning",
+            )
+        return False
+    return True
+
+
+def _stop_voice_session(self: _app.CeluneUI) -> bool:
+    """Stop the active wake listener through the engine lifecycle."""
+    engine = self.celune
+    stop_session = getattr(engine, "stop_voice_session", None)
+    return bool(engine is not None and callable(stop_session) and stop_session())
+
+
 def toggle_persona_recording(self: _app.CeluneUI) -> bool:
-    """Toggle the engine-owned Persona input recorder."""
+    """Toggle the configured Persona input mode from the shared microphone action."""
+    engine = self.celune
+    if engine is None:
+        return False
+    if getattr(engine, "voice_session_active", False):
+        return _stop_voice_session(self)
     if self.persona_recording_active():
         return self._request_persona_recording_stop()
+    if persona_voice_input_mode(engine.config) == PERSONA_VOICE_INPUT_MODE_WAKE_SESSION:
+        return _start_voice_session(self)
     return self._start_persona_recording()
 
 

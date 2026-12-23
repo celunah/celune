@@ -306,6 +306,7 @@ persona:
   model_id: Qwen/Qwen3-VL-4B-Instruct
   speech_model_id: openai/whisper-large-v3-turbo
   speech_language: auto
+  voice_input_mode: push_to_talk
   speech_end_delay_seconds: 1.5
   memory:
     max_short_term_messages: 20
@@ -328,6 +329,14 @@ Context is capped at 2,048 tokens outside agent mode and 8,192 tokens in agent
 mode. The shared `compact_at` setting controls when older conversation history
 is summarized. Memory options are character-scoped. See [Persona](persona.md)
 for memory behavior and [Agent settings](#agent-settings) for context limits.
+
+`voice_input_mode` selects `push_to_talk` (the default) or `wake_session`.
+The existing `^R` action and WebUI recording control start or stop the selected
+mode. Change it in `/settings` rather than adding another microphone control.
+The wake session requires the `wake-word` extra, an available Persona, and
+acknowledgement of its pinned KWS model. Its GigaSpeech-derived model and data
+terms remain under review, so commercial mode blocks it. See [Persona](persona.md)
+for the voice-input behavior.
 
 The default Whisper model is pinned to a measured revision. A custom
 `speech_model_id` uses the repository's current revision and has no confirmed
