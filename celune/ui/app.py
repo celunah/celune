@@ -1189,6 +1189,7 @@ class CeluneUI(
         startup_dependency_help: Optional[str] = None,
         initial_workspace: UIWorkspace = "speech",
         audition_return_mode: Optional[OperationMode] = None,
+        startup_voice_pack: Optional[Path] = None,
     ) -> None:
         """Initialize the TUI and its startup workspace.
 
@@ -1200,6 +1201,7 @@ class CeluneUI(
             startup_dependency_help: Help text shown for missing core dependencies.
             initial_workspace: Workspace selected by application configuration.
             audition_return_mode: Engine mode retained for a startup Audition session.
+            startup_voice_pack: Optional voice pack to activate after the configured pack loads.
         """
         super().__init__()
 
@@ -1234,6 +1236,7 @@ class CeluneUI(
         self._pending_terminal_status_message: Optional[str] = None
         self._loading_screen: Optional[CeluneLoadingScreen] = None
         self._startup_loader = startup_loader
+        self._startup_voice_pack = startup_voice_pack
         self._startup_messages = list(startup_messages or [])
         self._startup_log_level = startup_log_level
         self._debug_call_trace = _debug.DebugCallTrace(self)
@@ -1797,6 +1800,14 @@ class CeluneUI(
             if self.cur_state == "exiting":
                 return
             if loaded:
+                startup_voice_pack = self._startup_voice_pack
+                self._startup_voice_pack = None
+                if startup_voice_pack is not None:
+                    from ..cevoice import active_bundle_path, resolve_bundle_path
+
+                    if active_bundle_path() != resolve_bundle_path(startup_voice_pack):
+                        self.celune.set_cevoice_and_wait(startup_voice_pack)
+
                 self.celune_styles = self.celune.voices
                 if not self.celune_styles:
                     if self._is_ui_test_mode():

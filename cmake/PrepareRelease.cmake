@@ -33,6 +33,7 @@ file(REMOVE_RECURSE
     "${OUTPUT_DIR}/celune.AppImage"
     "${OUTPUT_DIR}/celune-update.json"
     "${OUTPUT_DIR}/celune-update.sig"
+    "${OUTPUT_DIR}/cevoice_association.reg"
     "${OUTPUT_DIR}/default_config.yaml"
     "${OUTPUT_DIR}/voices"
     "${OUTPUT_DIR}/resources"

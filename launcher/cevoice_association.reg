@@ -1,0 +1,17 @@
+﻿Windows Registry Editor Version 5.00
+
+[HKEY_CURRENT_USER\Software\Classes\.cechar]
+@="Celune.CharacterPack"
+
+[HKEY_CURRENT_USER\Software\Classes\.cevoice]
+@="Celune.CharacterPack"
+
+[HKEY_CURRENT_USER\Software\Classes\Celune.CharacterPack]
+@="Celune Character Pack"
+"FriendlyTypeName"="Celune Character Pack"
+
+[HKEY_CURRENT_USER\Software\Classes\Celune.CharacterPack\DefaultIcon]
+@="\"__CEVOICE_LAUNCHER_EXE__\",0"
+
+[HKEY_CURRENT_USER\Software\Classes\Celune.CharacterPack\shell\open\command]
+@="\"__CEVOICE_LAUNCHER_EXE__\" \"%1\""

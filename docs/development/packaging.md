@@ -81,8 +81,12 @@ Each packaged Windows launcher run sets `CELUNE_LAUNCHER_EXE`. The Python
 entrypoint uses that path to register `.cevoice` and `.cechar` under the
 current user's `HKCU\Software\Classes`, with a `Celune.CharacterPack` open
 command that quotes the launcher and passes the selected pack path. Source
-launches do not write associations. The current CLI does not yet interpret the
-pack path, so double-clicking starts Celune but does not load the pack.
+launches do not write associations. Double-clicking a pack opens Celune and
+activates it after the configured voice loads. If activation fails, Celune
+keeps the configured voice active. Windows packaging generates
+`cevoice_association.reg` with the build's launcher path and includes it in the
+release archive and update manifest. If the package is moved after extraction,
+launch Celune once to refresh its current-user association.
 
 Windows builds use CMake, Visual Studio C++ tools, the launcher C sources, the
 project icon/resource, and `scripts/write_update_manifest.py`. Linux builds
@@ -115,11 +119,12 @@ Typical output files are:
 
 | Platform | Artifacts                                                                                                                                                                                                 |
 |----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Windows  | `bin/celune.exe`, `bin/celune-bin.exe`, `bin/vcruntime140.dll`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-win-x64.zip` or `bin/Celune-win-x64-signed.zip`                   |
+| Windows  | `bin/celune.exe`, `bin/celune-bin.exe`, `bin/vcruntime140.dll`, `bin/cevoice_association.reg`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-win-x64.zip` or `bin/Celune-win-x64-signed.zip` |
 | Linux    | `bin/bin/celune`, `bin/bin/celune-bin`, `bin/celune/`, `bin/celune.AppImage`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-linux-x64.zip` or `bin/Celune-linux-x64-signed.zip` |
 
 The Windows archive contains `celune.exe`, `celune-bin.exe`,
-`vcruntime140.dll`, update metadata, the packaged `celune` worker sources,
+`vcruntime140.dll`, `cevoice_association.reg`, update metadata, the packaged
+`celune` worker sources,
 `default_config.yaml`, the bundled voices, `resources/`, the update helper
 `main.py`, and setup inputs `configure.py`, `pyproject.toml`, `uv.lock`, and
 `README.md`. It also includes

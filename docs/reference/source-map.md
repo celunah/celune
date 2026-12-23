@@ -26,7 +26,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/audition/generation.py` | Isolated Qwen3 VoiceDesign generation, A/B/C seeding, cancellation, and worker cleanup.                            |
 | `celune/audition/pack.py`       | Speech-only CECHAR v5 creation from a selected Audition take.                                                       |
 | `celune/audition/types.py`      | Audition request, settings, progress, take, and batch records.                                                    |
-| `celune/entrypoint.py`        | CLI dispatch, CEVOICE pack commands, startup, doctor, config commands, updates, and headless/interactive handoff. |
+| `celune/entrypoint.py`        | CLI dispatch, CEVOICE pack commands and file-open startup, doctor, config commands, updates, and UI handoff.       |
 | `celune/association.py`       | Per-user Windows CEVOICE/CECHAR file associations with the packaged launcher.                                  |
 | `celune/updater.py`           | Signed compiled updates, Git updates, and launcher handoff.                                                       |
 | `celune/signature.py`         | Ed25519 manifest verification and appended keyring handling.                                                      |
@@ -141,7 +141,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/server/limits.py`                                          | Request-body limits for audio uploads.                                                                       |
 | `celune/webui/`                                                    | Gradio presentation, actions, and command handlers.                                                          |
 | `celune/ui/commands.py`                                            | Slash-command parser and command behavior.                                                                   |
-| `celune/ui/app.py`                                                 | Textual application composition and presentation hooks.                                                      |
+| `celune/ui/app.py`                                                 | Textual application composition, startup pack activation, and presentation hooks.                          |
 | `celune/ui/audition.py`                                            | Audition screen, responsive take actions, pack/draft saving, and preview controls.                             |
 | `celune/ui/capture.py`, `runtime.py`, `interaction.py`, `theme.py` | Textual recording, startup/runtime, interaction, and theme workflows.                                        |
 | `celune/ui/headless.py`                                            | Non-interactive log/status surface.                                                                          |

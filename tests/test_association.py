@@ -116,3 +116,16 @@ def test_main_registers_associations_for_launcher_invocations() -> None:
 
     start.assert_called_once_with()
     register.assert_called_once_with()
+
+
+def test_main_opens_character_packs_with_the_app(tmp_path: Path) -> None:
+    """Forward double-clicked CEVOICE paths to application startup."""
+    pack = tmp_path / "voice packs" / "character.cevoice"
+    with (
+        mock.patch.object(entrypoint, "LAUNCHED_VIA_LAUNCHER", True),
+        mock.patch.object(entrypoint, "start") as start,
+        mock.patch.object(association, "register_pack_associations"),
+    ):
+        entrypoint.main(["celune", str(pack)])
+
+    start.assert_called_once_with(voice_pack=pack.expanduser().resolve())

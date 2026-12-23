@@ -1482,6 +1482,7 @@ def start(
     log_level: Optional[str] = None,
     testing: bool = False,
     test_mode: Optional[str] = None,
+    voice_pack: Optional[Path] = None,
 ) -> None:
     """Instantiate and start the app.
 
@@ -1489,6 +1490,7 @@ def start(
         log_level: Optional startup log level override.
         testing: Whether the app should be started in UI test mode.
         test_mode: Explicit test mode selected by the test command hierarchy.
+        voice_pack: Optional CEVOICE or CECHAR pack to activate after startup.
 
     Raises:
         Exception: Re-raised after printing a traceback in developer mode.
@@ -1832,6 +1834,7 @@ def start(
                 startup_dependency_help=_missing_dependency_startup_help(),
                 initial_workspace=initial_workspace,
                 audition_return_mode=audition_return_mode,
+                startup_voice_pack=voice_pack,
             )
             _STARTUP_DIAGNOSTIC_SINK = ui.receive_startup_diagnostic
             try:
@@ -1872,6 +1875,9 @@ def start(
                     celune.close()
                     time.sleep(5)
                     sys.exit(runtime.ExitCodes.EXIT_FAILURE.value)
+
+                if voice_pack is not None:
+                    celune.set_cevoice_and_wait(voice_pack)
 
                 _flush_startup_diagnostics(headless_logging.startup_callback)
 
@@ -2408,6 +2414,8 @@ def main(argv: Optional[list[str]] = None) -> None:
 
                 sys.exit(run_piped_speech(piped_input))
         start()
+    elif len(args) == 1 and Path(args[0]).suffix.lower() in {".cechar", ".cevoice"}:
+        start(voice_pack=Path(args[0]).expanduser().resolve())
     elif args[0] in {"start", "run"}:
         allowed_args = {"--verbose", "-v", "--debug", "--test", "-t"}
         value_args = [arg for arg in args[1:] if arg.startswith("--log-level=")]

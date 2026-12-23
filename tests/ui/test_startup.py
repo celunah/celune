@@ -114,6 +114,43 @@ class TestUIStartup:
         )
         thread_type.return_value.start.assert_called_once_with()
 
+    def test_startup_pack_failure_keeps_the_configured_voice(
+        self, tmp_path: Path
+    ) -> None:
+        """Keep the configured pack active when a double-clicked pack fails."""
+        pack = tmp_path / "selected.cevoice"
+        runtime = SimpleNamespace(
+            load=mock.Mock(return_value=True),
+            voices=("configured",),
+            current_voice="configured",
+            use_normalization=True,
+            set_cevoice_and_wait=mock.Mock(return_value=False),
+        )
+        ui = CeluneUI(startup_voice_pack=pack)
+        ui.celune = cast(Celune, runtime)
+        ui.cur_state = "initializing"
+
+        with (
+            mock.patch("celune.registry.consent.set_model_consent_handler"),
+            mock.patch.object(ui, "_is_ui_test_mode", return_value=False),
+            mock.patch.object(ui, "_is_agent_test_mode", return_value=False),
+            mock.patch.object(ui, "safe_status"),
+            mock.patch.object(ui, "tts_voice_changed"),
+            mock.patch.object(ui, "safe_progress"),
+            mock.patch.object(ui, "change_input_state"),
+            mock.patch.object(ui, "change_voice_lock_state"),
+            mock.patch.object(ui, "safe_log"),
+            mock.patch.object(ui, "_schedule_sleep_timer"),
+            mock.patch.object(ui, "_set_terminal_status"),
+            mock.patch.object(ui, "_dismiss_loading_screen"),
+        ):
+            ui._load_tts()
+
+        runtime.set_cevoice_and_wait.assert_called_once_with(pack)
+        assert ui.celune_styles == ("configured",)
+        assert ui.celune_ready
+        assert ui._startup_voice_pack is None
+
     def test_windows_textual_timers_do_not_use_the_default_executor(self) -> None:
         """Verify Windows Textual timer sleeps use cancellable asyncio waits."""
         textual_timer = ui_compat.textual_timer

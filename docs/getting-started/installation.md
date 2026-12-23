@@ -131,8 +131,11 @@ user-facing `celune` launcher so environment setup, update checks, process
 ownership, and shutdown behavior remain intact.
 
 On Windows, the packaged launcher registers `.cevoice` and `.cechar` as Celune
-character packs for the current user. Double-clicking a pack starts Celune with
-its path, but loading a pack from that argument is not implemented yet.
+character packs for the current user. Double-click a pack to start Celune and
+activate it after the configured voice loads. If the selected pack cannot be
+activated, Celune keeps the configured voice active. The Windows release also
+includes `cevoice_association.reg` for manual association setup. If you move
+the package after extraction, launch Celune once to refresh its association.
 
 ## First model download
 
