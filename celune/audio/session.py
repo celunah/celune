@@ -58,7 +58,7 @@ from ..vc import (
 
 if TYPE_CHECKING:
     from ..celune import Celune
-    from ..typing.persona import WhisperModel
+    from ..typing.persona import WhisperLoadedModel
 
 
 VOICE_ACTIVE_IDLE_TIMEOUT_SECONDS = 30.0
@@ -193,7 +193,7 @@ class VoiceSession:
             return self._last_error
 
     @property
-    def loaded_model(self) -> Optional[WhisperModel]:
+    def loaded_model(self) -> Optional[WhisperLoadedModel]:
         """Return Whisper's loaded model while the active ASR session is warm."""
         with self._lock:
             transcriber = self._transcriber

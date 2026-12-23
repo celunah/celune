@@ -30,7 +30,15 @@ from celune.registry.other import (
     SOULX_SINGER_RMVPE_MODEL_ID,
     SOULX_SINGER_RMVPE_REVISION,
 )
-from celune.registry.asr import KWS_WAKE_MODEL_ID, KWS_WAKE_MODEL_REVISION
+from celune.registry.asr import (
+    KWS_WAKE_MODEL_ID,
+    KWS_WAKE_MODEL_REVISION,
+    WHISPER_CPP_MODEL_FILENAME,
+    WHISPER_CPP_MODEL_ID,
+    WHISPER_CPP_MODEL_REVISION,
+    WHISPER_CPP_MODEL_SHA256,
+    WHISPER_CPP_MODEL_SIZE,
+)
 from celune.registry.consent import (
     ModelConsentStore,
     consent_prompt_text,
@@ -87,6 +95,22 @@ def test_catalogs_have_unique_pinned_models_and_explicit_unknown_terms() -> None
     assert unknown.non_commercial is None
     assert unknown.research_only is None
     assert unknown.requires_consent
+
+
+def test_whisper_cpp_model_has_a_pinned_q5_artifact() -> None:
+    """Keep the optional native artifact bound to its exact repository commit."""
+    metadata = get_model_metadata(WHISPER_CPP_MODEL_ID)
+
+    assert metadata is not None
+    assert metadata.revision == WHISPER_CPP_MODEL_REVISION
+    assert re.fullmatch(r"[0-9a-f]{40}", metadata.revision)
+    assert metadata.license_id == "mit"
+    assert metadata.commercial_use_allowed
+    assert metadata.roles == ("persona_speech_input",)
+    assert metadata.repository_url.endswith(f"/{WHISPER_CPP_MODEL_ID}")
+    assert WHISPER_CPP_MODEL_FILENAME == "ggml-large-v3-turbo-q5_0.bin"
+    assert WHISPER_CPP_MODEL_SIZE == 574_041_195
+    assert re.fullmatch(r"[0-9a-f]{64}", WHISPER_CPP_MODEL_SHA256)
 
 
 def test_wake_word_model_has_reviewed_pin_and_requires_terms_review() -> None:

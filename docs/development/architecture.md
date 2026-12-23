@@ -186,6 +186,43 @@ and agent responses. During output, barge-in is gated off when AEC is absent or
 its reference is discontinuous; ordinary capture continues while output is
 idle.
 
+`celune.persona.asr.WhisperTranscriber` remains the shared ASR boundary for
+Persona recording, voice sessions, and API transcription. For the configured
+default Whisper model, it selects `celune.persona.cpp.WhisperCppTranscriber`
+only when the optional `pywhispercpp` extension reports a CUDA build. The
+adapter downloads the large-v3 Turbo Q5_0 artifact at its pinned repository
+revision and verifies its SHA-256 before loading. Custom model IDs and CPU-only
+or unavailable native builds retain the Transformers path. Native token timing
+is adapted into Celune's existing segment and word records. PyTorch cannot see
+the native CUDA allocator, so `/vram` marks that component's detailed memory
+report unavailable rather than reporting a misleading zero. The PyPI
+`pywhispercpp` wheels are CPU-only; CUDA selection requires a CUDA-enabled
+source build. A Windows 11, Python 3.13, RTX 5070 build was verified, while
+Linux CUDA packaging and release-bundle inclusion still need validation. On a
+3.76-second synthetic TTS clip, native warm decode median was 85.6 ms (RTF
+0.023), compared with 335.6 ms for the Transformers 8-bit path. Whole-device
+memory rose about 927 MiB during native model load and 1,038 MiB during the HF
+load. These are single-clip measurements with other GPU activity present, not
+per-process totals or a full Celune workload profile. The native output rendered
+"Cel" as "Sal" while HF rendered it as "cell", so speed and timing parity do
+not imply identical recognition text.
+
+For a CUDA-enabled Windows build, add `--extra whisper-cpp` to the existing
+`uv sync` command for the selected CUDA extra, then rebuild pywhispercpp from
+source. The verified RTX 5070 command was:
+
+```powershell
+$env:GGML_CUDA = "1"
+$env:CMAKE_GENERATOR = "Visual Studio 17 2022"
+$env:CMAKE_ARGS = "-DCMAKE_CUDA_ARCHITECTURES=120"
+$env:CMAKE_BUILD_PARALLEL_LEVEL = "6"
+uv pip install --python .venv\Scripts\python.exe --no-deps --no-binary pywhispercpp --reinstall-package pywhispercpp pywhispercpp==1.5.1
+```
+
+This requires the matching CUDA toolkit and Visual Studio C++ tools. Change the
+CUDA architecture for other GPUs. The default PyPI wheel remains CPU-only, and
+Linux CUDA compilation and release packaging are not verified.
+
 Submission and prepared-audio requests share the same generation, buffering,
 playback, caption, and output owners. Contention policy stays with buffering,
 and timing constants stay inside the pipeline package.

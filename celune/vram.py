@@ -838,6 +838,12 @@ def component_memory_usage(
     Returns:
         JSON: Component name, load state, device, and memory statistics.
     """
+    component_report = getattr(value, "component_vram_report", None)
+    if callable(component_report):
+        report = component_report(name)
+        if isinstance(report, dict):
+            return cast(JSON, report)
+
     storage_keys: set[tuple[str, Optional[int], int, int]] = set()
     devices: set[str] = set()
     tensor_bytes = 0

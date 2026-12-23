@@ -198,6 +198,11 @@ duplex-voice = [
     "pywebrtc-audio>=0.2.0,<0.3.0",
 ]
 
+# Install the optional whisper.cpp native transcription backend.
+whisper-cpp = [
+    "pywhispercpp>=1.5.1,<2.0.0",
+]
+
 # Install for local streaming wake-word detection.
 wake-word = [
     "pypinyin>=0.50.0,<1.0.0",

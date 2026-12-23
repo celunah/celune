@@ -331,7 +331,10 @@ for memory behavior and [Agent settings](#agent-settings) for context limits.
 
 The default Whisper model is pinned to a measured revision. A custom
 `speech_model_id` uses the repository's current revision and has no confirmed
-VRAM profile unless measured separately.
+VRAM profile unless measured separately. If the optional `whisper-cpp` extra has
+a CUDA-enabled native build, Celune uses its pinned Q5_0 large-v3 Turbo artifact
+for the default model. CPU-only builds and custom model IDs keep the Transformers
+path. See [Persona](persona.md) for backend selection and memory-report limits.
 
 ## Agent settings
 

@@ -244,8 +244,10 @@ optional `on_partial(text)`, `on_complete(text, error)`, `on_error(error)`, and
 `on_stopping()` callbacks can run outside the caller's UI thread. Callers must
 marshal presentation updates to their own event loop. The engine owns the
 microphone stream, VAD, Whisper worker, locks, and teardown. Whisper loads only
-when transcription begins and is unloaded after the recording. Final text is
-returned through `on_complete`; callers can route it through `think()`.
+when transcription begins and is unloaded after the recording. The configured
+default model can use the optional CUDA-enabled whisper.cpp backend; otherwise
+Celune retains the Transformers path. Final text is returned through
+`on_complete`; callers can route it through `think()`.
 
 Install the `duplex-voice` extra to enable WebRTC echo cancellation and noise
 suppression during Persona capture. The engine aligns captured blocks with the

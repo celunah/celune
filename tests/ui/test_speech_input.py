@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for Persona microphone speech input."""
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 from unittest import mock
@@ -13,6 +14,7 @@ from textual import events
 from celune.ui.app import CeluneUI, ButtonActions
 from celune.i18n import string
 from celune.persona.asr import WhisperTranscriber
+from celune.persona.cpp import WhisperCppTranscriber
 from celune.registry.asr import (
     DEFAULT_PERSONA_SPEECH_MODEL_ID,
     DEFAULT_PERSONA_SPEECH_MODEL_REVISION,
@@ -86,8 +88,76 @@ class TestSpeechInput:
         assert fake_processor.call_args.kwargs["sampling_rate"] == 16000
         assert fake_model.generate.call_args.kwargs["task"] == "transcribe"
 
+    def test_default_whisper_uses_cuda_cpp_when_available(self) -> None:
+        """Prefer the native backend only after CUDA capability is confirmed."""
+        native_model = mock.Mock(spec=WhisperCppTranscriber)
+        native_model.transcribe.return_value = "native transcript"
+        model_path = Path("native-whisper.bin")
+        with (
+            mock.patch("torch.cuda.is_available", return_value=True),
+            mock.patch("torch.cuda.current_device", return_value=0),
+            mock.patch(
+                "celune.persona.asr.whisper_cpp_cuda_available",
+                return_value=True,
+            ),
+            mock.patch(
+                "celune.persona.asr.ensure_whisper_cpp_model",
+                return_value=model_path,
+            ),
+            mock.patch(
+                "celune.persona.asr.WhisperCppTranscriber",
+                return_value=native_model,
+            ) as native_factory,
+            mock.patch("celune.persona.asr.require_model_consent") as hf_consent,
+        ):
+            transcriber = WhisperTranscriber(DEFAULT_PERSONA_SPEECH_MODEL_ID, "en")
+            transcript = transcriber.transcribe(
+                np.ones(1600, dtype=np.float32),
+                16000,
+            )
+
+        assert transcript == "native transcript"
+        native_factory.assert_called_once_with(model_path, "en", gpu_device=0)
+        native_model.transcribe.assert_called_once_with(
+            mock.ANY,
+            return_segments=False,
+        )
+        hf_consent.assert_not_called()
+        assert transcriber.loaded_model is native_model
+
+    def test_default_whisper_uses_hugging_face_without_native_cuda(self) -> None:
+        """Keep the existing Transformers path when pywhispercpp lacks CUDA."""
+        fake_model = mock.Mock()
+        fake_model.parameters.return_value = iter((SimpleNamespace(device="cuda:0"),))
+        with (
+            mock.patch("torch.cuda.is_available", return_value=True),
+            mock.patch(
+                "celune.persona.asr.whisper_cpp_cuda_available",
+                return_value=False,
+            ),
+            mock.patch(
+                "celune.persona.asr.require_model_consent",
+                return_value=SimpleNamespace(
+                    revision=DEFAULT_PERSONA_SPEECH_MODEL_REVISION,
+                ),
+            ),
+            mock.patch(
+                "transformers.AutoModelForSpeechSeq2Seq.from_pretrained",
+                return_value=fake_model,
+            ) as model_factory,
+            mock.patch(
+                "transformers.AutoProcessor.from_pretrained",
+                return_value=mock.Mock(),
+            ),
+        ):
+            transcriber = WhisperTranscriber(DEFAULT_PERSONA_SPEECH_MODEL_ID)
+            transcriber._load_model()
+
+        model_factory.assert_called_once()
+        assert transcriber.loaded_model is fake_model
+
     def test_default_whisper_model_uses_its_measured_revision(self) -> None:
-        """Keep the profiled Whisper weights pinned to their measured commit."""
+        """Keep the profiled Transformers weights pinned to their measured commit."""
         transcriber = WhisperTranscriber(DEFAULT_PERSONA_SPEECH_MODEL_ID)
         custom_model = WhisperTranscriber("openai/whisper-small")
 

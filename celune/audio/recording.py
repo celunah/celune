@@ -46,7 +46,7 @@ from ..vc import (
 
 if TYPE_CHECKING:
     from ..celune import Celune
-    from ..typing.persona import WhisperModel
+    from ..typing.persona import WhisperLoadedModel
 
 TranscriptCallback = Callable[[str], None]
 TranscriptionCallback = Callable[[str, Optional[Exception]], None]
@@ -107,7 +107,7 @@ class PersonaRecorder:
             return self._stop_requested
 
     @property
-    def loaded_model(self) -> Optional[WhisperModel]:
+    def loaded_model(self) -> Optional[WhisperLoadedModel]:
         """Return the engine-owned Whisper model when it is loaded."""
         transcriber = self._transcriber
         return transcriber.loaded_model if transcriber is not None else None

@@ -276,6 +276,24 @@ class WhisperModel(Protocol):
         """
 
 
+class WhisperNativeBackend(Protocol):
+    """Handle for a native Whisper backend that does not own PyTorch tensors."""
+
+    backend_name: str
+
+    def unload(self) -> None:
+        """Release the native model and its runtime allocations."""
+
+    def component_vram_report(
+        self,
+        name: str,
+    ) -> dict[str, Union[bool, int, str]]:
+        """Return the backend's component-level memory report."""
+
+
+WhisperLoadedModel = Union[WhisperModel, WhisperNativeBackend]
+
+
 class EmotionModelConfig(Protocol):
     """Protocol for model configs that expose emotion label mappings."""
 

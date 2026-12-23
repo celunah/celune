@@ -5,31 +5,35 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Mapping, Callable, Sequence
-from typing import TYPE_CHECKING, Union, Optional, cast
+from collections.abc import Callable, Mapping, Sequence
+from typing import Optional, TYPE_CHECKING, Union, cast
 
 import torch
 import numpy as np
 
 from ..audio.dsp import resample_audio
-from ..typing.aliases import AudioChunk
-from ..paths import huggingface_progress
-from ..registry import get_model_metadata
-from ..registry.consent import require_model_consent
-from ..registry.asr import DEFAULT_PERSONA_SPEECH_MODEL_ID
-from ..exceptions import ModelConsentDeclined, ModelConsentRequired
-from ..typing.persona import (
-    WhisperModel,
-    WhisperScalar,
-    WhisperProcessor,
-    WhisperSegmentPayload,
-    WhisperGenerationPayload,
-)
-from ..dataclasses.asr import (
-    WhisperWord as _WhisperWord,
-)
 from ..dataclasses.asr import (
     WhisperSegment as _WhisperSegment,
+    WhisperWord as _WhisperWord,
+)
+from ..exceptions import ModelConsentDeclined, ModelConsentRequired
+from ..paths import huggingface_progress
+from ..registry import get_model_metadata
+from ..registry.asr import DEFAULT_PERSONA_SPEECH_MODEL_ID
+from ..registry.consent import require_model_consent
+from ..typing.aliases import AudioChunk
+from ..typing.persona import (
+    WhisperGenerationPayload,
+    WhisperLoadedModel,
+    WhisperModel,
+    WhisperProcessor,
+    WhisperScalar,
+    WhisperSegmentPayload,
+)
+from .cpp import (
+    WhisperCppTranscriber,
+    ensure_whisper_cpp_model,
+    whisper_cpp_cuda_available,
 )
 
 if TYPE_CHECKING:
@@ -44,6 +48,7 @@ PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS = 5.0
 PERSONA_SPEECH_END_DELAY_SECONDS = 1.5
 WHISPER_SAMPLE_RATE = 16000
 _TRANSFORMERS_GENERATION_LOGGER = "transformers.generation.utils"
+_LOGGER = logging.getLogger(__name__)
 _GENERATION_CONFIG_WARNING = (
     "Passing `generation_config` together with generation-related arguments="
 )
@@ -58,7 +63,7 @@ class _GenerationConfigWarningFilter(logging.Filter):
 
 
 class WhisperTranscriber:
-    """Lazily load and run one configurable Hugging Face Whisper model."""
+    """Lazily load and run a native or Transformers Whisper model."""
 
     def __init__(
         self,
@@ -76,6 +81,7 @@ class WhisperTranscriber:
         self.language = language.strip() if language and language.strip() else None
         self._processor: Optional[WhisperProcessor] = None
         self._model: Optional[WhisperModel] = None
+        self._cpp_transcriber: Optional[WhisperCppTranscriber] = None
         self._device: Optional[Device] = None
         self._dtype: Optional[DType] = None
         self._is_multilingual = True
@@ -85,27 +91,52 @@ class WhisperTranscriber:
         self._allow_cpu = allow_cpu
 
     @property
-    def loaded_model(self) -> Optional[WhisperModel]:
-        """Return the loaded Whisper model, if speech recognition initialized it."""
-        return self._model
+    def loaded_model(self) -> Optional[WhisperLoadedModel]:
+        """Return the loaded native or Transformers speech model."""
+        return self._cpp_transcriber or self._model
 
     def unload(self) -> None:
         """Release the Whisper model and its processor from this transcriber."""
         with self._inference_lock, self._load_lock:
+            native_model = self._cpp_transcriber
+            self._cpp_transcriber = None
             self._model = None
             self._processor = None
             self._device = None
             self._dtype = None
+            if native_model is not None:
+                native_model.unload()
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
     def _load_model(self) -> None:
         """Load the configured Whisper processor and model once."""
-        if self._processor is not None and self._model is not None:
+        if self._cpp_transcriber is not None or (
+            self._processor is not None and self._model is not None
+        ):
             return
 
         with self._load_lock:
-            if self._processor is not None and self._model is not None:
+            if self._cpp_transcriber is not None or (
+                self._processor is not None and self._model is not None
+            ):
+                return
+
+            use_cuda = torch.cuda.is_available()
+            if (
+                self.model_id == DEFAULT_PERSONA_SPEECH_MODEL_ID
+                and use_cuda
+                and whisper_cpp_cuda_available()
+            ):
+                model_path = ensure_whisper_cpp_model(
+                    progress_callback=self._progress_callback,
+                )
+                self._cpp_transcriber = WhisperCppTranscriber(
+                    model_path,
+                    self.language,
+                    gpu_device=torch.cuda.current_device(),
+                )
+                _LOGGER.info("Using the CUDA-enabled whisper.cpp speech backend")
                 return
 
             metadata = require_model_consent(self.model_id)
@@ -113,7 +144,6 @@ class WhisperTranscriber:
 
             from transformers import AutoProcessor, AutoModelForSpeechSeq2Seq
 
-            use_cuda = torch.cuda.is_available()
             if not use_cuda and not self._allow_cpu:
                 raise RuntimeError("can't load Whisper without a CUDA device")
 
@@ -180,6 +210,13 @@ class WhisperTranscriber:
     ) -> Union[str, tuple[_WhisperSegment, ...]]:
         """Prepare audio, generate Whisper tokens, and decode the transcript."""
         self._load_model()
+        cpp_transcriber = self._cpp_transcriber
+        if cpp_transcriber is not None:
+            return cpp_transcriber.transcribe(
+                np.asarray(audio, dtype=np.float32),
+                return_segments=return_segments,
+            )
+
         processor = self._processor
         model = self._model
         device = self._device

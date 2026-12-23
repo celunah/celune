@@ -46,9 +46,16 @@ or adding a routine follow-up question.
 
 Type directly in the UI and press `^ENTER`, call `Celune.think()` or
 `think_async()`, or post to `/v1/think`. In the Textual UI, `^R` toggles
-Persona speech capture. Whisper uses the configured
-speech model, automatic language detection by default, a five-second no-input
-timeout, and a 1.5-second speech-end delay.
+Persona speech capture. Whisper uses the configured speech model, automatic
+language detection by default, a five-second no-input timeout, and a 1.5-second
+speech-end delay. The default large-v3 Turbo model uses the optional `whisper-cpp`
+backend only when its native extension reports CUDA support. Add
+`--extra whisper-cpp` to your existing `uv sync` command to install the runtime.
+The ordinary PyPI wheel is CPU-only, so Celune keeps the Transformers loader
+unless you build the extension with CUDA. The native Q5_0 model is pinned and
+SHA-256 verified before use. Its native CUDA allocations are not measured by
+PyTorch's `/vram` component report. See the development architecture page for
+the backend boundary and verification notes.
 
 Input audio is resampled before transcription. Speech captions use the separate
 IPA aligner documented in [Speech](speech.md).

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for VRAM preset and backend compatibility rules."""
 
+from typing import Union
 from unittest import mock
 
 import torch
@@ -104,6 +105,34 @@ class TestVram:
         assert report["reserved_bytes"] == 80
         assert report["peak_allocated_bytes"] == 80
         assert report["tensor_count"] == 2
+
+    def test_native_model_memory_report_preserves_unmeasured_status(self) -> None:
+        """Do not present native CUDA allocations as zero PyTorch memory."""
+
+        class NativeModel:
+            """Expose a native allocator report to the accounting helper."""
+
+            @staticmethod
+            def component_vram_report(
+                name: str,
+            ) -> dict[str, Union[bool, int, str]]:
+                """Return deliberately unmeasured native allocation data."""
+                return {
+                    "name": name,
+                    "loaded": True,
+                    "available": False,
+                    "device": "CUDA (native allocator)",
+                    "allocated_bytes": 0,
+                    "reserved_bytes": 0,
+                    "peak_allocated_bytes": 0,
+                    "tensor_count": 0,
+                }
+
+        report = component_memory_usage("speech/whisper", NativeModel())
+
+        assert report["loaded"] is True
+        assert report["available"] is False
+        assert report["device"] == "CUDA (native allocator)"
 
     def test_format_vram_bytes_uses_binary_units(self) -> None:
         """Verify the diagnostic formatter keeps byte units readable."""

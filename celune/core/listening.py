@@ -4,8 +4,8 @@
 from __future__ import annotations
 
 import queue
-from typing import TYPE_CHECKING, Optional
 from collections.abc import Callable
+from typing import Optional, TYPE_CHECKING
 
 from ..dataclasses.celune import PersonaTurnInput
 
@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from ..audio.recording import PersonaRecorder
     from ..audio.session import VoiceSession
     from ..celune import Celune
-    from ..typing.persona import WhisperModel
+    from ..typing.persona import WhisperLoadedModel
 
 
 TranscriptCallback = Callable[[str], None]
@@ -65,7 +65,7 @@ def persona_recording_stopping(engine: Celune) -> bool:
     return recorder.stopping if recorder is not None else False
 
 
-def persona_speech_model(engine: Celune) -> Optional[WhisperModel]:
+def persona_speech_model(engine: Celune) -> Optional[WhisperLoadedModel]:
     """Return the engine-owned Whisper model when it is loaded."""
     recorder = _persona_recorder(engine, create=False)
     return recorder.loaded_model if recorder is not None else None
@@ -120,7 +120,7 @@ def voice_session_active(engine: Celune) -> bool:
     return session.active if session is not None else False
 
 
-def voice_session_speech_model(engine: Celune) -> Optional[WhisperModel]:
+def voice_session_speech_model(engine: Celune) -> Optional[WhisperLoadedModel]:
     """Return the active listener's loaded Whisper model, if initialized."""
     session = _voice_session(engine, create=False)
     return session.loaded_model if session is not None else None
