@@ -134,6 +134,15 @@ uv run --no-sync poe test_basic
 The basic task runs the complete `tests/` collection without xdist. Both
 tasks return pytest's exit status and include all selected tests.
 
+When the repository's `.githooks/pre-push` hook is enabled, it runs
+`scripts.pre_push` before `scripts/run_ci.py`. The helper uses
+`configure.sync_arguments` and `uv.lock` to synchronize the platform's test
+extras with `uv sync --locked --inexact`. It detects the selected CUDA extra
+from installed PyTorch wheel tags, including torchvision and torchaudio when a
+CPU PyTorch wheel has replaced only the main package. Clean CPU environments
+stay CPU-only, and additional installed extras are retained. If companion CUDA
+wheel tags conflict, the hook stops rather than guessing.
+
 Every test has a 125-second timeout supplied by `pytest-timeout`. Celtest marks
 a timed-out test with a red `T`. On platforms with `SIGALRM`, pytest reports the
 timeout as a test failure and continues. Celtest also marks failed positive

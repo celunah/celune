@@ -5,4 +5,4 @@ repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 
 git lfs pre-push "$@"
-exec uv run --no-sync python scripts/run_ci.py
+exec uv run --no-sync python -m scripts.pre_push

@@ -373,8 +373,8 @@ class TestRunCi:
             run_checks.assert_called_once_with(True, False)
 
     @LINUX_ONLY
-    def test_pre_push_hook_delegates_to_runner_and_propagates_failure(self) -> None:
-        """Pass push refs to Git LFS before running the shared CI command."""
+    def test_pre_push_hook_delegates_to_setup_and_propagates_failure(self) -> None:
+        """Pass push refs to Git LFS before running the setup helper."""
         bash = shutil.which("bash")
         assert bash is not None
 
@@ -439,6 +439,12 @@ class TestRunCi:
         assert result.returncode == 19
         assert lfs_captured["args"] == ["pre-push", "origin", "remote-url"]
         assert lfs_captured["stdin"] == push_refs
-        assert captured["args"] == ["run", "--no-sync", "python", "scripts/run_ci.py"]
+        assert captured["args"] == [
+            "run",
+            "--no-sync",
+            "python",
+            "-m",
+            "scripts.pre_push",
+        ]
         assert captured["verbose"] == "1"
         assert captured["stdin"] == ""

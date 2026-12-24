@@ -394,11 +394,11 @@ def confirm_repair() -> bool:
 def sync_arguments(
     system_name: str,
     uv: Path,
-    pytorch_index: str = DEFAULT_PYTORCH_INDEX,
+    pytorch_index: Optional[str] = DEFAULT_PYTORCH_INDEX,
     python_version: Optional[str] = None,
 ) -> list[str]:
     """Return the platform-safe dependency synchronization command."""
-    if pytorch_index not in PYTORCH_INDEXES:
+    if pytorch_index is not None and pytorch_index not in PYTORCH_INDEXES:
         raise ValueError(f"unsupported CUDA index: {pytorch_index}")
 
     command = [str(uv), "sync", "--dev"]
@@ -417,7 +417,8 @@ def sync_arguments(
                 "cechar4-openzl",
             )
         )
-    command.extend(("--extra", pytorch_index))
+    if pytorch_index is not None:
+        command.extend(("--extra", pytorch_index))
     return command
 
 

@@ -51,6 +51,17 @@ def test_sync_arguments_allow_a_different_cuda_index() -> None:
     ]
 
 
+def test_sync_arguments_support_cpu_only_environments() -> None:
+    """Leave the CUDA extra out when the installed environment is CPU-only."""
+    assert sync_arguments("Windows", Path("uv.exe"), None) == [
+        "uv.exe",
+        "sync",
+        "--dev",
+        "--extra",
+        "api",
+    ]
+
+
 def test_sync_arguments_can_pin_the_compiled_python_version() -> None:
     """Verify compiled runtime setup uses its matching Python release."""
     command = sync_arguments("Windows", Path("uv.exe"), python_version="3.13")
