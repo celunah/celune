@@ -87,7 +87,7 @@ jobs:
 
       - name: Check docstrings
         if: matrix.kind == 'core'
-        run: python scripts/ci_warnings.py -- uv run --no-sync poe pydoclint
+        run: python scripts/ci_warnings.py -- uv run --no-sync poe --executor simple pydoclint
 
       - name: Run lint
         if: matrix.kind == 'core'
@@ -99,7 +99,7 @@ jobs:
 
       - name: Check type coverage
         if: matrix.kind == 'core'
-        run: uv run --no-sync poe type_coverage
+        run: uv run --no-sync poe --executor simple type_coverage
 
       - name: Check shared backend code
         if: matrix.kind == 'core'
@@ -133,9 +133,16 @@ jobs:
             echo "::warning::Docstring coverage is below 80%. Try adding more missing docstrings."
           }
 
+      - name: Verify Windows TorchVision operators
+        if: matrix.kind == 'core' && matrix.runner == 'windows-latest'
+        run: >-
+          python scripts/ci_warnings.py -- uv run --no-sync python -c
+          "import torch, torchvision; print(torch.__version__, torchvision.__version__);
+          torchvision.ops.nms(torch.tensor([[0., 0., 1., 1.]]), torch.tensor([1.]), 0.5)"
+
       - name: Run unit tests
         if: matrix.kind == 'core'
-        run: python scripts/ci_warnings.py -- uv run --no-sync poe test_basic
+        run: python scripts/ci_warnings.py -- uv run --no-sync poe --executor simple test_basic
 
       - name: Import smoke test
         if: matrix.kind == 'core'
@@ -261,7 +268,7 @@ jobs:
         shell: powershell
         env:
           CELUNE_SAPI_BUILD_DIR: build/sapi-smoke/Release
-        run: python .\scripts\ci_warnings.py -- uv run --no-sync poe test_sapi_bridge
+        run: python .\scripts\ci_warnings.py -- uv run --no-sync poe --executor simple test_sapi_bridge
 
       - name: Build Windows launcher artifacts
         shell: powershell
