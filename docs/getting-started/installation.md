@@ -82,26 +82,25 @@ project `.venv` before synchronizing dependencies, or press Enter to leave the
 existing installation unchanged. Run the helper with a system Python
 interpreter rather than the `.venv` interpreter when repairing, because the
 active environment cannot safely remove itself.
-The selected CUDA extra includes Silero VAD for AI-assisted live
-voice-conversion capture. `cechar4-openzl` adds OpenZL-compressed CECHAR v4/v5
-support on Linux.
+Silero VAD is a core dependency for AI-assisted live voice-conversion capture.
+Select one CUDA extra to use its matching PyTorch build. `cechar4-openzl` adds
+OpenZL-compressed CECHAR v4/v5 support on Linux.
 
 For a dependency-only manual setup, select one CUDA extra. The `cu132` examples
 below use the recommended index:
 
 ```bash
-uv sync --dev --extra api --extra captions --extra cechar4-openzl --extra cu132
+uv sync --dev --extra all --extra cechar4-openzl --extra cu132
 ```
 
 ```powershell
-uv sync --dev --extra api --extra cu132
+uv sync --dev --extra all --extra cu132
 ```
 
 Do not use `--all-extras`, because the CUDA extras are mutually exclusive. Keep
-the selected CUDA extra on every `uv sync` command so an exact sync does not
-replace the CUDA build with a default PyPI build. A normal `uv run` preserves
-the installed CUDA packages because they are not part of the default dependency
-set.
+the selected CUDA extra on every `uv sync` command so the core VAD dependency
+uses the matching PyTorch build. The CI runner uses `uv run --no-sync` after
+syncing to preserve that selected environment.
 
 Backend-specific dependencies are normally installed by Celune's isolated
 backend environment manager. Do not add backend packages to core application

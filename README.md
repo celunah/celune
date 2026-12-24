@@ -297,7 +297,7 @@ cd celune
 Install `uv`, then set up the development environment:
 
 ```bash
-uv sync --dev --extra api --extra captions --extra cechar4-openzl --extra cu132
+uv sync --dev --extra all --extra cechar4-openzl --extra cu132
 ```
 
 The CUDA extra selects the PyTorch index. `cu132` is the recommended default.
@@ -307,7 +307,7 @@ extras conflict, so do not use `--all-extras`.
 On Windows, OpenZL may fail to compile. Use the following command instead:
 
 ```powershell
-uv sync --dev --extra api --extra captions --extra cu132
+uv sync --dev --extra all --extra cu132
 ```
 
 Build the launcher:

@@ -33,6 +33,8 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `main.py`                     | Lightweight interpreter-safe launcher.                                                                            |
 | `celune/config.py`            | Config coercion, merge/default behavior, logging, device, and environment lookup.                                 |
 | `celune/constants.py`         | Names, sample-rate/VRAM/context constants, release-keyring trust anchor, and exit codes.                          |
+| `celune/gpu.py`               | NVML device/process telemetry and the guarded Windows GPU Process Memory PDH fallback.                          |
+| `celune/vram.py`              | VRAM policy, runtime component aggregation, and separation of device and allocator measurements.                |
 | `celune/terminal.py`          | TTY capability, terminal title, and runtime log handling.                                                         |
 | `celune/modes.py`             | Operation-mode resolution and mode capability predicates.                                                         |
 | `celune/paths.py`             | User data, cache, runtime, draft, pack, output, config, and migration paths.                                      |
@@ -141,6 +143,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/server/limits.py`                                          | Request-body limits for audio uploads.                                                                       |
 | `celune/webui/`                                                    | Gradio presentation, actions, and command handlers.                                                          |
 | `celune/ui/commands.py`                                            | Slash-command parser and command behavior.                                                                   |
+| `celune/ui/log.py`                                                 | Selectable RichLog rendering for plain and explicitly styled text.                                          |
 | `celune/ui/app.py`                                                 | Textual application composition, startup pack activation, and presentation hooks.                          |
 | `celune/ui/audition.py`                                            | Audition screen, responsive take actions, pack/draft saving, and preview controls.                             |
 | `celune/ui/capture.py`, `runtime.py`, `interaction.py`, `theme.py` | Textual recording, startup/runtime, interaction, and theme workflows.                                        |

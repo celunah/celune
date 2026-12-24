@@ -65,6 +65,9 @@ class TestUICommand:
         self.ui.safe_log = lambda msg, severity="info", **kwargs: self.logs.append(
             (msg, severity)
         )
+        self.ui.safe_log_rich = lambda msg, severity="info", **kwargs: self.logs.append(
+            (msg.plain, severity)
+        )
         self.ui.safe_log_dev = self.ui.safe_log
         self.ui.refresh_vc_controls = mock.Mock()
         self.ui.celune = SimpleNamespace(
@@ -248,36 +251,61 @@ class TestUICommand:
             "warning",
         )
 
-    def test_vram_command_reports_process_and_component_usage(self) -> None:
-        """Verify /vram renders aggregate and per-component CUDA diagnostics."""
+    def test_vram_command_renders_driver_and_backend_memory_separately(self) -> None:
+        """Show device/process accounting without merging allocator estimates."""
         report = {
             "available": True,
+            "cuda_available": True,
+            "allocator_available": True,
+            "allocator_complete": True,
+            "device_name": "Mock RTX",
+            "device_source": "NVML",
+            "device_total_bytes": 12 * 1024**3,
+            "device_used_bytes": 5 * 1024**3,
+            "device_free_bytes": 7 * 1024**3,
+            "engine_used_bytes": 3 * 1024**3,
+            "other_or_unattributed_bytes": 2 * 1024**3,
+            "protected_reserve_bytes": 2 * 1024**3,
+            "shared_headroom_bytes": 0,
+            "allocatable_bytes": 5 * 1024**3,
+            "process_accounting_source": "NVML",
+            "processes": [
+                {
+                    "pid": 41,
+                    "name": "Celune main process",
+                    "used_bytes": 3 * 1024**3,
+                    "source": "NVML",
+                }
+            ],
             "allocated_bytes": 2 * 1024**3,
             "reserved_bytes": 3 * 1024**3,
             "peak_allocated_bytes": 4 * 1024**3,
             "components": [
                 {
-                    "name": "tts/qwen3",
+                    "name": "tts/left:qwen3",
                     "loaded": True,
                     "available": True,
                     "device": "cuda:0",
                     "allocated_bytes": 1024**3,
-                    "reserved_bytes": 3 * 1024**3,
-                    "peak_allocated_bytes": 4 * 1024**3,
                 }
             ],
         }
         with mock.patch("celune.ui.commands.runtime_vram_report", return_value=report):
             self._process_command("vram", [])
 
-        assert self.logs == [
-            ("--- Memory usage statistics ---", "info"),
-            (
-                "Text to speech (qwen3): 1.00 GiB/3.00 GiB/4.00 GiB (cuda:0)",
-                "info",
-            ),
-            ("Legend: allocated memory, reserved memory, peak memory", "info"),
-        ]
+        assert len(self.logs) == 1
+        rendered = self.logs[0][0]
+        assert "GPU memory report" in rendered
+        assert "\\n" not in rendered and "\n" in rendered
+        assert "█" in rendered and "▓" in rendered and "░" in rendered
+        assert "Mock RTX (NVML)" in rendered
+        assert "Occupied: 5.00 GiB / 12.00 GiB" in rendered
+        assert "Free: 7.00 GiB" in rendered
+        assert "Engine 3.00 GiB, other / unattributed 2.00 GiB" in rendered
+        assert "Protected reserve: 2.00 GiB, allocatable: 5.00 GiB" in rendered
+        assert "Celune main process" in rendered
+        assert "Text to speech (left:qwen3): 1.00 GiB allocated" in rendered
+        assert "Allocator totals, not device totals" in rendered
 
     def test_vram_command_includes_active_voice_session_whisper(self) -> None:
         """Report Whisper loaded by wake listening when push-to-talk is idle."""
@@ -331,14 +359,11 @@ class TestUICommand:
         with mock.patch("celune.ui.commands.runtime_vram_report", return_value=report):
             self._process_command("vram", [])
 
-        assert self.logs == [
-            ("--- Memory usage statistics ---", "info"),
-            (
-                "Normalizer: 32.00 MiB/-/- (cpu)",
-                "info",
-            ),
-            ("Legend: allocated memory, reserved memory, peak memory", "info"),
-        ]
+        assert len(self.logs) == 1
+        rendered = self.logs[0][0]
+        assert "GPU device memory telemetry unavailable" in rendered
+        assert "Normalizer: 32.00 MiB allocated (cpu, backend report)" in rendered
+        assert "Legend: allocated memory" not in rendered
 
     def test_common_commands_update_state_and_validate_inputs(self) -> None:
         """Verify prompt, speed, and reverb command paths.

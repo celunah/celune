@@ -164,7 +164,7 @@ continues to validate its own arguments and report command-specific errors.
 | <code>/seed NUMBER&#124;random</code>       | Set a backend seed or restore random seeds.                                                                                                                                                                                                                   |
 | `/tutorial`                                 | Speak short localized tutorial passages in the active voice and demonstrate `/help`.                                                                                                                                                                          |
 | `/stop`                                     | Stop current speech.                                                                                                                                                                                                                                          |
-| `/vram`                                     | Report allocated, reserved, and peak memory for each active component.                                                                                                                                                                                        |
+| `/vram`                                     | Report device occupancy, process attribution, the protected reserve, allocatable memory, and separate backend allocator readings.                                                                                                                             |
 | `/exit`                                     | Exit the application.                                                                                                                                                                                                                                         |
 
 `/backend left mini` loads a TTS or VC backend into the left slot. Use
@@ -178,20 +178,29 @@ slot. A left-side VC backend temporarily masks right-side singing.
 capability report rather than a fixed promise. Unknown commands are logged as a
 warning and do not terminate the runtime.
 
-`/vram` reports each currently loaded component as
-`allocated/reserved/peak (device)`. It includes TTS, voice conversion, Persona,
-speech input, the normalizer, and the agent whether their tensors are on CUDA or
-the CPU. Persona recording and playback captions share one Whisper model, so
-speech input appears at most once in the report.
-When all three values are identical, the reserved and peak positions are shown
-as `-` because those per-component allocator statistics are not applicable.
-For CUDA components, allocated memory is the component's resident tensor
-storage. Reserved and peak memory are the allocator totals from the owning
-process because PyTorch does not attribute those values to individual model
-objects. For CPU components, all three values are the component's resident
-tensor storage because the CPU allocator has no corresponding per-component
-reserved or peak counters. Worker-backed TTS and VC backends report from their
-own CEDTS processes.
+`/vram` first reports device-wide total, occupied, and free memory through NVML,
+with the CUDA driver query as a fallback. It reports process memory separately
+where the driver supports it, including the Celune main process, assigned VPipe
+workers, the llama.cpp Persona child, and other Celune child processes. When
+per-process readings align with the selected device, remaining device usage is
+labeled `other / unattributed`, not assigned to a backend without evidence. On
+Windows WDDM, NVML may not expose per-process allocations, so Celune falls back
+to the Windows `GPU Process Memory` dedicated usage counters. Those counters can
+be incomplete or inaccurate on some Windows versions and are labeled
+separately. They aggregate process usage across Windows GPU adapters, so Celune
+does not subtract them from one NVML device total when adapter-level attribution
+cannot be proven.
+
+The report preserves Celune's existing allocation policy: Linux subtracts its
+2 GiB protected reserve, while Windows uses the existing shared-memory headroom
+without subtracting that Linux reserve. PyTorch allocated, reserved, and peak
+values are shown separately as allocator reports, not added to device occupancy.
+Component rows show backend-reported or resident tensor allocations and are not
+treated as driver-measured totals. Persona recording and playback captions share
+one Whisper model, so speech input appears at most once. whisper.cpp does not
+expose reliable native allocation statistics through its current integration.
+It is shown as unmeasured, while driver-measured memory for the shared Celune
+main process is reported separately.
 
 `/savings` reports estimated session and all-time API costs for each model in
 the configured comparison list. The base price is shown per minute of speech.

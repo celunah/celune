@@ -84,7 +84,7 @@ def require_wake_runtime() -> object:
         return importlib.import_module("sherpa_onnx")
     except ImportError as error:
         raise RuntimeError(
-            "Wake-word detection requires the optional 'wake-word' extra"
+            "Wake-word detection requires the optional 'duplex-voice' extra"
         ) from error
 
 

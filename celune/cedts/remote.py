@@ -2176,6 +2176,9 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
         """Return the worker process and backend model memory report."""
         report = cast(JSON, self.request("call", method="vram_report"))
         report["process_scope"] = "worker"
+        process = self._process
+        if process is not None and process.poll() is None:
+            report["process_id"] = process.pid
         return report
 
     def generate_stream(
@@ -2352,7 +2355,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                         except (
                             BrokenPipeError,
                             OSError,
-                            TimeoutError,
                             CEDTSError,
                         ) as error:
                             if isinstance(error, CEDTSError):

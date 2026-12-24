@@ -79,12 +79,13 @@ FireRedTTS3 is intentionally separate from that Hugging Face portion: its
 manifest uses `huggingface-hub>=1.5.0,<2.0.0` and `transformers==5.6.2`, which
 cannot be resolved alongside the shared Hub-below-1 and Transformers-below-5
 constraints. The core project's `cu128`, `cu130`, `cu132`, and `cu134` extras
-each select an explicit PyTorch index and compatible `torch`, `torchaudio`, and
-`torchvision` ranges. `cu132` is the recommended default. The PyTorch runtime
-packages and their direct dependents are kept in those extras so a plain
-`uv run` cannot resolve a second PyTorch build from PyPI. Use exactly one CUDA
-extra with `uv sync`, the CUDA extras are mutually exclusive. The core and
-backend environments are intentionally not the same lockfile. PyTorch does not
+select an explicit PyTorch index and compatible `torch`, `torchaudio`, and
+`torchvision` ranges. `cu132` is the recommended default. Silero VAD is a core
+dependency and requires PyTorch, so a sync without a CUDA extra may resolve the
+default PyPI build. The project caps `torch` below 2.16.0 because Silero VAD uses
+the TorchScript `torch.jit.load` API. Use exactly one CUDA extra with `uv sync`
+to select its matching GPU build. The CUDA extras are mutually exclusive. The
+core and backend environments are intentionally not the same lockfile. PyTorch does
 publish every release for every CUDA index, so check the
 [release compatibility
 matrix](https://github.com/pytorch/pytorch/blob/main/RELEASE.md)

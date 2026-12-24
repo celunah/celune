@@ -335,15 +335,15 @@ input and speech playback. `voice_input_mode` selects the default
 `push_to_talk` mode or `wake_session`. The existing `^R` action and WebUI
 recording control start or stop the selected mode. Change it in `/settings`
 instead of adding another microphone control. The wake session requires the
-`wake-word` extra, an available Persona, and acknowledgement of its pinned KWS
+`duplex-voice` extra, an available Persona, and acknowledgement of its pinned KWS
 model. The GigaSpeech-derived model and data terms remain under review, so
 commercial mode blocks it. For voice-input behavior, see
 [Persona](persona.md#c-aware-celestial-awareness).
 
 The default Whisper model is pinned to a measured revision. A custom
 `speech_model_id` uses the repository's current revision and has no confirmed
-VRAM profile unless measured separately. If the optional `whisper-cpp` extra has
-a CUDA-enabled native build, Celune uses its pinned Q5_0 large-v3 Turbo artifact
+VRAM profile unless measured separately. If the `duplex-voice` extra has a
+CUDA-enabled native build, Celune uses its pinned Q5_0 large-v3 Turbo artifact
 for the default model. CPU-only builds and custom model IDs keep the Transformers
 path. See [Persona](persona.md) for backend selection and memory-report limits.
 

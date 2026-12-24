@@ -10,6 +10,7 @@ import contextlib
 from typing import Union, Optional, cast
 from collections.abc import Callable
 
+from rich.style import Style
 from textual.color import Color
 
 from . import app as _app
@@ -72,6 +73,7 @@ __all__ = (
     "safe_caption_progress",
     "safe_log",
     "safe_log_dev",
+    "safe_log_rich",
     "safe_status",
     "set_vc_f0_condition",
     "toggle_persona_recording",
@@ -733,6 +735,59 @@ def safe_log(
         self.post_message(_app.UILogMessage(msg, severity))
 
 
+def safe_log_rich(
+    self: _app.CeluneUI,
+    msg: _app.Text,
+    severity: str = "info",
+    *,
+    loglevel: _app.LogLevel = "info",
+) -> None:
+    """Append explicit Rich Text while keeping severity as the base style.
+
+    Args:
+        self: UI instance receiving the log entry.
+        msg: Rich text with caller-supplied spans. Plain strings are never parsed
+            as markup by this path.
+        severity: Default severity color for text without explicit styles.
+        loglevel: The minimum configured log level required to append the line.
+    """
+    if self.cur_state == "exiting":
+        return
+
+    levels = {"info": 0, "verbose": 1, "debug": 2}
+    active_log_level = _app.resolve_log_level(
+        getattr(self.celune, "log_level", None),
+        self._startup_log_level,
+    )
+    if levels.get(active_log_level, 0) < levels.get(loglevel, 0):
+        return
+
+    if not self._is_ui_test_mode():
+        _app.ensure_ui_runtime_dependencies()
+        if severity not in _app.colors.SEVERITY_COLORS["celune"]:
+            severity = "info"
+
+    entry = msg.copy()
+    with self._log_history_lock:
+        self.log_history.append((entry, severity))
+    self._persist_log_entry(entry.plain, severity)
+    if loglevel == "info" and self._loading_screen is not None:
+        if severity == "error":
+            self._latest_startup_error = entry.plain
+        self._run_on_ui_thread(lambda: self._update_loading_log(entry.plain))
+    if self.logs is None:
+        return
+
+    if threading.current_thread() is threading.main_thread():
+        self.logs.write_rich(
+            entry,
+            base_style=Style.parse(self._severity_color(severity)),
+        )
+        self._rendered_log_count += 1
+    else:
+        self.post_message(_app.UILogMessage(entry, severity))
+
+
 def on_uilog_message(self: _app.CeluneUI, message: _app.UILogMessage) -> None:
     """Reconcile background log history on Textual's application thread.
 
@@ -755,7 +810,7 @@ def safe_log_dev(self: _app.CeluneUI, msg: str, severity: str = "info") -> None:
 
 def is_voice_conversion_mode(self: _app.CeluneUI) -> bool:
     """Return whether the attached Celune instance is running in VC mode."""
-    return bool(
+    return (
         self.celune is not None and getattr(self.celune, "vc_backend", None) is not None
     )
 
@@ -1891,6 +1946,18 @@ class CaptureHooks:
     ) -> None:
         """Delegate to the recording and presentation implementation."""
         return safe_log(cast(_app.CeluneUI, self), msg, severity, loglevel=loglevel)
+
+    def safe_log_rich(
+        self,
+        msg: _app.Text,
+        severity: str = "info",
+        *,
+        loglevel: _app.LogLevel = "info",
+    ) -> None:
+        """Delegate explicit styled text to the safe logging implementation."""
+        return safe_log_rich(
+            cast(_app.CeluneUI, self), msg, severity, loglevel=loglevel
+        )
 
     def safe_log_dev(self, msg: str, severity: str = "info") -> None:
         """Delegate to the recording and presentation implementation."""

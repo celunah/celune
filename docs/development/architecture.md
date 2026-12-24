@@ -217,7 +217,7 @@ per-process totals or a full Celune workload profile. The native output rendered
 "Cel" as "Sal" while HF rendered it as "cell", so speed and timing parity do
 not imply identical recognition text.
 
-For a CUDA-enabled Windows build, add `--extra whisper-cpp` to the existing
+For a CUDA-enabled Windows build, add `--extra duplex-voice` to the existing
 `uv sync` command for the selected CUDA extra, then rebuild pywhispercpp from
 source. The verified RTX 5070 command was:
 
@@ -339,7 +339,12 @@ the system reserve.
 `celune/vram.py` resolves the active GPU, backend and artifact revisions,
 quantization, model tiers, context limits, and enabled GPU components into an
 exact profile key. `VramProfile` stores load, warmup, and inference peaks plus
-dtype, quantization, revision, and component metadata.
+dtype, quantization, revision, and component metadata. Its runtime report keeps
+device totals, per-process driver readings, and backend allocator reports as
+separate measurements. `celune/gpu.py` loads NVML at report time and guards the
+Windows PDH `GPU Process Memory` fallback behind a Windows platform check. The
+TUI renders these readings through the existing RichLog path without parsing
+ordinary backend log strings as markup.
 
 At startup, Celune looks for that exact key in `VRAM_PROFILES`. A known profile
 is rejected if its peak exceeds the preset budget or the current free memory

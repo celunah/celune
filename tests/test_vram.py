@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for VRAM preset and backend compatibility rules."""
 
+import os
+from types import SimpleNamespace
 from typing import Union
 from unittest import mock
 
 import torch
 from torch import nn
 
-from celune.typing.common import Config
+from celune.typing.common import JSON, Config
 from celune.constants import VRAM_BUDGETS
 from celune.celune import tts_quantization_enabled
 from celune.vram import (
@@ -23,6 +25,7 @@ from celune.vram import (
     is_cuda_out_of_memory,
     component_memory_usage,
     cuda_total_capacity_bytes,
+    runtime_vram_report,
     windows_shared_memory_capacity_bytes,
     windows_shared_memory_headroom_bytes,
 )
@@ -133,6 +136,253 @@ class TestVram:
         assert report["loaded"] is True
         assert report["available"] is False
         assert report["device"] == "CUDA (native allocator)"
+
+    def test_runtime_report_covers_all_vpipe_slots_and_child_processes(self) -> None:
+        """Keep device process accounting separate from allocator totals."""
+        gibibyte = 1024**3
+        backend_specs = (
+            ("tts", "qwen3", 210, 128 * 1024**2, gibibyte),
+            ("vc", "seedvc", 211, 256 * 1024**2, gibibyte // 2),
+            ("singing", "soulxsinger", 212, 512 * 1024**2, gibibyte // 2),
+        )
+        slots: dict[str, object] = {}
+        for slot_name, (
+            kind,
+            backend_name,
+            process_id,
+            allocated,
+            process_bytes,
+        ) in zip(
+            ("left", "middle", "right"),
+            backend_specs,
+            strict=True,
+        ):
+            backend = SimpleNamespace(name=backend_name)
+
+            def worker_report(
+                backend_name: str = backend_name,
+                process_id: int = process_id,
+                allocated: int = allocated,
+                process_bytes: int = process_bytes,
+            ) -> JSON:
+                return {
+                    "component": {
+                        "name": backend_name,
+                        "loaded": True,
+                        "available": True,
+                        "device": "cuda:0",
+                        "allocated_bytes": allocated,
+                        "reserved_bytes": allocated,
+                        "peak_allocated_bytes": allocated,
+                        "tensor_count": 1,
+                    },
+                    "process_scope": "worker",
+                    "process_id": process_id,
+                    "process_available": True,
+                    "process_allocated_bytes": process_bytes,
+                    "process_reserved_bytes": process_bytes * 2,
+                    "process_peak_allocated_bytes": process_bytes * 3,
+                }
+
+            backend.vram_report = worker_report
+            slots[slot_name] = SimpleNamespace(kind=kind, backend=backend)
+
+        llama_pid = 213
+        whisper = type("WhisperModel", (), {})()
+        whisper.component_vram_report = lambda _name: {
+            "name": "speech/whisper",
+            "loaded": True,
+            "available": False,
+            "device": "CUDA (native allocator)",
+            "allocated_bytes": 0,
+            "reserved_bytes": 0,
+            "peak_allocated_bytes": 0,
+            "tensor_count": 0,
+        }
+        runtime = SimpleNamespace(
+            backend_pipe=SimpleNamespace(**slots),
+            vision=SimpleNamespace(
+                runtime=SimpleNamespace(
+                    backend=SimpleNamespace(model=None),
+                    _gguf_runtime=SimpleNamespace(
+                        _process=SimpleNamespace(pid=llama_pid, poll=lambda: None)
+                    ),
+                )
+            ),
+            llm=None,
+            agent_needle_selector=None,
+        )
+        main_pid = os.getpid()
+        driver_processes = [
+            {"pid": main_pid, "used_bytes": gibibyte, "source": "NVML"},
+            {"pid": 210, "used_bytes": gibibyte, "source": "NVML"},
+            {"pid": 211, "used_bytes": gibibyte // 2, "source": "NVML"},
+            {"pid": 212, "used_bytes": gibibyte // 2, "source": "NVML"},
+            {"pid": llama_pid, "used_bytes": gibibyte // 2, "source": "NVML"},
+            {"pid": 214, "used_bytes": gibibyte // 2, "source": "NVML"},
+            {"pid": 700, "used_bytes": gibibyte, "source": "NVML"},
+        ]
+        device_report = {
+            "available": True,
+            "provider": "NVML",
+            "device_count": 1,
+            "name": "Mock GPU",
+            "total_bytes": 16 * gibibyte,
+            "used_bytes": 5 * gibibyte,
+            "free_bytes": 11 * gibibyte,
+            "process_accounting_available": True,
+            "process_accounting_complete": True,
+            "process_accounting_device_scoped": True,
+            "process_accounting_source": "NVML",
+            "processes": driver_processes,
+        }
+
+        def label_descendant_processes(labels: dict[int, str]) -> None:
+            labels[214] = "Celune worker (whisper worker)"
+
+        with (
+            mock.patch("celune.vram.sys.platform", "linux"),
+            mock.patch(
+                "celune.vram.cuda_process_memory",
+                return_value={
+                    "available": True,
+                    "allocated_bytes": 64 * 1024**2,
+                    "reserved_bytes": 128 * 1024**2,
+                    "peak_allocated_bytes": 256 * 1024**2,
+                    "device_count": 1,
+                },
+            ),
+            mock.patch("celune.vram.nvml_device_memory", return_value=device_report),
+            mock.patch(
+                "celune.vram._add_descendant_process_labels",
+                side_effect=label_descendant_processes,
+            ),
+        ):
+            report = runtime_vram_report(runtime, {"speech/whisper": whisper})
+
+        assert report["device_used_bytes"] == 5 * gibibyte
+        assert report["engine_used_bytes"] == 4 * gibibyte
+        assert report["other_or_unattributed_bytes"] == gibibyte
+        assert report["allocatable_bytes"] == 9 * gibibyte
+        assert report["allocated_bytes"] == 64 * 1024**2 + 2 * 1024**3
+        components = report["components"]
+        assert isinstance(components, list)
+        assert [item["name"] for item in components if isinstance(item, dict)] == [
+            "tts/left:qwen3",
+            "vc/middle:seedvc",
+            "singing/right:soulxsinger",
+            "speech/whisper",
+        ]
+        last_component = components[-1]
+        assert isinstance(last_component, dict)
+        assert last_component["available"] is False
+        processes = report["processes"]
+        assert isinstance(processes, list)
+        process_names = {
+            item["pid"]: item["name"] for item in processes if isinstance(item, dict)
+        }
+        assert process_names[main_pid] == "Celune main process"
+        assert process_names[210] == "left tts (qwen3)"
+        assert process_names[211] == "middle vc (seedvc)"
+        assert process_names[212] == "right singing (soulxsinger)"
+        assert process_names[llama_pid] == "Persona llama.cpp"
+        assert process_names[214] == "Celune worker (whisper worker)"
+
+    def test_runtime_report_uses_windows_counter_fallback_without_changing_policy(
+        self,
+    ) -> None:
+        """Use WDDM process counters while keeping the existing reserve policy."""
+        gibibyte = 1024**3
+        device_report = {
+            "available": True,
+            "provider": "NVML",
+            "device_count": 1,
+            "name": "Mock WDDM GPU",
+            "total_bytes": 12 * gibibyte,
+            "used_bytes": 4 * gibibyte,
+            "free_bytes": 8 * gibibyte,
+            "process_accounting_available": False,
+            "process_accounting_complete": False,
+            "process_accounting_source": None,
+            "processes": [],
+        }
+        process_id = os.getpid()
+        windows_report = {
+            "available": True,
+            "source": "Windows GPU Process Memory counters",
+            "complete": False,
+            "device_scope": "all Windows GPU adapters",
+            "processes": [
+                {
+                    "pid": process_id,
+                    "used_bytes": 3 * gibibyte,
+                    "source": "Windows GPU Process Memory counters",
+                }
+            ],
+        }
+        with (
+            mock.patch("celune.vram.sys.platform", "win32"),
+            mock.patch(
+                "celune.vram.cuda_process_memory",
+                return_value={
+                    "available": False,
+                    "allocated_bytes": 0,
+                    "reserved_bytes": 0,
+                    "peak_allocated_bytes": 0,
+                    "device_count": 0,
+                },
+            ),
+            mock.patch("celune.vram.nvml_device_memory", return_value=device_report),
+            mock.patch(
+                "celune.vram.windows_gpu_process_memory", return_value=windows_report
+            ),
+            mock.patch(
+                "celune.vram.windows_shared_memory_headroom_bytes",
+                return_value=2 * gibibyte,
+            ),
+            mock.patch("celune.vram._add_descendant_process_labels"),
+        ):
+            report = runtime_vram_report(SimpleNamespace())
+
+        assert report["device_source"] == "NVML"
+        assert report["process_accounting_source"] == (
+            "Windows GPU Process Memory counters (all Windows GPU adapters)"
+        )
+        assert report["engine_used_bytes"] is None
+        assert report["engine_process_used_bytes"] == 3 * gibibyte
+        assert report["other_or_unattributed_bytes"] is None
+        assert report["protected_reserve_bytes"] == 0
+        assert report["shared_headroom_bytes"] == 2 * gibibyte
+        assert report["allocatable_bytes"] == 10 * gibibyte
+
+    def test_runtime_report_keeps_unavailable_telemetry_unknown(self) -> None:
+        """Do not turn unavailable device and allocator queries into zero bytes."""
+        with (
+            mock.patch("celune.vram.sys.platform", "linux"),
+            mock.patch(
+                "celune.vram.cuda_process_memory",
+                return_value={
+                    "available": False,
+                    "allocated_bytes": 0,
+                    "reserved_bytes": 0,
+                    "peak_allocated_bytes": 0,
+                    "device_count": 0,
+                },
+            ),
+            mock.patch("celune.vram.nvml_device_memory", return_value=None),
+            mock.patch("celune.vram._torch_device_memory", return_value=None),
+            mock.patch("celune.vram._add_descendant_process_labels"),
+        ):
+            report = runtime_vram_report(SimpleNamespace())
+
+        assert report["available"] is False
+        assert report["device_total_bytes"] is None
+        assert report["device_used_bytes"] is None
+        assert report["device_free_bytes"] is None
+        assert report["allocator_available"] is False
+        assert report["allocated_bytes"] is None
+        assert report["reserved_bytes"] is None
+        assert report["peak_allocated_bytes"] is None
 
     def test_format_vram_bytes_uses_binary_units(self) -> None:
         """Verify the diagnostic formatter keeps byte units readable."""

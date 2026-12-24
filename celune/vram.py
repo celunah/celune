@@ -15,6 +15,7 @@ import psutil
 from torch import nn
 
 from .i18n import string
+from .gpu import nvml_device_memory, windows_gpu_process_memory
 from .modes import resolve_operation_mode
 from .registry.other import NORMALIZER_MODEL_ID
 from .registry.asr import DEFAULT_PERSONA_SPEECH_MODEL_ID
@@ -957,7 +958,7 @@ def runtime_vram_report(
     runtime: object,
     extra_components: Optional[Mapping[str, object]] = None,
 ) -> JSON:
-    """Return process and per-component memory usage for an active runtime.
+    """Return driver-measured device usage and backend allocator reports.
 
     Args:
         runtime: Celune runtime object whose active components should be measured.
@@ -965,33 +966,65 @@ def runtime_vram_report(
             runtime objects to include in the report.
 
     Returns:
-        JSON: Aggregate allocator memory and component-level memory usage.
+        JSON: Device totals, process attribution, allocator totals, and components.
     """
     process = cuda_process_memory()
-    allocated = cast(int, process["allocated_bytes"])
-    reserved = cast(int, process["reserved_bytes"])
-    peak_allocated = cast(int, process["peak_allocated_bytes"])
-    cuda_available = cast(bool, process["available"])
+    allocator_available = cast(bool, process["available"])
+    allocator_complete = True
+    allocated = cast(int, process["allocated_bytes"]) if allocator_available else 0
+    reserved = cast(int, process["reserved_bytes"]) if allocator_available else 0
+    peak_allocated = (
+        cast(int, process["peak_allocated_bytes"]) if allocator_available else 0
+    )
+    cuda_available = allocator_available
     components: list[JSONSerializable] = []
-    seen_backends: set[int] = set()
+    process_labels: dict[int, str] = {os.getpid(): "Celune main process"}
+    backend_reports: dict[int, JSON] = {}
+    counted_worker_processes: set[int] = set()
 
-    for category, backend in (
-        ("tts", getattr(runtime, "backend", None)),
-        ("vc", getattr(runtime, "vc_backend", None)),
-    ):
-        if backend is None or id(backend) in seen_backends:
+    for slot_name, category, backend in _runtime_backend_slots(runtime):
+        if backend is None:
             continue
-        seen_backends.add(id(backend))
+        backend_id = id(backend)
         backend_name = str(getattr(backend, "name", category))
-        report = _backend_report(backend, f"{category}/{backend_name}")
+        component_name = f"{category}/{slot_name}:{backend_name}"
+        report = backend_reports.get(backend_id)
+        if report is None:
+            report = _backend_report(backend, component_name)
+            backend_reports[backend_id] = report
         component = report.get("component")
         if isinstance(component, dict):
-            components.append(cast(JSONSerializable, component))
-        if report.get("process_scope") == "worker":
-            cuda_available = cuda_available or report.get("process_available") is True
-            allocated += vram_report_int(report, "process_allocated_bytes")
-            reserved += vram_report_int(report, "process_reserved_bytes")
-            peak_allocated += vram_report_int(report, "process_peak_allocated_bytes")
+            component_copy = dict(component)
+            component_copy["name"] = component_name
+            components.append(cast(JSONSerializable, component_copy))
+
+        process_id = report.get("process_id")
+        if isinstance(process_id, int) and not isinstance(process_id, bool):
+            process_labels[process_id] = f"{slot_name} {category} ({backend_name})"
+        if (
+            report.get("process_scope") == "worker"
+            and isinstance(process_id, int)
+            and not isinstance(process_id, bool)
+            and process_id not in counted_worker_processes
+        ):
+            counted_worker_processes.add(process_id)
+            worker_allocator_available = report.get("process_available") is True
+            cuda_available = cuda_available or worker_allocator_available
+            if worker_allocator_available:
+                allocator_available = True
+                allocated += vram_report_int(report, "process_allocated_bytes")
+                reserved += vram_report_int(report, "process_reserved_bytes")
+                peak_allocated += vram_report_int(
+                    report, "process_peak_allocated_bytes"
+                )
+            elif _needs_allocator_measurement(component):
+                allocator_complete = False
+        elif (
+            report.get("process_scope") == "worker"
+            and (not isinstance(process_id, int) or isinstance(process_id, bool))
+            and _needs_allocator_measurement(component)
+        ):
+            allocator_complete = False
 
     vision = getattr(runtime, "vision", None)
     persona_runtime = getattr(vision, "runtime", None)
@@ -999,6 +1032,17 @@ def runtime_vram_report(
     persona_model = getattr(persona_backend, "model", None)
     if persona_model is not None:
         components.append(component_memory_usage("persona", persona_model, process))
+
+    llama_runtime = getattr(persona_runtime, "_gguf_runtime", None)
+    llama_process = getattr(llama_runtime, "_process", None)
+    llama_pid = getattr(llama_process, "pid", None)
+    if (
+        llama_process is not None
+        and isinstance(llama_pid, int)
+        and not isinstance(llama_pid, bool)
+        and llama_process.poll() is None
+    ):
+        process_labels[llama_pid] = "Persona llama.cpp"
 
     normalizer = getattr(runtime, "llm", None)
     if normalizer is not None:
@@ -1021,15 +1065,241 @@ def runtime_vram_report(
             if value is not None:
                 components.append(component_memory_usage(name, value, process))
 
+    _add_descendant_process_labels(process_labels)
+    device = nvml_device_memory(0)
+    if device is None:
+        device = _torch_device_memory()
+    if device is None:
+        device_available = False
+        device_total: Optional[int] = None
+        device_used: Optional[int] = None
+        device_free: Optional[int] = None
+        device_name = "unavailable"
+        device_source = "unavailable"
+        process_accounting_available = False
+        process_accounting_complete = False
+        process_accounting_source: Optional[str] = None
+        process_accounting_device_scoped = False
+        process_rows: list[JSONSerializable] = []
+        device_count = cast(int, process["device_count"])
+    else:
+        device_available = True
+        device_total = _report_optional_int(device, "total_bytes")
+        device_used = _report_optional_int(device, "used_bytes")
+        device_free = _report_optional_int(device, "free_bytes")
+        device_name = str(device.get("name", "CUDA device 0"))
+        device_source = str(device.get("provider", "CUDA driver via PyTorch"))
+        process_accounting_available = (
+            device.get("process_accounting_available") is True
+        )
+        process_accounting_complete = device.get("process_accounting_complete") is True
+        process_accounting_device_scoped = (
+            device.get("process_accounting_device_scoped") is True
+        )
+        source_value = device.get("process_accounting_source")
+        process_accounting_source = (
+            source_value if isinstance(source_value, str) else None
+        )
+        process_rows = _process_rows(device)
+        device_count = _report_optional_int(device, "device_count") or 1
+
+    if sys.platform == "win32" and not process_accounting_complete:
+        windows_processes = windows_gpu_process_memory()
+        if windows_processes.get("available") is True:
+            process_accounting_available = True
+            process_accounting_complete = windows_processes.get("complete") is True
+            source_value = windows_processes.get("source")
+            device_scope = windows_processes.get("device_scope")
+            if isinstance(source_value, str):
+                process_accounting_source = (
+                    f"{source_value} ({device_scope})"
+                    if isinstance(device_scope, str)
+                    else source_value
+                )
+            else:
+                process_accounting_source = None
+            process_accounting_device_scoped = False
+            process_rows = _process_rows(windows_processes)
+
+    measured_processes: list[JSONSerializable] = []
+    engine_used: Optional[int] = None
+    engine_process_used: Optional[int] = None
+    other_used: Optional[int] = None
+    if process_accounting_available:
+        engine_process_used = 0
+        if process_accounting_device_scoped and process_accounting_complete:
+            engine_used = 0
+        for raw_process in process_rows:
+            if not isinstance(raw_process, dict):
+                continue
+            pid = _report_optional_int(raw_process, "pid")
+            used_bytes = _report_optional_int(raw_process, "used_bytes")
+            if pid is None or used_bytes is None:
+                continue
+            is_engine = pid in process_labels
+            if is_engine:
+                engine_process_used += used_bytes
+                if engine_used is not None:
+                    engine_used += used_bytes
+            name = process_labels.get(pid)
+            if name is None:
+                name = _process_name(pid)
+            measured_processes.append(
+                {
+                    "pid": pid,
+                    "name": name,
+                    "scope": "engine" if is_engine else "other",
+                    "used_bytes": used_bytes,
+                    "source": str(raw_process.get("source", "GPU driver")),
+                }
+            )
+        if device_used is not None and engine_used is not None:
+            other_used = max(0, device_used - engine_used)
+
+    reserve_bytes = 0 if sys.platform == "win32" else VRAM_SYSTEM_RESERVE_GIB * 1024**3
+    shared_headroom = (
+        windows_shared_memory_headroom_bytes()
+        if device_available and sys.platform == "win32"
+        else 0
+    )
+    if device_free is None:
+        allocatable_bytes: Optional[int] = None
+    elif sys.platform == "win32":
+        allocatable_bytes = device_free + shared_headroom
+    else:
+        allocatable_bytes = max(0, device_free - reserve_bytes)
+
     return {
-        "available": True,
+        "available": device_available,
         "cuda_available": cuda_available,
-        "allocated_bytes": allocated,
-        "reserved_bytes": reserved,
-        "peak_allocated_bytes": peak_allocated,
-        "device_count": cast(int, process["device_count"]),
+        "allocator_available": allocator_available,
+        "allocator_complete": allocator_complete,
+        "device_name": device_name,
+        "device_source": device_source,
+        "device_total_bytes": device_total,
+        "device_used_bytes": device_used,
+        "device_free_bytes": device_free,
+        "device_count": device_count,
+        "engine_used_bytes": engine_used,
+        "engine_process_used_bytes": engine_process_used,
+        "other_or_unattributed_bytes": other_used,
+        "process_accounting_available": process_accounting_available,
+        "process_accounting_complete": process_accounting_complete,
+        "process_accounting_source": process_accounting_source,
+        "process_accounting_device_scoped": process_accounting_device_scoped,
+        "processes": measured_processes,
+        "protected_reserve_bytes": reserve_bytes,
+        "shared_headroom_bytes": shared_headroom,
+        "allocatable_bytes": allocatable_bytes,
+        "allocator_source": "PyTorch/backend reports, separate from device usage",
+        "allocated_bytes": allocated if allocator_available else None,
+        "reserved_bytes": reserved if allocator_available else None,
+        "peak_allocated_bytes": peak_allocated if allocator_available else None,
         "components": components,
     }
+
+
+def _runtime_backend_slots(runtime: object) -> list[tuple[str, str, object]]:
+    """Return assigned V-pipe slots, with legacy runtime fields as fallback."""
+    pipe = getattr(runtime, "backend_pipe", None)
+    if pipe is not None:
+        slots: list[tuple[str, str, object]] = []
+        for slot_name in ("left", "middle", "right"):
+            slot = getattr(pipe, slot_name, None)
+            backend = getattr(slot, "backend", None)
+            if backend is None:
+                continue
+            kind = getattr(slot, "kind", "backend")
+            category = kind if isinstance(kind, str) else "backend"
+            slots.append((slot_name, category, backend))
+        return slots
+
+    slots = []
+    for slot_name, category, attribute in (
+        ("left", "tts", "backend"),
+        ("left", "vc", "vc_backend"),
+        ("right", "singing", "right_backend"),
+    ):
+        backend = getattr(runtime, attribute, None)
+        if backend is not None:
+            slots.append((slot_name, category, backend))
+    return slots
+
+
+def _needs_allocator_measurement(component: object) -> bool:
+    """Return whether a loaded component could own an unreported CUDA allocator."""
+    if not isinstance(component, dict):
+        return True
+    device = component.get("device")
+    return not (
+        isinstance(device, str)
+        and device.casefold().startswith(("cpu", "cuda (native allocator)"))
+    )
+
+
+def _add_descendant_process_labels(process_labels: dict[int, str]) -> None:
+    """Label every live child process as a Celune-owned worker by default."""
+    try:
+        children = psutil.Process(os.getpid()).children(recursive=True)
+    except (psutil.Error, OSError):
+        return
+    for child in children:
+        process_id = child.pid
+        if process_id in process_labels:
+            continue
+        try:
+            process_name = child.name()
+        except (psutil.Error, OSError):
+            process_name = "worker"
+        process_labels[process_id] = f"Celune worker ({process_name})"
+
+
+def _process_name(process_id: int) -> str:
+    """Return a driver-reported process name without failing the VRAM report."""
+    try:
+        return psutil.Process(process_id).name()
+    except (psutil.Error, OSError):
+        return f"Process {process_id}"
+
+
+def _process_rows(report: Mapping[str, JSONSerializable]) -> list[JSONSerializable]:
+    """Return valid per-process memory rows from one provider report."""
+    rows = report.get("processes")
+    return rows if isinstance(rows, list) else []
+
+
+def _report_optional_int(
+    report: Mapping[str, JSONSerializable], key: str
+) -> Optional[int]:
+    """Return a nonnegative integer field without treating missing data as zero."""
+    value = report.get(key)
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return None
+
+
+def _torch_device_memory() -> Optional[JSON]:
+    """Use CUDA's driver query when NVML is not installed or unavailable."""
+    if not torch.cuda.is_available():
+        return None
+    try:
+        free_bytes, total_bytes = torch.cuda.mem_get_info(0)
+        return {
+            "available": True,
+            "provider": "CUDA driver via PyTorch",
+            "device_index": 0,
+            "device_count": torch.cuda.device_count(),
+            "name": torch.cuda.get_device_name(0),
+            "total_bytes": total_bytes,
+            "used_bytes": max(0, total_bytes - free_bytes),
+            "free_bytes": free_bytes,
+            "process_accounting_available": False,
+            "process_accounting_complete": False,
+            "process_accounting_source": None,
+            "processes": [],
+        }
+    except (RuntimeError, AssertionError):
+        return None
 
 
 def format_vram_bytes(value: int) -> str:

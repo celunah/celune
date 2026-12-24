@@ -52,6 +52,15 @@ def test_wake_phrases_reject_empty_or_unsafe_values() -> None:
         wake.wake_phrases("Cel", ("hey @cel",))
 
 
+def test_missing_wake_runtime_names_duplex_voice_extra() -> None:
+    """Name the consolidated optional extra when Sherpa-ONNX is unavailable."""
+    with (
+        mock.patch.object(wake.importlib, "import_module", side_effect=ImportError),
+        pytest.raises(RuntimeError, match="duplex-voice"),
+    ):
+        wake.require_wake_runtime()
+
+
 def test_model_consent_is_required_before_any_download(tmp_path: Path) -> None:
     """Do not invoke the downloader when the user has not acknowledged terms."""
     metadata = get_model_metadata(wake.KWS_WAKE_MODEL_ID)

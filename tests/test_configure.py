@@ -68,8 +68,8 @@ def test_sync_arguments_reject_unknown_cuda_index() -> None:
         raise AssertionError("unknown CUDA index was accepted")
 
 
-def test_torch_runtime_dependencies_are_only_in_cuda_extras() -> None:
-    """Verify default project syncs cannot resolve another Torch build."""
+def test_torch_runtime_dependencies_keep_cuda_packages_in_extras() -> None:
+    """Keep Silero VAD in core while CUDA packages remain index-scoped."""
     pyproject_path = Path(__file__).resolve().parents[1] / "pyproject.toml"
     pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
     lock_path = pyproject_path.with_name("uv.lock")
@@ -93,16 +93,29 @@ def test_torch_runtime_dependencies_are_only_in_cuda_extras() -> None:
     default_packages = {
         requirement_name(requirement) for requirement in project["dependencies"]
     }
-    assert default_packages.isdisjoint(torch_runtime_packages)
+    core_runtime_packages = {"silero-vad", "torch"}
+    cuda_runtime_packages = torch_runtime_packages - core_runtime_packages
+    assert core_runtime_packages <= default_packages
+    assert default_packages.isdisjoint(cuda_runtime_packages)
+    core_torch_requirement = next(
+        requirement
+        for requirement in project["dependencies"]
+        if requirement.startswith("torch>")
+    )
+    assert "<2.16.0" in core_torch_requirement
 
     for cuda_index in cuda_indexes:
-        extra_packages = {
-            requirement_name(requirement)
-            for requirement in project["optional-dependencies"][cuda_index]
-        }
-        assert torch_runtime_packages <= extra_packages
+        extra = project["optional-dependencies"][cuda_index]
+        extra_packages = {requirement_name(requirement) for requirement in extra}
+        assert cuda_runtime_packages <= extra_packages
+        torch_requirement = next(
+            requirement for requirement in extra if requirement.startswith("torch>")
+        )
+        assert "<2.16.0" in torch_requirement
 
-    sources = pyproject["tool"]["uv"]["sources"]
+    uv_config = pyproject["tool"]["uv"]
+    sources = uv_config["sources"]
+    index_urls = {index["name"]: index["url"] for index in uv_config["index"]}
     for package_name in ("torch", "torchaudio", "torchvision"):
         source_indexes = {
             source["extra"]: source["index"] for source in sources[package_name]
@@ -114,8 +127,22 @@ def test_torch_runtime_dependencies_are_only_in_cuda_extras() -> None:
         locked_packages = [
             package for package in lock["package"] if package["name"] == package_name
         ]
-        assert locked_packages
-        assert all("+cu" in package["version"] for package in locked_packages)
+        cuda_source_urls = {
+            index_urls[source_index] for source_index in source_indexes.values()
+        }
+        cuda_locked_packages = [
+            package
+            for package in locked_packages
+            if package.get("source", {}).get("registry") in cuda_source_urls
+        ]
+        assert cuda_locked_packages
+        for cuda_index, source_index in source_indexes.items():
+            source_url = index_urls[source_index]
+            assert any(
+                package["source"]["registry"] == source_url
+                and package["version"].endswith(f"+{cuda_index}")
+                for package in cuda_locked_packages
+            )
 
 
 def test_distro_package_keys_cover_supported_linux_distributions() -> None:

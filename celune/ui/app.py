@@ -910,7 +910,7 @@ def device_scalar_int(value: Optional[AudioDeviceInfoValue], default: int) -> in
 class UILogMessage(Message):
     """Deliver one background log entry to the Textual application thread."""
 
-    def __init__(self, message: str, severity: str) -> None:
+    def __init__(self, message: Union[str, Text], severity: str) -> None:
         super().__init__()
         self.message = message
         self.severity = severity
@@ -999,7 +999,7 @@ class CeluneUIThemeState:
     themes: tuple[str, str]
     active_theme_name: str
     fatal_error_active: bool = False
-    log_history: list[tuple[str, str]] = field(default_factory=list)
+    log_history: list[tuple[Union[str, Text], str]] = field(default_factory=list)
     log_history_lock: threading.Lock = field(default_factory=threading.Lock)
     rendered_log_count: int = 0
     cedts_log_history: list[tuple[str, str]] = field(default_factory=list)

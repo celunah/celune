@@ -99,7 +99,7 @@ with speech. This requires the `espeak-ng` executable and the optional
 with:
 
 ```powershell
-uv sync --dev --extra api --extra captions --extra cu132
+uv sync --dev --extra all --extra cu132
 ```
 
 Celune prefers the ONNX Runtime CUDA provider and falls back to CPU. If caption

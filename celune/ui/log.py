@@ -3,8 +3,9 @@
 
 from typing import ClassVar, Optional, Self
 
-from rich.style import Style
 from rich.cells import cell_len
+from rich.style import Style
+from rich.text import Text
 
 from textual.strip import Strip
 from textual.reactive import var
@@ -24,6 +25,30 @@ class SelectableRichLog(TextualRichLog):
     _selection_start: var[Optional[Position]] = var(None)
     _selection_end: var[Optional[Position]] = var(None)
     _selecting: var[bool] = var(False)
+
+    def write_rich(
+        self,
+        text: Text,
+        *,
+        base_style: Style,
+        scroll_end: bool = True,
+    ) -> None:
+        """Write explicit Rich Text while retaining span and base attributes.
+
+        Args:
+            text: Rich text with caller-created style spans. Content is never
+                interpreted as markup.
+            base_style: Default style for otherwise unstyled text, such as the
+                log entry's severity color.
+            scroll_end: Whether the log should scroll to the new entry.
+        """
+        entry = text.copy()
+        if isinstance(entry.style, Style):
+            base_style = base_style + entry.style
+        elif isinstance(entry.style, str):
+            base_style = base_style + Style.parse(entry.style)
+        entry.style = base_style
+        super().write(entry, scroll_end=scroll_end)
 
     @property
     def selected_text(self) -> str:

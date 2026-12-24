@@ -19,6 +19,8 @@ from collections.abc import Callable, Iterator
 import yaml
 import numpy as np
 import pytest
+from rich.style import Style
+from rich.text import Text
 from textual import events
 from textual.app import App
 from textual.widgets import Label, Static, TextArea, ProgressBar
@@ -2090,6 +2092,68 @@ class TestUIStartup:
             ("stopped", string("osc.action_stopped"))
         )
 
+    def test_rich_log_widget_preserves_base_and_span_styles(self) -> None:
+        """Apply the severity style without discarding Rich attributes."""
+        widget = RichLog()
+        rich_message = Text("base", style=Style(underline=True))
+        rich_message.append(" span", style=Style(color="#123456", bold=True))
+
+        with mock.patch("celune.ui.log.TextualRichLog.write") as write:
+            widget.write_rich(rich_message, base_style=Style.parse("#abcdef"))
+
+        entry = write.call_args.args[0]
+        assert entry.style.color is not None
+        assert entry.style.color.get_truecolor().hex == "#abcdef"
+        assert entry.style.underline is True
+        assert entry.spans[0].style.color is not None
+        assert entry.spans[0].style.color.get_truecolor().hex == "#123456"
+        assert entry.spans[0].style.bold is True
+
+    def test_rich_log_preserves_rgb_spans_and_severity_base_style(self) -> None:
+        """Preserve Rich attributes while ordinary log strings stay literal."""
+        ui = CeluneUI()
+        ui.celune = cast(Celune, SimpleNamespace(log_level="info"))
+        ui._is_ui_test_mode = mock.Mock(return_value=True)
+        ui._persist_log_entry = mock.Mock()
+        logs = mock.Mock()
+        ui.logs = cast(RichLog, logs)
+        rich_message = Text(
+            "literal [bold red] text ",
+            style=Style(underline=True, bgcolor="#abcdef"),
+        )
+        rich_message.append(
+            "RGB span",
+            style=Style(color="#123456", bgcolor="#654321", bold=True, italic=True),
+        )
+
+        ui.safe_log_rich(rich_message, "warning")
+
+        entry = logs.write_rich.call_args.args[0]
+        base_style = logs.write_rich.call_args.kwargs["base_style"]
+        assert base_style.color == Style.parse(ui._severity_color("warning")).color
+        assert entry.plain == "literal [bold red] text RGB span"
+        assert entry.style.underline is True
+        assert entry.style.bgcolor is not None
+        assert entry.style.bgcolor.get_truecolor().hex == "#abcdef"
+        assert len(entry.spans) == 1
+        assert entry.spans[0].style.color is not None
+        assert entry.spans[0].style.color.get_truecolor().hex == "#123456"
+        assert entry.spans[0].style.bgcolor is not None
+        assert entry.spans[0].style.bgcolor.get_truecolor().hex == "#654321"
+        assert entry.spans[0].style.bold is True
+        assert entry.spans[0].style.italic is True
+        history_entry = ui.log_history[0][0]
+        assert isinstance(history_entry, Text)
+        assert history_entry.plain == entry.plain
+        ui._persist_log_entry.assert_called_once_with(entry.plain, "warning")
+
+        logs.reset_mock()
+        ui.safe_log("literal [bold red] external log")
+
+        plain_entry = logs.write.call_args.args[0]
+        assert plain_entry.plain == "literal [bold red] external log"
+        assert plain_entry.spans == []
+
     def test_log_refresh_does_not_duplicate_pending_background_message(self) -> None:
         """Verify a refresh and its queued message render one log entry."""
         ui = CeluneUI()
@@ -2102,7 +2166,7 @@ class TestUIStartup:
         ui._refresh_logs()
         ui.on_uilog_message(UILogMessage("Test result", "info"))
 
-        logs.write.assert_called_once()
+        logs.write_rich.assert_called_once()
         assert (ui._rendered_log_count) == (1)
 
     def test_queued_log_reconciles_stale_render_cursor(self) -> None:
@@ -2119,7 +2183,7 @@ class TestUIStartup:
         ui.on_uilog_message(UILogMessage("Backend ready", "info"))
 
         logs.clear.assert_called_once_with()
-        logs.write.assert_called_once()
+        logs.write_rich.assert_called_once()
         assert (ui._rendered_log_count) == (1)
 
     def test_log_refresh_preserves_rendered_history(self) -> None:
@@ -2136,7 +2200,7 @@ class TestUIStartup:
         ui._refresh_logs()
 
         logs.clear.assert_not_called()
-        logs.write.assert_not_called()
+        logs.write_rich.assert_not_called()
         logs.scroll_end.assert_called_once_with(
             animate=False,
             immediate=True,

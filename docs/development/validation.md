@@ -23,11 +23,11 @@ syncs
 one CUDA extra before running project checks with `uv run --no-sync`:
 
 ```bash
-uv sync --dev --extra api --extra captions --extra cechar4-openzl --extra cu132
+uv sync --dev --extra all --extra cechar4-openzl --extra cu132
 ```
 
 ```powershell
-uv sync --dev --extra api --extra cu132
+uv sync --dev --extra all --extra cu132
 ```
 
 The wrapper ignores Celtest status and summary lines, so descriptions

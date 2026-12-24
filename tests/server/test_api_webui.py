@@ -201,7 +201,7 @@ class TestApiWebUI:
 
     @staticmethod
     def _run_webui_event(api_name: str, inputs: list[object]) -> list[object]:
-        """Run one registered Gradio event through its component processors."""
+        """Return the last yielded output, excluding Gradio's completion marker."""
         blocks = webui_actions.build_webui(api.server_session)
         dependencies = blocks.config["dependencies"]
         dependency = next(
@@ -225,7 +225,8 @@ class TestApiWebUI:
                     iterator=result["iterator"],
                     session_hash="celune-e2e-session",
                 )
-                output = cast(list[object], result["data"])
+                if result["is_generating"]:
+                    output = cast(list[object], result["data"])
             return output
 
         return asyncio.run(process_event())

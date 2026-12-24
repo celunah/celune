@@ -9,7 +9,7 @@ authors = [
 ]
 
 dependencies = [
-    # PyTorch is now a selectable index, you must install one before running Celune.
+    # Core Silero VAD needs a supported TorchScript build. CUDA extras select its GPU index.
     #
     # Hugging Face stack
     # If not installed, Hugging Face falls back to the older Git LFS way of downloading models.
@@ -68,6 +68,10 @@ dependencies = [
     "yt-dlp[default]",
     # For Lua-based Celune extensions.
     "lupa",
+    # Silero VAD uses the TorchScript loader, so keep the default build supported.
+    "torch>=2.11.0,<2.16.0",
+    # For many voice-controlled features.
+    "silero-vad",
 ]
 
 [project.urls]
@@ -163,7 +167,7 @@ dev = [
     # Coverage stats
     "coverage",
     # Python compiler
-    # Makes her able to run without providing an additional Python.
+    # Makes her able to run without invoking her from within Python.
     "nuitka",
     # If not installed, type checkers may complain.
     "types-pyyaml",
@@ -175,6 +179,15 @@ dev = [
 ]
 
 [project.optional-dependencies]
+# Install this for a sane default configuration.
+# You must still select a CUDA index, e.g. `--extra cu132`.
+#
+# Example:
+# `uv sync --extra all --extra cu132`
+all = [
+    "celune[api,captions,duplex-voice]",
+]
+
 # Install to run Celune's web integrations, such as the API, web interface and MCP servers.
 api = [
     # API packages
@@ -188,28 +201,20 @@ api = [
     "mcp",
 ]
 
-# Use ONNX Runtime's CUDA execution provider for speech caption alignment.
+# Install to run ONNX Runtime's CUDA execution provider for speech caption alignment.
 captions = [
-    "onnxruntime-gpu>=1.30.0",
+    "onnxruntime-gpu",
 ]
 
-# Install for engine-owned WebRTC echo cancellation and noise suppression.
+# Install to support the C-Aware full-duplex voice runtime.
 duplex-voice = [
-    "pywebrtc-audio>=0.2.0,<0.3.0",
+    "pywebrtc-audio",
+    "pywhispercpp",
+    "pypinyin",
+    "sherpa-onnx",
 ]
 
-# Install the optional whisper.cpp native transcription backend.
-whisper-cpp = [
-    "pywhispercpp>=1.5.1,<2.0.0",
-]
-
-# Install for local streaming wake-word detection.
-wake-word = [
-    "pypinyin>=0.50.0,<1.0.0",
-    "sherpa-onnx>=2.0.4,<3.0.0",
-]
-
-# Install to use OpenZL-compressed CECHAR v4 packages in Celune.
+# Install to use OpenZL-compressed CECHAR v4 or newer character packs in Celune.
 cechar4-openzl = [
     "openzl",
 ]
@@ -219,48 +224,40 @@ cechar4-openzl = [
 cu128 = [
     "accelerate",
     "bitsandbytes",
-    "torch>=2.11.0",
+    "torch>=2.11.0,<2.16.0",
     "torchao>=0.18.0",
     "torchaudio>=2.11.0",
     "torchvision>=0.26.0",
-    # Needed for live voice capture to tell when you're speaking.
-    "silero-vad",
 ]
 
 # CUDA 13.0
 cu130 = [
     "accelerate",
     "bitsandbytes",
-    "torch>=2.11.0",
+    "torch>=2.11.0,<2.16.0",
     "torchao>=0.18.0",
     "torchaudio>=2.11.0",
     "torchvision>=0.26.0",
-    # Needed for live voice capture to tell when you're speaking.
-    "silero-vad",
 ]
 
 # CUDA 13.2 - stable, recommended
 cu132 = [
     "accelerate",
     "bitsandbytes",
-    "torch>=2.11.0",
+    "torch>=2.11.0,<2.16.0",
     "torchao>=0.18.0",
     "torchaudio>=2.11.0",
     "torchvision>=0.26.0",
-    # Needed for live voice capture to tell when you're speaking.
-    "silero-vad",
 ]
 
 # CUDA 13.4 - latest, experimental
 cu134 = [
     "accelerate",
     "bitsandbytes",
-    "torch>=2.15.0",
+    "torch>=2.15.0,<2.16.0",
     "torchao>=0.18.0",
     "torchaudio>=2.11.1",
     "torchvision>=0.29.2",
-    # Needed for live voice capture to tell when you're speaking.
-    "silero-vad",
 ]
 
 # These dependency groups are currently handled internally by Celune backends and the Celune core no longer

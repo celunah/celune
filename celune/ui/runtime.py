@@ -20,6 +20,7 @@ from typing import Union, Optional, cast
 from collections.abc import Callable, Generator
 
 from rich.cells import cell_len
+from rich.style import Style
 
 from . import app as _app
 from .toast import CeluneToast
@@ -901,8 +902,12 @@ def _refresh_logs(self: _app.CeluneUI, *, recolor: bool = False) -> None:
             self._rendered_log_count = 0
 
         for message, severity in history[self._rendered_log_count :]:
-            self.logs.write(
-                _app.Text(message, style=self._severity_color(severity)),
+            entry = (
+                message.copy() if isinstance(message, _app.Text) else _app.Text(message)
+            )
+            self.logs.write_rich(
+                entry,
+                base_style=Style.parse(self._severity_color(severity)),
             )
             self._rendered_log_count += 1
         return
@@ -913,8 +918,10 @@ def _refresh_logs(self: _app.CeluneUI, *, recolor: bool = False) -> None:
     self.logs.clear()
 
     for message, severity in history:
-        self.logs.write(
-            _app.Text(message, style=self._severity_color(severity)),
+        entry = message.copy() if isinstance(message, _app.Text) else _app.Text(message)
+        self.logs.write_rich(
+            entry,
+            base_style=Style.parse(self._severity_color(severity)),
             scroll_end=False,
         )
 

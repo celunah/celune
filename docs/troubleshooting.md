@@ -47,7 +47,7 @@ transcript that backend requires.
 
 Confirm `mode` is `converse` or `agent` and a text-capable Persona model is
 active. Check `persona.voice_input_mode`: `push_to_talk` uses one-shot input,
-while `wake_session` requires the `wake-word` extra and acknowledgement of the
+while `wake_session` requires the `duplex-voice` extra and acknowledgement of the
 pinned KWS model. `^R` first wakes Celune when sleeping. Press it again after
 the engine is ready to capture speech. Whisper has a five-second no-input
 timeout and a configured speech-end delay, so silence does not create an

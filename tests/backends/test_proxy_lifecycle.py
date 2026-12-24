@@ -77,6 +77,26 @@ class TestBackendProxyLifecycle:
         )
         proxy._log_callback.assert_called_once()
 
+    def test_remote_vram_report_includes_live_worker_process_id(self) -> None:
+        """Expose the worker PID for driver-level process memory attribution."""
+        proxy = object.__new__(remote.RemoteBackendProxy)
+        proxy._process = cast(
+            subprocess.Popen[bytes],
+            SimpleNamespace(pid=4321, poll=lambda: None),
+        )
+        proxy.request = mock.Mock(
+            return_value={
+                "component": {"name": "qwen3", "loaded": True},
+                "process_allocated_bytes": 256,
+            }
+        )
+
+        report = proxy.vram_report()
+
+        assert report["process_scope"] == "worker"
+        assert report["process_id"] == 4321
+        assert report["process_allocated_bytes"] == 256
+
     def test_remote_proxy_aborts_timed_out_model_operation(self) -> None:
         """Verify timed-out model operations terminate their isolated worker."""
         proxy = object.__new__(remote.RemoteBackendProxy)

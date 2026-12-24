@@ -8,14 +8,19 @@ import asyncio
 import threading
 from typing import TYPE_CHECKING, Optional, cast
 from pathlib import Path
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from urllib.parse import urlparse
-from collections.abc import Callable, Awaitable
 
 import soundfile as sf
+from rich.cells import cell_len
+from rich.style import Style
+from rich.text import Text
 
 from ..i18n import string, tagged_string
-from ..vram import vram_report_int, format_vram_bytes, runtime_vram_report
+from ..theme.colors import DEFAULT_ACCENT, FADED_ACCENT
+from ..vram import format_vram_bytes, runtime_vram_report
+from ..typing.common import JSONSerializable
 from ..utils import (
     replace_ipa,
     format_number,
@@ -152,7 +157,9 @@ def _vram_component_label(name: str) -> str:
     if category == "tts" and separator:
         return string("commands.vram_text_to_speech", backend=backend)
     if category == "vc" and separator:
-        return string("commands.vram_speech_input", backend=backend)
+        return string("commands.vram_voice_conversion", backend=backend)
+    if category == "singing" and separator:
+        return string("commands.vram_singing", backend=backend)
     if category == "speech" and separator:
         return string("commands.vram_speech_input", backend=backend)
     if name == "persona":
@@ -164,21 +171,317 @@ def _vram_component_label(name: str) -> str:
     return name
 
 
-def _vram_memory_values(
-    allocated: int,
-    reserved: int,
-    peak: int,
-) -> tuple[str, str, str]:
-    """Format one component's memory values for the VRAM report."""
-    allocated_value = format_vram_bytes(allocated)
-    if allocated == reserved == peak:
-        not_applicable = string("commands.vram_not_applicable")
-        return allocated_value, not_applicable, not_applicable
-    return (
-        allocated_value,
-        format_vram_bytes(reserved),
-        format_vram_bytes(peak),
+def _vram_report_text(
+    report: Mapping[str, JSONSerializable],
+    width: int,
+) -> Text:
+    """Render one compact report using Rich spans, never inline markup."""
+    text = Text()
+    text.append(string("commands.vram_header"), style=Style(bold=True))
+    text.append("\n")
+
+    total_value = _vram_optional_int(report.get("device_total_bytes"))
+    used_value = _vram_optional_int(report.get("device_used_bytes"))
+    free_value = _vram_optional_int(report.get("device_free_bytes"))
+    source = _vram_fit_label(
+        str(report.get("device_source", "unavailable")),
+        max(8, width // 3),
     )
+    device_template = string("commands.vram_device", index=0, name="", source=source)
+    device_name = _vram_fit_label(
+        str(report.get("device_name", "unavailable")),
+        max(1, width - cell_len(device_template)),
+    )
+    text.append(
+        string(
+            "commands.vram_device",
+            index=0,
+            name=device_name,
+            source=source,
+        ),
+        style=Style(bold=True),
+    )
+    text.append("\n")
+
+    if (
+        report.get("available") is not True
+        or total_value is None
+        or used_value is None
+        or free_value is None
+    ):
+        text.append(string("commands.vram_unavailable"), style=Style(dim=True))
+    else:
+        total = total_value
+        used = used_value
+        free = free_value
+        bar_width = max(8, min(36, width - 2))
+        engine_value = _vram_optional_int(report.get("engine_used_bytes"))
+        engine = min(used, engine_value or 0)
+        used_cells = min(bar_width, round(used / total * bar_width)) if total else 0
+        engine_cells = (
+            min(used_cells, round(engine / total * bar_width)) if total else 0
+        )
+        other_cells = max(0, used_cells - engine_cells)
+        free_cells = max(0, bar_width - used_cells)
+        text.append("[")
+        text.append(
+            "█" * engine_cells,
+            style=Style(color="#ffffff", bgcolor=DEFAULT_ACCENT, bold=True),
+        )
+        text.append(
+            "▓" * other_cells,
+            style=Style(color="#ffffff", bgcolor=FADED_ACCENT, bold=True),
+        )
+        text.append(
+            "░" * free_cells,
+            style=Style(color=FADED_ACCENT, bgcolor="#282333"),
+        )
+        text.append("]\n")
+        text.append(
+            string(
+                "commands.vram_occupied",
+                used=format_vram_bytes(used),
+                total=format_vram_bytes(total),
+            )
+        )
+        text.append("\n")
+        text.append(string("commands.vram_free", free=format_vram_bytes(free)))
+        text.append("\n")
+
+        if engine_value is None:
+            engine_process_value = _vram_optional_int(
+                report.get("engine_process_used_bytes")
+            )
+            if engine_process_value is None:
+                text.append(
+                    string("commands.vram_engine_unmeasured"), style=Style(dim=True)
+                )
+            else:
+                process_source = report.get("process_accounting_source")
+                text.append(
+                    string(
+                        (
+                            "commands.vram_engine_processes"
+                            if report.get("process_accounting_complete") is True
+                            else "commands.vram_engine_processes_partial"
+                        ),
+                        used=format_vram_bytes(engine_process_value),
+                        source=(
+                            process_source
+                            if isinstance(process_source, str)
+                            else string("commands.vram_device_unknown")
+                        ),
+                    ),
+                    style=Style(dim=True),
+                )
+        else:
+            text.append(
+                string(
+                    "commands.vram_engine",
+                    engine=format_vram_bytes(engine_value),
+                    other=format_vram_bytes(
+                        _vram_int(report.get("other_or_unattributed_bytes"))
+                    ),
+                )
+            )
+        text.append("\n")
+        shared_headroom = _vram_int(report.get("shared_headroom_bytes"))
+        text.append(
+            string(
+                "commands.vram_policy",
+                reserve=format_vram_bytes(
+                    _vram_int(report.get("protected_reserve_bytes"))
+                ),
+                allocatable=(
+                    format_vram_bytes(allocatable_value)
+                    if (
+                        allocatable_value := _vram_optional_int(
+                            report.get("allocatable_bytes")
+                        )
+                    )
+                    is not None
+                    else string("commands.vram_unavailable")
+                ),
+                shared=(
+                    string(
+                        "commands.vram_shared_headroom",
+                        shared=format_vram_bytes(shared_headroom),
+                    )
+                    if shared_headroom
+                    else ""
+                ),
+            )
+        )
+
+    process_rows = report.get("processes")
+    if isinstance(process_rows, list) and process_rows:
+        source_value = report.get("process_accounting_source")
+        process_source = (
+            source_value
+            if isinstance(source_value, str)
+            else string("commands.vram_unavailable")
+        )
+        text.append("\n")
+        heading_key = (
+            "commands.vram_process_heading"
+            if report.get("process_accounting_complete") is True
+            else "commands.vram_process_heading_partial"
+        )
+        text.append(
+            string(heading_key, source=process_source),
+            style=Style(bold=True),
+        )
+        text.append("\n")
+        names = [
+            str(row.get("name", "")) for row in process_rows if isinstance(row, dict)
+        ]
+        label_width = min(
+            max((cell_len(name) for name in names), default=0),
+            max(1, width - 24),
+        )
+        for row in process_rows:
+            if not isinstance(row, dict):
+                continue
+            name = _vram_fit_label(str(row.get("name", "")), label_width)
+            pid = _vram_optional_int(row.get("pid"))
+            amount = _vram_optional_int(row.get("used_bytes"))
+            if pid is None or amount is None:
+                continue
+            text.append(
+                string(
+                    "commands.vram_process",
+                    name=_vram_pad_label(name, label_width),
+                    used=format_vram_bytes(amount),
+                    pid=pid,
+                )
+            )
+            text.append("\n")
+    elif report.get("available") is True:
+        text.append("\n")
+        process_key = (
+            "commands.vram_no_processes"
+            if report.get("process_accounting_available") is True
+            else "commands.vram_process_unavailable"
+        )
+        text.append(string(process_key), style=Style(dim=True))
+
+    components = report.get("components")
+    if isinstance(components, list):
+        visible = [
+            component
+            for component in components
+            if isinstance(component, dict) and component.get("loaded") is True
+        ]
+        if visible:
+            text.append("\n")
+            text.append(
+                string("commands.vram_components_heading"), style=Style(bold=True)
+            )
+            for component in visible:
+                text.append("\n")
+                raw_name = component.get("name")
+                name = _vram_component_label(
+                    raw_name
+                    if isinstance(raw_name, str)
+                    else string("commands.vram_device_unknown")
+                )
+                device = component.get("device")
+                device_name_value = (
+                    device
+                    if isinstance(device, str)
+                    else string("commands.vram_device_unknown")
+                )
+                if component.get("available") is not True:
+                    text.append(
+                        string(
+                            "commands.vram_component_unmeasured",
+                            name=name,
+                            device=device_name_value,
+                        ),
+                        style=Style(dim=True),
+                    )
+                else:
+                    text.append(
+                        string(
+                            "commands.vram_component_measured",
+                            name=name,
+                            allocated=format_vram_bytes(
+                                _vram_int(component.get("allocated_bytes"))
+                            ),
+                            device=device_name_value,
+                        )
+                    )
+
+    if report.get("allocator_available") is True:
+        allocator_values = tuple(
+            _vram_optional_int(report.get(key))
+            for key in ("allocated_bytes", "reserved_bytes", "peak_allocated_bytes")
+        )
+        text.append("\n\n")
+        if any(value is None for value in allocator_values):
+            text.append(
+                string("commands.vram_allocator_unavailable"),
+                style=Style(dim=True),
+            )
+        else:
+            allocated, reserved, peak = allocator_values
+            allocator_key = (
+                "commands.vram_allocator"
+                if report.get("allocator_complete") is True
+                else "commands.vram_allocator_partial"
+            )
+            text.append(
+                string(
+                    allocator_key,
+                    allocated=format_vram_bytes(cast(int, allocated)),
+                    reserved=format_vram_bytes(cast(int, reserved)),
+                    peak=format_vram_bytes(cast(int, peak)),
+                ),
+                style=Style(dim=True),
+            )
+    text.append("\n")
+    text.append(string("commands.vram_legend"), style=Style(dim=True))
+    return text
+
+
+def _vram_int(value: JSONSerializable) -> int:
+    """Return one known nonnegative report value, or zero for layout math."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _vram_optional_int(value: JSONSerializable) -> Optional[int]:
+    """Return one nonnegative integer report field without inventing a value."""
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return None
+
+
+def _vram_fit_label(value: str, width: int) -> str:
+    """Clip process labels to keep aligned rows inside the terminal width."""
+    if cell_len(value) <= width:
+        return value
+    clipped = ""
+    for character in value:
+        if cell_len(clipped + character + "…") > width:
+            break
+        clipped += character
+    return f"{clipped}…"
+
+
+def _vram_pad_label(value: str, width: int) -> str:
+    """Pad a label to a Rich cell width for aligned process rows."""
+    return value + " " * max(0, width - cell_len(value))
+
+
+def _vram_output_width(ui: CeluneUI) -> int:
+    """Return the visible log width with a safe fallback for unmounted UIs."""
+    logs = getattr(ui, "logs", None)
+    size = getattr(logs, "size", None)
+    width = getattr(size, "width", 0)
+    if not isinstance(width, int) or width <= 0:
+        size = getattr(ui, "size", None)
+        width = getattr(size, "width", 80)
+    return max(24, width - 2) if isinstance(width, int) else 78
 
 
 def _attachment_source(path: Path) -> str:
@@ -399,57 +702,7 @@ def _handle_vram(ui: CeluneUI, _args: list[str]) -> None:
         ui.celune,
         {"speech/whisper": speech_model},
     )
-    ui.safe_log(string("commands.vram_header"))
-    components = report.get("components")
-    entries: list[tuple[str, bool, int, int, int, str]] = []
-    if isinstance(components, list):
-        for component in components:
-            if not isinstance(component, dict):
-                continue
-            raw_name = component.get("name")
-            if not isinstance(raw_name, str) or component.get("loaded") is not True:
-                continue
-            name = _vram_component_label(raw_name)
-            component_available = component.get("available") is True
-            device_value = component.get("device")
-            device = (
-                device_value
-                if isinstance(device_value, str)
-                else string("commands.vram_device_unknown")
-            )
-            entries.append(
-                (
-                    name,
-                    component_available,
-                    vram_report_int(component, "allocated_bytes"),
-                    vram_report_int(component, "reserved_bytes"),
-                    vram_report_int(component, "peak_allocated_bytes"),
-                    device,
-                )
-            )
-
-    label_width = max((len(f"{name}:") for name, *_ in entries), default=0)
-    for name, component_available, allocated, reserved, peak, device in entries:
-        padded_name = f"{name}:".ljust(label_width)
-        if not component_available:
-            ui.safe_log(string("commands.vram_component_unavailable", name=padded_name))
-            continue
-        allocated_value, reserved_value, peak_value = _vram_memory_values(
-            allocated,
-            reserved,
-            peak,
-        )
-        ui.safe_log(
-            string(
-                "commands.vram_component",
-                name=padded_name,
-                allocated=allocated_value,
-                reserved=reserved_value,
-                peak=peak_value,
-                device=device,
-            )
-        )
-    ui.safe_log(string("commands.vram_legend"))
+    ui.safe_log_rich(_vram_report_text(report, _vram_output_width(ui)))
 
 
 @_register_command("settings", "commands.help_settings")
