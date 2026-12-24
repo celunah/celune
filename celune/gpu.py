@@ -188,14 +188,6 @@ def windows_gpu_process_memory() -> JSON:
         }
 
     library = _load_pdh_library()
-    if library is None:
-        return {
-            "available": False,
-            "source": None,
-            "complete": False,
-            "processes": [],
-        }
-
     try:
         return _read_windows_gpu_process_memory(library)
     except (OSError, TypeError, ValueError, AttributeError, ctypes.ArgumentError):
@@ -310,8 +302,11 @@ def _query_nvml_processes(
     return False, {}, False
 
 
-def _read_windows_gpu_process_memory(library: ctypes.CDLL) -> JSON:
+def _read_windows_gpu_process_memory(library: Optional[ctypes.CDLL]) -> JSON:
     """Query each enumerated GPU Process Memory counter instance with PDH."""
+    if library is None:
+        return _unavailable_windows_process_report()
+
     open_query = getattr(library, "PdhOpenQueryW", None)
     enum_items = getattr(library, "PdhEnumObjectItemsW", None)
     add_counter = getattr(library, "PdhAddEnglishCounterW", None)
