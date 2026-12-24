@@ -33,7 +33,15 @@ class TestRunCi:
             if check.label == "Checking docstrings..."
         )
 
-        assert check.command == ("uv", "run", "--no-sync", "poe", "pydoclint")
+        assert check.command == (
+            "uv",
+            "run",
+            "--no-sync",
+            "poe",
+            "--executor",
+            "simple",
+            "pydoclint",
+        )
 
     def test_pyrefly_coverage_is_part_of_the_pre_push_check_sequence(self) -> None:
         """Keep the strict type-coverage floor in the shared CI runner."""
@@ -48,6 +56,8 @@ class TestRunCi:
             "run",
             "--no-sync",
             "poe",
+            "--executor",
+            "simple",
             "type_coverage",
         )
 

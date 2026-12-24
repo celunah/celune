@@ -78,7 +78,7 @@ class _Check:
 def _checks() -> tuple[_Check, ...]:
     """Return the complete CI sequence, including its resource-based lint task."""
     lint_task = "lint" if MEMORY >= 16 else "lint_basic"
-    prefix = ("uv", "run", "--no-sync", "poe")
+    prefix = ("uv", "run", "--no-sync", "poe", "--executor", "simple")
     return (
         _Check("Checking formatting...", (*prefix, "format")),
         _Check("Checking docstrings...", (*prefix, "pydoclint")),
