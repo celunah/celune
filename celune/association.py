@@ -5,10 +5,10 @@ import os
 import sys
 import ctypes
 import importlib
-from typing import Optional, Protocol, cast
 from pathlib import Path
-from contextlib import AbstractContextManager
 from collections.abc import Callable
+from typing import Optional, Protocol, cast
+from contextlib import AbstractContextManager
 
 _CLASSES_ROOT = r"Software\Classes"
 _CHARACTER_PACK_PROG_ID = "Celune.CharacterPack"
@@ -58,11 +58,16 @@ def register_pack_associations() -> bool:
     if not launcher.is_file():
         return False
 
+    return _register_pack_associations(launcher)
+
+
+def _register_pack_associations(launcher: Path) -> bool:
+    """Write character-pack associations when the registry is available."""
     windows_registry = _windows_registry()
     if windows_registry is None:
         return False
 
-    registry = cast(_WindowsRegistry, windows_registry)
+    registry = windows_registry
     create_key = registry.CreateKeyEx
     set_value = registry.SetValueEx
     current_user = registry.HKEY_CURRENT_USER
