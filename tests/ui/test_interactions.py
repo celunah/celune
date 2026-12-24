@@ -594,12 +594,17 @@ class TestUIInteractions:
             def __init__(self, **kwargs) -> None:
                 nonlocal captured_callback
                 captured_callback = kwargs["callback"]
-                self.start = mock.Mock(
-                    side_effect=lambda: invoke_captured_callback(
-                        captured_callback,
+
+                def start_recording() -> None:
+                    callback = captured_callback
+                    if callback is None:
+                        raise AssertionError("recording callback was not registered")
+                    invoke_captured_callback(
+                        callback,
                         np.full((1000, 2), 0.004, dtype=np.float32),
                     )
-                )
+
+                self.start = mock.Mock(side_effect=start_recording)
                 self.stop = mock.Mock()
                 self.close = mock.Mock()
 

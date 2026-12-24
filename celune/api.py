@@ -795,9 +795,9 @@ async def _send_task_events(
             event = await subscription.next_event()
             await websocket.send_json(event.model_dump(mode="json", exclude_none=True))
             if event.event in {"completed", "failed", "cancelled"}:
-                return
-    except (WebSocketDisconnect, RuntimeError, TaskSubscriptionClosed):
-        return
+                break
+    except (TaskSubscriptionClosed, WebSocketDisconnect, RuntimeError):
+        pass
 
 
 async def _receive_task_commands(websocket: WebSocket, job_id: str) -> None:
@@ -825,7 +825,7 @@ async def _receive_task_commands(websocket: WebSocket, job_id: str) -> None:
                 response.model_dump(mode="json", exclude_none=True)
             )
     except (WebSocketDisconnect, RuntimeError):
-        return
+        pass
 
 
 @api.websocket("/v1/ws/tasks/{job_id}")
@@ -931,7 +931,7 @@ async def _send_runtime_events(
             event = await subscription.next_event()
             await websocket.send_json(event.to_dict())
     except (WebSocketDisconnect, RuntimeError):
-        return
+        pass
 
 
 async def _receive_runtime_event_commands(
@@ -980,7 +980,7 @@ async def _receive_runtime_event_commands(
                     }
                 )
     except (WebSocketDisconnect, RuntimeError):
-        return
+        pass
 
 
 @api.get("/favicon.ico", include_in_schema=False)
@@ -1878,7 +1878,7 @@ def _speech_pipeline_is_busy(celune: Celune) -> bool:
     if not celune.model_ready.is_set():
         return True
     with celune.say_lock:
-        return bool(
+        return (
             celune.locked
             or getattr(celune, "_reload_pending", False)
             or celune.cur_state in {"generating", "speaking", "reloading"}

@@ -9,7 +9,7 @@ import queue
 import threading
 import contextlib
 import collections.abc
-from typing import TYPE_CHECKING, Optional, cast
+from typing import TYPE_CHECKING, Optional
 
 import numpy as np
 import psutil
@@ -156,12 +156,9 @@ def acquire_pipeline_result(
             f"[LOCK] acquire requested by {action}, locked={engine.locked}",
             loglevel="verbose",
         )
-        manager = cast(
-            Optional[ComponentLockManager],
-            getattr(engine, "component_locks", None),
-        )
+        manager = getattr(engine, "component_locks", None)
         reload_pending = (
-            bool(getattr(engine, "_reload_pending", False))
+            getattr(engine, "_reload_pending", False)
             or getattr(engine, "cur_state", None) == "reloading"
         )
         if action == "speak" and reload_pending:
@@ -455,7 +452,7 @@ def _playback_trace(engine: Celune, now: Optional[float] = None) -> None:
         "[PLAY] playback timing "
         f"reserve={float(getattr(engine, 'playback_buffer_seconds', 0.0)):.2f}s "
         f"contention={float(getattr(engine, 'playback_contention_level', 0.0)):.2f} "
-        f"underflows={int(getattr(engine, 'playback_underflows', 0))} "
+        f"underflows={getattr(engine, 'playback_underflows', 0)} "
         f"queue_wait={float(getattr(engine, 'playback_queue_wait_seconds', 0.0)):.3f}s "
         f"generation_gap={float(getattr(engine, 'playback_generation_gap_seconds', 0.0)):.3f}s "
         f"writer_wait={float(getattr(engine, 'playback_writer_wait_seconds', 0.0)):.3f}s "

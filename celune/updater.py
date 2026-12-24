@@ -601,11 +601,7 @@ def _check_for_compiled_update() -> Optional[UpdateInfo]:
 
     try:
         release = _latest_release()
-    except (
-        OSError,
-        ValueError,
-        json.JSONDecodeError,
-    ):
+    except (OSError, ValueError):
         return None
 
     if (

@@ -51,7 +51,7 @@ def _terminate_linux_processes(executable_paths: Sequence[str]) -> None:
         try:
             if _process_matches_linux_path(process_id, executable_paths):
                 os.kill(process_id, signal.SIGTERM)
-        except (OSError, ProcessLookupError):
+        except OSError:
             continue
 
     deadline = time.monotonic() + 1.0
@@ -64,7 +64,7 @@ def _terminate_linux_processes(executable_paths: Sequence[str]) -> None:
         try:
             if _process_matches_linux_path(process_id, executable_paths):
                 os.kill(process_id, getattr(signal, "SIGKILL", signal.SIGTERM))
-        except (OSError, ProcessLookupError):
+        except OSError:
             continue
 
 

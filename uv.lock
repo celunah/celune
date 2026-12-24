@@ -444,6 +444,7 @@ dev = [
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
     { name = "ruff" },
+    { name = "scipy-stubs" },
     { name = "types-psutil" },
     { name = "types-pyyaml" },
     { name = "types-tqdm" },
@@ -541,6 +542,7 @@ dev = [
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
     { name = "ruff", specifier = "==0.17.8" },
+    { name = "scipy-stubs", specifier = ">=1.18.1.2" },
     { name = "types-psutil" },
     { name = "types-pyyaml" },
     { name = "types-tqdm" },
@@ -2558,6 +2560,18 @@ wheels = [
 ]
 
 [[package]]
+name = "numpy-typing-compat"
+version = "20261209.2.5"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c2/6d/5a634bada36125d8880d1fdca96fc08985f58172b842ee67fc12ced10716/numpy_typing_compat-20261209.2.5.tar.gz", hash = "sha256:f9d55e8a49c379beed886cd653300a140bd6f65d536ef2d72faba24fdaa6c966", size = 5081, upload-time = "2026-12-09T00:08:10.732Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ec/b0/50d39b3796f04d299d0167b97b6d0a6afee849adb780f25ce1e5a5d6e8cf/numpy_typing_compat-20261209.2.5-py3-none-any.whl", hash = "sha256:abb5b397cb1440f3d92368a08abd3ca5c52aa10a77e543cb78e2846021df77e5", size = 5894, upload-time = "2026-12-09T00:08:05.143Z" },
+]
+
+[[package]]
 name = "nvidia-cublas"
 version = "13.1.1.3"
 source = { registry = "https://pypi.org/simple" }
@@ -3381,6 +3395,24 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/89/34/d353a1c04a87bfcf5f6678893b22359415dcda4d15e338bc942cc24dea53/openzl-0.3.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:3b37af270babd0b36167e015a5dcdc832d5c9dddd9f2b06c7b68e40ab77af32e", size = 3578568, upload-time = "2026-09-29T16:26:45.712Z" },
     { url = "https://files.pythonhosted.org/packages/98/d2/675a6b32867ae24039b1732685fccfd6d2bf8e21143b185173d799c0f0bf/openzl-0.3.0-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:1f5fe4de05dda960da35165bededf4a13231a3fe75df869a798d7c53f7261af7", size = 7031886, upload-time = "2026-09-29T16:26:47.373Z" },
     { url = "https://files.pythonhosted.org/packages/0f/2c/075783f09bae1e8863ed9bd70c4044fbba43d8ef80caebdd0524e0ac8343/openzl-0.3.0-cp312-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:690569129015094ce99f29a7380ec15286050da458dc7ced73a833c1e2625b0e", size = 7208410, upload-time = "2026-09-29T16:26:49.244Z" },
+]
+
+[[package]]
+name = "optype"
+version = "0.20.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b9/d9/c94b0041ad15e64d1fea0797cbdf7915fed9eab79b192eda8000093c703f/optype-0.20.0.tar.gz", hash = "sha256:6b4db663c10a503564f9a6d68e770c3abaf446cbb1c8fe8288bdede36ab35a74", size = 121088, upload-time = "2026-12-14T14:08:31.998Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/94/31/d8e7caee2f25bfa6fc62771fa7928089761de3d471665d605de394afdd95/optype-0.20.0-py3-none-any.whl", hash = "sha256:c940ef7eae29d5fb9c0a17424f460814682ef00c6070fac7f761bc81ae5a6e10", size = 142322, upload-time = "2026-12-14T14:08:30.621Z" },
+]
+
+[package.optional-dependencies]
+numpy = [
+    { name = "numpy" },
+    { name = "numpy-typing-compat" },
 ]
 
 [[package]]
@@ -4493,6 +4525,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/88/2e/f97a666d362fee68b18f41c9c30ed502ca5c98b549749bfcb52a8b74d1eb/scipy-1.18.1-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:11c423f1049c5755ad4409af52a9ada1cff96fe9b50795d4af3619f292901239", size = 37525424, upload-time = "2026-08-21T23:26:56.751Z" },
     { url = "https://files.pythonhosted.org/packages/ca/d5/a9e765a84654ebba8479a1fd1b059ced1af72b168a3b2a3a46540ea38d20/scipy-1.18.1-cp314-cp314t-win_amd64.whl", hash = "sha256:c24acac1e18912761c4700239bbc1fd32f615af690f1584d49b35859be51324d", size = 37416961, upload-time = "2026-08-21T23:27:01.546Z" },
     { url = "https://files.pythonhosted.org/packages/ee/16/e79e0d1c63ef698879d85439d37e9fb434e3b804e506a6991038d086ebd9/scipy-1.18.1-cp314-cp314t-win_arm64.whl", hash = "sha256:9f2897bf7737392ad0d5213ea7b6add72a4edf5679b3153106aeb88b6507b3b9", size = 25331848, upload-time = "2026-08-21T23:27:05.884Z" },
+]
+
+[[package]]
+name = "scipy-stubs"
+version = "1.18.1.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "optype", extra = ["numpy"] },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ce/2f/f37a7d2d6a3d91ca2f80b1efdce34f9e08d5bbd4b0b61eef9fb037cda4bb/scipy_stubs-1.18.1.2.tar.gz", hash = "sha256:c3868c0166bcde24604230c95861add0625788b37b203fab2faf894b54d0208c", size = 501677, upload-time = "2026-12-22T23:51:24.101Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ce/f6/7f500f1b1fb7ae50537334465f6bc2dd896f85ca9c01ce5d38078eaa45f9/scipy_stubs-1.18.1.2-py3-none-any.whl", hash = "sha256:fd32d79fa085b9c643619ed4a85c308325955b03a15e31505ca1923f8b75cb21", size = 680710, upload-time = "2026-12-22T23:51:22.476Z" },
 ]
 
 [[package]]

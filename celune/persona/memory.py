@@ -242,7 +242,7 @@ def _load_transformer_text_embedder(model_name: str) -> Optional[EmbeddingBacken
             AutoModel.from_pretrained(model_name, **load_options),
         )
         model.eval()
-        model.to(torch.device("cpu"))
+        model.cpu()
     except (ModelConsentDeclined, ModelConsentRequired):
         raise
     except (RuntimeError, AssertionError, ValueError, OSError):

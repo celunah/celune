@@ -191,6 +191,16 @@ class VBackendPipe:
                 return self._left
             return self._middle if self._middle_can_route("say") else None
 
+    def resolve_speech_backend(
+        self,
+        operation: Literal["say", "sing"],
+    ) -> Optional[CeluneBackend]:
+        """Return the TTS backend committed to one speech operation."""
+        slot = self.resolve(operation)
+        if slot is None or isinstance(slot.backend, CeluneVCBackend):
+            return None
+        return slot.backend
+
     def _middle_can_route(self, operation: BackendOperation) -> bool:
         """Return whether the middle slot explicitly permits an operation."""
         middle = self._middle

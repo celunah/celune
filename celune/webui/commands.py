@@ -41,7 +41,7 @@ class WebUiCommandHost:
     @property
     def tutorial_active(self) -> bool:
         """Return whether the core is currently in tutorial mode."""
-        return bool(getattr(self.celune, "is_in_tutorial", False))
+        return getattr(self.celune, "is_in_tutorial", False)
 
     def safe_log(
         self,

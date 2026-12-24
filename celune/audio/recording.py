@@ -219,7 +219,7 @@ class PersonaRecorder:
                 len(callback_audio),
                 sample_rate,
             )
-            input_overflow = bool(getattr(status, "input_overflow", False))
+            input_overflow = getattr(status, "input_overflow", False)
             del frames
 
             with self._lock:

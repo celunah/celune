@@ -9,7 +9,6 @@ import json
 import stat
 import base64
 import struct
-import binascii
 import hashlib
 import tempfile
 from pathlib import Path
@@ -375,8 +374,6 @@ def verify_manifest_signature(manifest: bytes, signature_data: bytes) -> bool:
         OSError,
         ValueError,
         TypeError,
-        binascii.Error,
-        json.JSONDecodeError,
     ):
         return False
 

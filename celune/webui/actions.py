@@ -550,7 +550,7 @@ def _webui_voice_catalog(celune: Celune) -> tuple[tuple[str, str], ...]:
 
     return tuple(
         (
-            str(voice),
+            voice,
             json.dumps(
                 {"entry": voice},
                 ensure_ascii=False,
@@ -718,7 +718,7 @@ def _webui_stop_button_update(
     celune = session.bound_celune
     if celune is None:
         return gr.update(interactive=False)
-    state = str(getattr(celune, "cur_state", "")).casefold()
+    state = getattr(celune, "cur_state", "").casefold()
     return gr.update(
         interactive=state in {"speaking", "generating", "thinking"}
         or session.active_speech_task_id is not None
@@ -733,7 +733,7 @@ def _webui_record_button_update(
     ui = CeluneUI.get_instance()
     if celune is None or ui is None:
         return gr.update(interactive=False)
-    voice_session_active = bool(getattr(celune, "voice_session_active", False))
+    voice_session_active = getattr(celune, "voice_session_active", False)
     if session.webui_input_locked and not voice_session_active:
         return gr.update(interactive=False)
     if getattr(celune, "is_in_tutorial", False) and not voice_session_active:

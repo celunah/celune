@@ -10,7 +10,7 @@ code.
 from __future__ import annotations
 
 import math
-from typing import Optional, cast
+from typing import Optional
 from dataclasses import dataclass
 from collections.abc import Mapping, Sequence
 
@@ -172,7 +172,7 @@ class NeedleRoPE(nn.Module):
             dtype=torch.float32,
             device=value.device,
         )
-        frequency_indices = cast(Tensor, self._frequency_indices).to(
+        frequency_indices = self._frequency_indices.to(
             device=value.device,
             dtype=torch.float32,
         )

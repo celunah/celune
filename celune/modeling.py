@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Union, Literal, Optional, cast
 import torch
 
 from transformers.modeling_utils import PreTrainedModel
-from transformers.cache_utils import Cache, CacheLayerMixin
+from transformers.cache_utils import Cache, CacheLayerMixin, DummyLayer
 from transformers import AutoTokenizer, AutoModelForCausalLM
 from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
@@ -555,7 +555,13 @@ class QuantizedKVCache(Cache):
         )
         super().__init__(
             layers=cast(
-                list[Union[CacheLayerMixin, LinearAttentionCacheLayerMixin]],
+                list[
+                    Union[
+                        CacheLayerMixin,
+                        DummyLayer,
+                        LinearAttentionCacheLayerMixin,
+                    ]
+                ],
                 layers,
             )
         )
@@ -990,7 +996,13 @@ class GraphQuantizedKVCache(Cache):
             raise ValueError("model cache layout is not supported")
         workspace = _GraphQuantizedKVWorkspace(max_cache_len)
         layers = cast(
-            list[Union[CacheLayerMixin, LinearAttentionCacheLayerMixin]],
+            list[
+                Union[
+                    CacheLayerMixin,
+                    DummyLayer,
+                    LinearAttentionCacheLayerMixin,
+                ]
+            ],
             [
                 GraphQuantizedKVCacheLayer(
                     mode=mode,

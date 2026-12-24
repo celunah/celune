@@ -237,9 +237,10 @@ class AudioRGBGlow:
             amount = (
                 self._christmas_transition_elapsed / self._christmas_transition_seconds
             )
-            self._current_color = (
+            self._current_color = np.asarray(
                 self._christmas_color_start
-                + (self._christmas_color_target - self._christmas_color_start) * amount
+                + (self._christmas_color_target - self._christmas_color_start) * amount,
+                dtype=np.float32,
             )
             if self._christmas_transition_elapsed >= self._christmas_transition_seconds:
                 self._current_color = self._christmas_color_target.copy()
@@ -264,13 +265,14 @@ class AudioRGBGlow:
             self._custom_color_transition_elapsed
             / self._custom_color_transition_seconds
         )
-        self._current_color = (
+        self._current_color = np.asarray(
             self._custom_color_transition_start
             + (
                 self._custom_color_transition_target
                 - self._custom_color_transition_start
             )
-            * amount
+            * amount,
+            dtype=np.float32,
         )
         if (
             self._custom_color_transition_elapsed

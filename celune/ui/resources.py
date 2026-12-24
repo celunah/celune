@@ -226,12 +226,14 @@ def resource_pages(celune: Celune, theme_name: Optional[str] = None) -> tuple[st
     current_seed = raw_current_seed if isinstance(raw_current_seed, int) else None
     raw_input_mode = getattr(celune, "input_mode", "text_to_speech")
     input_mode = raw_input_mode if isinstance(raw_input_mode, str) else "text_to_speech"
-    persona_ready = bool(
-        getattr(celune, "persona_ready", getattr(celune, "vision", None) is not None)
+    persona_ready = getattr(
+        celune,
+        "persona_ready",
+        getattr(celune, "vision", None) is not None,
     )
-    tutorial = bool(getattr(celune, "is_in_tutorial", False))
+    tutorial = getattr(celune, "is_in_tutorial", False)
     voice_input_mode = persona_voice_input_mode(celune.config)
-    voice_session_active = bool(getattr(celune, "voice_session_active", False))
+    voice_session_active = getattr(celune, "voice_session_active", False)
     raw_configured_theme = celune.config.get("theme", "dark")
     configured_theme = (
         raw_configured_theme if isinstance(raw_configured_theme, str) else "dark"

@@ -252,6 +252,8 @@ def _open_binary_streams(args: argparse.Namespace) -> tuple[IO[bytes], IO[bytes]
         else:
             binary_input_fd = args.binary_input_fd
             binary_output_fd = args.binary_output_fd
+        if binary_input_fd is None or binary_output_fd is None:
+            raise CEDTSStreamError("Error: binary channel descriptors are incomplete")
         binary_input = os.fdopen(binary_input_fd, "rb", buffering=0)
         binary_input_fd = None
         binary_output = os.fdopen(binary_output_fd, "wb", buffering=0)

@@ -6,7 +6,7 @@ import os
 import re
 import contextlib
 from typing import Optional
-from collections.abc import Mapping, Generator
+from collections.abc import Generator, Mapping, Sequence
 
 from ..i18n import string
 from ..config import Config
@@ -415,7 +415,7 @@ def uses_default_celune_identity(engine: PersonaEngineView) -> bool:
     Returns:
         bool: ``True`` when the default Celune voice bundle is active for Celune.
     """
-    if not bool(getattr(engine, "voice_bundle_is_default", False)):
+    if not getattr(engine, "voice_bundle_is_default", False):
         return False
     return persona_active_character_name(engine).strip().casefold() == "celune"
 
@@ -574,7 +574,9 @@ def persona_session_summary(engine: PersonaEngineView) -> str:
     return summary.strip() if isinstance(summary, str) else ""
 
 
-def _estimated_persona_history_tokens(history: list[JSON]) -> int:
+def _estimated_persona_history_tokens(
+    history: Sequence[Mapping[str, JSONSerializable]],
+) -> int:
     """Estimate the token footprint of stored Persona message text."""
     return sum(max(1, len(str(message.get("content", ""))) // 4) for message in history)
 

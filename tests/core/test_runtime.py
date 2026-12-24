@@ -1115,7 +1115,8 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
         celune.backend.preload_models = mock.Mock()
         celune.backend.load_default_model = mock.Mock(return_value={"model": "unused"})
         assert celune.vc_backend is not None
-        celune.vc_backend.preload_models = mock.Mock()
+        vc_preload_models = mock.Mock()
+        celune.vc_backend.preload_models = vc_preload_models
 
         with (
             mock.patch("celune.core.loading.threading.Thread") as thread_cls,
@@ -1128,7 +1129,7 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
         celune.backend.preload_models.assert_not_called()
         celune.backend.load_default_model.assert_not_called()
         warmup.assert_not_called()
-        celune.vc_backend.preload_models.assert_called_once_with()
+        vc_preload_models.assert_called_once_with()
         assert celune.model is None
         assert celune.model_name == ""
         assert celune._generation_thread is None

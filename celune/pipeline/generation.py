@@ -1091,7 +1091,7 @@ def _process_generation_request(
                         "%Y%m%d%H%M%S"
                     )
 
-                    singing_backend = bool(getattr(backend, "singing", False))
+                    singing_backend = getattr(backend, "singing", False)
                     first_words = _output_filename_fragment(
                         text,
                         singing_backend=singing_backend,

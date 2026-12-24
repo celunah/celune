@@ -13,6 +13,7 @@ import pathlib
 import threading
 import contextlib
 import collections.abc
+from queue import Queue
 from typing import TYPE_CHECKING, Union, Optional, cast
 from collections import deque
 from dataclasses import dataclass
@@ -438,7 +439,7 @@ class _PlaybackInputReader:
         return self._queue.get_nowait()
 
     @property
-    def queue(self) -> queue.Queue[AudioQueueItem]:
+    def queue(self) -> Queue[AudioQueueItem]:
         """Return the forwarded queue for priority-aware playback draining."""
         return self._queue
 
@@ -629,10 +630,7 @@ def _write_playback_block_unlocked(
     stream = engine.stream
     if stream is None:
         raise NotAvailableError("audio stream is not available")
-    route = cast(
-        Optional[tuple[int, int]],
-        getattr(engine, "_audio_test_route", None),
-    )
+    route = getattr(engine, "_audio_test_route", None)
     if route is not None:
         channel_count, channel_index = route
         mono = np.mean(np.asarray(audio, dtype=np.float32), axis=1)
@@ -643,13 +641,16 @@ def _write_playback_block_unlocked(
     reference_tap = getattr(engine, "playback_reference_tap", None)
     publish_reference = getattr(reference_tap, "publish", None)
     if callable(publish_reference):
-        try:
-            output_latency = max(0.0, float(getattr(stream, "latency", 0.0)))
-        except (TypeError, ValueError):
+        latency = getattr(stream, "latency", 0.0)
+        if isinstance(latency, tuple):
+            latency = latency[-1] if latency else 0.0
+        if isinstance(latency, (int, float)):
+            output_latency = max(0.0, float(latency))
+        else:
             output_latency = 0.0
         publish_reference(
             audio,
-            sample_rate=int(getattr(engine, "current_sr", None) or BASE_SR),
+            sample_rate=getattr(engine, "current_sr", None) or BASE_SR,
             submitted_at=time.monotonic(),
             output_latency_seconds=output_latency,
         )
@@ -704,9 +705,7 @@ def force_stop_speech_request(engine: Celune, request_id: str) -> bool:
         if request is None and engine._active_speech_request_id != request_id:
             return False
         slot = "left" if request is None else request.backend_slot
-        if request is not None:
-            if request.cancel_event is None:
-                request.cancel_event = threading.Event()
+        if request is not None and request.cancel_event is not None:
             request.cancel_event.set()
         backend = engine.backend if slot == "left" else engine.right_backend
         cancel_active_request = getattr(backend, "cancel_active_request", None)
@@ -896,10 +895,7 @@ def _ensure_playback_stream_unlocked(engine: Celune, sample_rate: int) -> bool:
             output_device_key,
             "output",
         )
-        route = cast(
-            Optional[tuple[int, int]],
-            getattr(engine, "_audio_test_route", None),
-        )
+        route = getattr(engine, "_audio_test_route", None)
         output_channels = route[0] if route is not None else 2
         engine.log(
             "[PLAY] resolved "
@@ -1053,7 +1049,7 @@ def _finalize_playback_idle(
             mode_check = getattr(engine, "is_voice_conversion_mode", None)
 
             if callable(mode_check):
-                is_vc_mode = bool(mode_check())
+                is_vc_mode = mode_check()
             else:
                 is_vc_mode = (
                     getattr(engine, "input_mode", "text_to_speech")

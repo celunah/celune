@@ -63,6 +63,8 @@ def test_empty_left_with_singing_right_is_safe_but_cannot_speak() -> None:
     assert not pipe.speech_available
     assert pipe.singing_available
     assert pipe.resolve("say") is None
+    assert pipe.resolve_speech_backend("say") is None
+    assert pipe.resolve_speech_backend("sing") is singer
     singing = pipe.resolve("sing")
     assert singing is not None
     assert singing.backend is singer
@@ -76,6 +78,7 @@ def test_middle_slot_accepts_and_routes_tts_vc_and_singing_backends() -> None:
     pipe.assign("middle", "tts", tts, operations=("say",))
     assert pipe.safe
     assert pipe.speech_available
+    assert pipe.resolve_speech_backend("say") is tts
     speech = pipe.resolve("say")
     assert speech is not None
     assert speech.backend is tts
@@ -89,6 +92,7 @@ def test_middle_slot_accepts_and_routes_tts_vc_and_singing_backends() -> None:
     singer = FakeBackend(singing=True)
     pipe.assign("middle", "singing", singer, operations=("sing",))
     assert pipe.singing_available
+    assert pipe.resolve_speech_backend("sing") is singer
     singing = pipe.resolve("sing")
     assert singing is not None
     assert singing.backend is singer

@@ -879,7 +879,7 @@ def _speech_reload_blocks(engine: Celune) -> bool:
     """Reject speech when model lifecycle work is still in progress."""
     with engine.say_lock:
         reload_pending = (
-            bool(getattr(engine, "_reload_pending", False))
+            getattr(engine, "_reload_pending", False)
             or getattr(engine, "cur_state", None) == "reloading"
         )
     if not reload_pending:
@@ -931,8 +931,8 @@ def _resolve_submission_backend(
     """Resolve the committed runtime that owns the requested operation."""
     pipe = getattr(engine, "backend_pipe", None)
     if pipe is not None:
-        resolved = pipe.resolve("sing" if backend_slot == "right" else "say")
-        backend = None if resolved is None else resolved.backend
+        operation: Literal["say", "sing"] = "sing" if backend_slot == "right" else "say"
+        backend = pipe.resolve_speech_backend(operation)
     else:
         attribute = "right_backend" if backend_slot == "right" else "backend"
         backend = getattr(engine, attribute, None)
@@ -997,7 +997,7 @@ def _queue_speech_after_ready(
     if engine.exit_requested or (cancel_event is not None and cancel_event.is_set()):
         return False
 
-    singing_backend = bool(getattr(backend, "singing", False))
+    singing_backend = getattr(backend, "singing", False)
     spoken_source_text = strip_reasoning_traces(text)
     speech_text = (
         spoken_source_text
@@ -1021,7 +1021,7 @@ def _queue_speech_after_ready(
         if singing_backend or has_explicit_language
         else detect_language(speech_text, supported_languages)
     )
-    backend_name = str(getattr(backend, "name", "")).strip().lower()
+    backend_name = getattr(backend, "name", "").strip().lower()
     if (
         not isinstance(requested_language, str)
         or not requested_language.strip()

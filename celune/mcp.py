@@ -200,8 +200,7 @@ def _resolve_speech_backend(
     operation: Literal["say", "sing"] = "sing" if singing else "say"
     pipe = getattr(engine, "backend_pipe", None)
     if pipe is not None:
-        resolved = pipe.resolve(operation)
-        backend = None if resolved is None else resolved.backend
+        backend = pipe.resolve_speech_backend(operation)
     elif singing:
         backend = getattr(engine, "right_backend", None)
         if backend is None and getattr(
@@ -210,7 +209,7 @@ def _resolve_speech_backend(
             backend = engine.backend
     else:
         backend = getattr(engine, "backend", None)
-    if backend is None or bool(getattr(backend, "singing", False)) != singing:
+    if backend is None or getattr(backend, "singing", False) != singing:
         return None
     return backend
 

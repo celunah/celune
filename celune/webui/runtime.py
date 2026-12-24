@@ -651,12 +651,8 @@ def wrap_celune_callbacks(
         Callable[[Optional[float], Optional[float]], None],
         getattr(celune, "progress_callback", lambda _progress, _total: None),
     )
-    original_idle = cast(
-        Callable[[], None], getattr(celune, "idle_callback", lambda: None)
-    )
-    original_queue_available = cast(
-        Callable[[], None], getattr(celune, "queue_avail_callback", lambda: None)
-    )
+    original_idle = getattr(celune, "idle_callback", lambda: None)
+    original_queue_available = getattr(celune, "queue_avail_callback", lambda: None)
     original_caption_progress = cast(
         Callable[..., None],
         getattr(celune, "caption_progress_callback", lambda _progress, _total: None),
@@ -734,8 +730,10 @@ def wrap_celune_callbacks(
 
     def wrapped_idle() -> None:
         runtime_event_bus.publish("idle", {}, source="callback")
-        maintain_agent_status = bool(
-            getattr(celune, "_maintain_status_after_playback", False)
+        maintain_agent_status = getattr(
+            celune,
+            "_maintain_status_after_playback",
+            False,
         )
         original_idle()
         if maintain_agent_status:
@@ -776,7 +774,7 @@ def wrap_celune_callbacks(
     def wrapped_queue_available() -> None:
         runtime_event_bus.publish("queue_available", {}, source="callback")
         original_queue_available()
-        locked = bool(
+        locked = (
             getattr(celune, "locked", False)
             or getattr(celune, "is_in_tutorial", False)
             or getattr(celune, "cur_state", "")
@@ -1070,7 +1068,7 @@ def _webui_persona_loaded(celune: Celune) -> bool:
     persona_ready = getattr(celune, "persona_ready", None)
     if persona_ready is None:
         return bool(getattr(celune, "vision", None))
-    return bool(persona_ready)
+    return persona_ready
 
 
 def _webui_persona_input_available(celune: Celune) -> bool:
@@ -1091,7 +1089,7 @@ def _webui_recording_hint(
     """Return the live-recording shortcut shown in the browser footer."""
     if celune is None or CeluneUI.get_instance() is None:
         return ""
-    voice_session_active = bool(getattr(celune, "voice_session_active", False))
+    voice_session_active = getattr(celune, "voice_session_active", False)
     if (
         session.webui_input_locked or getattr(celune, "is_in_tutorial", False)
     ) and not voice_session_active:

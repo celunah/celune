@@ -170,7 +170,7 @@ def _start_vc_recording(self: _app.CeluneUI) -> bool:
 
     try:
         device_info = (
-            cast(dict[str, _app.AudioDeviceInfoValue], dict(direct_device_info))
+            dict(direct_device_info)
             if direct_device_info is not None
             else cast(
                 dict[str, _app.AudioDeviceInfoValue],

@@ -450,7 +450,7 @@ def encode_message(
     encoded = {key: _encode_value(value, builder) for key, value in message.items()}
     if not isinstance(encoded, dict):
         raise _worker_protocol_error("backend_worker_control_message_is_not_an_object")
-    control = cast(WorkerControlMessage, dict(encoded))
+    control = dict(encoded)
     control["payloads"] = cast(
         JSONSerializable, [payload.descriptor for payload in builder.payloads]
     )

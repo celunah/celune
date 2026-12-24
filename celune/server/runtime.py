@@ -45,8 +45,8 @@ def voice_conversion_mode_active(celune: Optional[Celune]) -> bool:
         return False
     predicate = getattr(celune, "is_voice_conversion_mode", None)
     if callable(predicate):
-        return bool(predicate())
-    return bool(
+        return predicate()
+    return (
         getattr(celune, "input_mode", "text_to_speech") == "voice_conversion"
         or getattr(celune, "vc_backend", None) is not None
     )

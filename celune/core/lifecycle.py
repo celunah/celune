@@ -489,7 +489,7 @@ def initialize(
             right_backend_name = (
                 right_backend.strip().lower()
                 if isinstance(right_backend, str)
-                else str(getattr(right_backend, "name", "")).strip().lower()
+                else getattr(right_backend, "name", "").strip().lower()
             )
             right_kwargs: dict[str, JSONSerializable] = {
                 "quantize": tts_quantization_enabled(config, right_backend),

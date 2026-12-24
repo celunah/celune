@@ -176,6 +176,7 @@ dev = [
     # CI commands
     # `uv run poe [...]`
     "poethepoet",
+    "scipy-stubs>=1.18.1.2",
 ]
 
 [project.optional-dependencies]
