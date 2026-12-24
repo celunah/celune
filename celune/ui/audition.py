@@ -329,6 +329,7 @@ class AuditionScreen(ModalScreen[None]):
                     yield TextArea(
                         id="audition-brief",
                         placeholder=string("audition.brief_placeholder"),
+                        tooltip=string("audition.brief_tooltip"),
                     )
                     yield Static(
                         string("audition.script_label"), id="audition-script-label"
@@ -336,6 +337,7 @@ class AuditionScreen(ModalScreen[None]):
                     yield TextArea(
                         id="audition-script",
                         placeholder=string("audition.script_placeholder"),
+                        tooltip=string("audition.script_tooltip"),
                     )
                     yield Static(
                         string("audition.draft_name_label"),
@@ -345,6 +347,7 @@ class AuditionScreen(ModalScreen[None]):
                         value=string("audition.draft_name_default"),
                         id="audition-draft-name",
                         placeholder=string("audition.draft_name_placeholder"),
+                        tooltip=string("audition.draft_name_tooltip"),
                     )
                     yield Static(
                         string("audition.language_label"),
@@ -354,9 +357,12 @@ class AuditionScreen(ModalScreen[None]):
                         value=string("audition.language_default"),
                         id="audition-language",
                         placeholder=string("audition.language_placeholder"),
+                        tooltip=string("audition.language_tooltip"),
                     )
                     yield CeluneButton(
-                        string("audition.generate"), id="audition-generate"
+                        string("audition.generate"),
+                        id="audition-generate",
+                        tooltip=string("audition.generate_tooltip"),
                     )
                     yield Static("", classes="audition-spacer")
                 with Vertical(id="audition-results-panel"):
@@ -369,19 +375,24 @@ class AuditionScreen(ModalScreen[None]):
                             id="audition-take-actions", classes="audition-action-row"
                         ):
                             yield CeluneButton(
-                                string("audition.preview"), id="audition-preview"
+                                string("audition.preview"),
+                                id="audition-preview",
+                                tooltip=string("audition.preview_tooltip"),
                             )
                             yield CeluneButton(
                                 string("audition.details"),
                                 id="audition-details-button",
+                                tooltip=string("audition.details_tooltip"),
                             )
                             yield CeluneButton(
                                 string("audition.save_draft"),
                                 id="audition-save-draft",
+                                tooltip=string("audition.save_draft_tooltip"),
                             )
                             yield CeluneButton(
                                 string("audition.save_pack"),
                                 id="audition-save-pack",
+                                tooltip=string("audition.save_pack_tooltip"),
                             )
                     yield Static("", classes="audition-spacer")
                     for label in _LABELS:
@@ -389,6 +400,7 @@ class AuditionScreen(ModalScreen[None]):
                             string("audition.take_waiting", label=label),
                             id=f"audition-take-{label.lower()}",
                             classes="audition-take",
+                            tooltip=string("audition.take_tooltip"),
                         )
                         yield Static(
                             string("audition.take_pending"),

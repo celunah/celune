@@ -1501,11 +1501,13 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
                     yield widgets.Input(
                         placeholder=string("debug.filter_placeholder"),
                         id="debug-filter",
+                        tooltip=string("debug.filter_tooltip"),
                     )
                     tree: widgets.Tree[_InspectorComponent] = widgets.Tree(
                         string("debug.components"),
                         id="debug-components",
                     )
+                    tree.tooltip = string("debug.components_tooltip")
                     tree.show_root = False
                     self._component_tree = tree
                     yield tree
@@ -1555,6 +1557,7 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
                             yield widgets.Static(string("debug.glow_color_label"))
                             yield widgets.Input(
                                 placeholder=string("debug.glow_color_placeholder"),
+                                tooltip=string("debug.glow_color_tooltip"),
                                 validators=(
                                     textual_validation.Regex(
                                         r"^#[0-9A-Fa-f]{6}$",
@@ -1572,6 +1575,7 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
                             yield widgets.Static(string("debug.glow_duration_label"))
                             yield widgets.Input(
                                 placeholder=string("debug.glow_duration_placeholder"),
+                                tooltip=string("debug.glow_duration_tooltip"),
                                 validators=(
                                     textual_validation.Regex(
                                         r"^\s*(?=.*[1-9])(?:\d+(?:\.\d*)?|\.\d+)\s*[sS]?\s*$",
@@ -1587,11 +1591,14 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
                             )
                         with containers.Horizontal(id="debug-glow-effects-actions"):
                             yield CeluneButton(
-                                string("debug.glow_set"), id="debug-glow-set"
+                                string("debug.glow_set"),
+                                id="debug-glow-set",
+                                tooltip=string("debug.glow_set_tooltip"),
                             )
                             yield CeluneButton(
                                 string("debug.glow_reset_special_effects"),
                                 id="debug-glow-reset-special-effects",
+                                tooltip=string("debug.glow_reset_tooltip"),
                             )
                         yield widgets.Static(
                             "",
@@ -1605,14 +1612,17 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
                             yield CeluneButton(
                                 string("debug.glow_effect_halloween"),
                                 id="debug-glow-effect-halloween",
+                                tooltip=string("debug.glow_special_tooltip"),
                             )
                             yield CeluneButton(
                                 string("debug.glow_effect_christmas"),
                                 id="debug-glow-effect-christmas",
+                                tooltip=string("debug.glow_special_tooltip"),
                             )
                             yield CeluneButton(
                                 string("debug.glow_effect_june"),
                                 id="debug-glow-effect-june",
+                                tooltip=string("debug.glow_special_tooltip"),
                             )
                     with containers.Vertical(id="debug-modal-preview"):
                         yield widgets.Static(
@@ -1660,20 +1670,27 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
                                         "debug.package_module_placeholder"
                                     ),
                                     id="debug-source-filter",
+                                    tooltip=string("debug.source_filter_tooltip"),
                                 )
                                 yield CeluneButton(
                                     string("debug.select_source"),
                                     id="debug-select-source",
+                                    tooltip=string("debug.select_source_tooltip"),
                                 )
                                 yield CeluneButton(
                                     string("debug.reset_sources"),
                                     id="debug-reset-sources",
+                                    tooltip=string("debug.reset_sources_tooltip"),
                                 )
                                 yield CeluneButton(
-                                    string("debug.pause"), id="debug-pause"
+                                    string("debug.pause"),
+                                    id="debug-pause",
+                                    tooltip=string("debug.pause_tooltip"),
                                 )
                                 yield CeluneButton(
-                                    string("debug.clear"), id="debug-clear"
+                                    string("debug.clear"),
+                                    id="debug-clear",
+                                    tooltip=string("debug.clear_tooltip"),
                                 )
                             with containers.Horizontal(id="debug-live-invoke-controls"):
                                 yield widgets.Input(
@@ -1681,19 +1698,23 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
                                         "debug.invoke_expression_placeholder"
                                     ),
                                     id="debug-invoke-expression",
+                                    tooltip=string("debug.invoke_expression_tooltip"),
                                 )
                                 yield CeluneButton(
                                     string("debug.invoke_call"),
                                     id="debug-invoke-call",
+                                    tooltip=string("debug.invoke_call_tooltip"),
                                 )
                         with containers.Horizontal(id="debug-source-status-row"):
                             yield widgets.Checkbox(
                                 string("debug.invoke_mode"),
                                 id="debug-invoke-mode",
+                                tooltip=string("debug.invoke_mode_tooltip"),
                             )
                             yield widgets.Checkbox(
                                 string("debug.show_special_methods"),
                                 id="debug-show-special-methods",
+                                tooltip=string("debug.show_special_methods_tooltip"),
                             )
                 with containers.Horizontal(id="debug-live-content"):
                     yield _DebugCallTable(

@@ -1068,26 +1068,34 @@ def compose() -> Generator[_app.Widget, None, None]:
             yield _app.Label("", classes="line")
             yield _app.Label("  ".join(_app.APP_NAME.upper()), id="header")
             yield _app.Label("", classes="line")
-        yield _app.RichLog(id="logs", wrap=True, markup=False)
+        logs = _app.RichLog(id="logs", wrap=True, markup=False)
+        logs.tooltip = _app.string("ui.logs_tooltip")
+        yield logs
         yield _app.Label("", id="caption", markup=False)
         with _app.Horizontal(id="progress-container"):
-            yield _app.ProgressBar(
+            progress = _app.ProgressBar(
                 id="progress", show_percentage=False, show_eta=False, total=1
             )
+            progress.tooltip = _app.string("ui.progress_tooltip")
+            yield progress
             yield _app.ProgressLabel(widget_id="progress-label")
         with _app.Horizontal(id="controls"):
             yield _app.TextArea(
-                id="input", placeholder=_app.string("ui.wait_placeholder")
+                id="input",
+                placeholder=_app.string("ui.wait_placeholder"),
+                tooltip=_app.string("ui.input_tooltip"),
             )
             yield _app.VoiceButton(
                 _app.string("ui.no_voice_set"),
                 id="style",
                 actions=_app.ButtonActions(press=False, hold=False),
+                tooltip=_app.string("ui.voice_selector_tooltip"),
             )
             yield _app.Button(
                 _app.string("ui.vc_mode_talk"),
                 id="vc-mode",
                 actions=_app.ButtonActions(press=False),
+                tooltip=_app.string("ui.vc_mode_tooltip"),
             )
             yield _app.Button(
                 _app.string("audition.enter"),
@@ -1096,7 +1104,9 @@ def compose() -> Generator[_app.Widget, None, None]:
             )
         with _app.Horizontal(id="bottom"):
             yield _app.Label("", id="status")
-            yield _app.Label("", id="resources")
+            resources = _app.Label("", id="resources")
+            resources.tooltip = _app.string("ui.resources_tooltip")
+            yield resources
     yield _app.CeluneLoadingScreen(widget_id="loading-overlay")
     yield CeluneToast()
 

@@ -14,6 +14,7 @@ from textual.widgets import Input, Label, Static, TextArea, Tooltip
 
 from celune.celune import Celune
 from celune.cedts.middle import MiddleSlot
+from celune.i18n import string
 from celune.cedts.vpipe import VBackendPipe
 from celune.ui.app import Button as CeluneStandardButton
 from celune.ui.app import CeluneUI
@@ -169,6 +170,21 @@ def test_audition_screen_returns_to_speech_without_changing_voice(
             assert screen.query_one("#audition-script", TextArea)
             assert screen.query_one("#audition-language")
             assert screen.query_one("#audition-draft-name", Input)
+            for widget_id, key in (
+                ("audition-brief", "audition.brief_tooltip"),
+                ("audition-script", "audition.script_tooltip"),
+                ("audition-draft-name", "audition.draft_name_tooltip"),
+                ("audition-language", "audition.language_tooltip"),
+                ("audition-generate", "audition.generate_tooltip"),
+                ("audition-preview", "audition.preview_tooltip"),
+                ("audition-details-button", "audition.details_tooltip"),
+                ("audition-save-draft", "audition.save_draft_tooltip"),
+                ("audition-save-pack", "audition.save_pack_tooltip"),
+                ("audition-take-a", "audition.take_tooltip"),
+                ("audition-take-b", "audition.take_tooltip"),
+                ("audition-take-c", "audition.take_tooltip"),
+            ):
+                assert screen.query_one(f"#{widget_id}").tooltip == string(key)
             for button_id, label in (
                 ("audition-generate", "Generate"),
                 ("audition-preview", "Preview"),

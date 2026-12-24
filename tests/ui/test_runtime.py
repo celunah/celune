@@ -57,6 +57,25 @@ class TestUIRuntime:
         )
         terminal.flush.assert_called_once_with()
 
+    def test_main_controls_have_contextual_tooltips(self) -> None:
+        """Expose localized help on the main speech and status controls."""
+        ui = CeluneUI()
+
+        async def run() -> None:
+            async with ui.run_test(size=(110, 32)):
+                for widget_id, key in (
+                    ("logs", "ui.logs_tooltip"),
+                    ("progress", "ui.progress_tooltip"),
+                    ("input", "ui.input_tooltip"),
+                    ("style", "ui.voice_selector_tooltip"),
+                    ("vc-mode", "ui.vc_mode_tooltip"),
+                    ("audition-button", "audition.enter_tooltip"),
+                    ("resources", "ui.resources_tooltip"),
+                ):
+                    assert ui.query_one(f"#{widget_id}").tooltip == string(key)
+
+        asyncio.run(run())
+
     def test_voice_button_actions_keep_menu_when_cycle_is_unavailable(self) -> None:
         """Verify voice cycling and voice-menu availability are independent."""
         button = VoiceButton(

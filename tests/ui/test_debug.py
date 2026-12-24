@@ -14,6 +14,7 @@ from textual.app import App, ComposeResult
 from textual.content import Content
 from textual.widgets import Input, Button, Static, Checkbox, DataTable
 
+from celune.i18n import string
 from celune.ui.debug import (
     DebugCallEntry,
     DebugCallTrace,
@@ -232,6 +233,30 @@ def test_inspector_remains_usable_without_an_attached_core() -> None:
             assert 16 <= source_input.region.width <= 34
             inspector = host.screen
             assert isinstance(inspector, DebugInspectorScreen)
+            for widget_id, key in (
+                ("debug-filter", "debug.filter_tooltip"),
+                ("debug-components", "debug.components_tooltip"),
+                ("debug-glow-color", "debug.glow_color_tooltip"),
+                ("debug-glow-duration", "debug.glow_duration_tooltip"),
+                ("debug-glow-set", "debug.glow_set_tooltip"),
+                ("debug-glow-reset-special-effects", "debug.glow_reset_tooltip"),
+                ("debug-glow-effect-halloween", "debug.glow_special_tooltip"),
+                ("debug-glow-effect-christmas", "debug.glow_special_tooltip"),
+                ("debug-glow-effect-june", "debug.glow_special_tooltip"),
+                ("debug-source-filter", "debug.source_filter_tooltip"),
+                ("debug-select-source", "debug.select_source_tooltip"),
+                ("debug-reset-sources", "debug.reset_sources_tooltip"),
+                ("debug-pause", "debug.pause_tooltip"),
+                ("debug-clear", "debug.clear_tooltip"),
+                ("debug-invoke-expression", "debug.invoke_expression_tooltip"),
+                ("debug-invoke-call", "debug.invoke_call_tooltip"),
+                ("debug-invoke-mode", "debug.invoke_mode_tooltip"),
+                (
+                    "debug-show-special-methods",
+                    "debug.show_special_methods_tooltip",
+                ),
+            ):
+                assert host.screen.query_one(f"#{widget_id}").tooltip == string(key)
 
             source_input.value = "celune"
             await pilot.pause()
