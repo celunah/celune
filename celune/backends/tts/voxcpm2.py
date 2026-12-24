@@ -460,7 +460,7 @@ def install_voxcpm_quantized_cache(model: VoxCPMModel, enabled: bool) -> bool:
             attention_methods.append(
                 (
                     attention,
-                    cast(Callable[..., torch.Tensor], original_method),
+                    original_method,
                     cast(
                         Callable[..., tuple[torch.Tensor, torch.Tensor]],
                         rotary,

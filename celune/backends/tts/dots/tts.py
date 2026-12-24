@@ -490,7 +490,7 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
                             first_chunk_time = time.monotonic()
                         yield (
                             pending_audio,
-                            int(getattr(model, "sample_rate", 48000)),
+                            getattr(model, "sample_rate", 48000),
                             {
                                 "backend": self.name,
                                 "chunk_index": chunk_index,
@@ -519,7 +519,7 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
                             first_chunk_time = time.monotonic()
                         yield (
                             pending_audio,
-                            int(getattr(model, "sample_rate", 48000)),
+                            getattr(model, "sample_rate", 48000),
                             {
                                 "backend": self.name,
                                 "chunk_index": chunk_index,
@@ -536,7 +536,7 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
                         first_chunk_time = time.monotonic()
                     yield (
                         np.concatenate(batch),
-                        int(getattr(model, "sample_rate", 48000)),
+                        getattr(model, "sample_rate", 48000),
                         {
                             "backend": self.name,
                             "chunk_index": chunk_index,
@@ -552,7 +552,7 @@ class DotsTtsMF(CeluneBackend[Union[DotsTtsRuntime, AudioCppRuntime]]):
                         first_chunk_time = time.monotonic()
                     yield (
                         pending_audio,
-                        int(getattr(model, "sample_rate", 48000)),
+                        getattr(model, "sample_rate", 48000),
                         {
                             "backend": self.name,
                             "chunk_index": chunk_index,

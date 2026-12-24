@@ -9,9 +9,15 @@ from typing import TYPE_CHECKING, Union, Literal, Optional, cast
 import torch
 
 from transformers.modeling_utils import PreTrainedModel
-from transformers.cache_utils import Cache, CacheLayerMixin, DummyLayer
+from transformers.cache_utils import Cache, CacheLayerMixin
 from transformers import AutoTokenizer, AutoModelForCausalLM
 from transformers.tokenization_utils_base import PreTrainedTokenizerBase
+
+try:
+    from transformers.cache_utils import DummyLayer
+except ImportError:
+    # DummyLayer appears only in cast expressions, which have no runtime type effect.
+    DummyLayer = CacheLayerMixin
 
 try:
     from transformers.cache_utils import LinearAttentionCacheLayerMixin

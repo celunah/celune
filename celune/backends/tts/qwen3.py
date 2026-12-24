@@ -537,7 +537,7 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
                 if first_chunk_time is None:
                     first_chunk_time = time.monotonic()
                 if timing is not None:
-                    timing_metadata = cast(JSON, dict(timing))
+                    timing_metadata = dict(timing)
                     total_steps = timing_metadata.get("total_steps_so_far")
                     if timing_metadata.get("is_final") and isinstance(total_steps, int):
                         timing_metadata["missing_eos"] = (

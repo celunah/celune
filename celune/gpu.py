@@ -197,7 +197,7 @@ def windows_gpu_process_memory() -> JSON:
         }
 
     try:
-        return _read_windows_gpu_process_memory(cast(ctypes.CDLL, library))
+        return _read_windows_gpu_process_memory(library)
     except (OSError, TypeError, ValueError, AttributeError, ctypes.ArgumentError):
         return {
             "available": False,
