@@ -30,6 +30,8 @@ class FakeInputStream:
         self.callback = cast(Callable[..., None], callback)
         self.stopped = False
         self.closed = False
+        self.stop_threads: list[str] = []
+        self.close_threads: list[str] = []
 
     def start(self) -> None:
         """Leave callback delivery under test control."""
@@ -37,10 +39,12 @@ class FakeInputStream:
     def stop(self) -> None:
         """Record stream shutdown."""
         self.stopped = True
+        self.stop_threads.append(threading.current_thread().name)
 
     def close(self) -> None:
         """Record stream cleanup."""
         self.closed = True
+        self.close_threads.append(threading.current_thread().name)
 
 
 class FakeSpotter:
@@ -229,9 +233,71 @@ def test_wake_session_routes_final_transcript_and_reuses_active_asr(
     assert spotter.closed
     assert vad.closed
     assert stream.stopped and stream.closed
+    assert stream.stop_threads == ["celune-voice-session"]
+    assert stream.close_threads == ["celune-voice-session"]
     assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
     assert engine.component_locks.owner_for(ComponentLockName.ASR) is None
     assert "armed" in states and "active" in states and "off" in states
+
+
+def test_manual_stop_leaves_stream_teardown_to_session_worker(
+    tmp_path: Path,
+) -> None:
+    """Close the PortAudio stream exactly once from its owner thread."""
+    engine = _engine()
+    stream_ready = threading.Event()
+    armed = threading.Event()
+    off = threading.Event()
+    stream_box: list[FakeInputStream] = []
+    spotter = FakeSpotter()
+    vad = FakeVad()
+
+    def stream_factory(**kwargs: object) -> FakeInputStream:
+        stream = FakeInputStream(**kwargs)
+        stream_box.append(stream)
+        stream_ready.set()
+        return stream
+
+    session = VoiceSession(
+        cast(Celune, engine),
+        model_resolver=lambda: tmp_path,
+        spotter_factory=cast(
+            Callable[[Path, Sequence[str]], WakeSpotter],
+            lambda _path, _phrases: spotter,
+        ),
+        stream_factory=cast(Callable[..., sd.InputStream], stream_factory),
+        vad_factory=lambda: cast(LiveVoiceActivityDetector, vad),
+    )
+
+    def on_state(state: str) -> None:
+        if state == "armed":
+            armed.set()
+        elif state == "off":
+            off.set()
+
+    with (
+        mock.patch(
+            "celune.audio.session.resolve_audio_device_with_info",
+            return_value=(
+                "microphone",
+                {"max_input_channels": 1, "default_samplerate": 16000},
+            ),
+        ),
+        mock.patch("celune.audio.session.persona_enabled", return_value=True),
+        mock.patch(
+            "celune.audio.session.persona_talkback_enabled",
+            return_value=True,
+        ),
+    ):
+        assert session.start(on_state=on_state)
+        assert stream_ready.wait(2.0)
+        assert armed.wait(2.0)
+        assert session.stop()
+        assert off.wait(2.0)
+
+    stream = stream_box[0]
+    assert stream.stop_threads == ["celune-voice-session"]
+    assert stream.close_threads == ["celune-voice-session"]
 
 
 @pytest.mark.parametrize(

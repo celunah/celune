@@ -273,7 +273,7 @@ class VoiceSession:
         self._request_stop(discard=True)
 
     def _request_stop(self, *, discard: bool) -> bool:
-        """Signal one stop mode and close the input stream to unblock capture."""
+        """Signal one stop mode and let the session worker close the stream."""
         with self._lock:
             if self._state in {VoiceSessionState.OFF, VoiceSessionState.ERROR}:
                 if self._state is VoiceSessionState.ERROR:
@@ -283,11 +283,9 @@ class VoiceSession:
             if discard:
                 self._discard_event.set()
             self._state = VoiceSessionState.STOPPING
-            stream = self._stream
             thread = self._thread
             called_from_asr = threading.current_thread() in self._asr_threads
         self._emit_state(VoiceSessionState.STOPPING)
-        _shutdown_stream(stream)
         if (
             thread is not None
             and thread is not threading.current_thread()
