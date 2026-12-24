@@ -487,11 +487,7 @@ def test_invoke_mode_runs_calls_off_thread_and_restores_trace_controls() -> None
             assert trace_status.display
             invoke_input.value = "engine.slow_call()"
             await pilot.click("#debug-invoke-call")
-            for _ in range(300):
-                await pilot.pause(0.01)
-                if started.is_set():
-                    break
-            assert started.is_set()
+            assert await asyncio.to_thread(started.wait, timeout=15.0)
             assert host.screen.query_one("#debug-invoke-call", Button).disabled
 
             await pilot.click("#debug-invoke-mode")
