@@ -32,6 +32,7 @@ Proudly made in :poland: Poland, for the finest of use cases.
 - Fit for many use cases
 - Configurable character voices and identities with voice packs
 - Characters can converse with you
+- C-Aware (Celestial Awareness) for full-duplex conversation
 - Can voice change into character voices
 - Characters can both talk and sing
 - Automatic memory saving
@@ -52,7 +53,8 @@ mode: converse  # performance|converse|agent
 - `performance` only uses the TTS. It is best suited for performance use.
   It does not enable additional features.
 - `converse` uses Persona, allowing you to talk with any characters you've set
-  up with Celune.
+  up with Celune. C-Aware (Celestial Awareness) provides the full-duplex
+  conversation subsystem.
 - `agent` turns Celune into a conversational local agent, allowing her to
   perform actions on your computer while speaking as needed.
 

@@ -155,6 +155,11 @@ remain in the loading screen or main log.
    aborted stream marks the next reference as discontinuous.
 9. The final 48 kHz stereo FLAC is saved when requested.
 
+C-Aware (Celestial Awareness) is the user-facing name for Celune's full-duplex
+conversation subsystem. It spans Persona capture, playback-reference handoff,
+and optional acoustic echo cancellation without introducing a second playback
+path or changing the engine's public contracts.
+
 `celune.audio.duplex.DuplexAudioProcessor` wraps the optional WebRTC APM
 provider from the `duplex-voice` extra. The engine-owned Persona recorder copies
 input callback blocks into a bounded queue, aligns them to timestamped playback

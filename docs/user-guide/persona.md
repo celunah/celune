@@ -42,28 +42,39 @@ interpret follow-ups, but are not topics to raise on their own. When the user
 changes topics, Persona follows their lead without recapping the earlier topic
 or adding a routine follow-up question.
 
+## C-Aware (Celestial Awareness)
+
+C-Aware is Celune's existing full-duplex conversation subsystem. It coordinates
+Persona voice capture with the normal speech pipeline without replacing Persona
+or adding an engine mode. The `persona.voice_input_mode` setting chooses
+`push_to_talk` or `wake_session`. The optional `duplex-voice` extra provides
+WebRTC echo cancellation and noise suppression. In `wake_session` mode, a
+continuous playback reference lets C-Aware detect a wake word or sustained user
+speech during assistant output and interrupt the current speech request. If AEC
+or a continuous reference is unavailable, playback-time barge-in is disabled
+while ordinary capture remains available when output is idle.
+
 ## Text and speech input
 
 Type directly in the UI and press `^ENTER`, call `Celune.think()` or
 `think_async()`, or post to `/v1/think`. In the Textual UI, `^R` uses the
 configured `persona.voice_input_mode`. The default `push_to_talk` mode preserves
 one-shot recording. Set it to `wake_session` in `/settings` to make the same
-`^R` shortcut start or stop wake-activated listening. The WebUI recording control
-uses the same mode and reflects whether listening is active. The app status
-returns to listening while idle, and uses its normal thinking and speaking
-statuses during a reply. Wake mode requires the `wake-word` extra and explicit
-acknowledgement of its pinned KWS model. The GigaSpeech-derived model and data
-terms remain under review, so commercial mode blocks it. Whisper uses the
-configured speech model, automatic language detection by default, a five-second
-no-input timeout, and a 1.5-second
-speech-end delay. The default large-v3 Turbo model uses the optional `whisper-cpp`
-backend only when its native extension reports CUDA support. Add
-`--extra whisper-cpp` to your existing `uv sync` command to install the runtime.
-The ordinary PyPI wheel is CPU-only, so Celune keeps the Transformers loader
-unless you build the extension with CUDA. The native Q5_0 model is pinned and
-SHA-256 verified before use. Its native CUDA allocations are not measured by
-PyTorch's `/vram` component report. See the development architecture page for
-the backend boundary and verification notes.
+`^R` shortcut start or stop C-Aware wake-activated listening. The WebUI
+recording control uses the same mode and reflects whether listening is active.
+The app status returns to listening while idle, and uses its normal thinking and
+speaking statuses during a reply. Wake mode requires the `wake-word` extra and
+explicit acknowledgement of its pinned KWS model. The GigaSpeech-derived model
+and data terms remain under review, so commercial mode blocks it. Whisper uses
+the configured speech model, automatic language detection by default, a five-second
+no-input timeout, and a 1.5-second speech-end delay. The default large-v3 Turbo
+model uses the optional `whisper-cpp` backend only when its native extension
+reports CUDA support. Add `--extra whisper-cpp` to your existing `uv sync`
+command to install the runtime. The ordinary PyPI wheel is CPU-only, so Celune
+keeps the Transformers loader unless you build the extension with CUDA. The
+native Q5_0 model is pinned and SHA-256 verified before use. Its native CUDA
+allocations are not measured by PyTorch's `/vram` component report. See the
+development architecture page for the backend boundary and verification notes.
 
 Input audio is resampled before transcription. Speech captions use the separate
 IPA aligner documented in [Speech](speech.md).

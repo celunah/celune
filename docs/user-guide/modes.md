@@ -7,11 +7,11 @@ ordinary operation mode, not a fourth engine mode.
 
 ## Modes
 
-| Mode          | Text route                                                                        | Typical use                                              |
-|---------------|-----------------------------------------------------------------------------------|----------------------------------------------------------|
-| `performance` | Text goes directly to the TTS queue.                                              | Speech-only applications and deterministic playback.     |
-| `converse`    | Text goes to Persona, whose response is spoken through the same queue.            | Character conversation, memory, vision, and talkback.    |
-| `agent`       | Persona plans, selects a registered tool, executes it under policy, and responds. | Bounded local tasks with typed tool calls and approvals. |
+| Mode | Text route | Typical use |
+|---|---|---|
+| `performance` | Text goes directly to the TTS queue. | Speech-only applications and deterministic playback. |
+| `converse` | Text goes to Persona, whose response is spoken through the same queue. | Character conversation, memory, vision, and C-Aware voice input. |
+| `agent` | Persona plans, selects a registered tool, executes it under policy, and responds. | Bounded local tasks with typed tool calls and approvals. |
 
 Set the mode in YAML:
 
@@ -69,6 +69,10 @@ In `converse` mode, typed text is handled by Persona. The response may use the
 loaded CEVOICE character metadata, short-term history, long-term memory, visual
 attachments, and emotion cues. The final response is passed to the normal
 speech pipeline. Persona does not own a separate playback implementation.
+C-Aware (Celestial Awareness) is the name for this full-duplex conversation
+subsystem, coordinating voice input with speech playback. See
+[Persona](persona.md#c-aware-celestial-awareness) for its voice controls and
+barge-in behavior.
 
 `/think` is the direct UI command for this route. The REST `/v1/think` endpoint
 accepts a request asynchronously and returns `202` when the turn is accepted.

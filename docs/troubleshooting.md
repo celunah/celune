@@ -43,14 +43,16 @@ embedding shape, checksum, `default_voice`, and `voice_order`. A valid archive
 may still be incompatible with a backend if it lacks the reference kind or
 transcript that backend requires.
 
-## Persona does not talk back
+## C-Aware voice input does not work
 
-Confirm the global `mode` is `converse` or `agent`, and use a
-vision/text-capable
-model, and check that the active operation mode is `converse` or `agent`.
-`^R` first wakes Celune when sleeping. Press again after the engine is ready
-to capture speech. Whisper has a five-second no-input timeout and a configured
-speech-end delay, so silence does not create an infinite recording.
+Confirm `mode` is `converse` or `agent` and a text-capable Persona model is
+active. Check `persona.voice_input_mode`: `push_to_talk` uses one-shot input,
+while `wake_session` requires the `wake-word` extra and acknowledgement of the
+pinned KWS model. `^R` first wakes Celune when sleeping. Press it again after
+the engine is ready to capture speech. Whisper has a five-second no-input
+timeout and a configured speech-end delay, so silence does not create an
+infinite recording. Playback-time barge-in also requires the `duplex-voice`
+extra and a continuous playback reference.
 
 ## Agent is waiting
 

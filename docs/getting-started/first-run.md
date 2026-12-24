@@ -47,8 +47,9 @@ active capabilities.
 ## Verify speech
 
 In performance mode, type text and press `^ENTER` to speak. In converse mode,
-the same action sends the text to Persona. Use `^R` for Persona speech input.
-When saving is enabled, speech is written as 48 kHz, 24-bit FLAC in
+the same action sends the text to Persona. Use `^R` for C-Aware voice input. In
+`/settings`, `persona.voice_input_mode` chooses push-to-talk or wake-activated
+listening. When saving is enabled, speech is written as 48 kHz, 24-bit FLAC in
 `outputs/`.
 
 For a headless first check, set `headless: true` and use the REST API or an

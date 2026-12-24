@@ -6,8 +6,9 @@ buffers speech for responsive playback, keeps its core runtime usable from
 Python, and exposes the same engine through the terminal UI, REST API, WebUI,
 and extension system.
 
-This site documents the behavior implemented in the repository, including the
-custom CEVOICE/CECHAR voice-pack format and CEDTS isolated-worker protocol.
+This site documents the behavior implemented in the repository, including
+C-Aware (Celestial Awareness), Celune's full-duplex conversation subsystem, the
+custom CEVOICE/CECHAR voice-pack format, and CEDTS isolated-worker protocol.
 
 ## Choose a path
 

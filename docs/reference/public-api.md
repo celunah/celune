@@ -237,13 +237,15 @@ async form.
 | `run_agent_route(route: AgentClassificationResult) -> bool`                                                                                               | Execute one classified agent route through the shared runtime.                                                                                                 |
 | `reset_persona_conversation() -> None`                                                                                                                    | Clear Persona history, summary, and pending attachments.                                                                                                       |
 
-`start_persona_recording()` returns `False` when Persona talkback is unavailable,
-the engine is not in text-to-speech mode, or a required component is busy. An
-input-device or stream startup failure raises its underlying exception. The
-optional `on_partial(text)`, `on_complete(text, error)`, `on_error(error)`, and
-`on_stopping()` callbacks can run outside the caller's UI thread. Callers must
-marshal presentation updates to their own event loop. The engine owns the
-microphone stream, VAD, Whisper worker, locks, and teardown. Whisper loads only
+C-Aware (Celestial Awareness) is the user-facing name for Celune's full-duplex
+conversation subsystem. `start_persona_recording()` returns `False` when
+C-Aware voice input is unavailable, the engine is not in text-to-speech mode, or
+a required component is busy. An input-device or stream startup failure raises
+its underlying exception. The optional `on_partial(text)`,
+`on_complete(text, error)`, `on_error(error)`, and `on_stopping()` callbacks can
+run outside the caller's UI thread. Callers must marshal presentation updates
+to their own event loop. The engine owns the microphone stream, VAD, Whisper
+worker, locks, and teardown. Whisper loads only
 when transcription begins and is unloaded after the recording. The configured
 default model can use the optional CUDA-enabled whisper.cpp backend; otherwise
 Celune retains the Transformers path. Final text is returned through
