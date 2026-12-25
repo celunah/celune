@@ -7,7 +7,7 @@ voice conversion. It combines configurable voices, long-form narration, DSP,
 Persona conversations, agent tools, GPU inference, a Textual TUI, a FastAPI
 service, and a Gradio WebUI. It targets Windows and Linux with Python 3.12-3.14.
 Many features require an RTX 30-series GPU or newer. CPU-only support is limited
-to Pocket TTS and LuxTTS.
+to Pocket TTS.
 
 **Project map:** `celune/core/` owns startup and lifecycle.
 `celune/pipeline/`, `celune/persona/`, and `celune/agent/` own generation,
