@@ -63,16 +63,19 @@ class TestUIRuntime:
 
         async def run() -> None:
             async with ui.run_test(size=(110, 32)):
-                for widget_id, key in (
-                    ("logs", "ui.logs_tooltip"),
-                    ("progress", "ui.progress_tooltip"),
-                    ("input", "ui.input_tooltip"),
-                    ("style", "ui.voice_selector_tooltip"),
-                    ("vc-mode", "ui.vc_mode_tooltip"),
-                    ("audition-button", "audition.enter_tooltip"),
-                    ("resources", "ui.resources_tooltip"),
+                for widget_id, tooltip in (
+                    ("logs", string("ui.logs_tooltip")),
+                    ("progress", string("ui.progress_tooltip")),
+                    (
+                        "input",
+                        string("ui.input_tooltip", action="think about"),
+                    ),
+                    ("style", string("ui.voice_selector_tooltip")),
+                    ("vc-mode", string("ui.vc_mode_tooltip")),
+                    ("audition-button", string("audition.enter_tooltip")),
+                    ("resources", string("ui.resources_tooltip")),
                 ):
-                    assert ui.query_one(f"#{widget_id}").tooltip == string(key)
+                    assert ui.query_one(f"#{widget_id}").tooltip == tooltip
 
         asyncio.run(run())
 

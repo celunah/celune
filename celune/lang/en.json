@@ -1126,7 +1126,7 @@
     "ui.footer_voice_input": "^R C-Aware voice input",
     "ui.footer_voice_session_start": "^R start C-Aware listening",
     "ui.footer_voice_session_stop": "^R stop C-Aware listening",
-    "ui.input_tooltip": "Type speech or a command. Ctrl+J submits; Ctrl+R controls microphone input.",
+    "ui.input_tooltip": "Type text for me to {action}. Ctrl+J submits; Ctrl+R controls microphone input.",
     "ui.idle_status": "Idle",
     "ui.init_error": "Initialization failed.",
     "ui.input_placeholder": "Enter text here",

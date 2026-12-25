@@ -524,7 +524,7 @@ def change_voice_lock_state(
 
 
 def _refresh_persona_availability(self: _app.CeluneUI) -> None:
-    """Refresh Persona availability in the background for placeholder text."""
+    """Refresh Persona availability for input guidance and placeholder text."""
     if self._persona_probe_running:
         return
 
@@ -540,7 +540,9 @@ def _refresh_persona_availability(self: _app.CeluneUI) -> None:
 
             changed = self._persona_available != available
             self._persona_available = available
-            if changed and not self._input_locked:
+            if self.input_box is not None:
+                self.input_box.tooltip = self._normal_input_tooltip()
+            if changed and not self._input_locked and self.input_box is not None:
                 self.input_box.placeholder = (
                     _app.string("ui.agent_test_answer_placeholder")
                     if self._agent_test_response_queue is not None

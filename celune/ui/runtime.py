@@ -1083,7 +1083,10 @@ def compose() -> Generator[_app.Widget, None, None]:
             yield _app.TextArea(
                 id="input",
                 placeholder=_app.string("ui.wait_placeholder"),
-                tooltip=_app.string("ui.input_tooltip"),
+                tooltip=_app.string(
+                    "ui.input_tooltip",
+                    action="think about",
+                ),
             )
             yield _app.VoiceButton(
                 _app.string("ui.no_voice_set"),
@@ -1140,6 +1143,7 @@ def on_mount(self: _app.CeluneUI) -> None:
     self._loading_screen.set_startup_messages(self._startup_messages)
     self.logs = self.query_one("#logs", _app.RichLog)
     self.input_box = self.query_one("#input", _app.TextArea)
+    self.input_box.tooltip = self._normal_input_tooltip()
     self.status = self.query_one("#status", _app.Label)
     self.resources = self.query_one("#resources", _app.Label)
     self.caption = self.query_one("#caption", _app.Label)

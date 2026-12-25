@@ -1634,6 +1634,10 @@ class TestUIInteractions:
 
         ui._persona_available = ui.persona_loaded()
         assert ui.normal_input_placeholder() == string("ui.input_placeholder")
+        assert ui._normal_input_tooltip() == string(
+            "ui.input_tooltip",
+            action="think about",
+        )
         assert string("ui.input_placeholder") == "Enter text here"
 
         ui.celune = cast(
@@ -1648,7 +1652,51 @@ class TestUIInteractions:
         )
         ui._persona_available = ui.persona_loaded()
         assert ui.normal_input_placeholder() == string("ui.say_placeholder")
+        assert ui._normal_input_tooltip() == string(
+            "ui.input_tooltip",
+            action="say",
+        )
         assert string("ui.say_placeholder") == "Enter text here"
+
+        ui.celune = cast(
+            Celune,
+            SimpleNamespace(
+                config={"mode": "performance", "vram": "high"},
+                vision=SimpleNamespace(),
+            ),
+        )
+        assert ui._normal_input_tooltip() == string(
+            "ui.input_tooltip",
+            action="think about",
+        )
+
+    def test_persona_availability_refresh_updates_input_tooltip(self) -> None:
+        """Update the tooltip when the background Persona probe completes."""
+        ui = CeluneUI()
+        ui.input_box = TextArea()
+        ui._input_locked = True
+        ui._persona_available = False
+        ui._run_on_ui_thread = lambda callback: callback()
+        ui.celune = cast(
+            Celune,
+            SimpleNamespace(
+                config={
+                    "vram": "high",
+                    "persona": cast(JSONSerializable, {"enabled": True}),
+                },
+                persona_ready=True,
+            ),
+        )
+
+        with mock.patch("celune.ui.capture.threading.Thread") as thread_cls:
+            ui._refresh_persona_availability()
+            thread_cls.call_args.kwargs["target"]()
+
+        assert ui._persona_available
+        assert ui.input_box.tooltip == string(
+            "ui.input_tooltip",
+            action="say",
+        )
 
     def test_placeholder_requests_cesn_for_a_right_only_singer(self) -> None:
         """Require CESN when a singing backend is the only loaded text runtime."""

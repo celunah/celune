@@ -1937,6 +1937,18 @@ class CeluneUI(
             return string("ui.text_cesn_input_placeholder")
         return string("ui.input_placeholder")
 
+    def _normal_input_tooltip(self) -> str:
+        """Return input guidance for the active Persona capability."""
+        from ..persona.impl import persona_enabled
+
+        can_say = (
+            self.celune is not None
+            and self._persona_available
+            and persona_enabled(self.celune.config)
+        )
+        action = "say" if can_say else "think about"
+        return string("ui.input_tooltip", action=action)
+
     def _persona_loaded(self) -> bool:
         """Return whether the attached Celune instance currently has Persona."""
         persona_ready = getattr(self.celune, "persona_ready", None)
