@@ -58,7 +58,6 @@ class PriorityInferenceScheduler:
         lane_key = lane or "shared"
         reentrant_persona = False
         reentrant_speech = False
-        waiter: Optional[tuple[int, int, Optional[str]]] = None
         with self._condition:
             if self._persona_owner == thread_id:
                 self._persona_depth += 1

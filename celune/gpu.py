@@ -238,7 +238,6 @@ def _nvml_process_memory(
     found_query = False
     unavailable_values = False
     for query_group in ("Compute", "Graphics"):
-        query = None
         for version in ("_v3", "_v2", ""):
             query = getattr(
                 library,

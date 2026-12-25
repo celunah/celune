@@ -469,12 +469,8 @@ def create_firered_model(
                     )
                     stop_logits = self.stop_head(backbone_out[:, -1]).squeeze(-1)
                     stop_score = torch.sigmoid(stop_logits).item()
-                    if stop_score >= stop_threshold:
-                        if min_gen_steps is not None:
-                            if step_index >= min_gen_steps:
-                                break
-                        else:
-                            break
+                    if stop_score >= stop_threshold and step_index >= min_gen_steps:
+                        break
 
                     if step_index == 0:
                         one_backbone_out = backbone_out[

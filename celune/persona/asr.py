@@ -147,9 +147,7 @@ class WhisperTranscriber:
             if not use_cuda and not self._allow_cpu:
                 raise RuntimeError("can't load Whisper without a CUDA device")
 
-            model_kwargs: dict[str, str] = {}
-            if self._revision is not None:
-                model_kwargs["revision"] = self._revision
+            model_kwargs = {"revision": metadata.revision}
             with huggingface_progress(self._progress_callback):
                 if use_cuda:
                     from transformers import BitsAndBytesConfig

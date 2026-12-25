@@ -1870,8 +1870,6 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                     state.cancel_sent = True
                     should_send = True
 
-        if cancel_packet_id is None:
-            return False
         process = self._process
         if process is None or process.stdin is None or process.poll() is not None:
             return False
@@ -1898,7 +1896,7 @@ class RemoteBackendProxy(CeluneBackend[RemoteModelHandle]):
                 return False
         if not wait_for_ack:
             return True
-        if cancel_event is None or not cancel_event.wait(_CANCEL_ACK_TIMEOUT_SECONDS):
+        if not cancel_event.wait(_CANCEL_ACK_TIMEOUT_SECONDS):
             return False
         with self._active_request_lock:
             return state.cancel_ack_result is True

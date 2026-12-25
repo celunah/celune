@@ -403,10 +403,6 @@ class PersonaBackend:
             raise ValueError("Persona backend is not loaded")
 
         message_dicts = [_payload_from_message(message) for message in messages]
-        inputs = None
-        model_inputs = None
-        output_ids = None
-        new_ids = None
         generation_cache: Optional[Cache] = None
         generation_kwargs: dict[str, ModelGenerateKwargValue] = {}
         try:
@@ -485,6 +481,7 @@ class PersonaBackend:
                         "Persona quantized KV cache failed, retrying dynamic cache",
                         exc_info=True,
                     )
+                    # Release the failed quantized cache before allocating the fallback.
                     generation_cache = None
                     generation_kwargs.pop("past_key_values", None)
                     if self.model_type != "raon1_nano":
@@ -507,6 +504,7 @@ class PersonaBackend:
                 completion_tokens=new_ids.shape[0],
             )
         finally:
+            # Drop tensor references before collection to release model memory.
             new_ids = None
             output_ids = None
             model_inputs = None

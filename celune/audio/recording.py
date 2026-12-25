@@ -247,7 +247,6 @@ class PersonaRecorder:
                         self._capture_discontinuity_pending = True
 
         stream: Optional[sd.InputStream] = None
-        worker: Optional[threading.Thread] = None
         capture_worker: Optional[threading.Thread] = None
         with self._lock:
             self._recording_queue = recording_queue
@@ -578,7 +577,6 @@ class PersonaRecorder:
         completion: Optional[
             tuple[Optional[TranscriptionCallback], str, Optional[Exception]]
         ] = None
-        cancelled = False
         try:
             while True:
                 audio, final = recording_queue.get()

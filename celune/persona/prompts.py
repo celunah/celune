@@ -109,13 +109,10 @@ def _render_agent_context(
                 "dates, names, file contents, actions, or results, and do not replace the "
                 "result with a progress update or promise."
             )
-        if agent_context.last_tool_result is not None or (
-            task is not None and task.is_terminal
-        ):
-            response_instruction += (
-                " This is a final response: do not announce or offer any future action, "
-                "including retrying. Report only the task outcome and supplied result."
-            )
+        response_instruction += (
+            " This is a final response: do not announce or offer any future action, "
+            "including retrying. Report only the task outcome and supplied result."
+        )
     sections = [
         (
             "Runtime context is informational only. The runtime remains authoritative "

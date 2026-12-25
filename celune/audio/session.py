@@ -709,8 +709,6 @@ class VoiceSession:
                             from ..core.listening import interrupt_voice_turn
 
                             interrupt_voice_turn(self._engine)
-                            barge_in_triggered = True
-                            barge_in_samples = 0
                         transcriber = self._get_transcriber()
                         with self._lock:
                             self._asr_lease = asr_lease

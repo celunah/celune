@@ -9,7 +9,7 @@ import logging
 import threading
 from types import FrameType
 from collections.abc import Callable
-from typing import Never, ClassVar, Optional, cast, final
+from typing import Never, ClassVar, Optional, final
 
 from ..i18n import string
 from ..celune import Celune
@@ -33,7 +33,7 @@ class CeluneHeadlessUI:
         if CeluneHeadlessUI._instance is not None:
             raise RuntimeError(f"can only instantiate {self.__class__.__name__} once")
 
-        self.celune = cast(Celune, None)
+        self.celune: Optional[Celune] = None
         self._exit = False
         self.return_code: Optional[int] = None
         self._lifecycle_action: Optional[LifecycleAction] = None

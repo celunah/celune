@@ -843,7 +843,7 @@ def play_signal(engine: Celune, signal_type: str) -> bool:
             engine,
             source_id,
             release_pipeline_when_finished=release_to_idle,
-            notify_idle_when_finished=signal_type == "readiness",
+            notify_idle_when_finished=False,
         ):
             release_pipeline(engine)
             return False
@@ -1420,8 +1420,7 @@ async def playback_worker_job(engine: Celune) -> None:
         if item is engine.sentinel:
             stop_requested = True
             item = None
-
-        if item is engine.force_stop_marker:
+        elif item is engine.force_stop_marker:
             await force_stop_playback()
             continue
 

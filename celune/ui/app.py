@@ -17,6 +17,7 @@ from collections.abc import Callable, Iterator, Awaitable
 from typing import (
     TYPE_CHECKING,
     Never,
+    Self,
     Union,
     TextIO,
     Literal,
@@ -419,7 +420,7 @@ class Button(CeluneButton):
         if self.is_attached:
             self.app.set_focus(None)
 
-    def press(self) -> Button:
+    def press(self) -> Self:
         """Perform the configured press action when it is available."""
         if not self.actions.press:
             return self
@@ -1598,7 +1599,8 @@ class CeluneUI(
 
     def _install_runtime_log_redirects(self) -> None:
         """Route non-Celune Python logging output into Celune's UI log widget."""
-        if self._runtime_redirect_handler is not None:
+        capture_state = self._log_capture_state
+        if capture_state.runtime_redirect_handler is not None:
             return
 
         from .terminal import UILogHandler, is_celune_log_record
@@ -1617,10 +1619,12 @@ class CeluneUI(
 
             handler.handle(record)
 
-        self._runtime_redirect_handler = handler
-        self._runtime_redirect_original_call_handlers = original_call_handlers
-        self._runtime_redirect_original_last_resort = logging.lastResort
-        self._runtime_redirect_original_raise_exceptions = logging.raiseExceptions
+        capture_state.runtime_redirect_handler = handler
+        capture_state.runtime_redirect_original_call_handlers = original_call_handlers
+        capture_state.runtime_redirect_original_last_resort = logging.lastResort
+        capture_state.runtime_redirect_original_raise_exceptions = (
+            logging.raiseExceptions
+        )
         logging.Logger.callHandlers = call_handlers
         logging.lastResort = None
         logging.raiseExceptions = False
@@ -1630,10 +1634,11 @@ class CeluneUI(
 
     def _disable_runtime_log_capture(self) -> None:
         """Restore global stdio once the UI is shutting down."""
-        if self._log_stdout is not None:
-            self._log_stdout.flush()
-        if self._log_stderr is not None:
-            self._log_stderr.flush()
+        capture_state = self._log_capture_state
+        if capture_state.log_stdout is not None:
+            capture_state.log_stdout.flush()
+        if capture_state.log_stderr is not None:
+            capture_state.log_stderr.flush()
 
         self._remove_low_level_stderr_capture()
         self._remove_runtime_log_redirects()

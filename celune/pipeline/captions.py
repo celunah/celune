@@ -1700,7 +1700,7 @@ def notify_speech_playback_finished(engine: Celune, source_id: int) -> None:
             from .buffering import publish_caption_update
 
             publish_caption_update(engine, None)
-        if caption_source_id == source_id:
+        if caption_source_id is not None:
             engine._caption_source_id = None
         return
 

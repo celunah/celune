@@ -86,10 +86,7 @@ def _wait_for_persona_initialization(self: Celune) -> bool:
             persona_loading = self.persona_loading
             vision = self.vision
         component_locks = self.component_locks
-        persona_busy = (
-            component_locks is not None
-            and component_locks.owner_for(ComponentLockName.VLM) is not None
-        )
+        persona_busy = component_locks.owner_for(ComponentLockName.VLM) is not None
         if persona_ready and not persona_busy:
             return True
         if not persona_loading and not persona_busy:

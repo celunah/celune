@@ -274,38 +274,35 @@ def resource_pages(celune: Celune, theme_name: Optional[str] = None) -> tuple[st
         pages.append(f"{int(days)} day{suffix} until full moon")
 
     pages.append("/help commands")
-    if celune is not None:
-        current_character = getattr(celune, "current_character", None)
-        if current_character is not None:
-            pages.append(f"{current_character} is the active character")
+    current_character = getattr(celune, "current_character", None)
+    if current_character is not None:
+        pages.append(f"{current_character} is the active character")
 
-        if voice_session_active:
-            pages.append(string("ui.footer_voice_session_stop"))
-        elif input_mode == "voice_conversion":
-            pages.append(string("ui.footer_toggle_recording"))
-        elif (
-            getattr(
-                celune, "persona_ready", getattr(celune, "vision", None) is not None
-            )
-            and persona_ready
-            and persona_talkback_enabled(celune.config)
-        ):
-            if voice_input_mode == PERSONA_VOICE_INPUT_MODE_WAKE_SESSION:
-                pages.append(string("ui.footer_voice_session_start"))
-            else:
-                pages.append(string("ui.footer_voice_input"))
-
-        active_theme = theme_name
-        enter_action = "skip" if tutorial else "say"
-
-        if active_theme is None:
-            active_theme = "celune_light" if configured_theme == "light" else "celune"
-
-        if active_theme == "celune_april_fools":
-            pages.append(f"^Q exit • ^ENTER {enter_action}")
+    if voice_session_active:
+        pages.append(string("ui.footer_voice_session_stop"))
+    elif input_mode == "voice_conversion":
+        pages.append(string("ui.footer_toggle_recording"))
+    elif (
+        getattr(celune, "persona_ready", getattr(celune, "vision", None) is not None)
+        and persona_ready
+        and persona_talkback_enabled(celune.config)
+    ):
+        if voice_input_mode == PERSONA_VOICE_INPUT_MODE_WAKE_SESSION:
+            pages.append(string("ui.footer_voice_session_start"))
         else:
-            other_theme = "light" if active_theme == "celune" else "dark"
-            pages.append(f"^Q exit • ^T {other_theme} • ^ENTER {enter_action}")
+            pages.append(string("ui.footer_voice_input"))
+
+    active_theme = theme_name
+    enter_action = "skip" if tutorial else "say"
+
+    if active_theme is None:
+        active_theme = "celune_light" if configured_theme == "light" else "celune"
+
+    if active_theme == "celune_april_fools":
+        pages.append(f"^Q exit • ^ENTER {enter_action}")
+    else:
+        other_theme = "light" if active_theme == "celune" else "dark"
+        pages.append(f"^Q exit • ^T {other_theme} • ^ENTER {enter_action}")
 
     result = tuple(pages)
     _RESOURCE_PAGE_CACHE = (cache_key, now_monotonic, result)

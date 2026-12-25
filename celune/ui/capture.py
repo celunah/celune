@@ -192,8 +192,7 @@ def _animate_opacity(
             callback()
             return
         timer = self.set_timer(frame_delay, lambda: animate_frame(index + 1))
-        if timer is not None:
-            self._caption_timers.append(timer)
+        self._caption_timers.append(timer)
 
     animate_frame(0)
 
@@ -1119,11 +1118,11 @@ def _start_voice_session(self: _app.CeluneUI) -> bool:
     if not callable(start_session):
         return False
 
-    def report_error(error: Exception) -> None:
+    def report_error(exc: Exception) -> None:
         """Log one asynchronous voice-session failure with its detail."""
         message = _app.format_error_message(
             _app.string("ui.voice_session_start_failed"),
-            error,
+            exc,
             getattr(engine, "log_level", "info"),
         )
         self._run_on_ui_thread(lambda: self.safe_log(message, "error"))
@@ -1161,10 +1160,10 @@ def _start_voice_session(self: _app.CeluneUI) -> bool:
                 _app.string("ui.persona_transcribing"),
             )
 
-    def complete(transcript: str, error: Optional[Exception]) -> None:
+    def complete(transcript: str, exception: Optional[Exception]) -> None:
         """Restore listening status when a finalized utterance has no text."""
         if (
-            error is None
+            exception is None
             and not transcript.strip()
             and bool(getattr(engine, "voice_session_active", False))
         ):

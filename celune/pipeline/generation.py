@@ -198,7 +198,7 @@ def _backend_chunk_size(engine: Celune, backend: CeluneBackend) -> int:
 def _recover_quantized_tts(
     engine: Celune,
     language: Optional[str],
-    backend: CeluneBackend,
+    backend: Optional[CeluneBackend],
     backend_slot: Literal["left", "right"],
 ) -> None:
     """Reload a failed quantized TTS runtime in BF16.

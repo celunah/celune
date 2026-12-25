@@ -16,7 +16,7 @@ import itertools
 import threading
 import contextlib
 from io import TextIOWrapper
-from typing import Union, Optional, cast
+from typing import Any, Optional, Union, cast
 from collections.abc import Callable, Generator
 
 from rich.cells import cell_len
@@ -1784,23 +1784,27 @@ def _remove_low_level_stderr_capture(self: _app.CeluneUI) -> None:
 
 def _remove_runtime_log_redirects(self: _app.CeluneUI) -> None:
     """Restore Python logging dispatch after UI shutdown."""
-    handler = self._runtime_redirect_handler
-    original_call_handlers = self._runtime_redirect_original_call_handlers
+    capture_state = self._log_capture_state
+    handler = capture_state.runtime_redirect_handler
+    original_call_handlers = capture_state.runtime_redirect_original_call_handlers
     if handler is not None and original_call_handlers is not None:
-        logging.Logger.callHandlers = original_call_handlers
-        logging.lastResort = self._runtime_redirect_original_last_resort
-        if self._runtime_redirect_original_raise_exceptions is not None:
-            logging.raiseExceptions = self._runtime_redirect_original_raise_exceptions
+        # The saved function is a class method descriptor that typeshed models narrowly.
+        logging.Logger.callHandlers = cast(Any, original_call_handlers)
+        logging.lastResort = capture_state.runtime_redirect_original_last_resort
+        if capture_state.runtime_redirect_original_raise_exceptions is not None:
+            logging.raiseExceptions = (
+                capture_state.runtime_redirect_original_raise_exceptions
+            )
         handler.close()
 
     if self._warnings_capture_enabled:
         logging.captureWarnings(False)
         self._warnings_capture_enabled = False
 
-    self._runtime_redirect_handler = None
-    self._runtime_redirect_original_call_handlers = None
-    self._runtime_redirect_original_last_resort = None
-    self._runtime_redirect_original_raise_exceptions = None
+    capture_state.runtime_redirect_handler = None
+    capture_state.runtime_redirect_original_call_handlers = None
+    capture_state.runtime_redirect_original_last_resort = None
+    capture_state.runtime_redirect_original_raise_exceptions = None
 
 
 def advance_resources(self: _app.CeluneUI) -> None:
