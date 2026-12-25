@@ -544,7 +544,9 @@ class CeluneStateAccessors:
         """Start wake-activated Persona voice interaction.
 
         An omitted wake word uses the selected CECHAR identity name, or ``Cel``
-        when no usable name is available.
+        when no usable name is available. Whisper's first-turn spelling hint
+        prefers the non-empty `preferred_alias` metadata, falling back to the
+        full identity name without changing the wake word.
         """
         raise NotImplementedError("typing surface only")
 

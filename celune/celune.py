@@ -1329,9 +1329,10 @@ class Celune(CeluneStateAccessors):
 
         Capture is asynchronous. When ``wake_word`` is omitted, the listener uses
         the selected CECHAR identity name, falling back to ``Cel`` if unavailable.
-        It accepts the bare name or any configured prefix followed by it. A short
-        context prompt naming it biases the first Whisper snapshots toward its
-        correct spelling, but does not affect KWS detection. After activation,
+        It accepts the bare name or any configured prefix followed by it. The
+        first Whisper snapshots use the pack's preferred alias as a spelling
+        hint when non-empty, falling back to the full identity name. This does
+        not affect KWS detection. After activation,
         Whisper stays warm across turns, returns to
         armed after 5 seconds with no first utterance or 30 seconds idle after a
         turn, and sends finalized transcripts through :meth:`think`.

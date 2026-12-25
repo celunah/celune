@@ -24,6 +24,7 @@ from ..modes import (
     resolve_operation_mode,
 )
 from ..cevoice import (
+    V5_VERSION,
     default_loader,
     merge_persona_metadata,
     persona_metadata_from_voice,
@@ -347,6 +348,21 @@ def pack_identity_text(engine: PersonaEngineView, field_name: str) -> str:
     identity = persona.identity
     value = getattr(identity, field_name, "")
     return value.strip() if isinstance(value, str) and value.strip() else ""
+
+
+def pack_preferred_alias() -> str:
+    """Return the selected CECHAR pack's non-empty preferred alias, if any.
+
+    Returns:
+        str: Trimmed alias, or an empty string when none is available.
+    """
+    loader = default_loader()
+    if loader is None or loader.bundle.metadata.get("version") != V5_VERSION:
+        return ""
+    preferred_alias = loader.bundle.metadata.get("preferred_alias")
+    if isinstance(preferred_alias, str) and preferred_alias.strip():
+        return preferred_alias.strip()
+    return ""
 
 
 def pack_persona_text(engine: PersonaEngineView, field_name: str) -> str:

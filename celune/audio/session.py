@@ -45,7 +45,12 @@ from ..persona.asr import (
     PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS,
     WhisperTranscriber,
 )
-from ..persona.impl import persona_config, persona_enabled, persona_talkback_enabled
+from ..persona.impl import (
+    pack_preferred_alias,
+    persona_config,
+    persona_enabled,
+    persona_talkback_enabled,
+)
 from ..registry.asr import DEFAULT_PERSONA_SPEECH_MODEL_ID
 from ..typing.locks import (
     ComponentLockName,
@@ -218,6 +223,10 @@ class VoiceSession:
         on_state: Optional[VoiceSessionStateCallback] = None,
     ) -> bool:
         """Start the asynchronous wake listener with optional phrase variants.
+
+        Whisper's first-turn spelling hint prefers the selected CECHAR pack's
+        non-empty alias, then falls back to the full character name. This does
+        not change wake-phrase detection.
 
         Args:
             wake_word: Bare activation word. Defaults to the selected character's
@@ -538,7 +547,7 @@ class VoiceSession:
         wake_word: str,
     ) -> None:
         """Run KWS, endpointing, and bounded ASR snapshot submission."""
-        name_prompt = f"The name is {wake_word}."
+        name_prompt = f"The name is {_whisper_name_hint(self._engine, wake_word)}."
         hangover_frames = vc_vad_hangover_frames(sample_rate) + int(
             sample_rate * _speech_end_delay_seconds(self._engine)
         )
@@ -1011,6 +1020,25 @@ class VoiceSession:
         if callback is not None:
             with contextlib.suppress(Exception):
                 callback(error)
+
+
+def _whisper_name_hint(engine: Celune, wake_word: str) -> str:
+    """Prefer the pack alias for Whisper spelling, then fall back to full name."""
+    preferred_alias = pack_preferred_alias().strip()
+    if preferred_alias:
+        return preferred_alias
+
+    persona = getattr(engine, "current_character_persona", None)
+    identity = getattr(persona, "identity", None)
+    candidates = (
+        getattr(identity, "name", None),
+        getattr(engine, "current_character", None),
+        wake_word,
+    )
+    for candidate in candidates:
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip()
+    return DEFAULT_WAKE_WORD
 
 
 def _default_wake_word(engine: Celune) -> str:

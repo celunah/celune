@@ -262,8 +262,10 @@ Whisper.cpp runtime. Without it, `wake_word` comes from the selected CECHAR
 identity name, falling back to "Cel" when that name is unavailable. The default
 phrases are the bare name, "hey" plus the name, and "alright" plus the name.
 Callers can configure optional prefixes or provide an explicit wake word.
-Whisper snapshots use `The name is <wake word>.` as a short spelling prompt for
-the first post-activation utterance. In the Textual UI, set
+For the first post-activation utterance, Whisper uses the selected CECHAR pack's
+non-empty `preferred_alias` as a short spelling hint. If it is unavailable or
+empty, the full identity name is used, then the active wake word as a final
+fallback. This hint does not change wake-phrase detection. In the Textual UI, set
 `persona.voice_input_mode` to `wake_session` through `/settings` to reuse `^R`
 for session start/stop. The WebUI recording control follows the same mode. Both
 retain their existing push-to-talk behavior by default.

@@ -199,10 +199,12 @@ only when the optional `pywhispercpp` extension reports a CUDA build. The
 adapter downloads the large-v3 Turbo Q5_0 artifact at its pinned repository
 revision and verifies its SHA-256 before loading. Custom model IDs and CPU-only
 or unavailable native builds retain the Transformers path. Snapshots for the
-first post-activation utterance receive `The name is <wake name>.` as a short
-spelling prompt, translated to `prompt_ids` for Transformers or `initial_prompt`
-for whisper.cpp. This can bias spelling but does not change Sherpa detection and
-may bias output when the name was not spoken. Native token timing
+first post-activation utterance receive a short spelling prompt using the
+selected CECHAR pack's non-empty `preferred_alias`, then the full identity name,
+then the wake name as a final fallback. The prompt is translated to
+`prompt_ids` for Transformers or `initial_prompt` for whisper.cpp. It can bias
+spelling but does not change Sherpa detection and may bias output when the
+prompted name was not spoken. Native token timing
 is adapted into Celune's existing segment and word records. PyTorch cannot see
 the native CUDA allocator, so `/vram` marks that component's detailed memory
 report unavailable rather than reporting a misleading zero. The PyPI

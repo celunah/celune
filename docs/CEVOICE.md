@@ -151,9 +151,10 @@ Supported optional metadata fields are:
 
 In CECHAR v5.1, `aliases` contains alternate shorthand forms, not the
 character's canonical full name. When aliases are present, `preferred_alias`
-must exactly match one of them. A consumer can condition on that preferred
-shorthand first, then the full name from `persona.identity.name`, falling back
-to top-level `name`. Older v5 packs without `spec_version` are treated as v5.0.
+must exactly match one of them. C-Aware uses a non-empty preferred alias for
+Whisper's first-turn spelling hint, then falls back to the full name from
+`persona.identity.name` or top-level `name`. The hint does not alter wake-word
+detection. Older v5 packs without `spec_version` are treated as v5.0.
 
 Each voice entry may also include:
 

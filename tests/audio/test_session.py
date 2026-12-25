@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import threading
 from types import SimpleNamespace
-from typing import Optional, cast
+from typing import Union, Optional, cast
 from pathlib import Path
 from unittest import mock
 from collections.abc import Callable, Sequence
@@ -17,7 +17,12 @@ import sounddevice as sd
 from celune.vc import LiveVoiceActivityDetector
 from celune.celune import Celune
 from celune.typing.locks import ComponentLockName
-from celune.audio.session import WakeSpotter, VoiceSession, VoiceSessionState
+from celune.audio.session import (
+    WakeSpotter,
+    VoiceSession,
+    VoiceSessionState,
+    _whisper_name_hint,
+)
 from celune.audio.reference import PlaybackReferenceTap
 from celune.core.concurrency import ComponentLockManager
 
@@ -111,10 +116,34 @@ def _engine() -> SimpleNamespace:
     )
 
 
+@pytest.mark.parametrize(
+    "metadata",
+    (
+        {"version": 5, "spec_version": "5.1"},
+        {"version": 5, "spec_version": "5.1", "preferred_alias": None},
+        {"version": 5, "spec_version": "5.1", "preferred_alias": ""},
+        {"version": 5, "spec_version": "5.1", "preferred_alias": "   "},
+        {"version": 4, "spec_version": "5.1", "preferred_alias": "Mimi"},
+    ),
+)
+def test_whisper_name_hint_falls_back_to_full_identity_name(
+    metadata: dict[str, Union[int, str, None]],
+) -> None:
+    """Use the full character name when no non-empty alias is available."""
+    engine = _engine()
+    engine.current_character_persona = SimpleNamespace(
+        identity=SimpleNamespace(name="Mira")
+    )
+    loader = SimpleNamespace(bundle=SimpleNamespace(metadata=metadata))
+
+    with mock.patch("celune.persona.impl.default_loader", return_value=loader):
+        assert _whisper_name_hint(cast(Celune, engine), "Custom") == "Mira"
+
+
 def test_wake_session_routes_final_transcript_and_reuses_active_asr(
     tmp_path: Path,
 ) -> None:
-    """Use CECHAR identity as wake name and first-turn ASR prompt."""
+    """Use the CECHAR alias for ASR while preserving the full-name wake word."""
     engine = _engine()
     engine.current_character_persona = SimpleNamespace(
         identity=SimpleNamespace(name="Mira")
@@ -167,6 +196,19 @@ def test_wake_session_routes_final_transcript_and_reuses_active_asr(
             off.set()
 
     with (
+        mock.patch(
+            "celune.persona.impl.default_loader",
+            return_value=SimpleNamespace(
+                bundle=SimpleNamespace(
+                    metadata={
+                        "version": 5,
+                        "spec_version": "5.1",
+                        "aliases": ["Mimi"],
+                        "preferred_alias": "Mimi",
+                    }
+                )
+            ),
+        ),
         mock.patch(
             "celune.audio.session.resolve_audio_device_with_info",
             return_value=(
@@ -226,7 +268,7 @@ def test_wake_session_routes_final_transcript_and_reuses_active_asr(
     transcriber.transcribe.assert_called_once_with(
         mock.ANY,
         16000,
-        initial_prompt="The name is Mira.",
+        initial_prompt="The name is Mimi.",
     )
     assert transcriber.transcribe.call_args.args[0].shape == (4800, 1)
     transcriber.unload.assert_called_once_with()
