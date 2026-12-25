@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "purpose": "Text-only stimuli for repeatable wake-word and near-miss checks. Windows SAPI audio is synthesized locally at run time and is not redistributed.",
+  "preferred_virtual_cable": "B",
+  "sample_rate": 48000,
+  "sapi_speakers": [
+    {
+      "name": "Microsoft Zira Desktop",
+      "culture": "en-US"
+    },
+    {
+      "name": "Microsoft Hazel Desktop",
+      "culture": "en-GB"
+    },
+    {
+      "name": "Celune (SAPI5, 48 kHz)",
+      "culture": "en-GB"
+    }
+  ],
+  "utterances": [
+    {
+      "id": "wake_hey_cel",
+      "kind": "wake",
+      "text": "Hey Cel, can you hear me?",
+      "expected_phrase": "hey Cel"
+    },
+    {
+      "id": "wake_alright_cel",
+      "kind": "wake",
+      "text": "Alright Cel, are you ready?",
+      "expected_phrase": "alright Cel"
+    },
+    {
+      "id": "wake_bare_cel",
+      "kind": "wake",
+      "text": "Cel, listen to this.",
+      "expected_phrase": "Cel"
+    },
+    {
+      "id": "negative_ceiling",
+      "kind": "no_wake",
+      "text": "The ceiling fan is still running.",
+      "expected_phrase": null
+    },
+    {
+      "id": "negative_sally",
+      "kind": "no_wake",
+      "text": "Sally says the signal is clear.",
+      "expected_phrase": null
+    },
+    {
+      "id": "ambiguous_cell",
+      "kind": "ambiguous",
+      "text": "The cell phone is charging.",
+      "expected_phrase": null
+    }
+  ],
+  "demo_corpus": {
+    "manifest": "demos/samples.json",
+    "short_name_mention": "*_sc_*.flac",
+    "long_narration": "*_lc_*.flac",
+    "expected_available_files": 40,
+    "manifest_files": 48
+  }
+}

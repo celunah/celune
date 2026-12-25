@@ -77,6 +77,7 @@ nav:
       - Gallery: GALLERY.md
   - Dev:
       - Architecture: development/architecture.md
+      - C-Aware benchmark: development/c-aware-benchmark.md
       - Audition generation: development/audition.md
       - UI components: development/ui-components.md
       - Backends: development/backends.md
