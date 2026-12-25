@@ -6,8 +6,8 @@ import os
 import sys
 import json
 import wave
-import threading
 import subprocess
+import threading
 from pathlib import Path
 from typing import ClassVar
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -39,7 +39,7 @@ class Fixture(BaseHTTPRequestHandler):
     speeds: ClassVar[list[float]] = []
     user_agents: ClassVar[list[str]] = []
 
-    def do_post(self) -> None:
+    def do_POST(self) -> None:
         """Accept a valid no-playback job or cancel the exact accepted job."""
         self.user_agents.append(self.headers.get("User-Agent", ""))
         if self.path == JOB + "/cancel":
@@ -62,7 +62,7 @@ class Fixture(BaseHTTPRequestHandler):
         self.send_header("Location", JOB)
         self.end_headers()
 
-    def do_get(self) -> None:
+    def do_GET(self) -> None:
         """Return a known signal or leave the request pending."""
         self.user_agents.append(self.headers.get("User-Agent", ""))
         if self.path == "/v1/version":

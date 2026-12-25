@@ -440,11 +440,11 @@ class Zonos3(CeluneBackend[Zonos3Runtime]):
             def decoder(
                 self,
                 codec: str,
-                dev: torch.device,
+                device: torch.device,
                 decoder: Optional[str] = None,
             ) -> torch.nn.Module:
                 """Load one codec decoder on Celune's configured device."""
-                codec_device, automatic = _resolve_codec_device(dev)
+                codec_device, automatic = _resolve_codec_device(device)
                 if automatic and self._celune_codec_device is not None:
                     codec_device = self._celune_codec_device
 
