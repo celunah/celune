@@ -116,7 +116,7 @@
     "audition.pack_saved": "CECHAR v5 saved: {name} (take {label}).",
     "audition.pack_saving": "Saving the selected take as a CECHAR v5 pack...",
     "audition.enter": "Audition",
-    "audition.enter_tooltip": "Open the voice-design workspace (F4)",
+    "audition.enter_tooltip": "Design new character voices (F4)",
     "audition.generate": "Generate",
     "audition.generate_tooltip": "Generate three A/B/C takes from the brief and shared script.",
     "audition.input_required": "Enter a voice brief, shared script, and language.",

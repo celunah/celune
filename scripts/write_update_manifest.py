@@ -10,6 +10,7 @@ import hashlib
 from pathlib import Path
 from typing import Optional
 
+# noinspection PyProtectedMember
 from celune._version import DEVELOPMENT
 from celune.paths import project_root
 from celune.signature import sign_manifest

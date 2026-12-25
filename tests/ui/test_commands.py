@@ -747,7 +747,7 @@ class TestAgentStatusUI:
         ui.update_resources = mock.Mock()
         ui.change_input_state(locked=True)
 
-        assert (ui.input_box.placeholder) == (
+        assert ui.input_box.placeholder == (
             string("ui.stopped_placeholder", app_name=APP_NAME)
         )
         assert (ui._terminal_status_for(string("status.speaking"), "info")) == (
@@ -757,7 +757,7 @@ class TestAgentStatusUI:
         ui._agent_task_state = AgentTaskState.AWAITING_APPROVAL
         assert (
             ui._terminal_status_for(string("agent.status.awaiting_approval"), "info")
-        ) == (("awaiting", string("agent.status.awaiting_approval")))
+        ) == ("awaiting", string("agent.status.awaiting_approval"))
         ui._agent_task_state = AgentTaskState.PAUSED
         assert (ui._terminal_status_for(string("agent.status.paused"), "info")) == (
             ("paused", string("agent.status.paused"))

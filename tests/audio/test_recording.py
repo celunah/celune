@@ -96,7 +96,7 @@ class TestPersonaRecorder:
         self,
         engine: SimpleNamespace,
     ) -> None:
-        """Keep microphone callbacks independent from transcriber execution."""
+        """Keep microphone callbacks independent of the transcriber execution."""
         stream = FakeInputStream()
         vad = FakeVad([True, False])
         transcriber = mock.Mock()
@@ -264,9 +264,9 @@ class TestPersonaRecorder:
                 self.reset_count = 0
                 self.stream_delay_ms = 0
 
-            def process(self, near: np.ndarray, far: np.ndarray) -> np.ndarray:
-                self.pairs.append((near.copy(), far.copy()))
-                return near
+            def process(self, n: np.ndarray, f: np.ndarray) -> np.ndarray:
+                self.pairs.append((n.copy(), f.copy()))
+                return n
 
             def set_stream_delay_ms(self, delay_ms: int) -> None:
                 self.stream_delay_ms = delay_ms

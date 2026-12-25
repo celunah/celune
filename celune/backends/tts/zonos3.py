@@ -440,11 +440,11 @@ class Zonos3(CeluneBackend[Zonos3Runtime]):
             def decoder(
                 self,
                 codec: str,
-                device: torch.device,
+                dev: torch.device,
                 decoder: Optional[str] = None,
             ) -> torch.nn.Module:
                 """Load one codec decoder on Celune's configured device."""
-                codec_device, automatic = _resolve_codec_device(device)
+                codec_device, automatic = _resolve_codec_device(dev)
                 if automatic and self._celune_codec_device is not None:
                     codec_device = self._celune_codec_device
 
@@ -492,7 +492,9 @@ class Zonos3(CeluneBackend[Zonos3Runtime]):
                 self._celune_codec_device = None
                 from zonos3.tokenizer import matched_codec
 
+                # noinspection PyProtectedMember
                 matched_codec._CACHE.clear()
+                # noinspection PyProtectedMember
                 matched_codec._GRAPHS.clear()
 
         lm = Zonos3LM.load(model_directory, device=device, dtype=torch.bfloat16)
@@ -612,11 +614,11 @@ class Zonos3(CeluneBackend[Zonos3Runtime]):
         total_samples = 0
         pending_audio: Optional[AudioChunk] = None
 
-        def enqueue(event: _AudioStreamEvent) -> bool:
+        def enqueue(ev: _AudioStreamEvent) -> bool:
             """Apply bounded backpressure until the consumer receives an event."""
             while not cancelled.is_set():
                 try:
-                    output.put(event, timeout=0.1)
+                    output.put(ev, timeout=0.1)
                 except queue.Full:
                     continue
                 return True
@@ -626,8 +628,8 @@ class Zonos3(CeluneBackend[Zonos3Runtime]):
             """Queue one validated upstream audio chunk for the CEDTS consumer."""
             if cancelled.is_set():
                 raise _SynthesisCancelled
-            audio = np.asarray(pcm, dtype=np.float32).reshape(-1)
-            if audio.size and not enqueue(_AudioStreamEvent(pcm=audio.copy())):
+            wave = np.asarray(pcm, dtype=np.float32).reshape(-1)
+            if wave.size and not enqueue(_AudioStreamEvent(pcm=wave.copy())):
                 raise _SynthesisCancelled
 
         def synthesize_in_thread() -> None:

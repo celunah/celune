@@ -10,11 +10,14 @@ from pathlib import Path
 from unittest import mock
 
 from rich.cells import cell_len
+from rich.text import Text as RichText
 from textual.app import App, ComposeResult
 from textual.content import Content
 from textual.widgets import Input, Button, Static, Checkbox, DataTable
 
 from celune.i18n import string
+
+# noinspection PyProtectedMember
 from celune.ui.debug import (
     DebugCallEntry,
     DebugCallTrace,
@@ -25,6 +28,16 @@ from celune.ui.debug import (
     _module_matches_filters,
     _snapshot_module_values,
 )
+
+
+def _static_text(widget: Static) -> str:
+    """Return the plain text stored in a test widget."""
+    content = widget.content
+    if isinstance(content, str):
+        return content
+    if isinstance(content, (Content, RichText)):
+        return content.plain
+    raise AssertionError(f"Expected plain text content, found {type(content).__name__}")
 
 
 class _InspectorHost(App[None]):
@@ -207,8 +220,8 @@ def test_inspector_remains_usable_without_an_attached_core() -> None:
                 host.screen.query_one("#debug-select-source", Button),
                 host.screen.query_one("#debug-reset-sources", Button),
             )
-            assert "not attached" in str(status.content)
-            assert str(sources.content) == "Tracing all function calls"
+            assert "not attached" in _static_text(status)
+            assert _static_text(sources) == "Tracing all function calls"
             assert sources.region.y == title.region.y + 1
             assert calls.region.y >= (
                 special_methods.region.y + special_methods.region.height + 1
@@ -467,6 +480,7 @@ def test_invoke_mode_runs_calls_off_thread_and_restores_trace_controls() -> None
             invocation_finished = asyncio.Event()
             finish_invocation = inspector._finish_invocation
 
+            # noinspection PyShadowingNames
             def on_invocation_finished(generation: int, detail: str) -> None:
                 """Signal after the inspector has applied a worker result."""
                 finish_invocation(generation, detail)
@@ -503,7 +517,7 @@ def test_invoke_mode_runs_calls_off_thread_and_restores_trace_controls() -> None
             inspector._refresh_live_calls(force=True)
             await pilot.pause()
             detail = host.screen.query_one("#debug-call-detail-body", Static)
-            assert "invoke complete" in str(detail.content)
+            assert "invoke complete" in _static_text(detail)
 
             async def invoke_and_read(expression: str) -> str:
                 invoke_input.value = expression
@@ -513,7 +527,7 @@ def test_invoke_mode_runs_calls_off_thread_and_restores_trace_controls() -> None
                 inspector._start_invocation()
                 assert inspector._invoke_generation == previous_generation + 1
                 await wait_for_invocation()
-                return str(detail.content)
+                return _static_text(detail)
 
             parse_error = await invoke_and_read("abs(")
             assert "Parse error" in parse_error
@@ -606,7 +620,7 @@ def test_glow_effects_component_validates_inputs_and_runs_actions() -> None:
             await pilot.pause()
             await pilot.click("#debug-glow-set")
             await pilot.pause()
-            assert "Invalid color" in str(validation.content)
+            assert "Invalid color" in _static_text(validation)
             glow.set_color.assert_not_called()
 
             color_input.value = "#abcdef"
@@ -614,7 +628,7 @@ def test_glow_effects_component_validates_inputs_and_runs_actions() -> None:
             await pilot.pause()
             await pilot.click("#debug-glow-set")
             await pilot.pause()
-            assert "Invalid duration" in str(validation.content)
+            assert "Invalid duration" in _static_text(validation)
             glow.set_color.assert_not_called()
 
             await pilot.pause(0.25)
@@ -628,7 +642,7 @@ def test_glow_effects_component_validates_inputs_and_runs_actions() -> None:
 
             screen.on_input_changed(Input.Changed(color_input, "#12"))
             assert not validation.display
-            assert str(validation.content) == ""
+            assert _static_text(validation) == ""
 
             await pilot.click("#debug-glow-effect-halloween")
             await pilot.click("#debug-glow-effect-christmas")
@@ -656,7 +670,7 @@ def test_glow_effects_component_validates_inputs_and_runs_actions() -> None:
                 )
                 await pilot.pause(0.12)
             assert not validation.display
-            assert str(validation.content) == ""
+            assert _static_text(validation) == ""
 
     asyncio.run(inspect_glow())
     assert not trace.available

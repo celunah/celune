@@ -67,7 +67,7 @@ class LegacyWorkerBackend(FakeBackend):
     @property
     def cedts_version(self) -> tuple[int, int]:
         """Return the negotiated legacy worker protocol version."""
-        return (1, 5)
+        return 1, 5
 
 
 class TestCeluneRuntime(CeluneCoreTestSupport):
@@ -301,7 +301,7 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
 
         assert resolve.call_args.kwargs["quantize_kv_cache"] is False
         assert (
-            core_reload._backend_reload_kwargs(celune, "voxcpm2")["quantize_kv_cache"]
+            core_reload.backend_reload_kwargs(celune, "voxcpm2")["quantize_kv_cache"]
             is False
         )
 
@@ -338,12 +338,10 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
 
         assert resolve.call_args.kwargs["high_precision"] is True
         assert (
-            core_reload._backend_reload_kwargs(celune, "soulxsinger")["high_precision"]
+            core_reload.backend_reload_kwargs(celune, "soulxsinger")["high_precision"]
             is True
         )
-        assert "high_precision" not in core_reload._backend_reload_kwargs(
-            celune, "mini"
-        )
+        assert "high_precision" not in core_reload.backend_reload_kwargs(celune, "mini")
 
     def test_qwen3_backend_option_reaches_initial_and_reloaded_backends(
         self, request: pytest.FixtureRequest
@@ -376,9 +374,9 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
 
         assert resolve.call_args.kwargs["x_vector_only"] is True
         assert (
-            core_reload._backend_reload_kwargs(celune, "qwen3")["x_vector_only"] is True
+            core_reload.backend_reload_kwargs(celune, "qwen3")["x_vector_only"] is True
         )
-        assert "x_vector_only" not in core_reload._backend_reload_kwargs(celune, "mini")
+        assert "x_vector_only" not in core_reload.backend_reload_kwargs(celune, "mini")
 
     def test_constructor_accepts_backend_alias_for_vc_runtime(
         self, request: pytest.FixtureRequest
@@ -2174,7 +2172,7 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
     def test_close_cancels_remote_stream_before_graceful_backend_shutdown(
         self, request: pytest.FixtureRequest
     ) -> None:
-        """Let a remote backend close its model after its active stream is cancelled."""
+        """Let a remote backend close its model after its active stream is canceled."""
         celune = self._make_celune(request, {})
         assert celune.backend is not None
         cancel_active_request = mock.Mock(return_value=True)

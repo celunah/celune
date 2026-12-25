@@ -26,6 +26,8 @@ from celune.registry.audio.cpp import (
     AUDIOCPP_GGUF_REVISION,
     audio_cpp_model_artifact,
 )
+
+# noinspection PyProtectedMember
 from celune.backends.tts.audio.cpp import (
     _AUDIOCPP_RELEASE,
     _AUDIOCPP_RELEASE_URL,

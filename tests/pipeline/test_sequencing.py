@@ -532,16 +532,16 @@ def test_generation_worker_drains_each_slot_in_fifo_order() -> None:
 
     def generate(
         _engine: Celune,
-        request: SpeechRequest,
+        req: SpeechRequest,
         _caption_worker: Optional[CaptionAlignmentWorker],
         _reload_language_model: Callable[[Optional[str]], None],
     ) -> None:
-        started.append(request.text)
-        if request.text == "first":
+        started.append(req.text)
+        if req.text == "first":
             first_started.set()
             if not release_first.wait(timeout=3):
                 raise TimeoutError("first request was not released")
-        elif request.text == "second":
+        elif req.text == "second":
             second_started.set()
 
     def run_worker() -> None:
@@ -573,7 +573,7 @@ def test_generation_worker_drains_each_slot_in_fifo_order() -> None:
 
 
 def test_generation_worker_skips_a_cancelled_request_queued_in_its_slot() -> None:
-    """A cancelled FIFO waiter is retired without entering backend generation."""
+    """A canceled FIFO waiter is retired without entering backend generation."""
     engine = make_pipeline_engine()
     engine.backend.worker_running = True
     engine.sentinel = object()
@@ -680,15 +680,15 @@ def test_later_ready_audio_waits_for_earlier_overlapping_synthesis() -> None:
             first_started.set()
             if not second_ready.wait(timeout=3):
                 raise TimeoutError("later synthesis did not finish first")
-            audio = first_audio
+            wave = first_audio
         else:
             if not first_started.wait(timeout=3):
                 raise TimeoutError("first synthesis did not start")
-            audio = second_audio
+            wave = second_audio
         assert buffering.queue_playback_chunk(
             active_engine,
             source_id,
-            audio,
+            wave,
             BASE_SR,
         )
         assert buffering.queue_playback_done(active_engine, source_id)

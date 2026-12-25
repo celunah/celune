@@ -1609,7 +1609,7 @@ class TestPipelineAsync:
         assert second_messages[-1] == {"role": "user", "content": "And now?"}
 
     async def test_caption_alignment_does_not_block_the_next_request(self) -> None:
-        """Verify new speech generation starts while prior IPA alignment is pending.
+        """Verify new speech generation starts while a prior IPA alignment is pending.
 
         Raises:
             AssertionError: Chunk normalization behavior changes unexpectedly.

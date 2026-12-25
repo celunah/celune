@@ -30,14 +30,6 @@ celune/core/loading.py
     DOC101: Function `normalize`: Docstring contains fewer arguments than in function signature.
     DOC103: Function `normalize`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [self: Celune].
 --------------------
-celune/core/reload.py
-    DOC101: Function `with_backend`: Docstring contains fewer arguments than in function signature.
-    DOC103: Function `with_backend`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [self: Celune].
-    DOC101: Function `with_cevoice`: Docstring contains fewer arguments than in function signature.
-    DOC103: Function `with_cevoice`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [self: Celune].
-    DOC101: Function `wait_until_idle`: Docstring contains fewer arguments than in function signature.
-    DOC103: Function `wait_until_idle`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [self: Celune].
---------------------
 celune/core/sleep.py
     DOC101: Function `unload_normalizer_state`: Docstring contains fewer arguments than in function signature.
     DOC103: Function `unload_normalizer_state`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [self: Celune].

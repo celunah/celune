@@ -498,7 +498,7 @@ class TestPersonaApi:
             assert (remote_code_model_revision(metadata.model_id)) == (
                 metadata.revision
             )
-            assert (persona_model_tier(metadata.model_id)) == (metadata.tier)
+            assert (persona_model_tier(metadata.model_id)) == metadata.tier
             expected_vision = metadata.model_id != "KRAFTON/Raon-1-nano"
             assert metadata.supports_vision is expected_vision
 

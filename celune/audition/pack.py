@@ -43,7 +43,7 @@ def save_voice_design_pack(
     Raises:
         TypeError: A batch, take index, or pack name has the wrong type.
         ValueError: The selected take, pack name, sample rate, or audio is invalid.
-        OSError: Celune could not publish the pack in its voices directory.
+        OSError: Celune could not publish the pack in its voice pack directory.
         CEVoiceError: The generated CECHAR v5 pack fails format validation.
         RuntimeError: The PCM16 WAV encoder could not write the reference audio.
 

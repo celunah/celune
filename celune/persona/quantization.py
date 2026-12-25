@@ -31,8 +31,8 @@ class _RaonPerLayerInputs(Protocol):
     table: nn.Parameter
     embedding_projection: torch.Tensor
     projection_norm: _Normalization
-    _celune_ple_scales: torch.Tensor
-    _celune_ple_bits: int
+    celune_ple_scales: torch.Tensor
+    celune_ple_bits: int
     forward: Callable[[torch.Tensor, torch.Tensor], torch.Tensor]
 
 
@@ -45,9 +45,9 @@ def _quantized_forward(
     state = cast(_RaonPerLayerInputs, module)
     batch_shape = tuple(input_ids.shape)
     packed_rows = state.table[input_ids]
-    scale_rows = state._celune_ple_scales[input_ids].float()
+    scale_rows = state.celune_ple_scales[input_ids].float()
 
-    if state._celune_ple_bits == 4:
+    if state.celune_ple_bits == 4:
         nibbles = packed_rows.to(torch.int16)
         low = ((nibbles & 0x0F) ^ 0x08) - 0x08
         high = (((nibbles >> 4) & 0x0F) ^ 0x08) - 0x08
@@ -183,12 +183,13 @@ def quantize_raon_per_layer_table(model: nn.Module, bits: int) -> int:
     table = getattr(module, "table", None)
     if not isinstance(module, nn.Module) or not isinstance(table, nn.Parameter):
         raise TypeError("Loaded Raon model does not expose its expected PLE table")
-    existing_bits = getattr(module, "_celune_ple_bits", None)
+    existing_bits = getattr(module, "celune_ple_bits", None)
     if isinstance(existing_bits, int):
         if existing_bits == bits:
             return 0
         raise RuntimeError("Raon PLE table is already quantized at another precision")
-    if "_celune_ple_scales" in module._buffers:
+    # noinspection PyProtectedMember
+    if "celune_ple_scales" in module._buffers:
         raise RuntimeError("Raon PLE scale buffer already exists")
     _validate_dispatch(model, module)
 
@@ -233,19 +234,20 @@ def quantize_raon_per_layer_table(model: nn.Module, bits: int) -> int:
             nn.Parameter(packed_cpu.to(device), requires_grad=False),
         )
         module.register_buffer(
-            "_celune_ple_scales",
+            "celune_ple_scales",
             scales_cpu.to(device),
             persistent=False,
         )
-        state._celune_ple_bits = bits
+        state.celune_ple_bits = bits
         state.forward = cast(
             Callable[[torch.Tensor, torch.Tensor], torch.Tensor],
             MethodType(_quantized_forward, module),
         )
     except Exception:
-        module._buffers.pop("_celune_ple_scales", None)
-        if hasattr(module, "_celune_ple_bits"):
-            delattr(module, "_celune_ple_bits")
+        # noinspection PyProtectedMember
+        module._buffers.pop("celune_ple_scales", None)
+        if hasattr(module, "celune_ple_bits"):
+            delattr(module, "celune_ple_bits")
         state.forward = original_forward
         module.register_parameter(
             "table",

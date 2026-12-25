@@ -407,7 +407,7 @@ TTS_MODELS: tuple[ModelMetadata, ...] = (
         license_url="https://www.apache.org/licenses/LICENSE-2.0",
         non_commercial=False,
         research_only=False,
-        repository_url=("https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"),
+        repository_url="https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
         roles=("voice-design",),
         tier="smart",
     ),

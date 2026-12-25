@@ -70,6 +70,7 @@ def _worker_error_response(error: CESNError) -> tuple[WorkerResponse, str]:
         raise error
     except CESNError as caught_error:
         with mock.patch.object(worker, "_WORKER_STDERR", worker_stderr):
+            # noinspection PyProtectedMember
             response = worker._error_response(caught_error)
     return response, worker_stderr.getvalue()
 
@@ -1315,8 +1316,6 @@ finally:
                         release_blocked_operation()
                     elif packet["kind"] == "response":
                         response = packet
-                assert cancellation_ack is not None
-                assert response is not None
                 assert cancellation_ack["kind"] == "cancel_ack"
                 assert not cast(dict, cancellation_ack["data"])["cancelled"]
                 assert response["kind"] == "response"
@@ -1965,7 +1964,7 @@ raise SystemExit(worker.main())
         )
         expected_temp_directory = str(temp_data_dir())
         for variable in ("TMPDIR", "TEMP", "TMP"):
-            assert popen.call_args.kwargs["env"][variable] == (expected_temp_directory)
+            assert popen.call_args.kwargs["env"][variable] == expected_temp_directory
         assert (popen.call_args.kwargs["env"]["NUMBA_CACHE_DIR"]) == (
             str(Path("C:/celune/temp/numba"))
         )

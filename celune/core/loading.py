@@ -102,6 +102,7 @@ async def wake_from_sleep_async(self: Celune) -> bool:
         self._async_runtime_lock.release()
 
 
+# noinspection PyIncorrectDocstring
 def load(
     self: Celune, raise_on_error: bool = False, skip_runtime_check: bool = False
 ) -> bool:
@@ -263,9 +264,9 @@ def load(
                 runtime_diagnostics.append((severity, msg))
             self.log(msg, severity, loglevel=loglevel)
 
-        def report_runtime_error(message: str) -> None:
+        def report_runtime_error(msg: str) -> None:
             """Retain the validator's concise error for the final report."""
-            runtime_errors.append(message)
+            runtime_errors.append(msg)
 
         if not validate_runtime(
             log=log_runtime,
@@ -631,6 +632,7 @@ def _start_configured_api(self: Celune) -> None:
     if access_level == "everyone":
         from ..api import CloudflaredQuickTunnel
 
+        # noinspection HttpUrlsUsage
         def start_public_tunnel(api_host: str, api_port: int) -> None:
             """Start the public tunnel after the local API socket is ready."""
             tunnel = self._api_tunnel
@@ -869,6 +871,7 @@ def warmup(
         return False
 
 
+# noinspection PyIncorrectDocstring
 def normalize(self: Celune, text: str) -> Optional[str]:
     """Normalize input text using CeluneNorm.
 

@@ -14,6 +14,8 @@ from celune.core import lifecycle as core_lifecycle
 from celune.celune import Celune
 from celune.chroma import AudioRGBGlow
 from celune.typing.celune import ToastCallback
+
+# noinspection PyProtectedMember
 from celune.core.lifecycle import _close_speech_pipeline as close_pipeline
 from celune.dataclasses.celune import (
     CeluneAudioState,
@@ -41,12 +43,14 @@ class CeluneCoreTestSupport:
         assert isinstance(glow, FakeGlow), "Core test engine is missing FakeGlow."
         return glow
 
+    # noinspection PyProtectedMember
     @staticmethod
     def _close_celune(celune: Celune) -> None:
         """Close a test instance if it still owns the singleton slot."""
         if Celune._instance is celune:
             celune.close()
 
+    # noinspection PyProtectedMember
     @classmethod
     def _reset_cached_celune(cls, celune: Celune) -> None:
         """Restore the reusable default test instance to constructor state."""
@@ -72,8 +76,8 @@ class CeluneCoreTestSupport:
         for name in set(celune.__dict__) - cls._cached_instance_keys:
             delattr(celune, name)
 
-        discord_presence = celune._discord_presence
-        celune._discord_presence = None
+        discord_presence = celune.discord_presence
+        celune.discord_presence = None
         if discord_presence is not None:
             discord_presence.close()
 

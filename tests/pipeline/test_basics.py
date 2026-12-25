@@ -404,7 +404,7 @@ class TestPipeline:
         )
 
         assert not playback.force_stop_speech(celune_engine)
-        engine._active_speech_request_id = "request-1"
+        engine.active_speech_request_id = "request-1"
         engine.backend.cancel_active_request = mock.Mock()
         assert not playback.force_stop_speech_request(celune_engine, "request-2")
         engine.backend.cancel_active_request.assert_not_called()
@@ -1053,7 +1053,7 @@ class TestPipelineAsync:
         """Verify Persona waits for reload completion before changing engine state."""
         engine = make_pipeline_engine()
         engine.reload_pending = True
-        wait_calls = 0
+        wait_calls: int = 0
 
         def wait_for_playback(*, timeout: Optional[float]) -> bool:
             nonlocal wait_calls

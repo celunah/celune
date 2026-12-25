@@ -317,10 +317,7 @@ def _models(engine: Celune, _call: ToolCall, _context: AgentContext) -> JSON:
 def _locks(engine: Celune, _call: ToolCall, _context: AgentContext) -> JSON:
     """Read component lock ownership diagnostics."""
     snapshot = engine.component_locks.snapshot()
-    return {
-        component.value: owner.to_json() if owner is not None else None
-        for component, owner in snapshot.items()
-    }
+    return {component.value: owner.to_json() for component, owner in snapshot.items()}
 
 
 def _audio_state(engine: Celune, _call: ToolCall, _context: AgentContext) -> JSON:

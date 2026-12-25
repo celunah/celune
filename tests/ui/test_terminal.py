@@ -23,6 +23,7 @@ from celune.ui.terminal import (
 def test_ui_log_handler_preserves_error_tracebacks() -> None:
     """Include captured Python exception details in UI error logs."""
     captured: list[tuple[str, str]] = []
+    # noinspection PyShadowingNames
     handler = UILogHandler(
         lambda msg, severity="info", **_kwargs: captured.append((msg, severity))
     )
@@ -119,7 +120,7 @@ def test_select_menu_widget_truncates_values_to_terminal_cells() -> None:
     value = r"C:\Users\user\AppData\Local\Celune\runtime\weights.safetensors"
     menu = SelectMenuWidget("Configuration manager", [SelectMenuOption("Path", value)])
 
-    assert menu._truncate_cells(value, 18).endswith("…")
+    assert menu.truncate_cells(value, 18).endswith("…")
     assert menu.selected_value == value
 
 

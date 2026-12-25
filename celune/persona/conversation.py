@@ -63,7 +63,7 @@ from ..cevoice import (
 if TYPE_CHECKING:
     from ..celune import Celune
 
-    # hey pycharm can you stop marking types unused?
+    # hey PyCharm can you stop marking types unused?
     # type checkers care even if she does not
     # noinspection PyUnresolvedReferences
     from ..typing.persona import PersonaClientResponse

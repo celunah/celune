@@ -37,6 +37,10 @@ from ...typing.backends import BackendArgumentValue, BackendGeneration, BackendM
 __all__ = [
     "BackendModel",
     "CeluneBackend",
+    "_pop_backend_boolean",
+    "_pop_backend_float",
+    "_pop_backend_integer",
+    "_pop_backend_string",
     "cached_hf_snapshot_path",
     "local_hf_offline_mode",
     "to_numpy_audio",

@@ -31,7 +31,7 @@ def test_gguf_artifacts_cover_registered_models_and_precisions() -> None:
         == (gguf.QWEN3_VL_GGUF_VARIANTS["8bit"])
     )
     for metadata in LLM_MODELS:
-        if metadata.supports_vision is not True:
+        if not metadata.supports_vision:
             continue
         for quantization in ("4bit", "8bit"):
             assert (

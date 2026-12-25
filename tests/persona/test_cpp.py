@@ -92,9 +92,9 @@ class TestWhisperCppModel:
             _progress: Optional[Callable[[Optional[float], Optional[float]], None]],
         ) -> Path:
             downloads.append(force_download)
-            path = model_dir / cpp.WHISPER_CPP_MODEL_FILENAME
-            path.write_bytes(content if force_download else b"corrupt")
-            return path
+            model_path = model_dir / cpp.WHISPER_CPP_MODEL_FILENAME
+            model_path.write_bytes(content if force_download else b"corrupt")
+            return model_path
 
         with mock.patch("celune.persona.cpp.require_model_consent") as consent:
             path = cpp.ensure_whisper_cpp_model(tmp_path, downloader=download)
@@ -135,8 +135,13 @@ class TestWhisperCppModel:
 
             _ctx = object()
 
+            @property
+            def ctx(self) -> object:
+                """Return the fixed native context used by token decoding."""
+                return self._ctx
+
+            @staticmethod
             def transcribe(
-                self,
                 _media: np.ndarray,
                 **kwargs: Union[bool, int, str],
             ) -> Sequence[WhisperCppSegment]:
@@ -152,8 +157,8 @@ class TestWhisperCppModel:
         class FakeBindings:
             """Expose fixed tokens and capture the native log callback."""
 
+            @staticmethod
             def whisper_log_set(
-                self,
                 callback: Optional[Callable[[int, str], None]],
             ) -> None:
                 """Retain the process-wide callback configured by the adapter."""
@@ -245,8 +250,8 @@ class TestWhisperCppModel:
 
             _ctx = object()
 
+            @staticmethod
             def transcribe(
-                self,
                 _media: np.ndarray,
                 **_kwargs: Union[bool, int, str],
             ) -> Sequence[WhisperCppSegment]:

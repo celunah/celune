@@ -2,7 +2,7 @@
 """Tests for one-shot speech requests supplied through standard input."""
 
 import io
-from typing import Optional
+from typing import Optional, Union
 from unittest import mock
 from collections.abc import Callable
 
@@ -105,7 +105,7 @@ def test_run_piped_speech_loads_speaks_and_closes_one_shot_engine() -> None:
         def __init__(
             self,
             *,
-            config: dict[str, str],
+            config: dict[str, Union[str, bool]],
             input_mode: str,
             tts_backend: Optional[str],
             log_callback: Callable[..., None],
@@ -143,9 +143,12 @@ def test_run_piped_speech_loads_speaks_and_closes_one_shot_engine() -> None:
 
     engines: list[FakeEngine] = []
     loggers: list[FakeLogging] = []
-    config = {"backend": "mini", "voice_bundle": "default"}
+    loaded_config: dict[str, Union[str, bool]] = {
+        "backend": "mini",
+        "voice_bundle": "default",
+    }
     with (
-        mock.patch("celune.cli._load_config", return_value=config),
+        mock.patch("celune.cli._load_config", return_value=loaded_config),
         mock.patch("celune.cli._load_engine_class", return_value=FakeEngine),
         mock.patch("celune.logging.HeadlessLogging", FakeLogging),
         mock.patch("celune.cli.os.getenv", return_value=None),
@@ -155,10 +158,10 @@ def test_run_piped_speech_loads_speaks_and_closes_one_shot_engine() -> None:
         )
 
     assert result == ExitCodes.EXIT_SUCCESS.value
-    assert config["voice_bundle"] == "poc2"
-    assert config["_one_shot_voice"] == "balanced"
-    assert config["captions"] is False
-    assert config["use_normalizer"] is False
+    assert loaded_config["voice_bundle"] == "poc2"
+    assert loaded_config["_one_shot_voice"] == "balanced"
+    assert loaded_config["captions"] is False
+    assert loaded_config["use_normalizer"] is False
     assert len(engines) == 1
     engine = engines[0]
     assert engine.backend_mode == "one_shot"

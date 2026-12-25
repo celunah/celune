@@ -702,7 +702,7 @@ def force_stop_speech_request(engine: Celune, request_id: str) -> bool:
             ),
             None,
         )
-        if request is None and engine._active_speech_request_id != request_id:
+        if request is None and engine.active_speech_request_id != request_id:
             return False
         slot = "left" if request is None else request.backend_slot
         if request is not None and request.cancel_event is not None:
@@ -1122,17 +1122,17 @@ async def playback_worker_job(engine: Celune) -> None:
         """Return whether both stages of the playback input queue are empty."""
         return engine.audio_queue.empty() and input_reader.empty()
 
-    def publish_source_event(source_id: int, *, done: bool = False) -> None:
+    def publish_source_event(sid: int, *, done: bool = False) -> None:
         """Publish first writer submission and final source completion."""
         if done:
-            if source_id not in started_sources:
+            if sid not in started_sources:
                 return
-            started_sources.remove(source_id)
-        elif source_id in started_sources:
+            started_sources.remove(sid)
+        elif sid in started_sources:
             return
         else:
-            started_sources.add(source_id)
-        metadata = playback_source_meta(engine).get(source_id, {})
+            started_sources.add(sid)
+        metadata = playback_source_meta(engine).get(sid, {})
         kind = str(metadata.get("kind", "unknown"))
         if (
             not done
@@ -1141,15 +1141,15 @@ async def playback_worker_job(engine: Celune) -> None:
             and metadata.get("host_started") != 1.0
         ):
             metadata["host_started"] = 1.0
-            set_playback_source_status(engine, source_id, string("status.speaking"))
+            set_playback_source_status(engine, sid, string("status.speaking"))
             engine.cur_state = "speaking"
             engine.queue_avail_callback()
         if not done:
             engine.log(
-                f"[PLAY] playback_start source={source_id} kind={kind}",
+                f"[PLAY] playback_start source={sid} kind={kind}",
                 loglevel="debug",
             )
-        event_data: JSON = {"source_id": source_id, "kind": kind}
+        event_data: JSON = {"source_id": sid, "kind": kind}
         request_id = metadata.get("request_id")
         if isinstance(request_id, str):
             event_data["request_id"] = request_id
@@ -1271,9 +1271,9 @@ async def playback_worker_job(engine: Celune) -> None:
         input_reader.clear()
         buffered_seconds = 0.0
         publish_buffered_seconds()
-        for source_id in tuple(playback_source_meta(engine)):
-            publish_source_event(source_id, done=True)
-            notify_speech_playback_finished(engine, source_id)
+        for sid in tuple(playback_source_meta(engine)):
+            publish_source_event(sid, done=True)
+            notify_speech_playback_finished(engine, sid)
         playback_source_statuses(engine).clear()
         playback_source_meta(engine).clear()
         playback_caption_states(engine).clear()
@@ -1293,8 +1293,8 @@ async def playback_worker_job(engine: Celune) -> None:
         stop_cleanup_generation = current_generation
         source_buffers.clear()
         source_done.clear()
-        for source_id in tuple(started_sources):
-            publish_source_event(source_id, done=True)
+        for sid in tuple(started_sources):
+            publish_source_event(sid, done=True)
         buffered_seconds = 0.0
         await run_in_daemon_thread(lambda: writer.stop(clear=True))
         publish_buffered_seconds()

@@ -94,6 +94,11 @@ class WhisperCppModel(Protocol):
     ) -> Sequence[WhisperCppSegment]:
         """Transcribe normalized mono audio and return timestamped segments."""
 
+    @property
+    def ctx(self) -> object:
+        """Return the native whisper.cpp context handle."""
+        return self._ctx
+
 
 WhisperCppDownloader = Callable[
     [Path, bool, Optional[Callable[[Optional[float], Optional[float]], None]]],
@@ -295,7 +300,7 @@ class WhisperCppTranscriber:
         if not return_segments:
             return " ".join(segment.text.strip() for segment in native_segments).strip()
 
-        context = model._ctx
+        context = model.ctx
         decoded: list[WhisperSegment] = []
         for segment_index, segment in enumerate(native_segments):
             start = max(0.0, segment.t0 / 100.0)

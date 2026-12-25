@@ -23,6 +23,7 @@ def _archive_bytes(*, unsafe_member: bool = False) -> bytes:
     """Build a small archive containing the model files used by extraction tests."""
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:bz2") as archive:
+        # noinspection PyProtectedMember
         names = list(wake._MODEL_FILES)
         if unsafe_member:
             names.append("../outside.txt")
@@ -213,7 +214,7 @@ def test_spotter_tokenizes_phrases_and_resamples_stereo_audio(tmp_path: Path) ->
         captured["tokens"] = tokens
         captured["tokens_type"] = tokens_type
         captured["bpe_model"] = bpe_model
-        return [[phrase] for phrase in phrases]
+        return [[ph] for ph in phrases]
 
     def factory(**kwargs: str | int) -> _FakeSpotter:
         captured["factory"] = kwargs

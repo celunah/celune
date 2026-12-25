@@ -126,9 +126,9 @@ def voice_session_wake_word(engine: Celune) -> str:
     if session is not None and session.wake_word is not None:
         return session.wake_word
 
-    from ..audio.session import _default_wake_word
+    from ..audio.session import default_wake_word
 
-    return _default_wake_word(engine)
+    return default_wake_word(engine)
 
 
 def voice_session_speech_model(engine: Celune) -> Optional[WhisperLoadedModel]:

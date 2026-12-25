@@ -307,7 +307,8 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
         if self.effective_inference_mode == "native":
             super().preload_models()
 
-    def cuda_memory_info(self) -> dict[str, Union[bool, int]]:
+    @staticmethod
+    def cuda_memory_info() -> dict[str, Union[bool, int]]:
         """Return dedicated CUDA memory available to a VoiceDesign worker."""
         if not torch.cuda.is_available():
             return {"available": False, "free_bytes": 0, "total_bytes": 0}

@@ -74,7 +74,7 @@ class DuplexAudioProcessor:
             far: Time-aligned final-mix playback reference in the same format.
 
         Returns:
-            AudioChunk: Echo-cancelled and noise-suppressed microphone audio.
+            AudioChunk: Echo-canceled and noise-suppressed microphone audio.
 
         Raises:
             ValueError: If the microphone and reference blocks do not align.

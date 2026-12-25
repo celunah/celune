@@ -175,7 +175,7 @@ class VoiceDesignGenerator:
             VoiceDesignBatch: Three in-memory waveforms and their reproducibility metadata.
 
         Raises:
-            InterruptedError: Generation was cancelled before all takes completed.
+            InterruptedError: Generation was canceled before all takes completed.
             RuntimeError: The VRAM preset, free memory, or worker cannot support design.
             TypeError: Request or settings values have invalid runtime types.
             ValueError: Request fields or generation settings are invalid.

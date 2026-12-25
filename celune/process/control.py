@@ -307,6 +307,7 @@ class WindowsControlEventListener:
                     action: LifecycleAction = (
                         "shutdown" if result == _WAIT_OBJECT_0 else "restart"
                     )
+                    # noinspection PyBroadException
                     try:
                         self._callback(action)
                     except Exception:

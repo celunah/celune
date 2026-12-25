@@ -559,7 +559,8 @@ class TestUIInteractions:
         class FakeAIVAD:
             """Tiny AI VAD stub with a deterministic speech onset."""
 
-            def has_voice(self, audio: np.ndarray, sample_rate: int) -> bool:
+            @staticmethod
+            def has_voice(audio: np.ndarray, sample_rate: int) -> bool:
                 """Report only the loud synthetic buffer as speech.
 
                 Args:
@@ -656,12 +657,12 @@ class TestUIInteractions:
             chunk for chunk in converted_chunks if not np.allclose(chunk, 0.0)
         ]
         assert speech_chunks
-        assert (len(speech_chunks[0])) >= (3000)
+        assert len(speech_chunks[0]) >= 3000
         assert (float(speech_chunks[0][0, 0])) == pytest.approx(
-            (0.004), abs=10**-(7), rel=0
+            0.004, abs=10**-7, rel=0
         )
         assert (float(speech_chunks[0][-1, 0])) == pytest.approx(
-            (0.05), abs=10**-(7), rel=0
+            0.05, abs=10**-7, rel=0
         )
 
     def test_vc_recording_flushes_active_speech_before_end_of_phrase(
@@ -905,7 +906,7 @@ class TestUIInteractions:
             )
             ui.on_key(cast(events.Key, stop_event))
 
-        assert (fake_vad.calls) >= (1)
+        assert fake_vad.calls >= 1
         assert converted_chunks
         assert np.any(np.abs(converted_chunks[0]) >= 0.05)
 
@@ -1294,8 +1295,8 @@ class TestUIInteractions:
 
             persisted = ui._log_file_path.read_text(encoding="utf-8")
 
-        assert "pipeline close failed" in (persisted)
-        assert "traceback text" in (persisted)
+        assert "pipeline close failed" in persisted
+        assert "traceback text" in persisted
 
     def test_runtime_shutdown_continues_after_live_input_error(
         self, request: pytest.FixtureRequest
@@ -2114,7 +2115,7 @@ class TestUIInteractions:
             def __init__(self) -> None:
                 self.display = False
                 self.styles = SimpleNamespace(opacity=1.0)
-                self.rendered = ""
+                self.rendered: str = ""
 
             def update(self, value: str) -> None:
                 """Capture the visible caption words."""
@@ -2150,14 +2151,14 @@ class TestUIInteractions:
         assert caption.display
         assert not ui.progress_label.display
         ui.safe_caption_progress(1, 3, 1)
-        assert caption.rendered == "One"
+        assert cast(str, caption.rendered) == "One"
         ui.safe_caption_progress(2, 3, 2)
-        assert caption.rendered == "One two"
+        assert cast(str, caption.rendered) == "One two"
         ui.safe_caption_progress(1, 3, 1)
-        assert caption.rendered == "One two"
+        assert cast(str, caption.rendered) == "One two"
         assert ui._caption_progress == 2 / 3
         ui.safe_caption_progress(3, 3, 3)
-        assert caption.rendered == "One two three"
+        assert cast(str, caption.rendered) == "One two three"
         assert ui._caption_active
         ui.safe_caption_progress(3, 3)
         assert not ui._caption_active
@@ -2195,7 +2196,7 @@ class TestUIInteractions:
         assert caption.display
         assert not progress_row.display
         assert transition_callbacks[0] is not None
-        with mock.patch.object(ui, "set_timer", return_value=None):
+        with mock.patch.object(ui, "set_timer", return_value=mock.Mock()):
             transition_callbacks[0]()
         assert not ui._caption_transitioning
         assert not caption.display
@@ -2215,13 +2216,13 @@ class TestUIInteractions:
         assert caption.display
         assert not progress_row.display
         assert transition_callbacks[0] is not None
-        with mock.patch.object(ui, "set_timer", return_value=None):
+        with mock.patch.object(ui, "set_timer", return_value=mock.Mock()):
             transition_callbacks[0]()
         assert not caption.display
         assert progress_row.display
         ui._reset_playback_widgets()
 
-        with mock.patch.object(ui, "set_timer", return_value=None):
+        with mock.patch.object(ui, "set_timer", return_value=mock.Mock()):
             ui.tts_caption("Wake me")
         ui.safe_progress(1, 1)
         assert not progress_row.display
@@ -2234,9 +2235,13 @@ class TestUIInteractions:
 
         attached_progress = FakeProgressBar()
         attached_progress.is_attached = True
-        with mock.patch.object(
-            ui, "set_timer", side_effect=lambda _delay, callback: callback()
-        ):
+
+        def complete_timer(_delay: float, callback: Callable[[], None]) -> mock.Mock:
+            """Complete the animation frame and return a stoppable timer double."""
+            callback()
+            return mock.Mock()
+
+        with mock.patch.object(ui, "set_timer", side_effect=complete_timer):
             ui._animate_opacity(cast(ProgressBar, attached_progress), 0.0)
         assert attached_progress.styles.opacity == 0.0
 
@@ -2289,7 +2294,7 @@ class TestUIInteractions:
             def __init__(self) -> None:
                 self.display = False
                 self.styles = SimpleNamespace(opacity=1.0, height=0)
-                self.rendered = ""
+                self.rendered: str = ""
 
             def update(self, value: str) -> None:
                 """Store the current caption text."""
@@ -2315,9 +2320,9 @@ class TestUIInteractions:
         assert ui._caption_active
 
         ui.tts_caption("Second section.")
-        assert caption.rendered == "Second section."
+        assert cast(str, caption.rendered) == "Second section."
         ui.safe_caption_progress(1, 1)
-        assert caption.rendered == "Second section."
+        assert cast(str, caption.rendered) == "Second section."
         assert ui._caption_active
 
         caption.is_attached = True
@@ -2580,8 +2585,8 @@ class TestUIInteractions:
         fake_status.size = SimpleNamespace(width=96)
         ui.on_resize(cast(events.Resize, SimpleNamespace()))
 
-        assert (narrow) != (fake_status.rendered)
-        assert (fake_status.rendered) == (f"  {message}")
+        assert narrow != fake_status.rendered
+        assert fake_status.rendered == f"  {message}"
 
     def test_tutorial_typing_runs_as_a_native_async_worker(self) -> None:
         """Verify tutorial typing updates the UI loop without a worker thread."""

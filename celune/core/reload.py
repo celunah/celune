@@ -409,7 +409,7 @@ def emit_character_event_transition(
         )
 
 
-def _backend_reload_kwargs(
+def backend_reload_kwargs(
     self: Celune,
     backend_spec: Union[str, CeluneBackend, type[CeluneBackend]],
 ) -> dict[str, JSONSerializable]:
@@ -545,7 +545,7 @@ def _rebuild_reload_snapshot_runtime(self: Celune, snapshot: ReloadSnapshot) -> 
     restored_model: Optional[PreTrainedModel] = None
     restored_model_name = snapshot.model_name
     if snapshot.loaded and snapshot.current_voice is not None:
-        restored_model, restored_model_name = _load_backend_voice_runtime(
+        restored_model, restored_model_name = load_backend_voice_runtime(
             restored_backend,
             snapshot.current_voice,
         )
@@ -575,7 +575,7 @@ def _rebuild_reload_snapshot_vc_runtime(self: Celune, snapshot: ReloadSnapshot) 
     snapshot.vc_backend = restored_vc_backend
 
 
-def _resolve_voice_state(
+def resolve_voice_state(
     backend: CeluneBackend,
     preferred_voice: Optional[str] = None,
 ) -> tuple[
@@ -626,7 +626,7 @@ def _resolve_voice_state(
     return voices, current_voice, None, None, True
 
 
-def _load_backend_voice_runtime(
+def load_backend_voice_runtime(
     backend: CeluneBackend,
     voice: str,
 ) -> tuple[Optional[PreTrainedModel], str]:
@@ -718,7 +718,7 @@ def _hot_reload_backend_impl(
             self.input_mode,
         )
         if backend_target == "tts":
-            candidate_kwargs = _backend_reload_kwargs(
+            candidate_kwargs = backend_reload_kwargs(
                 self, cast(TTSBackendSpec, normalized_backend_spec)
             )
         self.log(
@@ -771,11 +771,11 @@ def _hot_reload_backend_impl(
                 candidate_character,
                 candidate_persona,
                 candidate_bundle_is_default,
-            ) = _resolve_voice_state(candidate_backend, preferred_voice)
+            ) = resolve_voice_state(candidate_backend, preferred_voice)
             if candidate_voice is None:
                 raise BackendError("no voices found")
 
-            model, model_name = _load_backend_voice_runtime(
+            model, model_name = load_backend_voice_runtime(
                 candidate_backend,
                 candidate_voice,
             )
@@ -1129,7 +1129,7 @@ def _hot_reload_cevoice_impl(
             candidate_character,
             candidate_persona,
             candidate_bundle_is_default,
-        ) = _resolve_voice_state(voice_backend, preferred_voice)
+        ) = resolve_voice_state(voice_backend, preferred_voice)
         if candidate_voice is None:
             raise BackendError("no voices found in current CEVOICE")
 
@@ -1140,7 +1140,7 @@ def _hot_reload_cevoice_impl(
         self.voice_bundle_is_default = candidate_bundle_is_default
 
         if left_backend is not None:
-            model, model_name = _load_backend_voice_runtime(
+            model, model_name = load_backend_voice_runtime(
                 left_backend,
                 candidate_voice,
             )
@@ -1253,6 +1253,7 @@ def with_backend(
     """Temporarily switch Celune to another backend within a context block.
 
     Args:
+        self: Celune engine whose backend is temporarily changed.
         backend_spec: The backend name, type, or instance to activate temporarily.
         timeout: Maximum seconds to wait while switching or restoring the backend.
 
@@ -1288,6 +1289,7 @@ def with_cevoice(
     """Temporarily switch Celune to another CEVOICE bundle within a context block.
 
     Args:
+        self: Celune engine whose character pack is temporarily changed.
         bundle: The CEVOICE bundle name or path to activate temporarily.
         timeout: Maximum seconds to wait while switching or restoring the CEVOICE pack.
 
@@ -1326,6 +1328,7 @@ def wait_until_idle(
     """Wait until the model and speech pipeline are ready.
 
     Args:
+        self: Celune engine whose readiness state is observed.
         timeout: Maximum time to wait for readiness.
         wait_for_speech: Whether active speech must finish before returning.
 

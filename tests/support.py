@@ -288,10 +288,12 @@ def make_pipeline_engine() -> SimpleNamespace:
     progress: list[tuple[Optional[float], Optional[float]]] = []
     engine = SimpleNamespace()
     engine.backend = SimpleNamespace(supported_languages=("en",))
-    engine._inference_scheduler = PriorityInferenceScheduler()
-    engine.inference_scheduler = engine._inference_scheduler
-    engine._model_lock = threading.RLock()
-    engine.model_lock = engine._model_lock
+    scheduler = PriorityInferenceScheduler()
+    engine._inference_scheduler = scheduler
+    engine.inference_scheduler = scheduler
+    model_lock = threading.RLock()
+    engine._model_lock = model_lock
+    engine.model_lock = model_lock
     engine.persona_thread = None
     engine.reload_pending = False
     engine.vc_backend = None
@@ -321,9 +323,10 @@ def make_pipeline_engine() -> SimpleNamespace:
         "right": threading.Lock(),
     }
     engine.active_speech_requests = {}
+    engine.active_speech_request_id = None
     engine._last_component_busy = None
     engine.cur_state = "idle"
-    engine._discord_presence = None
+    engine.discord_presence = None
 
     def update_cur_state(state: str) -> None:
         engine.cur_state = state

@@ -1943,6 +1943,7 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
             )
         else:
             try:
+                # noinspection PyStringConversionWithoutDunderMethod
                 rendered_result = repr(result)
             except Exception as exc:
                 rendered_result = string(
@@ -2894,7 +2895,7 @@ class DebugInspectorScreen(screen.ModalScreen[None]):
                 f"{string('debug.callback_slot')}: {record.slot}",
                 f"{string('debug.callback_handler')}: {record.handler_name}",
                 f"{string('debug.callback_signature')}: {record.signature}",
-                (f"{string('debug.callback_calls_observed')}: {record.call_count}"),
+                f"{string('debug.callback_calls_observed')}: {record.call_count}",
                 f"{string('debug.callback_last_called')}: {last_called}",
                 (
                     f"{string('debug.source_category')}: "
@@ -3273,6 +3274,7 @@ def _is_special_method(name: str) -> bool:
 
 def _is_blacklisted_module(module_name: str) -> bool:
     """Return whether a module belongs to the inspector's excluded UI stack."""
+    # noinspection PyProtectedMember
     return any(
         module_name == package or module_name.startswith(f"{package}.")
         for package in DebugCallTrace._INSPECTOR_MODULES

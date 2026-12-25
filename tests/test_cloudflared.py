@@ -72,7 +72,7 @@ def test_quick_tunnel_falls_back_to_the_local_api_url() -> None:
 
 
 def test_quick_tunnel_reports_missing_cloudflared() -> None:
-    """Verify public mode remains closed when cloudflared is unavailable."""
+    """Verify public mode remains closed when ``cloudflared`` is unavailable."""
     messages: list[tuple[str, str]] = []
     tunnel = CloudflaredQuickTunnel(
         lambda message, severity: messages.append((message, severity))

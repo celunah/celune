@@ -2336,7 +2336,6 @@ async def sfx(
             },
         )
 
-    # noinspection PyBroadException
     try:
         audio, sr = decode_uploaded_audio(data)
         audio = resample_audio(audio, sr)
@@ -2418,7 +2417,6 @@ async def convert_audio(
             },
         )
 
-    # noinspection PyBroadException
     try:
         audio, sample_rate = decode_uploaded_audio(data)
     except AudioUploadLimitError:
@@ -2446,7 +2444,6 @@ async def convert_audio(
             },
         )
 
-    # noinspection PyBroadException
     try:
         output = await run_in_threadpool(
             celune.convert_audio,
@@ -2512,7 +2509,7 @@ _STARTUP_ANNOUNCEMENT_TIMEOUT = 10.0
 
 
 class CloudflaredQuickTunnel:
-    """Own one cloudflared quick-tunnel process for Celune's lifetime."""
+    """Own one ``cloudflared`` quick-tunnel process for Celune's lifetime."""
 
     def __init__(self, log: Callable[[str, str], None]) -> None:
         """Create a tunnel manager.
@@ -2537,7 +2534,7 @@ class CloudflaredQuickTunnel:
             port: Local API port to expose through Cloudflare.
 
         Returns:
-            bool: ``True`` when cloudflared started, otherwise ``False``.
+            bool: ``True`` when ``cloudflared`` started, otherwise ``False``.
         """
         with self._lock:
             if self._closed:
@@ -2595,7 +2592,7 @@ class CloudflaredQuickTunnel:
         return True
 
     def _read_output(self, process: subprocess.Popen[str]) -> None:
-        """Read cloudflared output without blocking Celune's API thread."""
+        """Read ``cloudflared`` output without blocking Celune's API thread."""
         output = process.stdout
         if output is not None:
             for line in output:
@@ -2699,6 +2696,7 @@ def run_api(
     bind_host = resolve_api_host(token=token, host=host)
     configure_mcp_host_allowlist(bind_host)
 
+    # noinspection HttpUrlsUsage
     def _default_started(bhost: str, bport: int) -> None:
         message = string(
             "celune.api_started",
@@ -2759,6 +2757,7 @@ def start_api(
     started = threading.Event()
     failed = threading.Event()
 
+    # noinspection HttpUrlsUsage
     def _started(bind_host: str, bind_port: int) -> None:
         if not defer_startup_log or on_started is None:
             celune.log(

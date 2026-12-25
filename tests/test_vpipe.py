@@ -31,7 +31,7 @@ class LegacyWorkerBackend(FakeBackend):
     @property
     def cedts_version(self) -> tuple[int, int]:
         """Return the negotiated legacy worker protocol version."""
-        return (1, 5)
+        return 1, 5
 
 
 class LegacyWorkerVCBackend(FakeVCBackend):
@@ -40,7 +40,7 @@ class LegacyWorkerVCBackend(FakeVCBackend):
     @property
     def cedts_version(self) -> tuple[int, int]:
         """Return the negotiated legacy worker protocol version."""
-        return (1, 5)
+        return 1, 5
 
 
 class MutableWorkerBackend(FakeBackend):
@@ -328,7 +328,7 @@ def test_middle_batch_releases_worker_after_setup_or_generation_failure(
     """Clear the batch slot and close its backend on every failed batch."""
     pipe = VBackendPipe()
     worker = FakeEphemeralWorker()
-    cleanup_count = 0
+    cleanup_count: int = 0
 
     def prepare(_backend: FakeEphemeralWorker) -> None:
         if failure_stage == "prepare":

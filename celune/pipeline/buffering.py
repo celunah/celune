@@ -637,11 +637,11 @@ def publish_caption_update(
     include_text: bool = False,
 ) -> None:
     """Publish one caption update to Discord and the configured UI callback."""
-    presence = engine._discord_presence
+    presence = engine.discord_presence
     if presence is not None:
         presence.update_caption(
             caption,
-            engine._caption_source_id,
+            engine.caption_source_id,
             include_text=include_text,
         )
     engine.caption_callback(caption)

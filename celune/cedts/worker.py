@@ -1166,12 +1166,12 @@ def main(argv: Optional[list[str]] = None) -> int:
             initial_hello_id = hello.get("message_id")
             if not isinstance(initial_hello_id, str):
                 raise CEDTSStreamError("invalid client")
-            negotiated_version, negotiated = _negotiate_hello(hello)
+            negotiated_cedts_version, negotiated = _negotiate_hello(hello)
         except Exception as handshake_exception:
             handshake_results.put((None, handshake_exception))
         else:
             handshake_results.put(
-                ((initial_hello_id, negotiated_version, negotiated), None)
+                ((initial_hello_id, negotiated_cedts_version, negotiated), None)
             )
         finally:
             with contextlib.suppress(OSError, ValueError):

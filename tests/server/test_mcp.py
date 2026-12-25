@@ -67,6 +67,8 @@ class TestMcpServer:
             "celune.server.runtime.require_celune",
             return_value=engine,
         ) as require_celune:
+            # test fixtures be like
+            # noinspection PyNonOverlappingComparison
             assert mcp._require_celune() is engine
 
         require_celune.assert_called_once_with()
@@ -268,9 +270,9 @@ class TestMcpServer:
             assert status == mcp.string("mcp.speech_task_working", task_id=task_id)
             gate.set()
             await asyncio.sleep(0)
-            result = await mcp.get_speech_task(task_id)
-            assert isinstance(result, mcp.Audio)
-            return result
+            res = await mcp.get_speech_task(task_id)
+            assert isinstance(res, mcp.Audio)
+            return res
 
         with mock.patch.object(mcp, "_generate_audio", side_effect=generate_audio):
             result = asyncio.run(start_and_collect())
@@ -304,16 +306,16 @@ class TestMcpServer:
                     return_value=SimpleNamespace(hex=task_id),
                 ),
             ):
-                receipt = await mcp.speak(
+                recp = await mcp.speak(
                     "hello",
                     return_utterance=return_utterance,
                 )
-            assert isinstance(receipt, str)
+            assert isinstance(recp, str)
             task = mcp._SPEECH_TASKS[task_id][1]
-            result = await task
-            assert isinstance(result, mcp.Audio)
+            res = await task
+            assert isinstance(res, mcp.Audio)
             del mcp._SPEECH_TASKS[task_id]
-            return receipt, result
+            return recp, res
 
         receipt, result = asyncio.run(start_speech())
 
@@ -669,7 +671,7 @@ class TestMcpServer:
         engine.think_async.assert_awaited_once_with("say hello")
 
     def test_run_persona_is_not_blocked_by_a_right_slot_singer(self) -> None:
-        """Keep Persona policy independent from the separate singing slot."""
+        """Keep Persona policy independent of the separate singing slot."""
         pipe = VBackendPipe()
         pipe.assign("left", "tts", FakeBackend())
         pipe.assign("right", "singing", FakeBackend(singing=True))

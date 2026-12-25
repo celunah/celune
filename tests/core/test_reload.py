@@ -46,7 +46,7 @@ class LegacyWorkerBackend(FakeBackend):
     @property
     def cedts_version(self) -> tuple[int, int]:
         """Return the negotiated legacy worker protocol version."""
-        return (1, 5)
+        return 1, 5
 
     def close(self) -> None:
         """Provide a worker cleanup hook for rejected candidates."""
@@ -210,7 +210,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
         backend.load_model = mock.Mock(side_effect=RuntimeError("model load failed"))
 
         with pytest.raises(RuntimeError, match="model load failed"):
-            core_reload._load_backend_voice_runtime(backend, "balanced")
+            core_reload.load_backend_voice_runtime(backend, "balanced")
 
         fatal.assert_not_called()
 
@@ -229,7 +229,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
         assert celune.backend is not None
         log_callback = mock.Mock()
         celune.log_callback = log_callback
-        reload_kwargs = core_reload._backend_reload_kwargs(celune, FakeBackend)
+        reload_kwargs = core_reload.backend_reload_kwargs(celune, FakeBackend)
         assert reload_kwargs["inference_mode"] == "gguf"
         unsupported = FakeBackend(log=mock.Mock())
         with mock.patch(
@@ -261,7 +261,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
                 celune,
                 AudioCppFakeBackend,
                 log=celune.log_callback,
-                **core_reload._backend_reload_kwargs(celune, AudioCppFakeBackend),
+                **core_reload.backend_reload_kwargs(celune, AudioCppFakeBackend),
             )
         assert supported.requested_inference_mode == "gguf"
         assert supported.effective_inference_mode == "audio_cpp"
@@ -601,7 +601,7 @@ class TestCeluneReload(CeluneCoreTestSupport):
             ),
             mock.patch.object(
                 core_reload,
-                "_backend_reload_kwargs",
+                "backend_reload_kwargs",
                 side_effect=RuntimeError("setup blew up"),
             ),
         ):
@@ -1005,8 +1005,11 @@ class TestCeluneReload(CeluneCoreTestSupport):
                 assert celune.current_voice == "storm"
                 assert celune.model_name == "alt/storm"
 
+        # noinspection PyNonOverlappingComparison
         assert celune.tts_backend == "fake"
+        # noinspection PyNonOverlappingComparison
         assert celune.current_voice == "balanced"
+        # noinspection PyNonOverlappingComparison
         assert celune.model_name == "fake/balanced"
 
     def test_with_backend_does_not_pin_old_backend_instance_during_override(

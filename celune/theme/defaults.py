@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Lightweight default themes used before the full runtime is loaded."""
 
 from textual.theme import Theme

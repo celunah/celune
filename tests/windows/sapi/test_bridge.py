@@ -39,7 +39,7 @@ class Fixture(BaseHTTPRequestHandler):
     speeds: ClassVar[list[float]] = []
     user_agents: ClassVar[list[str]] = []
 
-    def do_POST(self) -> None:
+    def do_post(self) -> None:
         """Accept a valid no-playback job or cancel the exact accepted job."""
         self.user_agents.append(self.headers.get("User-Agent", ""))
         if self.path == JOB + "/cancel":
@@ -62,7 +62,7 @@ class Fixture(BaseHTTPRequestHandler):
         self.send_header("Location", JOB)
         self.end_headers()
 
-    def do_GET(self) -> None:
+    def do_get(self) -> None:
         """Return a known signal or leave the request pending."""
         self.user_agents.append(self.headers.get("User-Agent", ""))
         if self.path == "/v1/version":

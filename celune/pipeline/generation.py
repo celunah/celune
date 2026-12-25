@@ -256,7 +256,7 @@ def _speech_request_cancelled(engine: Celune, request: SpeechRequest) -> bool:
 
 
 def _wait_for_client_only_pause(engine: Celune, request: SpeechRequest) -> None:
-    """Wait after a client-only stream closes, unless its request is cancelled."""
+    """Wait after a client-only stream closes, unless its request is canceled."""
     deadline = time.monotonic() + request.pause
     while not engine.exit_requested and not _speech_request_cancelled(engine, request):
         remaining = deadline - time.monotonic()

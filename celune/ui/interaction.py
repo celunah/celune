@@ -222,7 +222,6 @@ def _start_vc_recording(self: _app.CeluneUI) -> bool:
             if len(audio_chunk) <= 0 or self.celune is None:
                 return
 
-            # noinspection PyBroadException
             try:
                 if live_source_id is None:
                     live_playback_generation = getattr(
@@ -647,6 +646,7 @@ def stop_vc_debug_capture(
     return True
 
 
+# noinspection PyIncorrectDocstring
 def tts_voice_changed(self: _app.CeluneUI, name: str) -> None:
     """Set UI state after changing Celune's voice.
 
@@ -680,6 +680,7 @@ def tts_voice_changed(self: _app.CeluneUI, name: str) -> None:
         self.call_from_thread(update)
 
 
+# noinspection PyIncorrectDocstring
 def tts_log(
     self: _app.CeluneUI,
     msg: str,
@@ -700,6 +701,7 @@ def tts_log(
     self.safe_log(msg, severity, loglevel=loglevel)
 
 
+# noinspection PyIncorrectDocstring
 def process_command(self: _app.CeluneUI, command: str, args: list[str]) -> None:
     """Process Celune control commands.
 
@@ -1195,6 +1197,7 @@ def _set_config_value(
     target[path[-1]] = value
 
 
+# noinspection PyIncorrectDocstring
 def consume_buffer(self: _app.CeluneUI, text_len: int) -> None:
     """Consume a sentence from live input and say it.
 
@@ -1368,6 +1371,7 @@ def _submit_text(self: _app.CeluneUI, text: str, process_commands: bool = True) 
     return True
 
 
+# noinspection PyIncorrectDocstring
 def request_agent_test_response(
     self: _app.CeluneUI,
     prompt: str,
@@ -1407,6 +1411,7 @@ def request_agent_test_response(
         self.change_input_state(locked=True)
 
 
+# noinspection PyIncorrectDocstring
 def tutorial_after(
     self: _app.CeluneUI, delay: float, callback: Callable[[], None]
 ) -> None:
@@ -1453,6 +1458,7 @@ def finish_tutorial(self: _app.CeluneUI) -> None:
     )
 
 
+# noinspection PyIncorrectDocstring
 def cancel_tutorial(self: _app.CeluneUI, stop_audio: bool = True) -> bool:
     """Cancel pending tutorial actions and any active tutorial typing.
 
@@ -1518,6 +1524,7 @@ def action_help_quit(self: _app.CeluneUI) -> None:
     self.show_toast(_app.string("ui.ctrl_c_toast"))
 
 
+# noinspection PyIncorrectDocstring
 def show_toast(
     self: _app.CeluneUI,
     msg: str,
@@ -1616,6 +1623,7 @@ def enter_audition_workspace(self: _app.CeluneUI) -> None:
     self.active_workspace = "audition"
 
 
+# noinspection PyIncorrectDocstring
 def set_audition_cleanup(
     self: _app.CeluneUI,
     *,
@@ -1665,6 +1673,7 @@ def exit_audition_workspace(self: _app.CeluneUI) -> bool:
     return True
 
 
+# noinspection PyIncorrectDocstring
 def on_key(self: _app.CeluneUI, event: _app.events.Key) -> None:
     """Accept input and send text to Celune.
 
@@ -1787,6 +1796,7 @@ def on_key(self: _app.CeluneUI, event: _app.events.Key) -> None:
             event.stop()
 
 
+# noinspection PyIncorrectDocstring
 def on_button_pressed(self: _app.CeluneUI, event: _app.Button.Pressed) -> None:
     """Change Celune's tone or open the Audition workspace.
 
@@ -1999,6 +2009,7 @@ def tts_queue_avail(self: _app.CeluneUI) -> None:
         self.input_box.placeholder = _app.string("ui.tutorial_placeholder")
 
 
+# noinspection PyIncorrectDocstring
 def error(self: _app.CeluneUI, message: str) -> None:
     """Show an error status and retain full startup failure details.
 
@@ -2017,6 +2028,7 @@ def error(self: _app.CeluneUI, message: str) -> None:
         self.change_input_state(locked=False)
 
 
+# noinspection PyIncorrectDocstring
 def on_text_area_changed(self: _app.CeluneUI, event: _app.TextArea.Changed) -> None:
     """Monitor text area changes and perform actions.
 

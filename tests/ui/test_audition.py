@@ -10,6 +10,8 @@ from collections.abc import Callable, Mapping
 
 import pytest
 import numpy as np
+from rich.text import Text as RichText
+from textual.content import Content
 from textual.widgets import Input, Label, Static, TextArea, Tooltip
 
 from celune.celune import Celune
@@ -29,6 +31,16 @@ from celune.typing.aliases import LogCallback
 from celune.typing.common import JSONSerializable
 from celune.ui.audition import AuditionScreen, level_matched_preview
 from .fixtures import reset_ui_singletons
+
+
+def _rendered_text(widget: Static) -> str:
+    """Return a Textual widget's stored content as plain text."""
+    content = widget.content
+    if isinstance(content, str):
+        return content
+    if isinstance(content, (Content, RichText)):
+        return content.plain
+    raise AssertionError(f"Expected plain text content, found {type(content).__name__}")
 
 
 def _engine() -> Celune:
@@ -95,17 +107,17 @@ def test_audition_screen_returns_to_speech_without_changing_voice(
 
             screen = cast(AuditionScreen, ui.screen)
             header = screen.query_one("#audition-header", Label)
-            assert str(header.render()) == "Voice Design Audition"
+            assert _rendered_text(header) == "Voice Design Audition"
             intro = screen.query_one("#audition-intro", Static)
-            assert str(intro.render()) == (
+            assert _rendered_text(intro) == (
                 "Describe a voice and sample, then generate three takes."
             )
             assert not screen.query("#audition-delivery")
             status = screen.query_one("#audition-status", Static)
             footer = screen.query_one("#audition-footer")
             back_hint = screen.query_one("#audition-back", Static)
-            assert str(status.render()) == "Ready to generate."
-            assert str(back_hint.render()) == "ESC back"
+            assert _rendered_text(status) == "Ready to generate."
+            assert _rendered_text(back_hint) == "ESC back"
             assert status.region.height == 1
             assert status.region.y == back_hint.region.y
             assert status.region.x < back_hint.region.x
@@ -125,7 +137,7 @@ def test_audition_screen_returns_to_speech_without_changing_voice(
             screen._show_generation_progress(
                 VoiceDesignProgress("A", 1, 3, 24_000, 24_000)
             )
-            assert str(status.render()) == "Take A, 1/3: 1.0s generated"
+            assert _rendered_text(status) == "Take A, 1/3: 1.0s generated"
             take_buttons = [
                 screen.query_one(f"#audition-take-{label}", CeluneStandardButton)
                 for label in ("a", "b", "c")
@@ -258,7 +270,6 @@ def test_audition_screen_returns_to_speech_without_changing_voice(
 
             assert ui.active_workspace == "speech"
             assert cleanup_order == ["preview", "generation"]
-            assert ui.celune is not None
             assert ui.celune.mode == "agent"
             assert ui.celune.current_voice == "celeste"
             ui.celune = None
@@ -446,8 +457,8 @@ def test_audition_layout_remains_usable_at_narrow_terminal_width() -> None:
             status = screen.query_one("#audition-status", Static)
             back_hint = screen.query_one("#audition-back", Static)
             footer = screen.query_one("#audition-footer")
-            assert str(status.render()) == "Ready to generate."
-            assert str(back_hint.render()) == "ESC back"
+            assert _rendered_text(status) == "Ready to generate."
+            assert _rendered_text(back_hint) == "ESC back"
             assert status.region.height == 1
             assert status.region.bottom <= 24
             assert back_hint.region.bottom <= 24
@@ -472,7 +483,6 @@ def test_audition_layout_remains_usable_at_narrow_terminal_width() -> None:
             assert preview_button.disabled
             assert save_button.disabled
             assert pack_button.disabled
-            assert ui.celune is not None
             assert ui.celune.current_voice == "celeste"
             ui.celune = None
 
@@ -509,8 +519,8 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
             self.middle_slot = middle_slot
             received_middle_slots.append(middle_slot)
 
+        @staticmethod
         def generate(
-            self,
             request: VoiceDesignRequest,
             *,
             progress_callback: Optional[Callable[[VoiceDesignProgress], None]] = None,
@@ -561,7 +571,6 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
 
             assert generated.is_set()
             assert generated_request is not None
-            assert ui.celune is not None
             assert received_middle_slots == [ui.celune.backend_pipe.middle_batch]
             assert (
                 generated_request.brief == "A clear, calm voice with measured pacing."
@@ -582,7 +591,7 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
                 engine: Celune,
                 audio: np.ndarray,
                 sample_rate: int,
-                label: str,
+                label_val: str,
                 *,
                 source_id: Optional[int] = None,
                 generation: Optional[int] = None,
@@ -592,7 +601,7 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
                 """Record one preview chunk without touching audio hardware."""
                 del engine
                 del sample_rate
-                del label
+                del label_val
                 del source_id
                 del generation
                 del low_latency
@@ -672,8 +681,8 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
 
             assert saved_drafts[0][1:] == (1, "Celeste warm")
             assert saved_drafts[0][0].takes[1].seed == 502
-            assert "Draft saved: Celeste warm" in str(
-                screen.query_one("#audition-status", Static).render()
+            assert "Draft saved: Celeste warm" in _rendered_text(
+                screen.query_one("#audition-status", Static)
             )
 
             def save_pack(
@@ -701,8 +710,8 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
                 ):
                     break
             assert saved_packs[0][1:] == (1, "Rook pack")
-            assert "CECHAR v5 saved: Rook pack" in str(
-                screen.query_one("#audition-status", Static).render()
+            assert "CECHAR v5 saved: Rook pack" in _rendered_text(
+                screen.query_one("#audition-status", Static)
             )
 
             def fail_save(
@@ -725,10 +734,9 @@ def test_generation_button_runs_the_service_off_the_textual_thread(
                 await pilot.pause(0.05)
                 if not screen.query_one("#audition-save-draft", CeluneButton).disabled:
                     break
-            assert "Draft could not be saved" in str(
-                screen.query_one("#audition-status", Static).render()
+            assert "Draft could not be saved" in _rendered_text(
+                screen.query_one("#audition-status", Static)
             )
-            assert ui.celune is not None
             assert ui.celune.mode == "agent"
             assert ui.celune.current_voice == "celeste"
             ui.celune = None

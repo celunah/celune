@@ -8,6 +8,7 @@ import threading
 from collections.abc import Callable
 from typing import TYPE_CHECKING, ClassVar, Optional
 
+import numpy as np
 from textual import events
 from textual.app import ComposeResult
 from textual.screen import ModalScreen
@@ -20,7 +21,6 @@ from .app import Button as CeluneStandardButton
 from .buttons import CeluneButton
 
 if TYPE_CHECKING:
-    import numpy as np
     import numpy.typing as npt
 
     from .app import CeluneUI
@@ -656,7 +656,7 @@ class AuditionScreen(ModalScreen[None]):
         take_index: int,
         name: str,
     ) -> None:
-        """Persist a selected take away from Textual's event loop."""
+        """Persist a selected voice take away from Textual's event loop."""
         from ..audition.drafts import save_voice_design_draft
 
         label = batch.takes[take_index].label
@@ -964,7 +964,6 @@ def level_matched_preview(
     audio: npt.NDArray[np.float32],
 ) -> npt.NDArray[np.float32]:
     """Return a preview-only RMS-matched float32 copy with a safe peak ceiling."""
-    import numpy as np
 
     preview = np.asarray(audio, dtype=np.float32).reshape(-1).copy()
     if preview.size == 0 or not np.isfinite(preview).all():

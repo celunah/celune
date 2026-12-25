@@ -3,6 +3,7 @@
 
 import pytest
 
+# noinspection PyProtectedMember
 from celune.backends.tts.base import (
     _pop_backend_boolean,
     _pop_backend_float,

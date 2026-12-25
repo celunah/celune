@@ -391,7 +391,7 @@ def _vram_report_text(
                     if isinstance(device, str)
                     else string("commands.vram_device_unknown")
                 )
-                if component.get("available") is not True:
+                if not component.get("available"):
                     text.append(
                         string(
                             "commands.vram_component_unmeasured",

@@ -97,7 +97,7 @@ def test_raon_per_layer_table_quantization_preserves_forward_shape(bits: int) ->
     else:
         assert torch.allclose(actual.float(), expected.float(), atol=0.25, rtol=0.05)
     assert bytes_saved > 0
-    assert module._celune_ple_bits == bits
+    assert module.celune_ple_bits == bits
     assert module.table.requires_grad is False
     assert module.table.element_size() == 1
     assert module.table.numel() * module.table.element_size() < original_bytes

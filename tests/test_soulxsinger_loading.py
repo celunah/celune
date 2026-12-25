@@ -59,7 +59,7 @@ def test_soulxsinger_preload_downloads_f0_checkpoint_only_in_melody_mode() -> No
 
 
 def test_soulxsinger_validation_dispatches_to_its_backend_override() -> None:
-    """Reject a missing singing reference while speech references remain valid."""
+    """Reject a missing singing reference while speaking references remain valid."""
     backend = object.__new__(soulxsinger.SoulXSinger)
     loader = SimpleNamespace(
         bundle=SimpleNamespace(

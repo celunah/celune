@@ -160,7 +160,7 @@ class SpeechPipelineSequencer:
         return not already_cancelled
 
     def is_source_cancelled(self, source_id: int) -> bool:
-        """Return whether the speech request owning one source was cancelled."""
+        """Return whether the speech request owning one source was canceled."""
         with self._lock:
             sequence_id = self._source_sequences.get(source_id)
             entry = self._entries.get(sequence_id) if sequence_id is not None else None
@@ -357,8 +357,8 @@ class SpeechPipelineSequencer:
             return False
         return self.is_managed(current[1])
 
+    @staticmethod
     def _publish_request_completion(
-        self,
         entry: _SequenceEntry,
         *,
         cancelled: bool = False,

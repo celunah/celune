@@ -66,8 +66,8 @@ class SelectMenu:
 
         sys.stdout.write("\r")
         for n in range(first_index, last_index):
-            choice = SelectMenuWidget._truncate_cells(
-                self.choices[n], max(0, width - 5)
+            choice = SelectMenuWidget.truncate_cells(
+                value=self.choices[n], max_cells=max(0, width - 5)
             )
             if n == self.idx:
                 sys.stdout.write(f"\033[7m -> {choice} \033[0m\n")
@@ -255,7 +255,7 @@ class SelectMenuWidget(Widget):
                     else self._option_value_text(option, option.value)
                 )
                 if content_width > 0:
-                    display_value = self._truncate_cells(
+                    display_value = self.truncate_cells(
                         display_value,
                         max(1, content_width - value_column - 4),
                     )
@@ -669,6 +669,11 @@ class SelectMenuWidget(Widget):
     def _value_text(value: JSONSerializable) -> str:
         """Convert a JSON-compatible option value into one display cell."""
         return str(value).replace("\n", " ").replace("\r", " ")
+
+    @staticmethod
+    def truncate_cells(value: str, max_cells: int) -> str:
+        """Public interface for ``SelectMenuWidget._truncate_cells``."""
+        return SelectMenuWidget._truncate_cells(value=value, max_cells=max_cells)
 
     @staticmethod
     def _truncate_cells(value: str, max_cells: int) -> str:

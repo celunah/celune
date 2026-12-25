@@ -121,14 +121,14 @@ class TestApiAudio:
             )
 
             def stretch_audio(
-                audio: np.ndarray,
-                sample_rate: int,
+                wave: np.ndarray,
+                sr: int,
                 speed: float,
             ) -> np.ndarray:
-                assert audio.shape == (16, 2)
-                assert sample_rate == 48000
+                assert wave.shape == (16, 2)
+                assert sr == 48000
                 assert speed == 0.75
-                return audio[:4]
+                return wave[:4]
 
             with (
                 TestClient(api.api) as client,

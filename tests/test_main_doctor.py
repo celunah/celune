@@ -153,7 +153,7 @@ class TestDoctorCommand:
             )
 
     def test_missing_torch_help_uses_the_selected_index_setup(self, capsys) -> None:
-        """Verify missing PyTorch guidance does not suggest a standalone install."""
+        """Verify missing PyTorch guidance does not suggest a standalone installation."""
         entrypoint._print_dependency_setup_help("torch")
 
         output = capsys.readouterr().out

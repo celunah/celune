@@ -23,6 +23,7 @@ from rich.style import Style
 from rich.text import Text
 from textual import events
 from textual.app import App
+from textual.content import Content
 from textual.widgets import Label, Static, TextArea, ProgressBar
 from textual.containers import Vertical
 
@@ -55,6 +56,16 @@ from celune.dataclasses.events import CharacterChangedEvent
 from ..celtest import celtest
 from ..support import FakeBackend
 from .fixtures import reset_ui_singletons
+
+
+def _rendered_text(widget: Static) -> str:
+    """Return a Textual widget's stored content as plain text."""
+    content = widget.content
+    if isinstance(content, str):
+        return content
+    if isinstance(content, (Content, Text)):
+        return content.plain
+    raise AssertionError(f"Expected plain text content, found {type(content).__name__}")
 
 
 class TestUIStartup:
@@ -162,7 +173,7 @@ class TestUIStartup:
             with mock.patch.object(ui_compat.sys, "platform", "win32"):
                 ui_compat.install_textual_timer_sleep()
 
-            assert (textual_timer.sleep) is (ui_compat._asyncio_timer_sleep)
+            assert textual_timer.sleep is ui_compat._asyncio_timer_sleep
 
             with mock.patch.object(
                 asyncio.BaseEventLoop,
@@ -268,15 +279,15 @@ class TestUIStartup:
                 await pilot.pause()
                 screen = ui.query_one("#loading-overlay", CeluneLoadingScreen)
                 assert ui.cur_state == "error"
-                assert str(
-                    screen.query_one("#loading-state-label", Static).render()
-                ) == (string("status.early_initialization_failed"))
-                assert str(screen.query_one("#loading-log-message", Static).render())
-                assert str(screen.query_one("#loading-wait", Static).render()) == (
+                assert _rendered_text(
+                    screen.query_one("#loading-state-label", Static)
+                ) == string("status.early_initialization_failed")
+                assert _rendered_text(screen.query_one("#loading-log-message", Static))
+                assert _rendered_text(screen.query_one("#loading-wait", Static)) == (
                     string("ui.loading_cannot_continue", app_name=APP_NAME)
                 )
                 help_widget = screen.query_one("#loading-help", Static)
-                assert str(help_widget.render()) == help_message
+                assert _rendered_text(help_widget) == help_message
                 assert help_widget.display
 
         asyncio.run(run())
@@ -305,10 +316,10 @@ class TestUIStartup:
         ui = CeluneUI()
         ui.prepare_theme()
 
-        assert (ui.celune) is None
-        assert (ui.theme) == ("celune")
-        assert (ui.current_theme.name) == ("celune")
-        assert (ui.theme_variables["background"].lower()) == (colors.THEME.background)
+        assert ui.celune is None
+        assert ui.theme == "celune"
+        assert ui.current_theme.name == "celune"
+        assert (ui.theme_variables["background"].lower()) == colors.THEME.background
 
     def test_main_ui_prepares_the_lightweight_theme_before_runtime_imports(
         self,
@@ -320,9 +331,9 @@ class TestUIStartup:
             ui._prepare_loading_theme()
 
         load_runtime.assert_not_called()
-        assert (ui.theme) == ("celune")
-        assert (ui.current_theme.background) == ("#1d1826")
-        assert (ui.current_theme.primary) == ("#cebaff")
+        assert ui.theme == "celune"
+        assert ui.current_theme.background == "#1d1826"
+        assert ui.current_theme.primary == "#cebaff"
 
     def test_main_ui_prepares_configured_theme_before_rendering(self) -> None:
         """Verify the main UI applies the configured theme before ``run``."""
@@ -332,8 +343,8 @@ class TestUIStartup:
         with mock.patch("celune.ui.app.default_loader", return_value=None):
             ui.prepare_theme()
 
-        assert (ui.theme) == ("celune_light")
-        assert (ui.current_theme.name) == ("celune_light")
+        assert ui.theme == "celune_light"
+        assert ui.current_theme.name == "celune_light"
 
     def test_character_change_refreshes_the_active_pack_state(
         self, request: pytest.FixtureRequest
@@ -392,11 +403,11 @@ class TestUIStartup:
         ):
             dispatcher.emit("character_changed", event)
 
-        assert (ui.theme) == ("celune")
-        assert (ui.current_theme.background) == ("#21170f")
-        assert (colors.THEME.primary) == ("#e6c206")
-        assert (ui.celune_styles) == (("balanced", "calm", "spirited"))
-        assert (ui.style_index) == (1)
+        assert ui.theme == "celune"
+        assert ui.current_theme.background == "#21170f"
+        assert colors.THEME.primary == "#e6c206"
+        assert ui.celune_styles == ("balanced", "calm", "spirited")
+        assert ui.style_index == 1
         voice_changed.assert_called_once_with("calm")
         update_lock.assert_called_once_with(
             locked=False,
@@ -636,13 +647,14 @@ class TestUIStartup:
             app = Harness()
             async with app.run_test(size=(80, 24)) as pilot:
                 await pilot.pause()
-                assert str(screen.query_one("#header", Static).render()) == (
+                assert _rendered_text(screen.query_one("#header", Static)) == (
                     "  ".join(APP_NAME.upper())
                 )
                 screen.set_latest_log_message("Backend initialized")
                 assert (
-                    str(screen.query_one("#loading-log-message", Static).render())
-                ) == ("Backend initialized")
+                    _rendered_text(screen.query_one("#loading-log-message", Static))
+                    == "Backend initialized"
+                )
                 screen.set_startup_messages(
                     [
                         string("ui.startup_checking_dependencies"),
@@ -651,9 +663,10 @@ class TestUIStartup:
                     ]
                 )
                 assert (
-                    str(screen.query_one("#loading-diagnostics", Static).render())
-                ) == ("Checking dependencies...\nLoading core...\nInitializing core...")
-                assert (str(screen.query_one("#loading-spinner", Static).render())) in (
+                    _rendered_text(screen.query_one("#loading-diagnostics", Static))
+                    == "Checking dependencies...\nLoading core...\nInitializing core..."
+                )
+                assert _rendered_text(screen.query_one("#loading-spinner", Static)) in (
                     {"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
                 )
                 log = screen.query_one("#loading-log")
@@ -666,23 +679,23 @@ class TestUIStartup:
                 assert footer.region.right <= 80
                 assert starting.region.x >= 2
                 assert quit_hint.region.right <= 78
-                assert str(quit_hint.render()) == "^Q to quit"
+                assert _rendered_text(quit_hint) == "^Q to quit"
 
                 screen.show_error("Backend failed", help_message="Run configure.py")
                 await pilot.pause()
-                assert str(
-                    screen.query_one("#loading-state-label", Static).render()
+                assert _rendered_text(
+                    screen.query_one("#loading-state-label", Static)
                 ) == string("status.failed_to_start")
                 assert (
-                    str(screen.query_one("#loading-log-message", Static).render())
+                    _rendered_text(screen.query_one("#loading-log-message", Static))
                     == "Backend failed"
                 )
                 assert not screen.query_one("#loading-spinner", Static).display
-                assert str(screen.query_one("#loading-wait", Static).render()) == (
+                assert _rendered_text(screen.query_one("#loading-wait", Static)) == (
                     string("ui.loading_cannot_continue", app_name=APP_NAME)
                 )
                 help_widget = screen.query_one("#loading-help", Static)
-                assert str(help_widget.render()) == "Run configure.py"
+                assert _rendered_text(help_widget) == "Run configure.py"
                 assert help_widget.display
                 assert (
                     help_widget.region.y
@@ -692,8 +705,8 @@ class TestUIStartup:
                 assert help_widget.region.x == wait_widget.region.x
                 assert help_widget.region.width == wait_widget.region.width
                 assert help_widget.styles.color == wait_widget.styles.color
-                assert str(
-                    screen.query_one("#loading-footer-starting", Static).render()
+                assert _rendered_text(
+                    screen.query_one("#loading-footer-starting", Static)
                 ) == string("ui.app_could_not_start", app_name=APP_NAME)
 
         asyncio.run(run_smoke_test())
@@ -990,8 +1003,6 @@ class TestUIStartup:
         while not submission_queue.empty():
             queued = submission_queue.get_nowait()
             assert queued is not None
-            if queued is None:
-                pytest.fail("expected queued VC chunks")
             queued_labels.append(queued[2])
 
         assert queued_labels == ["newer", "fresh"]
@@ -1011,8 +1022,6 @@ class TestUIStartup:
 
         queued = submission_queue.get_nowait()
         assert queued is not None
-        if queued is None:
-            pytest.fail("expected a queued VC chunk")
         assert queued[2] == "fresh"
 
     def test_finish_vc_submission_queue_replaces_stale_chunks_with_final_chunk(
@@ -1032,8 +1041,6 @@ class TestUIStartup:
         queued_final = submission_queue.get_nowait()
         queued_stop = submission_queue.get_nowait()
         assert queued_final is not None
-        if queued_final is None:
-            pytest.fail("expected a final VC chunk before the stop marker")
         assert queued_final[2] == "final"
         assert queued_final[3]
         assert queued_stop is None
@@ -1080,10 +1087,9 @@ class TestUIStartup:
         ):
             ui.on_mount()
 
-        assert (ui.celune) is None
-        assert (ui._loading_screen) is not None
-        if ui._loading_screen is not None:
-            assert ui._loading_screen.display
+        assert ui.celune is None
+        assert ui._loading_screen is not None
+        assert ui._loading_screen.display
         call_after_refresh.assert_not_called()
 
     def test_progress_label_switches_between_percentage_time_and_hidden(self) -> None:
@@ -1092,14 +1098,14 @@ class TestUIStartup:
 
         label.set_progress(1, 4)
         assert label.display
-        assert str(label.render()) == " 25%"
+        assert _rendered_text(label) == " 25%"
 
         label.set_progress(48000, 96000, audio_playing=True, sample_rate=48000)
-        assert str(label.render()) == "00:01"
+        assert _rendered_text(label) == "00:01"
 
         label.set_progress(None, None)
         assert not label.display
-        assert str(label.render()) == ""
+        assert _rendered_text(label) == ""
 
     def test_safe_progress_completes_late_idle_indeterminate_updates(self) -> None:
         """Verify stale startup progress cannot leave the idle bar indeterminate."""
@@ -1135,7 +1141,7 @@ class TestUIStartup:
 
         assert progress_bar.updates[-1] == {"total": 1, "progress": 1}
         assert ui.progress_label.display
-        assert str(ui.progress_label.render()) == "100%"
+        assert _rendered_text(ui.progress_label) == "100%"
 
     def test_attach_celune_starts_runtime_after_loading_frame(self) -> None:
         """Verify engine attachment schedules normal loading in the same app."""
@@ -1182,7 +1188,7 @@ class TestUIStartup:
         ):
             ui.attach_celune(fake_celune)
 
-        assert (ui.celune) is (fake_celune)
+        assert ui.celune is fake_celune
         callback = cast(MethodType, fake_celune.log_callback)
         tts_log = cast(MethodType, ui.tts_log)
         assert callback.__self__ is ui
@@ -1224,11 +1230,11 @@ class TestUIStartup:
         from celune.test import UITestRuntime
 
         def finish_test(
-            runtime: Celune,
+            engine: Celune,
             success: bool,
             detail: Optional[str],
         ) -> None:
-            runtime.finish_test_mode("ui", success, detail=detail)
+            engine.finish_test_mode("ui", success, detail=detail)
 
         runtime = UITestRuntime(config={}, backend_mode="ui_test", log_level="info")
         ui = CeluneUI(
@@ -1836,7 +1842,7 @@ class TestUIStartup:
 
         assert not schedule_thread.is_alive()
         assert not cancel_thread.is_alive()
-        assert (ui.call_from_thread.call_count) == (2)
+        assert ui.call_from_thread.call_count == 2
 
     def test_headless_close_clears_terminal_status_when_ansi_is_supported(
         self,
@@ -2085,7 +2091,7 @@ class TestUIStartup:
         ui.change_input_state.assert_called_once_with(locked=True)
         ui.change_voice_lock_state.assert_called_once_with(locked=True)
         ui.tts_voice_changed.assert_called_once_with("balanced")
-        assert (ui.input_box.placeholder) == (string("ui.stopped_placeholder"))
+        assert ui.input_box.placeholder == (string("ui.stopped_placeholder"))
         ui.safe_status.assert_called_once_with(string("status.stopped"), "sleeping")
         ui._refresh_logs.assert_called_once_with()
         assert (ui._terminal_status_for(string("status.stopped"), "sleeping")) == (
@@ -2167,7 +2173,7 @@ class TestUIStartup:
         ui.on_uilog_message(UILogMessage("Test result", "info"))
 
         logs.write_rich.assert_called_once()
-        assert (ui._rendered_log_count) == (1)
+        assert ui._rendered_log_count == 1
 
     def test_queued_log_reconciles_stale_render_cursor(self) -> None:
         """Verify a queued log is restored when the render cursor got ahead of the widget."""
@@ -2184,7 +2190,7 @@ class TestUIStartup:
 
         logs.clear.assert_called_once_with()
         logs.write_rich.assert_called_once()
-        assert (ui._rendered_log_count) == (1)
+        assert ui._rendered_log_count == 1
 
     def test_log_refresh_preserves_rendered_history(self) -> None:
         """Verify a layout refresh does not clear already rendered log entries."""
@@ -2215,7 +2221,7 @@ class TestUIStartup:
 
         ui.safe_status(string("status.speaking"))
 
-        assert (ui._status_text) != (string("status.speaking"))
+        assert ui._status_text != (string("status.speaking"))
 
     def test_submit_text_is_noop_in_ui_test_mode(self) -> None:
         """Verify interactive fake-backend UI test mode ignores submitted input."""

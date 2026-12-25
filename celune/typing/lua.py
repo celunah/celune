@@ -5,7 +5,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Union, Protocol
 
 if TYPE_CHECKING:
-    # unused my ass
+    # unused, according to some senior Czech developer who really loves Java
     # noinspection PyUnresolvedReferences
     from ..celune import Celune
 

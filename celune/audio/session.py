@@ -244,7 +244,7 @@ class VoiceSession:
             ValueError: If a wake phrase or prefix is invalid.
         """
         selected_wake_word = (
-            _default_wake_word(self._engine) if wake_word is None else wake_word
+            default_wake_word(self._engine) if wake_word is None else wake_word
         )
         phrases = wake_phrases(selected_wake_word, prefixes)
         selected_wake_word = phrases[0]
@@ -846,8 +846,8 @@ class VoiceSession:
                 with self._lock:
                     self._asr_lease = asr_lease
 
+    @staticmethod
     def _queue_snapshot(
-        self,
         chunks: list[AudioChunk],
         *,
         final: bool,
@@ -1039,7 +1039,7 @@ def _whisper_name_hint(engine: Celune, wake_word: str) -> str:
     return DEFAULT_WAKE_WORD
 
 
-def _default_wake_word(engine: Celune) -> str:
+def default_wake_word(engine: Celune) -> str:
     """Choose the selected CECHAR name or the legacy fallback wake word."""
     persona = getattr(engine, "current_character_persona", None)
     identity = getattr(persona, "identity", None)

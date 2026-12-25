@@ -17,6 +17,8 @@ import sounddevice as sd
 from celune.vc import LiveVoiceActivityDetector
 from celune.celune import Celune
 from celune.typing.locks import ComponentLockName
+
+# noinspection PyProtectedMember
 from celune.audio.session import (
     WakeSpotter,
     VoiceSession,
@@ -162,10 +164,10 @@ def test_wake_session_routes_final_transcript_and_reuses_active_asr(
     transcriber.transcribe.return_value = "a test command"
 
     def stream_factory(**kwargs: object) -> FakeInputStream:
-        stream = FakeInputStream(**kwargs)
-        stream_box.append(stream)
+        inp_stream = FakeInputStream(**kwargs)
+        stream_box.append(inp_stream)
         stream_ready.set()
-        return stream
+        return inp_stream
 
     def make_spotter(model_dir: Path, phrases: Sequence[str]) -> FakeSpotter:
         assert model_dir == tmp_path
@@ -295,10 +297,10 @@ def test_manual_stop_leaves_stream_teardown_to_session_worker(
     vad = FakeVad()
 
     def stream_factory(**kwargs: object) -> FakeInputStream:
-        stream = FakeInputStream(**kwargs)
-        stream_box.append(stream)
+        inp_stream = FakeInputStream(**kwargs)
+        stream_box.append(inp_stream)
         stream_ready.set()
-        return stream
+        return inp_stream
 
     session = VoiceSession(
         cast(Celune, engine),
@@ -376,8 +378,8 @@ def test_wake_phrase_during_playback_interrupts_only_with_aec(
         def __init__(self, _reference_queue: object) -> None:
             """Accept the subscribed reference queue."""
 
+        @staticmethod
         def align(
-            self,
             _captured_at: float,
             frames: int,
             _sample_rate: int,
@@ -392,7 +394,8 @@ def test_wake_phrase_during_playback_interrupts_only_with_aec(
         def set_stream_delay_ms(self, _delay_ms: int) -> None:
             """Accept the provider delay hint."""
 
-        def process(self, near: np.ndarray, _far: np.ndarray) -> np.ndarray:
+        @staticmethod
+        def process(near: np.ndarray, _far: np.ndarray) -> np.ndarray:
             """Return the microphone block as the AEC-clean test signal."""
             return near
 
@@ -400,10 +403,10 @@ def test_wake_phrase_during_playback_interrupts_only_with_aec(
             """No provider state needs resetting in this test."""
 
     def stream_factory(**kwargs: object) -> FakeInputStream:
-        stream = FakeInputStream(**kwargs)
-        stream_box.append(stream)
+        inp_stream = FakeInputStream(**kwargs)
+        stream_box.append(inp_stream)
         stream_ready.set()
-        return stream
+        return inp_stream
 
     def interrupt(engine_arg: object) -> bool:
         interrupt_calls.append(engine_arg)
@@ -521,8 +524,8 @@ def test_sustained_speech_during_playback_interrupts_active_persona_turn(
         def __init__(self, _reference_queue: object) -> None:
             """Accept the subscribed reference queue."""
 
+        @staticmethod
         def align(
-            self,
             _captured_at: float,
             frames: int,
             _sample_rate: int,
@@ -537,7 +540,8 @@ def test_sustained_speech_during_playback_interrupts_active_persona_turn(
         def set_stream_delay_ms(self, _delay_ms: int) -> None:
             """Accept the provider delay hint."""
 
-        def process(self, near: np.ndarray, _far: np.ndarray) -> np.ndarray:
+        @staticmethod
+        def process(near: np.ndarray, _far: np.ndarray) -> np.ndarray:
             """Return the simulated clean microphone signal."""
             return near
 
@@ -545,10 +549,10 @@ def test_sustained_speech_during_playback_interrupts_active_persona_turn(
             """No provider state needs resetting in this test."""
 
     def stream_factory(**kwargs: object) -> FakeInputStream:
-        stream = FakeInputStream(**kwargs)
-        stream_box.append(stream)
+        inp_stream = FakeInputStream(**kwargs)
+        stream_box.append(inp_stream)
         stream_ready.set()
-        return stream
+        return inp_stream
 
     def interrupt(engine_arg: object) -> bool:
         interrupt_calls.append(engine_arg)

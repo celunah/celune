@@ -10,7 +10,7 @@ from typing import Optional, TextIO
 from .terminal import supports_ansi
 from .typing.aliases import LogLevel
 
-_LOG_TAG_PREFIX = re.compile(r"^(?:\[[A-Za-z][A-Za-z0-9_-]*\]\s*)+")
+_LOG_TAG_PREFIX = re.compile(r"^(?:\[[A-Za-z][A-Za-z0-9_-]*]\s*)+")
 _LOG_LEVEL_WIDTH = 8
 _LOG_LEVEL_COLORS = {
     "INFO": "34",
@@ -133,7 +133,8 @@ class HeadlessLogging:
         logger = logging.getLogger(logger_name)
         logger.log(_record_level(severity, loglevel, logger_name, msg), msg)
 
-    def error_callback(self, msg: str) -> None:
+    @staticmethod
+    def error_callback(msg: str) -> None:
         """Forward one Celune error callback as a standard error record."""
         logging.getLogger(_celune_logger_name()).error(msg)
 

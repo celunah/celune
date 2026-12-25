@@ -65,6 +65,7 @@ if TYPE_CHECKING:
     from ..celune import Celune
 
 __all__ = (
+    "AudioUploadLimitError",
     "_normalize_webui_audio_input",
     "_webui_record_button_update",
     "_webui_select_voice",

@@ -66,7 +66,7 @@ def test_catalogs_have_unique_pinned_models_and_explicit_unknown_terms() -> None
 
     assert len(model_ids) == len(set(model_ids))
     assert all(
-        re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", model.revision)
+        re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", model.revision)
         for model in ALL_MODELS
     )
     assert all(

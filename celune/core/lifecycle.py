@@ -164,7 +164,7 @@ def initialize(
         log_callback=partial(_buffer_startup_log, self),
         toast_callback=toast_callback or _noop_toast,
         status_callback=status_callback or _noop_message,
-        error_callback=error_callback or (lambda error: None),
+        error_callback=error_callback or (lambda err: None),
         idle_callback=idle_callback or (lambda: None),
         queue_avail_callback=queue_avail_callback or (lambda: None),
         voice_changed_callback=voice_changed_callback or (lambda name: None),
@@ -192,7 +192,7 @@ def initialize(
     self._audio_state = CeluneAudioState()
     self._runtime_state = CeluneRuntimeState()
     self._reload_backend = None
-    self._discord_presence = None
+    self.discord_presence = None
     self._normalizer_load_epoch = 0
     self._async_runtime_lock = threading.Lock()
     self._voice_reload_guard = threading.Lock()
@@ -633,6 +633,7 @@ def _noop_caption(caption: Optional[str]) -> None:
     discard(caption)
 
 
+# noinspection PyIncorrectDocstring
 def finish_test_mode(
     self: Celune,
     mode: str,
@@ -1459,8 +1460,8 @@ def close(self: Celune) -> None:
     finally:
         self._model_lock.release()
 
-    discord_presence = self._discord_presence
-    self._discord_presence = None
+    discord_presence = self.discord_presence
+    self.discord_presence = None
     if discord_presence is not None:
         discord_presence.close()
 
@@ -1533,18 +1534,19 @@ def start_discord_presence(self: Celune) -> None:
             show_utterances = False
         if enabled is not True:
             return
-        if self._discord_presence is not None:
+        if self.discord_presence is not None:
             return
 
         presence = DiscordPresence(
             lambda: self.cur_state,
             show_utterances=show_utterances,
         )
-        self._discord_presence = presence
+        self.discord_presence = presence
+        # noinspection PyBroadException
         try:
             presence.start()
         except Exception:
-            self._discord_presence = None
+            self.discord_presence = None
 
 
 def run_pipeline_jobs(self: Celune) -> None:
@@ -1660,6 +1662,7 @@ def _abort_backend_operations(self: Celune, *, force_active: bool = False) -> No
                 abort()
 
 
+# noinspection PyIncorrectDocstring
 def fatal(self: Celune, *, semi_fatal: bool = False) -> None:
     """Mark an unrecoverable runtime failure and trigger fatal handlers.
 

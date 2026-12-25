@@ -344,7 +344,7 @@ class CeluneStateAccessors:
     _playback_source_meta: dict[int, dict[str, Union[str, int, float]]]
     _playback_caption_states: dict[int, CaptionPlaybackState]
     _caption_source_id: Optional[int]
-    _discord_presence: Optional[DiscordPresence]
+    discord_presence: Optional[DiscordPresence]
     playback_chunk_last_queued_at: dict[int, float]
     _playback_trace_last_logged_at: float
     _playback_progress_last_emit_at: float
@@ -557,6 +557,16 @@ class CeluneStateAccessors:
     def cancel_voice_session(self) -> None:
         """Discard active voice-session audio during lifecycle teardown."""
         raise NotImplementedError("typing surface only")
+
+    @property
+    def active_speech_request_id(self) -> Optional[str]:
+        """Return the identifier for the active speech request, if any."""
+        return self._active_speech_request_id
+
+    @property
+    def caption_source_id(self) -> Optional[int]:
+        """Return the playback source currently driving captions, if any."""
+        return self._caption_source_id
 
 
 class BundleWithPath(Protocol):

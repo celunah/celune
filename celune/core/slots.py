@@ -239,12 +239,15 @@ def _load_slot_backend(
 def _prepare_slot_reload(engine: Celune) -> bool:
     """Stop queued work and reserve the engine for a single slot change."""
     with engine.say_lock:
+        # noinspection PyProtectedMember
         if engine._closed or engine.exit_requested:
             return False
+        # noinspection PyProtectedMember
         if engine._reload_pending or engine.cur_state == "reloading":
             engine.log(string("celune.reload_already_in_progress"), "warning")
             return False
         engine._reload_pending = True
+        # noinspection PyProtectedMember
         engine._model_ready.clear()
 
     engine.change_input_state_callback(locked=True)
@@ -262,6 +265,7 @@ def _prepare_slot_reload(engine: Celune) -> bool:
 def _finish_slot_reload(engine: Celune) -> None:
     """Restore input readiness after a slot change succeeds or fails."""
     engine._reload_pending = False
+    # noinspection PyProtectedMember
     engine._model_ready.set()
     engine._last_component_busy = None
     if not engine.exit_requested:
@@ -278,7 +282,7 @@ def _load_tts_candidate(
     slot: BackendSlotName,
 ) -> CeluneBackend:
     """Create and warm one registered TTS backend candidate."""
-    kwargs = reload._backend_reload_kwargs(engine, backend_name)
+    kwargs = reload.backend_reload_kwargs(engine, backend_name)
     candidate_backend = reload.resolve_tts_backend(
         engine,
         backend_name,
@@ -323,10 +327,10 @@ def _load_tts_candidate(
                 _character,
                 _persona,
                 _is_default,
-            ) = reload._resolve_voice_state(candidate_backend, engine.current_voice)
+            ) = reload.resolve_voice_state(candidate_backend, engine.current_voice)
             if voice is None:
                 raise BackendError("no voices found")
-            model, _model_name = reload._load_backend_voice_runtime(
+            model, _model_name = reload.load_backend_voice_runtime(
                 candidate_backend,
                 voice,
             )
@@ -378,7 +382,7 @@ def _commit_tts_candidate(
         character,
         persona,
         bundle_is_default,
-    ) = reload._resolve_voice_state(backend, engine.current_voice)
+    ) = reload.resolve_voice_state(backend, engine.current_voice)
     if voice is None:
         raise BackendError("no voices found")
     model_name = backend.model_id_for_voice(voice)
@@ -401,7 +405,7 @@ def _commit_tts_candidate(
     engine.current_character_persona = persona
     engine.voice_bundle_is_default = bundle_is_default
     engine._backend_spec = backend_name
-    engine._backend_kwargs = reload._backend_reload_kwargs(engine, backend_name)
+    engine._backend_kwargs = reload.backend_reload_kwargs(engine, backend_name)
     backend.bind_fatal(engine.fatal)
     engine.loaded = True
     if engine.use_normalization:
@@ -441,7 +445,7 @@ def _commit_singing_candidate(
     engine.backend_pipe.assign("right", "singing", backend)
     engine.right_backend = backend
     engine._right_backend_spec = backend_name
-    engine._right_backend_kwargs = reload._backend_reload_kwargs(
+    engine._right_backend_kwargs = reload.backend_reload_kwargs(
         engine,
         backend_name,
     )

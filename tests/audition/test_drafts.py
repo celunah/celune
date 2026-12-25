@@ -52,7 +52,7 @@ def _draft_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = tmp_path / "audition" / "drafts"
 
     def resolve_root(create: bool = False) -> Path:
-        """Return the isolated root and honor the path helper's create flag."""
+        """Return the isolated root and honor the path helpers' create flag."""
         if create:
             root.mkdir(parents=True, exist_ok=True)
         return root

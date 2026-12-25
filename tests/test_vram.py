@@ -160,28 +160,28 @@ class TestVram:
             backend = SimpleNamespace(name=backend_name)
 
             def worker_report(
-                backend_name: str = backend_name,
-                process_id: int = process_id,
-                allocated: int = allocated,
-                process_bytes: int = process_bytes,
+                name: str = backend_name,
+                pid: int = process_id,
+                allocation: int = allocated,
+                p_bytes: int = process_bytes,
             ) -> JSON:
                 return {
                     "component": {
-                        "name": backend_name,
+                        "name": name,
                         "loaded": True,
                         "available": True,
                         "device": "cuda:0",
-                        "allocated_bytes": allocated,
-                        "reserved_bytes": allocated,
-                        "peak_allocated_bytes": allocated,
+                        "allocated_bytes": allocation,
+                        "reserved_bytes": allocation,
+                        "peak_allocated_bytes": allocation,
                         "tensor_count": 1,
                     },
                     "process_scope": "worker",
-                    "process_id": process_id,
+                    "process_id": pid,
                     "process_available": True,
-                    "process_allocated_bytes": process_bytes,
-                    "process_reserved_bytes": process_bytes * 2,
-                    "process_peak_allocated_bytes": process_bytes * 3,
+                    "process_allocated_bytes": p_bytes,
+                    "process_reserved_bytes": p_bytes * 2,
+                    "process_peak_allocated_bytes": p_bytes * 3,
                 }
 
             backend.vram_report = worker_report

@@ -104,8 +104,8 @@ class VBackendPipe:
                 self._left is not None or self._middle_supported() or self.right_enabled
             )
 
+    @staticmethod
     def validate_assignment(
-        self,
         name: BackendPipeSlotName,
         kind: BackendSlotKind,
         backend: SlotBackend,

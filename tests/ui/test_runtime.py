@@ -515,7 +515,7 @@ class TestUIRuntime:
             check=False,
         )
 
-        assert (check.returncode) == (0), check.stderr
+        assert check.returncode == 0, check.stderr
 
     def test_loading_ui_import_keeps_engine_and_model_libraries_deferred(self) -> None:
         """Verify loading-screen imports do not initialize engine dependencies."""
@@ -543,7 +543,7 @@ class TestUIRuntime:
             check=False,
         )
 
-        assert (check.returncode) == (0), check.stderr
+        assert check.returncode == 0, check.stderr
 
     def test_ui_test_command_avoids_unused_runtime_dependencies(self) -> None:
         """Start the explicit UI test without importing engine integrations."""
@@ -582,7 +582,7 @@ class TestUIRuntime:
             check=False,
         )
 
-        assert (check.returncode) == (0), check.stderr
+        assert check.returncode == 0, check.stderr
 
     def test_terminal_title_formats_and_sanitizes_status(self) -> None:
         """Verify structured terminal titles remove control characters."""

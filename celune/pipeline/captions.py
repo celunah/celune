@@ -1610,7 +1610,7 @@ def _notify_caption_progress(
     visible_words: Optional[int] = None,
 ) -> None:
     """Notify caption consumers while preserving legacy two-argument callbacks."""
-    presence = engine._discord_presence
+    presence = engine.discord_presence
     if presence is not None:
         presence.update_caption_progress(progress, total, visible_words)
 

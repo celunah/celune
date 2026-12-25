@@ -59,6 +59,7 @@ class TestRuntimeEnvironment:
         ):
             assert runtime.check_supported_backends() == ("ROCm", False)
 
+    # noinspection HttpUrlsUsage
     def test_check_supported_backends_treats_missing_driver_as_unusable_cuda(
         self,
     ) -> None:

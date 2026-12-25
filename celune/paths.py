@@ -24,11 +24,20 @@ _HF_HOME_ENV = "HF_HOME"
 _HF_HUB_CACHE_ENV = "HF_HUB_CACHE"
 _HF_HUB_DISABLE_PROGRESS_BARS_ENV = "HF_HUB_DISABLE_PROGRESS_BARS"
 _HF_PROGRESS_PATCH_LOCK = threading.RLock()
+
+
+class _HuggingFaceProgressOriginals(NamedTuple):
+    """Store the original Hugging Face progress wrapper references."""
+
+    progress_tqdm: type
+    snapshot_tqdm: type
+
+
 _HF_PROGRESS_REPORTER: contextvars.ContextVar[
     Optional[_HuggingFaceProgressReporter]
 ] = contextvars.ContextVar("celune_huggingface_progress_reporter", default=None)
 _HF_PROGRESS_WRAPPER_CLASS: Optional[type] = None
-_HF_PROGRESS_PATCH_ORIGINALS: Optional[tuple[type, type]] = None
+_HF_PROGRESS_PATCH_ORIGINALS: Optional[_HuggingFaceProgressOriginals] = None
 _HF_PROGRESS_ACTIVE_CONTEXTS = 0
 _HF_PROGRESS_ACTIVE_REPORTERS: dict[int, _HuggingFaceProgressReporter] = {}
 _TQDM_PROGRESS_PATCH_CLASS: Optional[type] = None
@@ -577,7 +586,7 @@ def huggingface_progress(
         if _HF_PROGRESS_PATCH_ORIGINALS is None:
             previous_progress_tqdm = progress_module.__dict__["tqdm"]
             previous_snapshot_tqdm = snapshot_download.__dict__["hf_tqdm"]
-            _HF_PROGRESS_PATCH_ORIGINALS = (
+            _HF_PROGRESS_PATCH_ORIGINALS = _HuggingFaceProgressOriginals(
                 previous_progress_tqdm,
                 previous_snapshot_tqdm,
             )
@@ -600,9 +609,8 @@ def huggingface_progress(
             reporter.deactivate()
             if _HF_PROGRESS_ACTIVE_CONTEXTS == 0:
                 originals = _HF_PROGRESS_PATCH_ORIGINALS
-                if originals is not None:
-                    progress_module.__dict__["tqdm"] = originals[0]
-                    snapshot_download.__dict__["hf_tqdm"] = originals[1]
+                progress_module.__dict__["tqdm"] = originals.progress_tqdm
+                snapshot_download.__dict__["hf_tqdm"] = originals.snapshot_tqdm
                 _HF_PROGRESS_PATCH_ORIGINALS = None
                 _HF_PROGRESS_WRAPPER_CLASS = None
                 _restore_generic_tqdm()

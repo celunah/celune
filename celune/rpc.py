@@ -306,6 +306,7 @@ class DiscordPresence:
             while not self._stop_event.is_set():
                 if client is None and time.monotonic() >= retry_after:
                     candidate: Optional[Presence] = None
+                    # noinspection PyBroadException
                     try:
                         candidate = Presence(
                             DISCORD_APPLICATION_ID,
@@ -325,6 +326,7 @@ class DiscordPresence:
                         last_update_at = 0.0
 
                 if client is not None:
+                    # noinspection PyBroadException
                     try:
                         state = self._state_provider()
                     except Exception:
@@ -362,6 +364,7 @@ class DiscordPresence:
                     ):
                         now = time.monotonic()
                         if _reserve_presence_update(update_times, now):
+                            # noinspection PyBroadException
                             try:
                                 if details is None:
                                     client.clear()

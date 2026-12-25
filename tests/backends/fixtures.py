@@ -28,6 +28,7 @@ def initialize_cancellation_state(
     proxy._request_cancellation_states = {}
     proxy._terminal_cancellation_states = OrderedDict()
     if active_request_id is not None:
+        # noinspection PyProtectedMember
         proxy._request_cancellation_states[active_request_id] = (
             remote._RequestCancellationState(request_id=active_request_id)
         )

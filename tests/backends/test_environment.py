@@ -2307,7 +2307,7 @@ class TestBackendEnvironment:
 
             @staticmethod
             def generate_stream(model: BackendModel, **kwargs: BackendArgumentValue):
-                """Yield a chunk only when the request was not already cancelled."""
+                """Yield a chunk only when the request was not already canceled."""
                 discard(model)
                 discard(kwargs)
                 yield {"audio": [0.0], "sample_rate": 48000}

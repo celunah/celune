@@ -127,9 +127,7 @@ _QUANTITY = re.compile(
     rf"(?<![\w.+-])({_SIGNED_NUMBER_VALUE})\s*(kHz|ms|s)\b", re.IGNORECASE
 )
 _MULTIPLIER = re.compile(rf"(?<![\w.+-])({_SIGNED_NUMBER_VALUE})\s*\u00d7")
-_VERSION = re.compile(
-    r"\b(version|release|build)\s+(\d+(?:\.\d+){1,})\b", re.IGNORECASE
-)
+_VERSION = re.compile(r"\b(version|release|build)\s+(\d+(?:\.\d+)+)\b", re.IGNORECASE)
 _DATE_SLASH_SEQUENCE = re.compile(r"(?<![\w./])(\d{1,2})/(\d{1,2})/(\d{2,4})(?![\w/])")
 _MULTI_PART_NUMBER = re.compile(
     r"(?<![\w.])(" + _SIGNED_NUMBER_VALUE + r"(?:\.\d+){2,})(?!\w|\.\d)"
@@ -386,7 +384,7 @@ def _replace_multi_part_number(match: re.Match[str]) -> str:
 
 
 def _replace_date_slash_sequence(text: str, match: re.Match[str]) -> str:
-    """Speak an explicitly labelled numeric date without guessing its locale."""
+    """Speak an explicitly labeled numeric date without guessing its locale."""
     context = _sentence_context(text, match.start(), match.end()).casefold()
     if not re.search(r"\bdate\b", context):
         return match.group(0)
@@ -598,12 +596,12 @@ _DISPLAY_CONTEXT = re.compile(
     r"\b(?:display|Loom|marker|symbol|shows|means|recognizes)\b",
     re.IGNORECASE,
 )
-_DISPLAY_SYMBOL = re.compile(r"\[(C\?|\?)\]")
+_DISPLAY_SYMBOL = re.compile(r"\[(C\?|\?)]")
 _MUSICAL_NOTE = re.compile(r"(?<!\w)([A-G])([#♯b♭]?)(\d{1,2})(?!\w)")
 _MUSICAL_SLASH = re.compile(r"(?<!\w)([A-G][#♯b♭]?)/([A-G][#♯b♭]?)(?!\w)")
 _CELESTIAL_CHORD = re.compile(
     r"(?<!\w)([A-G])([#♯b♭]?)("
-    r"(?:maj|min|dim|aug|sus(?:2|4)?|add\d+|m|69|13|11|9|7|6)*?)c(?!\w)"
+    r"(?:maj|min|dim|aug|sus[24]?|add\d+|m|69|13|11|9|7|6)*?)c(?!\w)"
 )
 _ENGLISH_SPEECH_DICTIONARY = {
     "asgi-p": "A S G I P",
@@ -1000,7 +998,7 @@ def _chord_quality_words(quality: str) -> list[str]:
     """Return common chord-quality abbreviations as spoken words."""
     words: list[str] = []
     quality_tokens = re.findall(
-        r"maj|min|dim|aug|sus(?:2|4)?|add\d+|69|13|11|9|7|6|m", quality
+        r"maj|min|dim|aug|sus[24]?|add\d+|69|13|11|9|7|6|m", quality
     )
     for token in quality_tokens:
         if token == "maj":
