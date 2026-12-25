@@ -49,6 +49,7 @@ from celune.typing.modes import OperationState
 from celune.typing.common import JSONSerializable
 from celune.persona.emotion import PersonaEmotionAnalyzer
 from celune.pipeline.playback import play_signal
+from celune.pipeline.capture import SpeechCapture, active_speech_capture
 from celune.pipeline.captions import register_playback_source
 from celune.dataclasses.events import StateChangedEvent
 from celune.dataclasses.celune import PersonaTurnInput
@@ -1048,6 +1049,55 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
             severity="warning",
             duration=None,
         )
+
+    def test_think_worker_captures_the_matching_turn_audio(
+        self, request: pytest.FixtureRequest
+    ) -> None:
+        """Bind one API audio capture only while its queued Persona turn runs."""
+        celune = self._make_celune(request, {"mode": "converse", "vram": "high"})
+        celune.persona_ready = True
+        capture = SpeechCapture()
+        celune.persona_queue.put_nowait(
+            PersonaTurnInput(
+                "What time is it?", celune.persona_turn_generation, capture
+            )
+        )
+        route = AgentClassificationResult(
+            classification=AgentInputClassification.CONVERSATION,
+            confidence=1.0,
+            route=AgentRoute.CONVERSATION,
+        )
+
+        def capture_reply(
+            _engine: Celune,
+            _text: str,
+            *,
+            turn_generation: int,
+        ) -> bool:
+            del turn_generation
+            assert active_speech_capture() is capture
+            stream_queue = capture.new_stream_queue()
+            stream_queue.put(np.full((4, 2), 0.5, dtype=np.float32))
+            stream_queue.put(None)
+            return True
+
+        with (
+            mock.patch(
+                "celune.core.conversation.wait_for_persona_playback",
+                return_value=True,
+            ),
+            mock.patch("celune.core.agent.route_input", return_value=route),
+            mock.patch(
+                "celune.core.conversation.think_persona",
+                side_effect=capture_reply,
+            ),
+        ):
+            core_conversation._think_worker(celune)
+
+        captured_audio = capture.stream_queue.get(timeout=1.0)
+        assert isinstance(captured_audio, np.ndarray)
+        assert np.array_equal(captured_audio, np.full((4, 2), 0.5, dtype=np.float32))
+        assert capture.stream_queue.get(timeout=1.0) is None
 
     def test_interrupted_persona_turn_does_not_fall_back_to_stale_speech(
         self,

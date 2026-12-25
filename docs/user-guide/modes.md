@@ -75,7 +75,8 @@ subsystem, coordinating voice input with speech playback. See
 barge-in behavior.
 
 `/think` is the direct UI command for this route. The REST `/v1/think` endpoint
-accepts a request asynchronously and returns `202` when the turn is accepted.
+accepts requests asynchronously and returns `202` by default. Set
+`return_utterance: true` to wait for and receive the reply's speech audio instead.
 
 ## Agent flow
 

@@ -36,6 +36,7 @@ from .output import (
     download_youtube_sfx,
     format_stat_duration,
 )
+from .capture import active_speech_capture
 from ..cevoice import default_loader
 from .captions import (
     playback_source_meta,
@@ -729,22 +730,40 @@ def queue_speech(
     Raises:
         Exception: An exception was caught and subsequently raised to propagate it to Celune.
     """
-    return _queue_speech_request(
-        engine,
-        text,
-        save=save,
-        stream_queue=stream_queue,
-        display_text=display_text,
-        maintain_status=maintain_status,
-        play_audio=play_audio,
-        speed=speed,
-        instructions=instructions,
-        request_id=request_id,
-        cancel_event=cancel_event,
-        backend_slot=backend_slot,
-        pause=pause,
-        allow_tutorial=False,
-    )
+    captured_stream: Optional[SpeechStreamQueue] = None
+    if stream_queue is None:
+        capture = active_speech_capture()
+        if capture is not None:
+            captured_stream = capture.new_stream_queue()
+            stream_queue = captured_stream
+
+    try:
+        queued = _queue_speech_request(
+            engine,
+            text,
+            save=save,
+            stream_queue=stream_queue,
+            display_text=display_text,
+            maintain_status=maintain_status,
+            play_audio=play_audio,
+            speed=speed,
+            instructions=instructions,
+            request_id=request_id,
+            cancel_event=cancel_event,
+            backend_slot=backend_slot,
+            pause=pause,
+            allow_tutorial=False,
+        )
+    except Exception as error:
+        if captured_stream is not None:
+            captured_stream.put(error)
+            captured_stream.put(None)
+        raise
+
+    if captured_stream is not None and not queued:
+        captured_stream.put(NotAvailableError("speech request was not queued"))
+        captured_stream.put(None)
+    return queued
 
 
 def _queue_speech_request(

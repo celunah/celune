@@ -52,6 +52,7 @@ from ..pipeline.sequencing import SpeechPipelineSequencer
 if TYPE_CHECKING:
     from ..audio.recording import PersonaRecorder
     from ..audio.session import VoiceSession
+    from ..pipeline.capture import SpeechCapture
 
 
 @dataclass
@@ -125,10 +126,11 @@ class CeluneVoiceState:
 
 @dataclass(frozen=True)
 class PersonaTurnInput:
-    """One queued Persona input tied to the conversation generation that accepted it."""
+    """One queued Persona input tied to its generation and optional API capture."""
 
     text: str
     generation: int
+    speech_capture: Optional[SpeechCapture] = None
 
 
 @dataclass

@@ -51,6 +51,7 @@ from .celune import Celune
 from .server import auth as server_auth
 from .server import jobs as server_jobs
 from .audio.dsp import resample_audio
+from .pipeline.capture import SpeechCapture, use_speech_capture
 from .constants import BASE_SR, APP_NAME
 from .events.bus import EventSubscription, runtime_event_bus
 from .exceptions import (
@@ -682,6 +683,8 @@ class ThinkRequest(BaseModel):
     """Request body for asking the app to think and reply."""
 
     content: str = Field(min_length=1, max_length=65_536)
+    return_utterance: bool = False
+    response_format: Literal["flac", "wav"] = "flac"
 
 
 class VoiceRequest(BaseModel):
@@ -2136,15 +2139,15 @@ def speak_async(body: SpeakRequest) -> JSONResponse:
 
 
 @api.post("/v1/think", response_model=None)
-def think(body: ThinkRequest) -> JSONResponse:
-    """Ask the app to think about an input and reply through Persona.
+def think(body: ThinkRequest) -> Union[StreamingResponse, JSONResponse]:
+    """Ask Persona to reply, optionally returning the generated utterance audio.
 
     Args:
         body: A think request body.
 
     Returns:
-        JSONResponse: An accepted response when Persona processing starts, or a JSON error payload if the app cannot
-        think right now.
+        Union[StreamingResponse, JSONResponse]: Captured reply audio when requested,
+        an accepted response, or a JSON error payload.
     """
     celune = require_celune()
     if getattr(getattr(celune, "backend", None), "singing", False):
@@ -2162,7 +2165,15 @@ def think(body: ThinkRequest) -> JSONResponse:
         if getattr(celune, "log_level", "info") == "debug"
         else f"[{string('api.content_protected')}]",
     )
-    if not celune.think(body.content):
+    capture = SpeechCapture() if body.return_utterance else None
+    if capture is None:
+        accepted = celune.think(body.content)
+    else:
+        with use_speech_capture(capture):
+            accepted = celune.think(body.content)
+    if not accepted:
+        if capture is not None:
+            capture.finish()
         return JSONResponse(
             status_code=409,
             content={
@@ -2171,6 +2182,12 @@ def think(body: ThinkRequest) -> JSONResponse:
             },
         )
 
+    if capture is not None:
+        return StreamingResponse(
+            audio_bytes(capture.stream_queue, output_format=body.response_format),
+            media_type=audio_media_type(body.response_format),
+            headers=stream_headers(output_format=body.response_format),
+        )
     return JSONResponse(status_code=202, content={"status": "accepted"})
 
 

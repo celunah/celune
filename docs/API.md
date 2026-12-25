@@ -107,7 +107,7 @@ api_key = key_file.read_text(encoding="utf-8").strip()
 | `GET`       | `/ui/`                           | Load the mounted WebUI.                                                                                        |
 | `GET`       | `/ui/key`                        | Show the API-key prompt when authentication is enabled.                                                        |
 | `POST`      | `/ui/key`                        | Exchange the API key for a browser WebUI session.                                                              |
-| `POST`      | `/v1/think`                      | Ask Celune to think through Persona and reply asynchronously through the application's normal speech pipeline. |
+| `POST`      | `/v1/think`                      | Ask Celune to think through Persona, optionally returning the reply's speech audio.                               |
 | `POST`      | `/v1/speak`                      | Stream audio by default, or accept a job with `non_blocking: true`.                                            |
 | `POST`      | `/v1/audio/speech`               | Accept the OpenAI audio speech request shape and return MP3, FLAC, or WAV.                                     |
 | `POST`      | `/v1/audio/transcriptions`       | Transcribe an uploaded audio file with the current Persona Whisper model.                                      |
@@ -180,7 +180,9 @@ The JSON models are intentionally small:
 `response_format` defaults to `flac`, `non_blocking` defaults to `false`, and
 `pause` defaults to `0.0` seconds. `pause` must be a finite non-negative
 number, not a boolean. The supported formats are `flac` and `wav`.
-`ThinkRequest` has `content`. `VoiceRequest` has `voice_name`.
+`ThinkRequest` has `content`, `return_utterance` (default `false`), and
+`response_format` (default `flac`, with `wav` also supported). `VoiceRequest` has
+`voice_name`.
 
 `speed` defaults to the configured Celune speed. When provided, it overrides
 speech or singing speed for that request from 0.25 to 4.0 without changing the
@@ -333,9 +335,11 @@ requirements are met.
 ## Think
 
 Use `/v1/think` when the client wants Celune to respond through Persona instead
-of speaking the provided text literally.
-The endpoint returns as soon as Celune accepts the request. The spoken reply is
-produced later through Celune's normal playback pipeline.
+of speaking the provided text literally. By default, the endpoint returns as
+soon as Celune accepts the request and produces the reply later through the
+normal playback pipeline. Set `return_utterance` to `true` to keep the request
+open and return the generated speech as one PCM24 FLAC or WAV file at 48 kHz.
+This also plays the reply through Celune's normal host playback path.
 
 Linux, macOS, or Git Bash:
 
@@ -359,10 +363,26 @@ curl.exe -i -X POST http://127.0.0.1:2060/v1/think ^
   -d "{\"content\":\"What changed since the last build?\"}"
 ```
 
+To receive the reply's audio instead, set `return_utterance` and save the
+selected response format:
+
+```bash
+curl -X POST http://127.0.0.1:2060/v1/think \
+  -H "Content-Type: application/json" \
+  -d '{"content":"What changed since the last build?","return_utterance":true}' \
+  --output reply.flac
+```
+
+Set `response_format` to `wav` and use a `.wav` output path when WAV is
+preferred. The response stays open until the turn's generated utterances have
+finished synthesis, then contains their audio in order.
+
 Response:
 
-- `202 application/json` with `{"status":"accepted"}` when Celune accepts the
-  Persona request.
+- `202 application/json` with `{"status":"accepted"}` when Celune accepts a
+  request without `return_utterance`.
+- `audio/flac` or `audio/wav` with `return_utterance: true` when Celune accepts
+  and captures the generated reply.
 - `409 application/json` when Celune is busy or the Persona input queue is full.
 - `503 application/json` when Celune is unavailable.
 
