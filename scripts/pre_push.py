@@ -119,7 +119,7 @@ def _sync_command(
     for extra in _installed_extras(lock_path, installed_names):
         if extra not in selected_extras:
             command.extend(("--extra", extra))
-    command.extend(("--locked", "--inexact"))
+    command.extend(("--locked", "--exact"))
     return command
 
 

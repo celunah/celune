@@ -92,7 +92,28 @@ def test_sync_command_keeps_cpu_environments_cpu_only() -> None:
         "--extra",
         "duplex-voice",
         "--locked",
-        "--inexact",
+        "--exact",
+    ]
+
+
+def test_sync_command_prunes_stale_cuda_packages_for_cpu_environment() -> None:
+    """Remove unselected CUDA wheels instead of keeping a mixed Torch stack."""
+    command = pre_push._sync_command(
+        "Windows",
+        Path("uv.exe"),
+        None,
+        {"torch", "torchaudio", "torchvision"},
+        LOCK_PATH,
+    )
+
+    assert command == [
+        "uv.exe",
+        "sync",
+        "--dev",
+        "--extra",
+        "api",
+        "--locked",
+        "--exact",
     ]
 
 
@@ -119,7 +140,7 @@ def test_sync_command_selects_cuda_tag_and_linux_extras() -> None:
         "--extra",
         "cu130",
         "--locked",
-        "--inexact",
+        "--exact",
     ]
 
 

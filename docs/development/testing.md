@@ -137,11 +137,13 @@ tasks return pytest's exit status and include all selected tests.
 When the repository's `.githooks/pre-push` hook is enabled, it runs
 `scripts.pre_push` before `scripts/run_ci.py`. The helper uses
 `configure.sync_arguments` and `uv.lock` to synchronize the platform's test
-extras with `uv sync --locked --inexact`. It detects the selected CUDA extra
+extras with `uv sync --locked --exact`. It detects the selected CUDA extra
 from installed PyTorch wheel tags, including torchvision and torchaudio when a
 CPU PyTorch wheel has replaced only the main package. Clean CPU environments
-stay CPU-only, and additional installed extras are retained. If companion CUDA
-wheel tags conflict, the hook stops rather than guessing.
+stay CPU-only, and fully installed non-CUDA extras are explicitly retained.
+Exact syncing removes stale CUDA companions when the CPU stack is selected,
+preventing CPU Torch from coexisting with CUDA torchvision or torchaudio. If
+companion CUDA wheel tags conflict, the hook stops rather than guessing.
 
 Every test has a 125-second timeout supplied by `pytest-timeout`. Celtest marks
 a timed-out test with a red `T`. On platforms with `SIGALRM`, pytest reports the
