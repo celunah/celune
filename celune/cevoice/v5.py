@@ -3,17 +3,17 @@
 
 from __future__ import annotations
 
-
+from typing import Final, Union, Optional, cast
 from pathlib import Path
 from collections.abc import Mapping
-from typing import Final, Union, Optional, cast
 
-from .base import CEVoice
 from .v4 import V4_COMPRESSION_NONE
+from .base import CEVoice
 from ..exceptions import CEVoiceError
 from ..typing.cevoice import Manifest, ManifestValue
 
 V5_VERSION: Final[int] = 5
+V5_SPEC_VERSION: Final[str] = "5.1"
 SINGING_VOICE_NAME: Final[str] = "sing"
 
 
@@ -55,6 +55,46 @@ def write_cechar_v5(
         None,
         None,
     )
+
+
+def validate_bundle_metadata(metadata: Manifest) -> None:
+    """Validate v5 metadata revision and character alias fields."""
+    spec_version = metadata.get("spec_version")
+    if spec_version is None:
+        spec_minor = 0
+    elif isinstance(spec_version, str):
+        major, separator, minor_text = spec_version.partition(".")
+        if major != "5" or not separator or not minor_text.isdigit():
+            raise CEVoiceError("metadata spec_version must be a CECHAR v5.x string")
+        spec_minor = int(minor_text)
+    else:
+        raise CEVoiceError("metadata spec_version must be a CECHAR v5.x string")
+
+    aliases = metadata.get("aliases")
+    preferred_alias = metadata.get("preferred_alias")
+    if aliases is None:
+        if preferred_alias is not None:
+            raise CEVoiceError("metadata preferred_alias requires metadata aliases")
+        return
+    if not isinstance(aliases, list) or not all(
+        isinstance(alias, str) and alias.strip() == alias and alias for alias in aliases
+    ):
+        raise CEVoiceError(
+            "metadata aliases must be a list of unique non-empty strings"
+        )
+    aliases = cast(list[str], aliases)
+    if len({alias.casefold() for alias in aliases}) != len(aliases):
+        raise CEVoiceError(
+            "metadata aliases must be a list of unique non-empty strings"
+        )
+    if spec_minor < 1:
+        raise CEVoiceError("metadata aliases require spec_version 5.1 or later")
+    if aliases and (
+        not isinstance(preferred_alias, str) or preferred_alias not in aliases
+    ):
+        raise CEVoiceError("metadata preferred_alias must name one of metadata aliases")
+    if not aliases and preferred_alias is not None:
+        raise CEVoiceError("metadata preferred_alias must name one of metadata aliases")
 
 
 def voice_order(metadata: Manifest) -> tuple[str, ...]:

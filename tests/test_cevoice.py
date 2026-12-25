@@ -16,8 +16,9 @@ from collections.abc import Iterator
 import pytest
 
 from celune import cevoice
+from celune.cevoice import v4 as cevoice_v4
+from celune.cevoice import base as cevoice_base
 from celune.exceptions import CEVoiceError
-from celune.cevoice import base as cevoice_base, v4 as cevoice_v4
 
 
 class TestCEVoice:
@@ -237,7 +238,12 @@ class TestCEVoice:
         cevoice.write_cechar_v5(
             self.path,
             {"balanced": {"wav": sample}, "sing": {"wav": sample}},
-            {"name": "Fixture", "default_voice": "balanced"},
+            {
+                "name": "Fixture",
+                "default_voice": "balanced",
+                "aliases": ["Fitz", "Fix"],
+                "preferred_alias": "Fitz",
+            },
             {
                 "balanced": {"reference_text": "Balanced reference."},
                 "sing": {
@@ -251,6 +257,9 @@ class TestCEVoice:
         bundle = cevoice.CEVoice.open(self.path)
 
         assert bundle.metadata["version"] == cevoice.V5_VERSION
+        assert bundle.metadata["spec_version"] == cevoice.V5_SPEC_VERSION
+        assert bundle.metadata["aliases"] == ["Fitz", "Fix"]
+        assert bundle.metadata["preferred_alias"] == "Fitz"
         assert bundle.voice_order == ("balanced",)
         assert bundle.singing_voice == cevoice.SINGING_VOICE_NAME
         assert bundle.voices["balanced"]["cesn"] is None
@@ -261,13 +270,37 @@ class TestCEVoice:
         )
         assert bundle.singing_pitch_range == (54, 72)
 
+    def test_v5_rejects_preferred_aliases_missing_from_aliases(self) -> None:
+        """Require the preferred shorthand to be listed as a character alias."""
+        sample = self._minimal_wav()
+        with pytest.raises(
+            CEVoiceError,
+            match="metadata preferred_alias must name one of metadata aliases",
+        ):
+            cevoice.write_cechar_v5(
+                self.path,
+                {"balanced": {"wav": sample}, "sing": {"wav": sample}},
+                {"aliases": ["Cel"], "preferred_alias": "Lune"},
+                {
+                    "balanced": {"reference_text": "Balanced reference."},
+                    "sing": {
+                        "reference_text": "Singing reference.",
+                        "cesn": "[lang:en][f#3:4,g3:4][ˈsɪŋ.ɪŋ]Singing.",
+                        "range": {"min": 54, "max": 72},
+                    },
+                },
+            )
+
     def test_poc2_pack_uses_v5_and_keeps_poc1_on_v4(self) -> None:
         """Keep the POC-2 singing reference scoped to CECHAR v5."""
         default = cevoice.CEVoice.open(Path("voices/poc2.cevoice"))
         classic = cevoice.CEVoice.open(Path("voices/poc1.cevoice"))
 
         assert default.metadata["version"] == cevoice.V5_VERSION
+        assert default.metadata["spec_version"] == cevoice.V5_SPEC_VERSION
         assert default.metadata["name"] == "Celune"
+        assert default.metadata["aliases"] == ["Cel"]
+        assert default.metadata["preferred_alias"] == "Cel"
         assert default.voice_order == ("balanced", "calm", "bold", "upbeat")
         assert default.singing_voice == cevoice.SINGING_VOICE_NAME
         assert default.singing_pitch_range == (54, 77)

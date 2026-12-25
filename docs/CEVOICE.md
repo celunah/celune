@@ -60,7 +60,8 @@ Celune also accepts legacy bundles with:
 
 Asset offsets are relative to the start of the decompressed logical payload,
 not the start of the file. Physical offsets and lengths are never stored in
-v4/v5 JSON metadata.
+v4/v5 JSON metadata. CECHAR v5.1 is a metadata-spec revision: the header byte
+and top-level integer `version` remain `5`.
 
 ### Compression availability
 
@@ -136,14 +137,23 @@ Adding a new indexed `.pt` entry validates it with PyTorch.
 
 Supported optional metadata fields are:
 
-| Field           | Meaning                                                                   |
-|-----------------|---------------------------------------------------------------------------|
-| `name`          | Display name logged when the bundle is loaded                             |
-| `description`   | Free-form descriptive text                                                |
-| `default_voice` | Initial voice to select when present                                      |
-| `voice_order`   | Preferred UI order for voices                                             |
-| `theme`         | Optional colors: `background`, `accent`, `glow_color`, and `faded_accent` |
-| `persona`       | Optional character metadata used for naming and Persona-facing behavior   |
+| Field             | Meaning                                                                   |
+|-------------------|---------------------------------------------------------------------------|
+| `name`            | Display name logged when the bundle is loaded                             |
+| `description`     | Free-form descriptive text                                                |
+| `default_voice`   | Initial voice to select when present                                      |
+| `voice_order`     | Preferred UI order for voices                                             |
+| `theme`           | Optional colors: `background`, `accent`, `glow_color`, and `faded_accent` |
+| `persona`         | Optional character metadata used for naming and Persona-facing behavior   |
+| `spec_version`    | CECHAR metadata revision, such as `"5.1"`; absent on older v5 packs means `"5.0"` |
+| `aliases`         | In v5.1, optional list of unique shorthand names for the character        |
+| `preferred_alias` | In v5.1, preferred shorthand, which must appear in `aliases`              |
+
+In CECHAR v5.1, `aliases` contains alternate shorthand forms, not the
+character's canonical full name. When aliases are present, `preferred_alias`
+must exactly match one of them. A consumer can condition on that preferred
+shorthand first, then the full name from `persona.identity.name`, falling back
+to top-level `name`. Older v5 packs without `spec_version` are treated as v5.0.
 
 Each voice entry may also include:
 
@@ -216,6 +226,9 @@ V5 retains v4's name-only file list and binary jump table. For example:
 {
   "format": "CECHAR",
   "version": 5,
+  "spec_version": "5.1",
+  "aliases": ["Cel"],
+  "preferred_alias": "Cel",
   "default_voice": "balanced",
   "voice_order": ["balanced"],
   "files": [
@@ -263,6 +276,9 @@ Validation rules enforced by Celune:
   `"CEVOICE"` / `1`
 - v4 `format`/`version` must be `"CECHAR"` / `4`
 - v5 `format`/`version` must be `"CECHAR"` / `5`
+- v5 `spec_version`, when present, must be a `5.x` string
+- v5.1 aliases must be unique non-empty strings, and `preferred_alias` must
+  name one of them
 - v4/v5 compression must be one of `0`, `1`, `2`, `3`, or `4`
 - v4 metadata must contain a `files` list whose length equals the binary file
   count

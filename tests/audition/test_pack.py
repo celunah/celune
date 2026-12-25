@@ -84,6 +84,7 @@ def test_save_voice_design_pack_writes_minimal_cechar_v5(
     assert set(bundle.metadata) == {
         "format",
         "version",
+        "spec_version",
         "files",
         "voices",
         "name",

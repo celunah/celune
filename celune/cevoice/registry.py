@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Registry of repository-bundled default voice packs."""
 
-from typing import Final
 from types import MappingProxyType
+from typing import Final
 from collections.abc import Mapping
 
 DEFAULT_CEVOICE_PACK_SHA256: Final[str] = (
@@ -10,6 +10,9 @@ DEFAULT_CEVOICE_PACK_SHA256: Final[str] = (
 )
 REFRESHED_DEFAULT_CEVOICE_PACK_SHA256: Final[str] = (
     "a279cec964364e21599f8a6a466faba38bca2922b813d719198ba6d14639d6b9"
+)
+V5_1_DEFAULT_CEVOICE_PACK_SHA256: Final[str] = (
+    "8c29cd5abd361727ae7718fc77c58b1a8cb6278ab25f1f1044bb8873d593dc23"
 )
 PREVIOUS_REFRESHED_DEFAULT_CEVOICE_PACK_SHA256: Final[str] = (
     "bea5720216b8b8c5d454ae6298607ed8e63e9f1ff7f1d4000051ff4a05bffd22"
@@ -45,6 +48,7 @@ OFFICIAL_CEVOICE_PACK_DESIGNATIONS: Final[Mapping[str, str]] = MappingProxyType(
     {
         DEFAULT_CEVOICE_PACK_SHA256: "POC-2",
         REFRESHED_DEFAULT_CEVOICE_PACK_SHA256: "POC-2",
+        V5_1_DEFAULT_CEVOICE_PACK_SHA256: "POC-2",
         PREVIOUS_REFRESHED_DEFAULT_CEVOICE_PACK_SHA256: "POC-2",
         PREVIOUS_DEFAULT_CEVOICE_PACK_SHA256: "POC-1.5",
         REFRESHED_PREVIOUS_DEFAULT_CEVOICE_PACK_SHA256: "POC-1.5",
@@ -79,6 +83,7 @@ KNOWN_DEFAULT_CEVOICE_PACKS: Final[Mapping[str, frozenset[str]]] = MappingProxyT
                 DEFAULT_CEVOICE_PACK_SHA256,
                 REFRESHED_DEFAULT_CEVOICE_PACK_SHA256,
                 PREVIOUS_REFRESHED_DEFAULT_CEVOICE_PACK_SHA256,
+                V5_1_DEFAULT_CEVOICE_PACK_SHA256,
             }
         ),
     }

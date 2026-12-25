@@ -11,13 +11,10 @@ import lzma
 import wave
 import struct
 import hashlib
-
-from pathlib import Path
 from typing import Final, Union, Optional, cast
+from pathlib import Path
 from collections.abc import Mapping, Sequence
 
-from ..typing.cevoice import Manifest, ManifestValue, VoiceManifest
-from ..exceptions import CEVoiceError, CEVoiceDependencyUnavailableError
 from .base import (
     ALLOWED_ASSET_KINDS,
     SUPPORTED_ENTRY_SUFFIXES,
@@ -25,10 +22,12 @@ from .base import (
     CEVoice,
     CEVoiceAsset,
     _read_source,
-    _is_finite_number,
     _is_hex_color,
+    _is_finite_number,
     _validate_persona_metadata,
 )
+from ..exceptions import CEVoiceError, CEVoiceDependencyUnavailableError
+from ..typing.cevoice import Manifest, ManifestValue, VoiceManifest
 
 FORMAT_NAME: Final[str] = "CECHAR"
 V4_MAGIC: Final[bytes] = b"CECHAR\0"
@@ -104,7 +103,7 @@ def _write_indexed_cechar(
     validate_embeddings: bool = True,
 ) -> Path:
     """Write one version of the indexed CECHAR binary layout."""
-    from .v5 import V5_VERSION, prepare_voice_metadata
+    from .v5 import V5_VERSION, V5_SPEC_VERSION, prepare_voice_metadata
 
     if compression not in V4_COMPRESSION_MODES:
         raise CEVoiceError(f"unsupported CECHAR compression mode {compression}")
@@ -193,6 +192,8 @@ def _write_indexed_cechar(
     manifest = dict(metadata or {})
     manifest["format"] = FORMAT_NAME
     manifest["version"] = version
+    if version == V5_VERSION:
+        manifest["spec_version"] = V5_SPEC_VERSION
     manifest["files"] = cast(
         ManifestValue,
         cast(list[ManifestValue], file_entries),
@@ -580,7 +581,12 @@ def _validate_v4_semantic_metadata(
     version: int,
 ) -> None:
     """Validate indexed metadata fields that describe runtime voice selection."""
-    from .v5 import V5_VERSION, complete_voice_order, validate_global_semantics
+    from .v5 import (
+        V5_VERSION,
+        complete_voice_order,
+        validate_bundle_metadata,
+        validate_global_semantics,
+    )
 
     default_voice = metadata.get("default_voice")
     if default_voice is not None and (
@@ -588,6 +594,7 @@ def _validate_v4_semantic_metadata(
     ):
         raise CEVoiceError("metadata default_voice must name a defined voice")
     if version == V5_VERSION:
+        validate_bundle_metadata(metadata)
         validate_global_semantics(metadata, voices)
 
     voice_order = metadata.get("voice_order")

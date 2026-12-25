@@ -1,13 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Public CEVOICE and CECHAR APIs."""
 
-from ..exceptions import CEVoiceError
-from ..typing.cevoice import Manifest, ManifestValue, VoiceManifest
-from .v1 import (
-    MAGIC as LEGACY_MAGIC,
-    VERSION as LEGACY_VERSION,
-    FORMAT_NAME as LEGACY_FORMAT_NAME,
-)
+from .v1 import MAGIC as LEGACY_MAGIC
+from .v1 import VERSION as LEGACY_VERSION
+from .v1 import FORMAT_NAME as LEGACY_FORMAT_NAME
 from .v3 import (
     MAGIC,
     VERSION,
@@ -27,11 +23,12 @@ from .v4 import (
     V4_COMPRESSION_ZSTANDARD,
     V4_ALLOWED_ASSET_SUFFIXES,
     V4_MAX_DECOMPRESSED_BYTES,
-    validate_v4_embedding,
     write_cechar_v4,
+    validate_v4_embedding,
 )
 from .v5 import (
     V5_VERSION,
+    V5_SPEC_VERSION,
     SINGING_VOICE_NAME,
     write_cechar_v5,
 )
@@ -72,9 +69,12 @@ from .registry import (
     DEFAULT_CEVOICE_PACK_SHA256,
     KNOWN_DEFAULT_CEVOICE_PACKS,
     OFFICIAL_CEVOICE_PACK_SHA256S,
+    V5_1_DEFAULT_CEVOICE_PACK_SHA256,
     LEGACY_DEFAULT_CEVOICE_PACK_SHA256,
     PREVIOUS_DEFAULT_CEVOICE_PACK_SHA256,
 )
+from ..exceptions import CEVoiceError
+from ..typing.cevoice import Manifest, ManifestValue, VoiceManifest
 
 COMPATIBLE_CECHAR_VERSIONS = frozenset({2, VERSION})
 INDEXED_CECHAR_VERSIONS = frozenset({V4_VERSION, V5_VERSION})
@@ -110,6 +110,8 @@ __all__ = [
     "V4_MAGIC",
     "V4_MAX_DECOMPRESSED_BYTES",
     "V4_VERSION",
+    "V5_1_DEFAULT_CEVOICE_PACK_SHA256",
+    "V5_SPEC_VERSION",
     "V5_VERSION",
     "VERSION",
     "CEVoice",
