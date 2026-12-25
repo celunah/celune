@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import importlib
 import threading
+import warnings
 import contextlib
 from pathlib import Path
 import queue as queue_module
@@ -450,15 +451,37 @@ def create_live_voice_activity_detector() -> Optional[LiveVoiceActivityDetector]
             Silero VAD is unavailable and the caller must use its RMS fallback.
     """
     try:
-        silero_vad = importlib.import_module("silero_vad")
-    except ImportError:
-        return None
-
-    try:
-        load_silero_vad = getattr(silero_vad, "load_silero_vad", None)
-        if not callable(load_silero_vad):
-            return None
-        return LiveVoiceActivityDetector(cast(StreamingSpeechModel, load_silero_vad()))
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore",
+                message=(
+                    r"`torch\.jit\.load` is deprecated\. Please switch to "
+                    r"`torch\.export`\."
+                ),
+                category=DeprecationWarning,
+            )
+            warnings.filterwarnings(
+                "ignore",
+                message=(
+                    r"`torch\.jit\.load` is not supported in Python 3\.14\+ "
+                    r"and may break\. Please switch to `torch\.export`\."
+                ),
+                category=DeprecationWarning,
+            )
+            warnings.filterwarnings(
+                "ignore",
+                message=(
+                    r"`torch\.jit\.load` is deprecated\. Please switch to "
+                    r"`torch\.export`\."
+                ),
+                category=FutureWarning,
+            )
+            silero_vad = importlib.import_module("silero_vad")
+            load_silero_vad = getattr(silero_vad, "load_silero_vad", None)
+            if not callable(load_silero_vad):
+                return None
+            model = load_silero_vad()
+        return LiveVoiceActivityDetector(cast(StreamingSpeechModel, model))
     except (RuntimeError, AssertionError, ValueError, ImportError):
         return None
 
