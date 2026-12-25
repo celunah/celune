@@ -31,6 +31,7 @@ from ..constants import APP_NAME
 from ..exceptions import InvalidExtensionError
 from ..audio.server import restart_audio_server
 from ..typing.modes import OperationState
+from ..typing.ui import CommandAvailability, CommandHandler
 from ..core.concurrency import run_in_daemon_thread
 from ..pipeline.playback import close_stream
 from ..persona.capabilities import PersonaCapabilities
@@ -42,10 +43,6 @@ if TYPE_CHECKING:
 IMAGE_EXTENSIONS = {".jpeg", ".jpg", ".png", ".webp"}
 VIDEO_EXTENSIONS = {".mp4", ".webm"}
 _TUTORIAL_SPEECH_TIMEOUT = 180.0
-
-
-CommandHandler = Callable[["CeluneUI", list[str]], None]
-CommandAvailability = Callable[["CeluneUI"], bool]
 
 
 @dataclass(frozen=True)

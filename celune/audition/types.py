@@ -3,13 +3,13 @@
 
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Optional
 from dataclasses import dataclass, field
 
 import numpy as np
 import numpy.typing as npt
 
-VoiceDesignLabel = Literal["A", "B", "C"]
+from ..typing.audition import VoiceDesignLabel
 
 
 @dataclass(frozen=True)

@@ -12,7 +12,7 @@ from transformers.modeling_utils import PreTrainedModel
 from ..backends.environment import backend_manifest
 from ..backends.tts import BACKENDS, CeluneBackend
 from ..backends.vc import VC_BACKENDS, CeluneVCBackend
-from ..cedts.vpipe import BackendSlotName
+from ..typing.backends import BackendSlotName
 from ..cevoice import default_loader
 from ..exceptions import BackendError
 from ..i18n import string

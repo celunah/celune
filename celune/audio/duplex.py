@@ -4,12 +4,12 @@
 from __future__ import annotations
 
 import importlib
-from collections.abc import Callable
 from typing import Protocol, cast
 
 import numpy as np
 
 from ..typing.aliases import AudioChunk
+from ..typing.audio import AudioProcessorFactory
 
 
 class _AudioProcessor(Protocol):
@@ -24,9 +24,6 @@ class _AudioProcessor(Protocol):
     def reset(self) -> None:
         """Reset adaptive filters after reference discontinuity."""
         raise NotImplementedError("protocol not defined")
-
-
-AudioProcessorFactory = Callable[..., _AudioProcessor]
 
 
 class DuplexAudioProcessor:

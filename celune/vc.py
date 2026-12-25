@@ -13,7 +13,7 @@ from pathlib import Path
 import queue as queue_module
 from dataclasses import dataclass
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Literal, Optional, cast
+from typing import TYPE_CHECKING, Optional, cast
 
 import torch
 import numpy as np
@@ -23,6 +23,7 @@ from scipy import signal
 from .i18n import string
 from .paths import temp_data_dir
 from .typing.aliases import AudioChunk
+from .typing.audio import CaptureItem as _CaptureItem, CaptureKind as _CaptureKind
 from .typing.backends import StreamingSpeechModel
 from .dataclasses.pipeline import AudioOutput, AudioInputRequest
 
@@ -463,8 +464,6 @@ def create_live_voice_activity_detector() -> Optional[LiveVoiceActivityDetector]
 
 
 _DEBUG_SAMPLE_RATE = 48000
-_CaptureKind = Literal["microphone", "converted"]
-_CaptureItem = tuple[_CaptureKind, AudioChunk, int]
 
 
 @dataclass(frozen=True)

@@ -2,7 +2,6 @@
 """Persona request construction and conversation context."""
 
 from __future__ import annotations
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Optional, cast
 
 from ..utils import format_error_message, strip_reasoning_traces
@@ -11,7 +10,11 @@ from .emotion import PersonaEmotionAnalyzer
 from .capabilities import PersonaCapabilities
 from ..typing.common import JSON, JSONSerializable
 from ..registry.other import PERSONA_MEMORY_EMBEDDING_MODEL
-from ..typing.persona import PersonaModel, PersonaTokenizer
+from ..typing.persona import (
+    PersonaMemoryClassifier as _MemoryClassifier,
+    PersonaModel,
+    PersonaTokenizer,
+)
 from .memory import (
     MEMORY_CLASSIFIER_SYSTEM_PROMPT,
     PersonaMemoryStore,
@@ -65,10 +68,6 @@ if TYPE_CHECKING:
 
     # hey PyCharm can you stop marking types unused?
     # type checkers care even if she does not
-    # noinspection PyUnresolvedReferences
-    from ..typing.persona import PersonaClientResponse
-
-_MemoryClassifier = Callable[[JSON], "PersonaClientResponse"]
 
 
 def _config_text(engine: Celune, key: str, default: str) -> str:

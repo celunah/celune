@@ -12,8 +12,7 @@ from textual.reactive import var
 from textual import binding, events
 from textual.widgets import RichLog as TextualRichLog
 
-
-Position = tuple[int, int]
+from ..typing.ui import Position
 
 
 class SelectableRichLog(TextualRichLog):

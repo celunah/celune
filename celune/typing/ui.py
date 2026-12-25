@@ -3,10 +3,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Optional, Protocol
 
 if TYPE_CHECKING:
     from ..celune import Celune
+    from ..dataclasses.ui import UiTimedUpdate as _UiTimedUpdate
+    from ..ui.app import CeluneUI
+
+
+type UiTimedUpdateCallback = Callable[["_UiTimedUpdate"], None]
+type CommandHandler = Callable[["CeluneUI", list[str]], None]
+type CommandAvailability = Callable[["CeluneUI"], bool]
+type Position = tuple[int, int]
 
 
 class CeluneBaseUI(Protocol):

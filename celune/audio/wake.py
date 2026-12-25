@@ -10,8 +10,8 @@ import shutil
 import tarfile
 import tempfile
 from pathlib import Path, PurePosixPath
-from collections.abc import Callable, Sequence
-from typing import Protocol, cast
+from collections.abc import Sequence
+from typing import cast
 
 import httpx
 import numpy as np
@@ -25,6 +25,7 @@ from ..registry.asr import (
 )
 from ..registry.consent import require_model_consent
 from ..typing.aliases import AudioChunk
+from ..typing.audio import ArchiveDownloader, KeywordSpotterFactory, KeywordTokenizer
 
 KWS_SAMPLE_RATE = 16000
 DEFAULT_WAKE_WORD = "Cel"
@@ -39,43 +40,6 @@ _MODEL_FILES = (
     "tokens.txt",
     "bpe.model",
 )
-
-
-class _OnlineStream(Protocol):
-    """Minimal streaming contract exposed by sherpa-onnx."""
-
-    def accept_waveform(self, sample_rate: int, samples: np.ndarray) -> None:
-        """Append mono samples to this streaming recognizer."""
-        raise NotImplementedError("protocol not defined")
-
-
-class _KeywordSpotter(Protocol):
-    """Minimal keyword-spotting operations used by this adapter."""
-
-    def create_stream(self) -> _OnlineStream:
-        """Create a stream with the configured wake phrases."""
-        raise NotImplementedError("protocol not defined")
-
-    def is_ready(self, stream: _OnlineStream) -> bool:
-        """Return whether the stream has enough frames to decode."""
-        raise NotImplementedError("protocol not defined")
-
-    def decode_stream(self, stream: _OnlineStream) -> None:
-        """Decode the next available frames."""
-        raise NotImplementedError("protocol not defined")
-
-    def get_result(self, stream: _OnlineStream) -> str:
-        """Return one detected keyword, or an empty string."""
-        raise NotImplementedError("protocol not defined")
-
-    def reset_stream(self, stream: _OnlineStream) -> None:
-        """Reset the stream after a detected keyword."""
-        raise NotImplementedError("protocol not defined")
-
-
-KeywordSpotterFactory = Callable[..., _KeywordSpotter]
-KeywordTokenizer = Callable[..., object]
-ArchiveDownloader = Callable[[str, Path], None]
 
 
 def require_wake_runtime() -> object:

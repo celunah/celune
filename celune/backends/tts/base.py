@@ -27,12 +27,17 @@ from ...utils import discard
 from ...cevoice import CEVoiceLoader, default_loader
 from ...constants import N_A_NUMERIC
 from ...exceptions import BackendError, ModelConsentRequired
-from .quantization import QuantizationMode, quantization_mode, quantize_component
+from .quantization import quantization_mode, quantize_component
 from ...registry.tts import ModelContract
 from ...registry.tts import model_contract as resolve_model_contract
 from ...typing.common import JSON
 from ...typing.aliases import LogLevel, AudioChunk, RuntimeValue
-from ...typing.backends import BackendArgumentValue, BackendGeneration, BackendModel
+from ...typing.backends import (
+    BackendArgumentValue,
+    BackendGeneration,
+    BackendModel,
+    QuantizationMode,
+)
 
 __all__ = [
     "BackendModel",

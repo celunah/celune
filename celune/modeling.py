@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
-from typing import TYPE_CHECKING, Union, Literal, Optional, cast
+from typing import TYPE_CHECKING, Union, Optional, cast
 
 import torch
 
@@ -29,6 +29,7 @@ from .utils import discard
 from .vram import resolve_vram_preset
 from .paths import huggingface_progress
 from .backends.tts import CeluneBackend
+from .typing.backends import QuantizedKVCacheMode
 from .typing.common import JSONSerializable
 from .registry.other import NORMALIZER_MODEL_ID
 from .registry.consent import require_model_consent
@@ -112,8 +113,6 @@ def load_normalizer_components(
         )
     return tokenizer, llm
 
-
-QuantizedKVCacheMode = Literal["int8", "fp8"]
 
 _DEFAULT_RESIDUAL_LENGTH = 128
 

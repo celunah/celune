@@ -14,13 +14,13 @@ import numpy as np
 
 from .types import (
     VoiceDesignBatch,
-    VoiceDesignLabel,
     VoiceDesignProgress,
     VoiceDesignRequest,
     VoiceDesignSettings,
     VoiceDesignTake,
 )
 from ..cedts.middle import MiddleSlot
+from ..typing.audition import VoiceDesignLabel
 from ..typing.aliases import LogCallback
 from ..typing.common import JSONSerializable
 

@@ -59,6 +59,12 @@ from ..typing.locks import (
 )
 from ..typing.config import AudioDeviceInfo
 from ..typing.aliases import AudioChunk
+from ..typing.audio import (
+    VoiceSessionCompleteCallback,
+    VoiceSessionErrorCallback,
+    VoiceSessionPartialCallback,
+    VoiceSessionStateCallback,
+)
 from ..core.concurrency import ComponentLockLease
 
 if TYPE_CHECKING:
@@ -81,12 +87,6 @@ class VoiceSessionState(StrEnum):
     ACTIVE = "active"
     STOPPING = "stopping"
     ERROR = "error"
-
-
-VoiceSessionStateCallback = Callable[[str], None]
-VoiceSessionPartialCallback = Callable[[str], None]
-VoiceSessionCompleteCallback = Callable[[str, Optional[Exception]], None]
-VoiceSessionErrorCallback = Callable[[Exception], None]
 
 
 def _assistant_turn_active(engine: Celune) -> bool:

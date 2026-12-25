@@ -13,7 +13,7 @@ import platform
 import subprocess
 from pathlib import Path
 from dataclasses import dataclass
-from collections.abc import Mapping, Callable
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Optional, cast
 
 import psutil
@@ -34,6 +34,7 @@ from ..typing.agent import (
     AgentToolDangerLevel,
     AgentToolArgumentSchema,
     AgentToolExecutionStatus,
+    OfflineToolHandler,
 )
 
 if TYPE_CHECKING:
@@ -90,9 +91,6 @@ def agent_test_tools(engine: Optional[Celune] = None) -> tuple[AgentTool, ...]:
 def agent_test_tool_schemas() -> Mapping[str, AgentToolSchema]:
     """Return schemas for the read-only agent test tool allowlist."""
     return _schemas_for_specs(_LOCAL_TEST_SPECS)
-
-
-OfflineToolHandler = Callable[["Celune", ToolCall, AgentContext], JSONSerializable]
 
 
 @dataclass(frozen=True)

@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Union, Optional, NamedTuple, cast
 from iso639 import Lang, exceptions
 
 from .i18n import string
+from .typing.cesn import CESNEvent as _CESNEvent
 from .exceptions import (
     CESNError,
     CEVoiceError,
@@ -241,8 +242,6 @@ class CESNSection:
 class _CESNJoinMarker(NamedTuple):
     """An internal marker tying the next note to the previous one."""
 
-
-_CESNEvent = Union[CESNNoteEvent, CESNRestEvent, _CESNJoinMarker]
 
 NOTE_EVENT_PATTERN = re.compile(
     r"(?:(?P<pitch>[a-g][#b]?-?\d+)|(?P<rest>r))\s*:\s*"

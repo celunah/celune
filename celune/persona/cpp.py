@@ -23,6 +23,7 @@ from ..registry.asr import (
 )
 from ..dataclasses.asr import WhisperWord, WhisperSegment
 from ..registry.consent import require_model_consent
+from ..typing.audio import WhisperCppDownloader
 
 _LOGGER = logging.getLogger(__name__)
 _MODEL_CACHE_NAME = "whisper-cpp"
@@ -98,12 +99,6 @@ class WhisperCppModel(Protocol):
     def ctx(self) -> object:
         """Return the native whisper.cpp context handle."""
         return self._ctx
-
-
-WhisperCppDownloader = Callable[
-    [Path, bool, Optional[Callable[[Optional[float], Optional[float]], None]]],
-    Path,
-]
 
 
 def whisper_cpp_cuda_available() -> bool:

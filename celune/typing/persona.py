@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 
-from collections.abc import Mapping, Iterator, Sequence
+from collections.abc import Callable, Mapping, Iterator, Sequence
 from typing import TYPE_CHECKING, Union, Literal, Optional, Protocol, TypedDict
 
 import torch
@@ -15,7 +15,7 @@ from transformers.cache_utils import Cache
 from transformers import GenerationConfig, StoppingCriteriaList
 from transformers.tokenization_utils_base import BatchEncoding
 
-from .common import JSONSerializable, VideoMetadataScalar
+from .common import JSON, JSONSerializable, VideoMetadataScalar
 
 if TYPE_CHECKING:
     from torch import Tensor
@@ -45,6 +45,7 @@ type ModelGenerateKwargValue = Union[
 ]
 type WhisperScalar = Union[int, float, np.number, torch.Tensor]
 type WhisperTokenValues = Union[Sequence[WhisperScalar], torch.Tensor, npt.NDArray]
+type PersonaMemoryClassifier = Callable[[JSON], "PersonaClientResponse"]
 
 
 class WhisperTokenResult(TypedDict, total=False):

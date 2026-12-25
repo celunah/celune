@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Callable, Iterator
-from typing import TYPE_CHECKING, Union, TypeVar, Optional, Protocol, TypedDict
+from typing import TYPE_CHECKING, Union, TypeVar, Optional, Protocol, TypedDict, Literal
 
 import torch
 import numpy as np
@@ -14,7 +14,18 @@ from .common import JSON, JSONSerializable
 
 if TYPE_CHECKING:
     from .aliases import SeedVCArgument, SeedVCGenerator
+    from ..backends.tts.base import CeluneBackend
+    from ..backends.vc.base import CeluneVCBackend
     from ..dataclasses.pipeline import AudioOutput, VoiceConversionRequest
+
+
+type BackendSlotName = Literal["left", "right"]
+type BackendPipeSlotName = Literal["left", "middle", "right"]
+type BackendSlotKind = Literal["tts", "vc", "singing"]
+type BackendOperation = Literal["say", "sing", "convert"]
+type SlotBackend = Union["CeluneBackend", "CeluneVCBackend"]
+type QuantizationMode = Literal["int8", "fp8"]
+type QuantizedKVCacheMode = Literal["int8", "fp8"]
 
 
 class _SeedVCRealtimeArguments(Protocol):

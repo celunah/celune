@@ -8,9 +8,9 @@ import signal
 import logging
 import threading
 from collections.abc import Callable
-from typing import Literal, Optional, cast
+from typing import Optional, cast
 
-LifecycleAction = Literal["shutdown", "restart"]
+from ..typing.modes import LifecycleAction
 
 _LOGGER = logging.getLogger(__name__)
 _EVENT_ACCESS_MODIFY_STATE = 0x0002

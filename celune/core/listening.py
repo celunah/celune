@@ -5,24 +5,23 @@ from __future__ import annotations
 
 import queue
 from typing import TYPE_CHECKING, Optional
-from collections.abc import Callable
 
 from ..dataclasses.celune import PersonaTurnInput
+from ..typing.audio import (
+    RecordingErrorCallback,
+    RecordingStoppingCallback,
+    TranscriptCallback,
+    TranscriptionCallback,
+    VoiceSessionCompleteCallback,
+    VoiceSessionPartialCallback,
+    VoiceSessionStateCallback,
+)
 
 if TYPE_CHECKING:
     from ..celune import Celune
     from ..audio.session import VoiceSession
     from ..typing.persona import WhisperLoadedModel
     from ..audio.recording import PersonaRecorder
-
-
-TranscriptCallback = Callable[[str], None]
-TranscriptionCallback = Callable[[str, Optional[Exception]], None]
-RecordingErrorCallback = Callable[[Exception], None]
-RecordingStoppingCallback = Callable[[], None]
-VoiceSessionPartialCallback = Callable[[str], None]
-VoiceSessionCompleteCallback = Callable[[str, Optional[Exception]], None]
-VoiceSessionStateCallback = Callable[[str], None]
 
 
 def start_persona_recording(

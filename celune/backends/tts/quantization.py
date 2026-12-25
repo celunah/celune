@@ -5,7 +5,7 @@ import gc
 import importlib
 import contextlib
 from collections.abc import Callable
-from typing import Literal, Optional, Protocol, cast
+from typing import Optional, Protocol, cast
 
 import torch
 from torch import nn
@@ -14,9 +14,9 @@ from ...exceptions import BackendError
 from ...compat import torchao_compatibility
 from .contracts import validate_model_state
 from ...registry.tts import QuantizationRule, ModelComponentContract
+from ...typing.backends import QuantizationMode
 
 __all__ = [
-    "QuantizationMode",
     "is_safe_linear",
     "quantization_mode",
     "quantize_component",
@@ -24,7 +24,6 @@ __all__ = [
 ]
 
 
-QuantizationMode = Literal["int8", "fp8"]
 _QUANTIZED_DTYPES = {
     "torch.float8_e4m3fn",
     "torch.float8_e4m3fnuz",

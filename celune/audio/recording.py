@@ -9,7 +9,6 @@ import threading
 import time
 from uuid import uuid4
 from dataclasses import dataclass
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Optional
 
 import numpy as np
@@ -31,6 +30,13 @@ from ..persona.asr import (
 from ..registry.asr import DEFAULT_PERSONA_SPEECH_MODEL_ID
 from ..persona.impl import persona_config, persona_enabled, persona_talkback_enabled
 from ..typing.aliases import AudioChunk
+from ..typing.audio import (
+    RecordingErrorCallback,
+    RecordingItem,
+    RecordingStoppingCallback,
+    TranscriptCallback,
+    TranscriptionCallback,
+)
 from ..typing.config import AudioDeviceInfo, AudioDeviceInfoValue
 from ..typing.locks import (
     ComponentLockName,
@@ -47,12 +53,6 @@ from ..vc import (
 if TYPE_CHECKING:
     from ..celune import Celune
     from ..typing.persona import WhisperLoadedModel
-
-TranscriptCallback = Callable[[str], None]
-TranscriptionCallback = Callable[[str, Optional[Exception]], None]
-RecordingErrorCallback = Callable[[Exception], None]
-RecordingStoppingCallback = Callable[[], None]
-RecordingItem = tuple[AudioChunk, bool]
 
 
 @dataclass(frozen=True)

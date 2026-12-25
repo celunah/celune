@@ -5,27 +5,20 @@ from __future__ import annotations
 
 import threading
 from dataclasses import dataclass
-from typing import Union, Literal, Optional
+from typing import Literal, Optional
 
 from .middle import MiddleSlot
 from .protocol import CEDTS_VERSION, SUPPORTED_CEDTS_VERSIONS
 from ..backends.vc.base import CeluneVCBackend
 from ..backends.tts.base import CeluneBackend
+from ..typing.backends import (
+    BackendOperation,
+    BackendPipeSlotName,
+    BackendSlotKind,
+    SlotBackend,
+)
 
-__all__ = [
-    "BackendOperation",
-    "BackendPipeSlotName",
-    "BackendSlot",
-    "BackendSlotKind",
-    "BackendSlotName",
-    "VBackendPipe",
-]
-
-BackendSlotName = Literal["left", "right"]
-BackendPipeSlotName = Literal["left", "middle", "right"]
-BackendSlotKind = Literal["tts", "vc", "singing"]
-BackendOperation = Literal["say", "sing", "convert"]
-SlotBackend = Union[CeluneBackend, CeluneVCBackend]
+__all__ = ["BackendSlot", "VBackendPipe"]
 
 
 @dataclass(frozen=True)

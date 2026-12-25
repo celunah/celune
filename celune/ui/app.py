@@ -52,7 +52,8 @@ from .log import SelectableRichLog
 from ..i18n import string, tagged_string
 from .loading import CeluneLoadingScreen
 from ..typing.agent import AgentTaskState
-from ..typing.modes import OperationMode, OperationState, UIWorkspace
+from ..typing.aliases import VCAudioCallback
+from ..typing.modes import LifecycleAction, OperationMode, OperationState, UIWorkspace
 from ..typing.registry import ModelMetadata
 from ..typing.common import JSONSerializable
 
@@ -65,7 +66,7 @@ from .terminal import SelectMenuOption, SelectMenuWidget
 from ..core.capabilities import speech_backend_capabilities
 from ..constants import BASE_SR, SIGTSTP, APP_NAME, ExitCodes
 from .theme import CELUNE_CSS, severity_color, with_brightness
-from ..process.control import LifecycleAction, WindowsControlEventListener
+from ..process.control import WindowsControlEventListener
 from ..theme.defaults import default_theme_family, default_error_theme_family
 from ..typing.locks import (
     ComponentLockName,
@@ -167,7 +168,7 @@ if TYPE_CHECKING:
     # noinspection PyUnresolvedReferences
     from ..persona.impl import persona_config, persona_enabled, persona_talkback_enabled
     from ..typing.agent import AgentTask
-    from ..typing.aliases import LogLevel, AudioChunk, AudioChunks, VCAudioCallback
+    from ..typing.aliases import LogLevel, AudioChunk, AudioChunks
 
     # noinspection PyUnresolvedReferences
     from ..dataclasses.asr import WhisperSegment
@@ -293,9 +294,6 @@ if TYPE_CHECKING:
     )
 
 _RUNTIME_LOG_REDIRECT_FILTER_MESSAGES: frozenset[str] = frozenset()
-
-if not TYPE_CHECKING:
-    VCAudioCallback = Callable[..., None]
 
 
 def format_error(error: BaseException, log_level: Union[LogLevel, bool]) -> str:

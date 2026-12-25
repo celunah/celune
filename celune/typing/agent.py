@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import field, dataclass
 from typing import (
     TYPE_CHECKING,
@@ -22,6 +22,7 @@ from .common import JSON, JSONSerializable
 from ..constants import AGENT_MAX_LOOPS, PERSONA_COMPACT_AT, AGENT_CONTEXT_SPACE
 
 if TYPE_CHECKING:
+    from ..celune import Celune
     from ..persona.capabilities import PersonaCapabilities
 
 
@@ -1321,3 +1322,6 @@ class AgentTokenCounter(Protocol):
     def __call__(self, text: str, /) -> int:
         """Return the generated-token count for one response string."""
         raise NotImplementedError("protocol not defined")
+
+
+type OfflineToolHandler = Callable[["Celune", ToolCall, AgentContext], JSONSerializable]
