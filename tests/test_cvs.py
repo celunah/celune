@@ -14,6 +14,7 @@ import pytest
 import numpy as np
 
 from celune import analysis
+
 # noinspection PyProtectedMember
 from celune.persona.asr import WhisperTranscriber, _GenerationConfigWarningFilter
 from celune.cvs import (

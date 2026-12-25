@@ -7,6 +7,7 @@ import pytest
 
 from .fixtures import CeluneCoreTestSupport
 
+
 # noinspection PyProtectedMember
 @pytest.fixture(scope="class", autouse=True)
 def close_cached_celune(request: pytest.FixtureRequest) -> Generator[None, None, None]:

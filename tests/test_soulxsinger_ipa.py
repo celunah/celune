@@ -26,6 +26,7 @@ from celune.exceptions import (
     CESNBackendFormatError,
 )
 from celune.typing.common import JSON
+
 # noinspection PyProtectedMember
 from celune.backends.tts.soulx.singer import (
     SoulXSinger,

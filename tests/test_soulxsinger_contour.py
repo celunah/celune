@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from celune.cesn import CESNVibrato
+
 # noinspection PyProtectedMember
 from celune.backends.tts.soulx.singer import _ScoreEvent, _natural_f0_contour
 
