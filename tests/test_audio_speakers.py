@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for detected multichannel speaker layouts."""
 
+# noinspection PyProtectedMember
 from celune.audio.speakers import _windows_channel_positions
 
 

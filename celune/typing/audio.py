@@ -10,6 +10,7 @@ from .aliases import AudioChunk
 if TYPE_CHECKING:
     import numpy as np
 
+    # noinspection PyProtectedMember
     from ..audio.duplex import _AudioProcessor
 
 

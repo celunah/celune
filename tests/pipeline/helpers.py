@@ -119,6 +119,7 @@ async def run_playback_worker(engine: Celune) -> None:
     await playback.playback_worker_job(engine)
 
 
+# noinspection PyProtectedMember
 def prepare_persona_conversation_engine(engine: Celune) -> None:
     """Install inert task routing and worker state for one Persona test."""
 
@@ -151,6 +152,7 @@ def prepare_persona_conversation_engine(engine: Celune) -> None:
     engine.persona_ready = True
 
 
+# noinspection PyProtectedMember
 def wait_for_persona_worker(engine: Celune) -> None:
     """Join the Persona worker so a test observes its completed side effects."""
     worker = engine._persona_thread

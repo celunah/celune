@@ -13,6 +13,7 @@ import torch
 import pytest
 import numpy as np
 
+# noinspection PyProtectedMember
 from celune.backends.tts.zonos3 import (
     Zonos3,
     Zonos3Runtime,

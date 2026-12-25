@@ -48,6 +48,7 @@ def _nvml_library(*, wddm_process_values: bool = False) -> object:
         ctypes.cast(output, ctypes.POINTER(ctypes.c_void_p)).contents.value = 123
         return 0
 
+    # noinspection PyProtectedMember
     def device_memory(
         _handle: object,
         output: ctypes._Pointer[gpu._NvmlMemory],
@@ -66,6 +67,7 @@ def _nvml_library(*, wddm_process_values: bool = False) -> object:
         ctypes.memmove(output, b"Mock NVIDIA GPU" + bytes((0,)), 16)
         return 0
 
+    # noinspection PyProtectedMember
     def compute_processes(
         _handle: object,
         count_pointer: ctypes._Pointer[ctypes.c_uint32],
@@ -83,6 +85,7 @@ def _nvml_library(*, wddm_process_values: bool = False) -> object:
         count.contents.value = 1
         return 0
 
+    # noinspection PyProtectedMember
     def no_graphics_processes(
         _handle: object,
         count_pointer: ctypes._Pointer[ctypes.c_uint32],
@@ -126,6 +129,7 @@ class _FakePdhLibrary:
         ctypes.cast(output, ctypes.POINTER(ctypes.c_void_p)).contents.value = 1
         return 0
 
+    # noinspection PyProtectedMember
     @staticmethod
     def _enumerate_items(
         _source: object,
@@ -174,6 +178,7 @@ class _FakePdhLibrary:
         ctypes.cast(output, ctypes.POINTER(ctypes.c_void_p)).contents.value = handle
         return 0
 
+    # noinspection PyProtectedMember
     def _get_counter_value(
         self,
         handle: ctypes.c_void_p,

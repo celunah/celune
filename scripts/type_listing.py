@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Index the repository and list its types."""
 
 from __future__ import annotations

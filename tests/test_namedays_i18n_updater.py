@@ -345,6 +345,7 @@ class TestUpdater:
         with mock.patch("celune.updater._latest_release", return_value=release_info):
             release = updater._latest_release()
         assert release is not None
+        # noinspection PyNonOverlappingComparison
         if release is not None:
             assert release.version == "4.5.0"
             assert release.asset_url == "https://example.com/celune.zip"
@@ -436,6 +437,7 @@ class TestUpdater:
 
         if not updater.FORCE_DISABLE_UPDATES:
             assert update is not None
+            # noinspection PyNonOverlappingComparison
             if update is not None:
                 assert update.local_revision == "aaaaaaa"
                 assert update.latest_revision == "bbbbbbb"
@@ -514,6 +516,7 @@ class TestUpdater:
 
         if not updater.FORCE_DISABLE_UPDATES:
             assert update is not None
+            # noinspection PyNonOverlappingComparison
             if update is not None:
                 assert update.local_revision == "aaaaaaa"
                 assert update.latest_revision == "bbbbbbb"

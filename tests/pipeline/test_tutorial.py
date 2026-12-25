@@ -30,6 +30,7 @@ from .helpers import reload_callback
 from ..support import make_pipeline_engine
 
 
+# noinspection PyProtectedMember
 def _tutorial_ui(events: list[str]) -> SimpleNamespace:
     """Build a minimal UI whose thread handoff executes immediately."""
     ui = SimpleNamespace()

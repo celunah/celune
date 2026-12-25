@@ -1158,6 +1158,7 @@ class TestApiWebUI:
         celune.caption_callback("Singing section")
         caption_progress(1.75, 2.0)
         assert api.server_session.webui_caption_active
+        # noinspection PyNonOverlappingComparison
         assert api.server_session.webui_caption_text == "Singing section"
         assert api.server_session.webui_caption_progress == 0.0
 

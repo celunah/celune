@@ -12,6 +12,7 @@ import pytest
 from celune import cesn
 from celune.cesn import CESNSinger
 from celune.typing.common import JSON
+# noinspection PyProtectedMember
 from celune.backends.tts.soulx.singer import (
     SoulXSinger,
     _ScoreEvent,

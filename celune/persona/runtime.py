@@ -481,7 +481,6 @@ class PersonaBackend:
                         "Persona quantized KV cache failed, retrying dynamic cache",
                         exc_info=True,
                     )
-                    # Release the failed quantized cache before allocating the fallback.
                     generation_cache = None
                     generation_kwargs.pop("past_key_values", None)
                     if self.model_type != "raon1_nano":

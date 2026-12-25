@@ -5,6 +5,7 @@ import io
 import logging
 from unittest import mock
 
+# noinspection PyProtectedMember
 from celune.logging import (
     HeadlessLogging,
     _logger_name_from_module,

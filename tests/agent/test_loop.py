@@ -219,6 +219,7 @@ class TestAgentLoop:
         assert task.state == AgentTaskState.ABORTED
         assert task.abort_reason == AgentAbortReason.MAX_LOOPS
         assert task.iterations == 2
+        # noinspection PyNonOverlappingComparison
         assert next_call == 2
 
     def test_generated_token_limit_is_independent_of_iterations(self) -> None:
@@ -518,7 +519,9 @@ class TestAgentLoop:
         runtime.run(task.request)
 
         assert task.state == AgentTaskState.COMPLETED
+        # noinspection PyNonOverlappingComparison
         assert task.iterations == 1
+        # noinspection PyNonOverlappingComparison
         assert planner_calls == 1
 
     def test_selector_approval_pause_preserves_selected_call(self) -> None:
@@ -566,6 +569,7 @@ class TestAgentLoop:
         runtime.run(task.request)
 
         assert task.state == AgentTaskState.COMPLETED
+        # noinspection PyNonOverlappingComparison
         assert executions == 1
 
     def test_choice_pause_does_not_consume_iteration(self) -> None:
@@ -602,7 +606,9 @@ class TestAgentLoop:
         runtime.run(task.request)
 
         assert task.state == AgentTaskState.COMPLETED
+        # noinspection PyNonOverlappingComparison
         assert task.iterations == 1
+        # noinspection PyNonOverlappingComparison
         assert planner_calls == 2
 
     def test_multiple_tool_candidates_require_choice_and_normal_approval(self) -> None:
@@ -719,6 +725,7 @@ class TestAgentLoop:
         assert len(executions) == 1
         assert executions[0]["id"] == calls[1]["id"]
         assert executions[0]["name"] == calls[1]["name"]
+        # noinspection PyNonOverlappingComparison
         assert planner_calls == 1
 
     def test_dependency_cancellation_leaves_terminal_task(self) -> None:
