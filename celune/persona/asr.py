@@ -152,6 +152,8 @@ class WhisperTranscriber:
                 raise RuntimeError("can't load Whisper without a CUDA device")
 
             model_kwargs = {"revision": metadata.revision}
+            # Keep Whisper's GELU in PyTorch rather than fetching a Hub kernel at preload.
+            model_load_kwargs = {**model_kwargs, "use_kernels": False}
             with huggingface_progress(self._progress_callback):
                 if use_cuda:
                     from transformers import BitsAndBytesConfig
@@ -166,7 +168,7 @@ class WhisperTranscriber:
                                 load_in_8bit=True,
                             ),
                             device_map="auto",
-                            **model_kwargs,
+                            **model_load_kwargs,
                         ),
                     )
                     self._dtype = torch.bfloat16
@@ -178,7 +180,7 @@ class WhisperTranscriber:
                             dtype=torch.float32,
                             low_cpu_mem_usage=True,
                             device_map="cpu",
-                            **model_kwargs,
+                            **model_load_kwargs,
                         ),
                     )
                     self._dtype = torch.float32

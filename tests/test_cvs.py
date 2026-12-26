@@ -235,6 +235,7 @@ def test_whisper_tiny_can_load_on_cpu_for_analysis() -> None:
     assert transcriber._dtype == torch.float32
     assert model_loader.call_args.kwargs["device_map"] == "cpu"
     assert model_loader.call_args.kwargs["dtype"] == torch.float32
+    assert model_loader.call_args.kwargs["use_kernels"] is False
     assert "quantization_config" not in model_loader.call_args.kwargs
 
 
