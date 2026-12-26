@@ -20,7 +20,18 @@ cmake --preset unsigned
 cmake --build --preset unsigned
 ```
 
-The signed preset keeps the same two-step workflow:
+Prepare the external signing keys and configure the signed preset before its
+first build:
+
+```powershell
+uv run python scripts\make_signing_key.py
+```
+
+```bash
+uv run python scripts/make_signing_key.py
+```
+
+The signed preset then keeps the same two-step build workflow:
 
 ```powershell
 cmake --preset signed
@@ -239,66 +250,51 @@ signature is present, the C launcher allows startup and Python warns that the
 copy is unsigned. This keeps legacy JSON-manifest bundles usable. The updater
 still rejects unsigned remote release ZIPs.
 
-The public keys that sign manifests live in
-`celune/assets/release_keyring.json`.
-Only the Ed25519 keyring root remains pinned in the C and Python verifier
-sources. The root signs the catalog before the builder appends it to the
-launcher. A missing or invalid trailer rejects a signed bundle. This lets a
-future release add a signing key without recompiling a list of keys into both
-verifiers. The root private key is required to create the trailer. Previously
-published launchers keep their original key lists. Releases that must remain
-verifiable by those launchers must use a key they already trust.
+The tracked `celune/assets/release_keyring.json` is the source-mode catalog and
+the starting set for a build-local catalog. The signing tool writes the
+build-local catalog and root public key outside the checkout. CMake generates
+the launcher root-key header under its build directory, and the package carries
+the matching public key beside the launcher for the compiled Python verifier.
+The root signs the build-local catalog before the builder appends it to the
+launcher. A missing or invalid trailer rejects a signed bundle. Private keys
+remain outside the checkout. Previously published launchers keep their original
+key lists. Releases that must remain verifiable by those launchers must use a
+key they already trust.
 
-Prepare the signing keys and configure the signed build from the checkout that
-will build the release:
-
-```powershell
-uv run python scripts\make_signing_key.py
-```
-
-```bash
-uv run python scripts/make_signing_key.py
-```
-
-The script creates an unencrypted Ed25519 release-key PEM at
+The key-preparation command above creates or reuses an unencrypted Ed25519
+release-key PEM at
 `%LOCALAPPDATA%\Celune\keys\release-ed25519-private.pem` on Windows and
-`~/.celune/release-signing-key.pem` on Linux. A valid existing release key is
-reused. A missing one is generated. The script also prepares the separate root
-key at
-`%LOCALAPPDATA%\Celune\keys\release-keyring-root.pem` on Windows or
-`~/.celune/release-keyring-root.pem` on Linux. If the root key is missing, the
-script generates it and updates the public root pin in `celune/constants.py`
-and `launcher/release_keys.h`, along with the root entry in
-`celune/assets/release_keyring.json`. Existing root keys that match both
-verifier pins
-are reused. If an existing key does not match, the script stops unless
-`--trust-existing-root` is supplied. That option updates the checkout's trust
-pins to the existing key. A root-key change means launchers compiled with the
-previous pin will reject catalogs signed by the new root, so review and commit
-the updated public files with the release.
+`~/.celune/release-signing-key.pem` on Linux. It keeps the separate root key at
+`%LOCALAPPDATA%\Celune\keys\release-keyring-root.pem` or
+`~/.celune/release-keyring-root.pem`. The build-local public-key catalog is
+`%LOCALAPPDATA%\Celune\keys\release_keyring.json` or
+`~/.celune/release_keyring.json`. The generated root public key is written to
+`%LOCALAPPDATA%\Celune\keys\release-keyring-root.pub` or
+`~/.celune/release-keyring-root.pub`.
 
-The script restricts generated key-file access to the current account, rejects
-destinations inside the checkout, never overwrites an existing file, and does
-not print private-key contents. It adds both public keys to
-`celune/assets/release_keyring.json`, preserving other catalogued release keys.
-It then
-configures the signed CMake preset with both private-key paths. `--no-configure`
-prepares the keys and trust data without running CMake. A cached root path left
-over from older configurations is reset to the separate default path when it
-matches the release-key path. The release key signs manifests, while the pinned
-root signs the public-key catalog trailer.
+The script restricts generated private-key access to the current account,
+rejects all key and trust-data destinations inside the checkout, never
+overwrites an existing private key, and does not print private-key contents.
+It merges the tracked source catalog with the generated root and release public
+keys into the external catalog. It does not edit `celune/constants.py`,
+`launcher/release_keys.h`, or `celune/assets/release_keyring.json`. CMake uses
+the external root public key to generate a build-directory header, and the
+signed package includes the root public key beside the launcher. `--no-configure`
+prepares these external files without running CMake. The release key signs the
+manifest, while the root signs the public-key catalog trailer.
 
-`--output` selects the release key path and `--root-key` selects the root key
-path. Use `--trust-existing-root` only when intentionally changing which root
-key the checkout trusts. `CELUNE_REQUIRE_RELEASE_SIGNATURE=1` also requires
-signing with the unsigned preset. The CMake cache variables and matching
-environment variables select key paths when configuring outside this script.
-For example, with keys created using `--no-configure`:
+`--output`, `--root-key`, `--catalog`, and `--root-public-key` select the
+external release key, root key, catalog, and root public-key paths. The CMake
+cache variables and matching environment variables select these paths when
+configuring outside this script. For example, with keys created using
+`--no-configure`:
 
 ```powershell
 cmake --preset signed `
   -DCELUNE_RELEASE_SIGNING_KEY_FILE="C:\path\to\release-ed25519-private.pem" `
-  -DCELUNE_RELEASE_ROOT_KEY_FILE="C:\secure\release-keyring-root.pem"
+  -DCELUNE_RELEASE_ROOT_KEY_FILE="C:\secure\release-keyring-root.pem" `
+  -DCELUNE_RELEASE_KEY_CATALOG_FILE="C:\secure\release_keyring.json" `
+  -DCELUNE_RELEASE_ROOT_PUBLIC_KEY_FILE="C:\secure\release-keyring-root.pub"
 cmake --build --preset signed
 ```
 

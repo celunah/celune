@@ -24,9 +24,23 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)
     parser.add_argument("--root-key", type=Path, default=_default_root_key_path())
+    parser.add_argument(
+        "--catalog",
+        type=Path,
+        default=Path(__file__).resolve().parent.parent
+        / "celune"
+        / "assets"
+        / "release_keyring.json",
+    )
+    parser.add_argument("--root-public-key", type=Path)
     arguments = parser.parse_args()
     try:
-        append_trusted_keyring(arguments.executable, arguments.root_key)
+        append_trusted_keyring(
+            arguments.executable,
+            arguments.root_key,
+            arguments.catalog,
+            arguments.root_public_key,
+        )
     except (OSError, TypeError, ValueError) as error:
         parser.error(str(error))
     return 0

@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import os
-import re
 import json
 import hashlib
 from pathlib import Path
@@ -17,14 +16,16 @@ from celune import signature
 from scripts import make_signing_key as signing_tool
 from scripts.make_signing_key import (
     configure_signed_build,
+    default_catalog_path,
     default_output_path,
     default_root_key_path,
+    default_root_public_key_path,
     make_signing_key,
 )
 
 
 def _empty_project(root: Path) -> None:
-    """Create an isolated checkout with matching root trust anchors."""
+    """Create a checkout with a source-mode public-key catalog."""
     (root / "celune" / "assets").mkdir(parents=True)
     (root / "launcher").mkdir()
     root_public_key = b"\x01" * 32
@@ -34,87 +35,91 @@ def _empty_project(root: Path) -> None:
         encoding="utf-8",
     )
     (root / "celune" / "constants.py").write_text(
-        f'RELEASE_KEYRING_ROOT_PUBLIC_KEY_HEX = (\n    "{root_public_key.hex()}"\n)\n',
+        "RELEASE_KEYRING_ROOT_PUBLIC_KEY_HEX = 'source-pin'\n",
         encoding="utf-8",
-    )
-    formatted_root = ",\n".join(
-        "    "
-        + ", ".join(f"0x{value:02x}" for value in root_public_key[offset : offset + 8])
-        for offset in range(0, len(root_public_key), 8)
     )
     (root / "launcher" / "release_keys.h").write_text(
-        "static const unsigned char launcher_release_keyring_root[32] = {\n"
-        f"{formatted_root}\n"
-        "};\n",
+        "/* source pin */\n",
         encoding="utf-8",
     )
 
 
-def test_generated_key_is_private_and_registered_in_the_key_catalog(
+def _private_key_bytes(private_key: Ed25519PrivateKey) -> bytes:
+    """Serialize an Ed25519 key as an unencrypted PEM."""
+    return private_key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+
+
+def _public_key_bytes(private_key: Ed25519PrivateKey) -> bytes:
+    """Return raw Ed25519 public-key bytes."""
+    return private_key.public_key().public_bytes(
+        serialization.Encoding.Raw,
+        serialization.PublicFormat.Raw,
+    )
+
+
+def test_generated_keys_and_catalog_stay_outside_the_checkout(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Create signing keys and verify the resulting signed catalog."""
+    """Generate external trust data without modifying tracked source files."""
     project_root = tmp_path / "project"
     _empty_project(project_root)
     key_path = tmp_path / "home" / ".celune" / "release-signing-key.pem"
     root_path = tmp_path / "home" / ".celune" / "release-keyring-root.pem"
+    catalog_path = tmp_path / "home" / ".celune" / "release_keyring.json"
+    root_public_path = tmp_path / "home" / ".celune" / "release-keyring-root.pub"
+    source_catalog = project_root / "celune" / "assets" / "release_keyring.json"
+    source_python_pin = project_root / "celune" / "constants.py"
+    source_launcher_pin = project_root / "launcher" / "release_keys.h"
+    original_sources = {
+        path: path.read_bytes()
+        for path in (source_catalog, source_python_pin, source_launcher_pin)
+    }
 
-    key_id = make_signing_key(key_path, project_root, root_path)
+    key_id = make_signing_key(
+        key_path,
+        project_root,
+        root_path,
+        catalog_path,
+        root_public_path,
+    )
 
     private_key = serialization.load_pem_private_key(
         key_path.read_bytes(),
         password=None,
     )
-    public_key = private_key.public_key().public_bytes(
-        serialization.Encoding.Raw,
-        serialization.PublicFormat.Raw,
-    )
-    expected_key_id = f"ed25519-{hashlib.sha256(public_key).hexdigest()[:16]}"
-    catalog = json.loads(
-        (project_root / "celune" / "assets" / "release_keyring.json").read_text(
-            encoding="utf-8"
-        )
-    )
     root_private_key = serialization.load_pem_private_key(
         root_path.read_bytes(),
         password=None,
     )
-    root_public_key = root_private_key.public_key().public_bytes(
-        serialization.Encoding.Raw,
-        serialization.PublicFormat.Raw,
-    )
+    assert isinstance(private_key, Ed25519PrivateKey)
+    assert isinstance(root_private_key, Ed25519PrivateKey)
+    public_key = _public_key_bytes(private_key)
+    root_public_key = _public_key_bytes(root_private_key)
+    expected_key_id = signature.signing_key_id(public_key)
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    original_catalog = json.loads(source_catalog.read_text(encoding="utf-8"))
 
     assert key_id == expected_key_id
     assert catalog[key_id] == public_key.hex()
-    assert (
-        catalog[f"ed25519-{hashlib.sha256(root_public_key).hexdigest()[:16]}"]
-        == root_public_key.hex()
+    assert catalog[signature.signing_key_id(root_public_key)] == root_public_key.hex()
+    assert all(
+        catalog[existing_id] == value for existing_id, value in original_catalog.items()
     )
-    assert root_public_key.hex() in (
-        project_root / "celune" / "constants.py"
-    ).read_text(encoding="utf-8")
     assert (
-        bytes.fromhex(
-            "".join(
-                re.findall(
-                    r"0x([0-9a-fA-F]{2})",
-                    (project_root / "launcher" / "release_keys.h").read_text(
-                        encoding="utf-8"
-                    ),
-                )
-            )
-        )
+        bytes.fromhex(root_public_path.read_text(encoding="ascii").strip())
         == root_public_key
     )
-    monkeypatch.setattr(signature, "_ROOT_PUBLIC_KEY", root_public_key)
-    monkeypatch.setattr(
-        signature,
-        "_CATALOG_PATH",
-        project_root / "celune" / "assets" / "release_keyring.json",
-    )
+    assert {
+        path: path.read_bytes()
+        for path in (source_catalog, source_python_pin, source_launcher_pin)
+    } == original_sources
     verified_keyring = signature.decode_signed_keyring(
-        signature.create_signed_keyring(root_path)
+        signature.create_signed_keyring(root_path, catalog_path),
+        root_public_key,
     )
     assert verified_keyring[key_id] == public_key
     if os.name != "nt":
@@ -123,148 +128,72 @@ def test_generated_key_is_private_and_registered_in_the_key_catalog(
 
 
 @pytest.mark.skipif(os.name != "nt", reason="The Windows default uses LOCALAPPDATA.")
-def test_default_key_path_uses_the_existing_celune_key_store(
+def test_default_key_paths_use_the_existing_celune_key_store(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """Select the Celune LocalAppData key path on Windows."""
+    """Select external Celune key and trust-data paths on Windows."""
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    key_directory = tmp_path / "Celune" / "keys"
 
-    assert default_output_path() == (
-        tmp_path / "Celune" / "keys" / "release-ed25519-private.pem"
-    )
-    assert default_root_key_path() == (
-        tmp_path / "Celune" / "keys" / "release-keyring-root.pem"
-    )
+    assert default_output_path() == key_directory / "release-ed25519-private.pem"
+    assert default_root_key_path() == key_directory / "release-keyring-root.pem"
+    assert default_root_public_key_path() == key_directory / "release-keyring-root.pub"
+    assert default_catalog_path() == key_directory / "release_keyring.json"
 
 
 def test_release_signing_and_keyring_root_defaults_are_separate() -> None:
-    """Keep the generated manifest key separate from the pinned keyring root."""
+    """Keep the generated manifest key separate from the keyring root."""
     assert default_root_key_path() != default_output_path()
 
 
-def test_existing_release_key_is_reused_and_registered(
+def test_existing_keys_are_reused_and_external_catalog_is_merged(
     tmp_path: Path,
 ) -> None:
-    """Reuse a valid existing release key without changing its private bytes."""
+    """Reuse private keys and preserve all source-catalog entries externally."""
     project_root = tmp_path / "project"
     _empty_project(project_root)
-    key_path = tmp_path / "home" / ".celune" / "release-signing-key.pem"
-    root_path = tmp_path / "home" / ".celune" / "release-keyring-root.pem"
-    private_key = Ed25519PrivateKey.generate()
-    private_key_bytes = private_key.private_bytes(
-        serialization.Encoding.PEM,
-        serialization.PrivateFormat.PKCS8,
-        serialization.NoEncryption(),
-    )
-    key_path.parent.mkdir(parents=True)
-    key_path.write_bytes(private_key_bytes)
-
-    key_id = make_signing_key(key_path, project_root, root_path)
-
-    public_key = private_key.public_key().public_bytes(
-        serialization.Encoding.Raw,
-        serialization.PublicFormat.Raw,
-    )
-    catalog = json.loads(
-        (project_root / "celune" / "assets" / "release_keyring.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert key_path.read_bytes() == private_key_bytes
-    assert key_id == f"ed25519-{hashlib.sha256(public_key).hexdigest()[:16]}"
-    assert catalog[key_id] == public_key.hex()
-
-
-def test_existing_root_key_requires_explicit_trust_update(
-    tmp_path: Path,
-) -> None:
-    """Do not silently replace a checkout's pinned root with an unrelated key."""
-    project_root = tmp_path / "project"
-    _empty_project(project_root)
-    release_path = tmp_path / "release.pem"
-    root_path = tmp_path / "root.pem"
-    root_path.write_bytes(
-        Ed25519PrivateKey.generate().private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
-        )
-    )
-    original_catalog = (
-        project_root / "celune" / "assets" / "release_keyring.json"
-    ).read_bytes()
-    original_python_pin = (project_root / "celune" / "constants.py").read_bytes()
-    original_launcher_pin = (project_root / "launcher" / "release_keys.h").read_bytes()
-
-    with pytest.raises(ValueError, match="trust anchor"):
-        make_signing_key(release_path, project_root, root_path)
-
-    assert not release_path.exists()
-    assert (
-        project_root / "celune" / "assets" / "release_keyring.json"
-    ).read_bytes() == original_catalog
-    assert (
-        project_root / "celune" / "constants.py"
-    ).read_bytes() == original_python_pin
-    assert (
-        project_root / "launcher" / "release_keys.h"
-    ).read_bytes() == original_launcher_pin
-
-
-def test_existing_root_key_can_be_trusted(
-    tmp_path: Path,
-) -> None:
-    """Adopt an existing root key and preserve earlier catalog entries."""
-    project_root = tmp_path / "project"
-    _empty_project(project_root)
-    original_catalog = json.loads(
-        (project_root / "celune" / "assets" / "release_keyring.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    release_path = tmp_path / "release.pem"
-    root_path = tmp_path / "root.pem"
+    key_path = tmp_path / "home" / "release-signing-key.pem"
+    root_path = tmp_path / "home" / "release-keyring-root.pem"
+    catalog_path = tmp_path / "home" / "release_keyring.json"
+    root_public_path = tmp_path / "home" / "release-keyring-root.pub"
+    release_private_key = Ed25519PrivateKey.generate()
     root_private_key = Ed25519PrivateKey.generate()
-    root_path.write_bytes(
-        root_private_key.private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
-        )
-    )
+    key_path.parent.mkdir(parents=True)
+    key_path.write_bytes(_private_key_bytes(release_private_key))
+    root_path.write_bytes(_private_key_bytes(root_private_key))
 
-    make_signing_key(
-        release_path,
+    key_id = make_signing_key(
+        key_path,
         project_root,
         root_path,
-        trust_existing_root=True,
+        catalog_path,
+        root_public_path,
     )
 
-    root_public_key = root_private_key.public_key().public_bytes(
-        serialization.Encoding.Raw,
-        serialization.PublicFormat.Raw,
-    )
-    assert root_public_key.hex() in (
-        project_root / "celune" / "constants.py"
-    ).read_text(encoding="utf-8")
-    catalog = json.loads(
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    public_key = _public_key_bytes(release_private_key)
+    root_public_key = _public_key_bytes(root_private_key)
+    source_catalog = json.loads(
         (project_root / "celune" / "assets" / "release_keyring.json").read_text(
             encoding="utf-8"
         )
     )
-    root_key_id = f"ed25519-{hashlib.sha256(root_public_key).hexdigest()[:16]}"
-    assert catalog[root_key_id] == root_public_key.hex()
+    assert key_path.read_bytes() == _private_key_bytes(release_private_key)
+    assert root_path.read_bytes() == _private_key_bytes(root_private_key)
+    assert key_id == signature.signing_key_id(public_key)
+    assert catalog[key_id] == public_key.hex()
+    assert catalog[signature.signing_key_id(root_public_key)] == root_public_key.hex()
     assert all(
-        catalog[key_id] == public_key for key_id, public_key in original_catalog.items()
+        catalog[existing_id] == value for existing_id, value in source_catalog.items()
     )
 
 
-def test_signed_build_configuration_receives_both_key_paths(
+def test_signed_build_configuration_receives_external_trust_paths(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """Pass both prepared key paths to the signed CMake configure command."""
+    """Pass both private keys and both build-local trust paths to CMake."""
     calls: list[tuple[list[str], Path, bool]] = []
     monkeypatch.setattr(
         signing_tool.subprocess,
@@ -273,8 +202,16 @@ def test_signed_build_configuration_receives_both_key_paths(
     )
     release_path = tmp_path / "release.pem"
     root_path = tmp_path / "root.pem"
+    catalog_path = tmp_path / "catalog.json"
+    root_public_path = tmp_path / "root.pub"
 
-    configure_signed_build(tmp_path, release_path, root_path)
+    configure_signed_build(
+        tmp_path,
+        release_path,
+        root_path,
+        catalog_path,
+        root_public_path,
+    )
 
     assert calls == [
         (
@@ -284,6 +221,8 @@ def test_signed_build_configuration_receives_both_key_paths(
                 "signed",
                 f"-DCELUNE_RELEASE_SIGNING_KEY_FILE={release_path.resolve()}",
                 f"-DCELUNE_RELEASE_ROOT_KEY_FILE={root_path.resolve()}",
+                f"-DCELUNE_RELEASE_KEY_CATALOG_FILE={catalog_path.resolve()}",
+                f"-DCELUNE_RELEASE_ROOT_PUBLIC_KEY_FILE={root_public_path.resolve()}",
             ],
             tmp_path,
             True,
@@ -294,17 +233,17 @@ def test_signed_build_configuration_receives_both_key_paths(
 def test_key_creation_rejects_destinations_inside_the_checkout(
     tmp_path: Path,
 ) -> None:
-    """Keep generated private keys out of the project checkout."""
+    """Reject generated private-key and trust-data paths inside the checkout."""
     project_root = tmp_path / "project"
     _empty_project(project_root)
-    key_catalog = project_root / "celune" / "assets" / "release_keyring.json"
-    original_catalog = key_catalog.read_bytes()
+    source_catalog = project_root / "celune" / "assets" / "release_keyring.json"
+    original_catalog = source_catalog.read_bytes()
 
     with pytest.raises(ValueError, match="outside the repository"):
         make_signing_key(project_root / "release-signing-key.pem", project_root)
 
     assert not (project_root / "release-signing-key.pem").exists()
-    assert key_catalog.read_bytes() == original_catalog
+    assert source_catalog.read_bytes() == original_catalog
 
 
 @pytest.mark.skipif(

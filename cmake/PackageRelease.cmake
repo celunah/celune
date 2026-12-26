@@ -39,6 +39,27 @@ file(COPY_FILE "${REPO_ROOT}/README.md" "${OUTPUT_DIR}/README.md")
 
 if(PLATFORM_WINDOWS)
     set(_executable "celune.exe")
+    set(_root_public_key_relative "celune-release-root.pub")
+else()
+    set(_executable "bin/celune")
+    set(_root_public_key_relative "bin/celune-release-root.pub")
+endif()
+if(REQUIRE_RELEASE_SIGNATURE OR RELEASE_SIGNING_KEY_FILE)
+    file(COPY_FILE
+        "${RELEASE_ROOT_PUBLIC_KEY_FILE}"
+        "${OUTPUT_DIR}/${_root_public_key_relative}"
+        ONLY_IF_DIFFERENT
+    )
+    run_checked("${CMAKE_COMMAND}" -E env "PYTHONPATH=${REPO_ROOT}"
+        "${UV_EXECUTABLE}" run python "${REPO_ROOT}/scripts/append_release_keyring.py"
+        "${OUTPUT_DIR}/${_executable}"
+        --root-key "${RELEASE_ROOT_KEY_FILE}"
+        --catalog "${RELEASE_KEY_CATALOG_FILE}"
+        --root-public-key "${RELEASE_ROOT_PUBLIC_KEY_FILE}")
+endif()
+
+if(PLATFORM_WINDOWS)
+    set(_executable "celune.exe")
     set(_runtime "celune-bin.exe")
     set(_artifact "Celune-win-x64")
     set(_version "${PROJECT_VERSION}")
@@ -84,6 +105,12 @@ else()
     file(COPY_FILE "${REPO_ROOT}/Celune.AppDir/celune.png" "${_appdir}/celune.png")
     file(MAKE_DIRECTORY "${_appdir}/usr/bin")
     file(COPY_FILE "${OUTPUT_DIR}/${_executable}" "${_appdir}/usr/bin/celune")
+    if(REQUIRE_RELEASE_SIGNATURE OR RELEASE_SIGNING_KEY_FILE)
+        file(COPY_FILE
+            "${OUTPUT_DIR}/${_root_public_key_relative}"
+            "${_appdir}/usr/bin/celune-release-root.pub"
+        )
+    endif()
     file(COPY_FILE "${OUTPUT_DIR}/default_config.yaml" "${_appdir}/default_config.yaml")
     file(COPY_FILE "${OUTPUT_DIR}/.celune-root" "${_appdir}/.celune-root")
     file(COPY_FILE "${OUTPUT_DIR}/configure.py" "${_appdir}/configure.py")
@@ -114,6 +141,9 @@ else()
         "${_appdir}" "${OUTPUT_DIR}/celune.AppImage")
     file(REMOVE_RECURSE "${_appdir}")
 endif()
+if(REQUIRE_RELEASE_SIGNATURE OR RELEASE_SIGNING_KEY_FILE)
+    list(APPEND _archive_files "${_root_public_key_relative}")
+endif()
 
 if(NOT EXISTS "${OUTPUT_DIR}/${_executable}" OR NOT EXISTS "${OUTPUT_DIR}/${_runtime}")
     message(FATAL_ERROR "The launcher and Nuitka runtime must exist before release packaging")
@@ -142,16 +172,7 @@ set(_python_path "${REPO_ROOT}")
 if(DEFINED ENV{PYTHONPATH} AND NOT "$ENV{PYTHONPATH}" STREQUAL "")
     string(APPEND _python_path "${_path_separator}$ENV{PYTHONPATH}")
 endif()
-set(_python_env
-    "PYTHONPATH=${_python_path}"
-    "UV_CACHE_DIR=${REPO_ROOT}/.uv-cache"
-)
-
-if(REQUIRE_RELEASE_SIGNATURE OR RELEASE_SIGNING_KEY_FILE)
-    run_checked("${CMAKE_COMMAND}" -E env ${_python_env}
-        "${UV_EXECUTABLE}" run python "${REPO_ROOT}/scripts/append_release_keyring.py"
-        "${OUTPUT_DIR}/${_executable}" --root-key "${RELEASE_ROOT_KEY_FILE}")
-endif()
+set(_python_env "PYTHONPATH=${_python_path}")
 
 file(GLOB_RECURSE _runtime_sidecar_files
     RELATIVE "${OUTPUT_DIR}"
@@ -184,7 +205,11 @@ else()
     list(APPEND _manifest_args --file celune.AppImage)
 endif()
 if(RELEASE_SIGNING_KEY_FILE)
-    list(APPEND _manifest_args --signing-key "${RELEASE_SIGNING_KEY_FILE}")
+    list(APPEND _manifest_args
+        --signing-key "${RELEASE_SIGNING_KEY_FILE}"
+        --key-catalog "${RELEASE_KEY_CATALOG_FILE}"
+        --file "${_root_public_key_relative}"
+    )
 endif()
 if(REQUIRE_RELEASE_SIGNATURE)
     list(APPEND _manifest_args --require-signature)

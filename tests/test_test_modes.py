@@ -246,8 +246,16 @@ class TestCommandTests:
                 entrypoint.start(testing=True, test_mode="agent")
 
         assert exit_info.value.code == entrypoint.EXIT_CODES.EXIT_FAILURE.value
-        assert len(caught) == 1
-        assert caught[0].category is UserWarning
+        assert any(
+            item.category is UserWarning
+            and str(item.message) == "unrelated startup warning"
+            for item in caught
+        )
+        assert not any(
+            item.category is SyntaxWarning
+            and str(item.message) == "invalid escape sequence '\\.'"
+            for item in caught
+        )
         assert isinstance(TestUI.instances[0], TestUI)
         assert TestUI.instances[0].closed
 

@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "release_keys.h"
+#include <release_keys.h>
 
 #define MANIFEST_LIMIT (1024U * 1024U)
 #define SIGNATURE_LIMIT 4096U

@@ -27,6 +27,7 @@ SIGNATURE_NAME = "celune-update.sig"
 SIGNATURE_FORMAT = 1
 SIGNATURE_ALGORITHM = "Ed25519"
 KEYRING_CATALOG_NAME = "release_keyring.json"
+ROOT_PUBLIC_KEY_NAME = "celune-release-root.pub"
 KEYRING_PAYLOAD_MAGIC = b"CELUNE-KEYRING-1"
 KEYRING_TRAILER_MAGIC = b"CELUNE-KEYS-END1"
 KEYRING_KEY_ID_SIZE = 24
@@ -49,9 +50,10 @@ def signing_key_id(public_key: bytes) -> str:
     return f"ed25519-{hashlib.sha256(public_key).hexdigest()[:16]}"
 
 
-def _load_source_release_keys() -> dict[str, bytes]:
-    """Load and validate release public keys used by source tools."""
-    raw_keys = json.loads(_CATALOG_PATH.read_text(encoding="utf-8"))
+def _load_release_catalog(catalog_path: Optional[Path] = None) -> dict[str, bytes]:
+    """Load and validate release public keys from a JSON catalog."""
+    path = catalog_path or _CATALOG_PATH
+    raw_keys = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(raw_keys, dict) or not 1 <= len(raw_keys) <= KEYRING_MAX_ENTRIES:
         raise ValueError("the release key catalog has an invalid shape")
 
@@ -67,7 +69,12 @@ def _load_source_release_keys() -> dict[str, bytes]:
         ):
             raise ValueError("the release key catalog has an invalid public key")
         trusted_keys[key_id] = public_key
+    return trusted_keys
 
+
+def _load_source_release_keys() -> dict[str, bytes]:
+    """Load source-mode keys and require their pinned root to be catalogued."""
+    trusted_keys = _load_release_catalog()
     root_id = signing_key_id(_ROOT_PUBLIC_KEY)
     if trusted_keys.get(root_id) != _ROOT_PUBLIC_KEY:
         raise ValueError("the release key catalog does not contain its trusted root")
@@ -94,18 +101,22 @@ def _encode_keyring_payload(trusted_keys: dict[str, bytes]) -> bytes:
     return bytes(payload)
 
 
-def create_signed_keyring(root_private_key_path: Path) -> bytes:
-    """Create a signed keyring body from the source key catalog.
+def create_signed_keyring(
+    root_private_key_path: Path,
+    catalog_path: Optional[Path] = None,
+) -> bytes:
+    """Create a signed keyring body from a release-key catalog.
 
     Args:
-        root_private_key_path: PEM file for the pinned Ed25519 root key.
+        root_private_key_path: PEM file for the Ed25519 keyring root.
+        catalog_path: Optional external catalog to include in the keyring.
 
     Returns:
         bytes: Canonical keyring payload followed by its Ed25519 signature.
 
     Raises:
         TypeError: if the root key is not Ed25519
-        ValueError: if the root key or source catalog is not trusted
+        ValueError: if the root key or catalog is invalid
     """
     root_key = serialization.load_pem_private_key(
         root_private_key_path.read_bytes(),
@@ -117,20 +128,25 @@ def create_signed_keyring(root_private_key_path: Path) -> bytes:
         serialization.Encoding.Raw,
         serialization.PublicFormat.Raw,
     )
-    if public_key != _ROOT_PUBLIC_KEY:
-        raise ValueError("the release keyring root does not match Celune's pinned root")
+    trusted_keys = _load_release_catalog(catalog_path)
+    root_id = signing_key_id(public_key)
+    if trusted_keys.get(root_id) != public_key:
+        raise ValueError("the release key catalog does not contain its root")
 
-    payload = _encode_keyring_payload(_load_source_release_keys())
+    payload = _encode_keyring_payload(trusted_keys)
     return payload + root_key.sign(payload)
 
 
 def decode_signed_keyring(
     keyring_data: bytes,
+    root_public_key: Optional[bytes] = None,
 ) -> dict[str, bytes]:
-    """Verify and decode a keyring body signed by Celune's pinned root.
+    """Verify and decode a keyring body signed by its configured root.
 
     Args:
         keyring_data: Payload and detached root signature.
+        root_public_key: Optional public key used to verify this keyring.
+
     Returns:
         dict[str, bytes]: Trusted release keys indexed by their stable IDs.
 
@@ -157,8 +173,9 @@ def decode_signed_keyring(
     ):
         raise ValueError("the release keyring has an invalid size")
 
+    verification_key = root_public_key or _runtime_root_public_key()
     try:
-        Ed25519PublicKey.from_public_bytes(_ROOT_PUBLIC_KEY).verify(
+        Ed25519PublicKey.from_public_bytes(verification_key).verify(
             signature,
             payload,
         )
@@ -183,11 +200,15 @@ def decode_signed_keyring(
     return trusted_keys
 
 
-def read_appended_keyring(executable_path: Path) -> dict[str, bytes]:
+def read_appended_keyring(
+    executable_path: Path,
+    root_public_key: Optional[bytes] = None,
+) -> dict[str, bytes]:
     """Read and verify the keyring trailer appended to an executable.
 
     Args:
         executable_path: Launcher executable containing the keyring trailer.
+        root_public_key: Optional public key used to verify the trailer.
 
     Returns:
         dict[str, bytes]: Trusted release keys indexed by their stable IDs.
@@ -214,10 +235,13 @@ def read_appended_keyring(executable_path: Path) -> dict[str, bytes]:
         keyring_data = executable.read(body_size)
         if len(keyring_data) != body_size:
             raise ValueError("the executable keyring trailer is truncated")
-    return decode_signed_keyring(keyring_data)
+    return decode_signed_keyring(keyring_data, root_public_key)
 
 
-def _strip_existing_keyring(contents: bytes) -> bytes:
+def _strip_existing_keyring(
+    contents: bytes,
+    root_public_key: Optional[bytes] = None,
+) -> bytes:
     """Return executable bytes before an existing valid keyring trailer."""
     if len(contents) < KEYRING_FOOTER_SIZE:
         return contents
@@ -228,16 +252,26 @@ def _strip_existing_keyring(contents: bytes) -> bytes:
     trailer_size = body_size + KEYRING_FOOTER_SIZE
     if body_size > KEYRING_MAX_BODY_SIZE or trailer_size > len(contents):
         raise ValueError("the existing executable keyring trailer is invalid")
-    decode_signed_keyring(contents[-trailer_size:-KEYRING_FOOTER_SIZE])
+    decode_signed_keyring(
+        contents[-trailer_size:-KEYRING_FOOTER_SIZE],
+        root_public_key,
+    )
     return contents[:-trailer_size]
 
 
-def append_trusted_keyring(executable_path: Path, root_private_key_path: Path) -> None:
+def append_trusted_keyring(
+    executable_path: Path,
+    root_private_key_path: Path,
+    catalog_path: Optional[Path] = None,
+    root_public_key_path: Optional[Path] = None,
+) -> None:
     """Append a root-signed public-key ring to a launcher executable.
 
     Args:
         executable_path: Launcher binary that will carry the trusted keyring.
-        root_private_key_path: PEM file for Celune's pinned Ed25519 root key.
+        root_private_key_path: PEM file for the Ed25519 keyring root.
+        catalog_path: Optional external catalog to embed in the launcher.
+        root_public_key_path: Optional generated root-key file to verify.
 
     Raises:
         OSError: if the executable or root key cannot be read or written
@@ -245,8 +279,24 @@ def append_trusted_keyring(executable_path: Path, root_private_key_path: Path) -
     """
     path = executable_path.resolve()
     mode = stat.S_IMODE(path.stat().st_mode)
-    original = _strip_existing_keyring(path.read_bytes())
-    body = create_signed_keyring(root_private_key_path)
+    root_key = serialization.load_pem_private_key(
+        root_private_key_path.read_bytes(),
+        password=None,
+    )
+    if not isinstance(root_key, Ed25519PrivateKey):
+        raise TypeError("the release keyring root must be Ed25519")
+    root_public_key = root_key.public_key().public_bytes(
+        serialization.Encoding.Raw,
+        serialization.PublicFormat.Raw,
+    )
+    if root_public_key_path is not None:
+        configured_public_key = bytes.fromhex(
+            root_public_key_path.read_text(encoding="ascii").strip()
+        )
+        if configured_public_key != root_public_key:
+            raise ValueError("the root public key does not match its private key")
+    original = _strip_existing_keyring(path.read_bytes(), root_public_key)
+    body = create_signed_keyring(root_private_key_path, catalog_path)
     trailer = body + struct.pack("<Q", len(body)) + KEYRING_TRAILER_MAGIC
     descriptor, temporary_name = tempfile.mkstemp(
         dir=path.parent,
@@ -284,11 +334,28 @@ def _keyring_executable_path() -> Optional[Path]:
     return executable.parent / launcher_name
 
 
+def _runtime_root_public_key() -> bytes:
+    """Resolve the root key embedded in a compiled build or source checkout."""
+    if not _is_compiled_runtime():
+        return _ROOT_PUBLIC_KEY
+    launcher_path = _keyring_executable_path()
+    if launcher_path is None:
+        raise ValueError("the compiled launcher path is unavailable")
+    root_path = launcher_path.with_name(ROOT_PUBLIC_KEY_NAME)
+    root_public_key = bytes.fromhex(root_path.read_text(encoding="ascii").strip())
+    if len(root_public_key) != 32:
+        raise ValueError("the compiled release root public key is invalid")
+    return root_public_key
+
+
 def _runtime_release_keys() -> dict[str, bytes]:
     """Load trusted release keys from the compiled launcher's trailer."""
     keyring_executable = _keyring_executable_path()
     if keyring_executable is not None:
-        return read_appended_keyring(keyring_executable)
+        return read_appended_keyring(
+            keyring_executable,
+            _runtime_root_public_key(),
+        )
     if _is_compiled_runtime():
         raise ValueError("the compiled launcher has no trusted keyring")
     return _load_source_release_keys()
@@ -312,12 +379,17 @@ def signature_payload(manifest: bytes, private_key: Ed25519PrivateKey) -> bytes:
     )
 
 
-def sign_manifest(manifest: bytes, private_key_path: Path) -> bytes:
-    """Sign manifest bytes using a key in the release key catalog.
+def sign_manifest(
+    manifest: bytes,
+    private_key_path: Path,
+    catalog_path: Optional[Path] = None,
+) -> bytes:
+    """Sign manifest bytes using a key in a release key catalog.
 
     Args:
         manifest: Exact bytes written to ``celune-update.json``.
         private_key_path: PEM-encoded Ed25519 private-key file.
+        catalog_path: Optional external catalog used to validate the key.
 
     Returns:
         bytes: Detached JSON signature envelope.
@@ -337,7 +409,10 @@ def sign_manifest(manifest: bytes, private_key_path: Path) -> bytes:
         serialization.Encoding.Raw,
         serialization.PublicFormat.Raw,
     )
-    if _load_source_release_keys().get(signing_key_id(public_key)) != public_key:
+    if (
+        _load_release_catalog(catalog_path).get(signing_key_id(public_key))
+        != public_key
+    ):
         raise ValueError("the release signing key is not in the key catalog")
 
     return signature_payload(manifest, key)

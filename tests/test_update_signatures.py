@@ -38,7 +38,6 @@ def test_source_release_key_catalog_loads_from_assets() -> None:
 
 def test_appended_keyring_requires_root_signature(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Read a trusted keyring trailer and reject a modified trailer signature."""
     root_key = Ed25519PrivateKey.generate()
@@ -53,11 +52,15 @@ def test_appended_keyring_requires_root_signature(
         serialization.PublicFormat.Raw,
     )
     release_id = signature.signing_key_id(release_public_key)
-    monkeypatch.setattr(signature, "_ROOT_PUBLIC_KEY", root_public_key)
-    monkeypatch.setattr(
-        signature,
-        "_load_source_release_keys",
-        lambda: {root_id: root_public_key, release_id: release_public_key},
+    catalog_path = tmp_path / "release_keyring.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                root_id: root_public_key.hex(),
+                release_id: release_public_key.hex(),
+            }
+        ),
+        encoding="utf-8",
     )
     root_path = tmp_path / "root.pem"
     root_path.write_bytes(
@@ -67,23 +70,69 @@ def test_appended_keyring_requires_root_signature(
             serialization.NoEncryption(),
         )
     )
+    root_public_path = tmp_path / "root.pub"
+    root_public_path.write_text(root_public_key.hex(), encoding="ascii")
     executable = tmp_path / "celune"
     executable.write_bytes(b"binary payload")
-    signature.append_trusted_keyring(executable, root_path)
+    signature.append_trusted_keyring(
+        executable,
+        root_path,
+        catalog_path,
+        root_public_path,
+    )
 
-    assert signature.read_appended_keyring(executable) == {
+    assert signature.read_appended_keyring(executable, root_public_key) == {
         root_id: root_public_key,
         release_id: release_public_key,
     }
     first_size = executable.stat().st_size
-    signature.append_trusted_keyring(executable, root_path)
+    signature.append_trusted_keyring(
+        executable,
+        root_path,
+        catalog_path,
+        root_public_path,
+    )
     assert executable.stat().st_size == first_size
+
+    wrong_root_public_path = tmp_path / "wrong-root.pub"
+    wrong_root_public_path.write_text("00" * 32, encoding="ascii")
+    with pytest.raises(ValueError, match="does not match"):
+        signature.append_trusted_keyring(
+            executable,
+            root_path,
+            catalog_path,
+            wrong_root_public_path,
+        )
 
     corrupted_trailer = bytearray(executable.read_bytes())
     corrupted_trailer[-signature.KEYRING_FOOTER_SIZE - 1] ^= 1
     executable.write_bytes(corrupted_trailer)
     with pytest.raises(ValueError, match="root signature"):
-        signature.read_appended_keyring(executable)
+        signature.read_appended_keyring(executable, root_public_key)
+
+
+def test_compiled_runtime_loads_root_public_key_beside_launcher(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Read a build-local root public key beside the launcher executable."""
+    launcher_path = tmp_path / "celune"
+    root_public_key = (
+        Ed25519PrivateKey.generate()
+        .public_key()
+        .public_bytes(
+            serialization.Encoding.Raw,
+            serialization.PublicFormat.Raw,
+        )
+    )
+    launcher_path.with_name(signature.ROOT_PUBLIC_KEY_NAME).write_text(
+        root_public_key.hex() + "\n",
+        encoding="ascii",
+    )
+    monkeypatch.setenv("CELUNE_LAUNCHER_EXE", str(launcher_path))
+    monkeypatch.setattr(signature, "_is_compiled_runtime", lambda: True)
+
+    assert signature._runtime_root_public_key() == root_public_key
 
 
 def _manifest_data(files: dict[str, str]) -> bytes:

@@ -43,6 +43,7 @@ def write_manifest(
     require_signature: bool = False,
     development: bool = True,
     branch: str = "",
+    key_catalog: Optional[Path] = None,
 ) -> None:
     """Write formatted update metadata for compiled bundle files.
 
@@ -56,6 +57,7 @@ def write_manifest(
         require_signature: Whether to fail when no key is supplied.
         development: Whether the bundle contains a development build.
         branch: Git branch used to build the bundle, when available.
+        key_catalog: Optional external catalog used to validate the signer.
 
     Returns:
         None: The manifest and optional detached signature are written to disk.
@@ -90,7 +92,9 @@ def write_manifest(
     if signing_key is None:
         signature_path.unlink(missing_ok=True)
     else:
-        signature_path.write_bytes(sign_manifest(manifest_bytes, signing_key))
+        signature_path.write_bytes(
+            sign_manifest(manifest_bytes, signing_key, key_catalog)
+        )
 
 
 def parse_args() -> argparse.Namespace:
@@ -106,6 +110,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--artifact", required=True)
     parser.add_argument("--file", dest="filenames", action="append", required=True)
     parser.add_argument("--signing-key", type=Path)
+    parser.add_argument("--key-catalog", type=Path)
     parser.add_argument("--require-signature", action="store_true")
     return parser.parse_args()
 
@@ -123,6 +128,7 @@ def main() -> None:
         development=DEVELOPMENT,
         branch=get_branch(project_root()),
         require_signature=arguments.require_signature,
+        key_catalog=arguments.key_catalog,
     )
 
 
