@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import os
 import json
-import hashlib
 from pathlib import Path
 
 import pytest
@@ -25,21 +24,15 @@ from scripts.make_signing_key import (
 
 
 def _empty_project(root: Path) -> None:
-    """Create a checkout with a source-mode public-key catalog."""
+    """Create a checkout with no release trust data."""
     (root / "celune" / "assets").mkdir(parents=True)
     (root / "launcher").mkdir()
-    root_public_key = b"\x01" * 32
-    key_id = f"ed25519-{hashlib.sha256(root_public_key).hexdigest()[:16]}"
-    (root / "celune" / "assets" / "release_keyring.json").write_text(
-        json.dumps({key_id: root_public_key.hex()}, indent=2) + "\n",
-        encoding="utf-8",
-    )
     (root / "celune" / "constants.py").write_text(
-        "RELEASE_KEYRING_ROOT_PUBLIC_KEY_HEX = 'source-pin'\n",
+        "# shared constants\n",
         encoding="utf-8",
     )
     (root / "launcher" / "release_keys.h").write_text(
-        "/* source pin */\n",
+        "#ifndef CELUNE_RELEASE_KEYS_H\n#define CELUNE_RELEASE_KEYS_H\n#endif\n",
         encoding="utf-8",
     )
 
@@ -72,11 +65,10 @@ def test_generated_keys_and_catalog_stay_outside_the_checkout(
     catalog_path = tmp_path / "home" / ".celune" / "release_keyring.json"
     root_public_path = tmp_path / "home" / ".celune" / "release-keyring-root.pub"
     source_catalog = project_root / "celune" / "assets" / "release_keyring.json"
-    source_python_pin = project_root / "celune" / "constants.py"
-    source_launcher_pin = project_root / "launcher" / "release_keys.h"
+    source_python = project_root / "celune" / "constants.py"
+    source_launcher = project_root / "launcher" / "release_keys.h"
     original_sources = {
-        path: path.read_bytes()
-        for path in (source_catalog, source_python_pin, source_launcher_pin)
+        path: path.read_bytes() for path in (source_python, source_launcher)
     }
 
     key_id = make_signing_key(
@@ -101,22 +93,19 @@ def test_generated_keys_and_catalog_stay_outside_the_checkout(
     root_public_key = _public_key_bytes(root_private_key)
     expected_key_id = signature.signing_key_id(public_key)
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    original_catalog = json.loads(source_catalog.read_text(encoding="utf-8"))
 
     assert key_id == expected_key_id
     assert catalog[key_id] == public_key.hex()
     assert catalog[signature.signing_key_id(root_public_key)] == root_public_key.hex()
-    assert all(
-        catalog[existing_id] == value for existing_id, value in original_catalog.items()
-    )
+    assert len(catalog) == 2
     assert (
         bytes.fromhex(root_public_path.read_text(encoding="ascii").strip())
         == root_public_key
     )
-    assert {
-        path: path.read_bytes()
-        for path in (source_catalog, source_python_pin, source_launcher_pin)
-    } == original_sources
+    assert not source_catalog.exists()
+    assert {path: path.read_bytes() for path in (source_python, source_launcher)} == (
+        original_sources
+    )
     verified_keyring = signature.decode_signed_keyring(
         signature.create_signed_keyring(root_path, catalog_path),
         root_public_key,
@@ -150,7 +139,7 @@ def test_release_signing_and_keyring_root_defaults_are_separate() -> None:
 def test_existing_keys_are_reused_and_external_catalog_is_merged(
     tmp_path: Path,
 ) -> None:
-    """Reuse private keys and preserve all source-catalog entries externally."""
+    """Reuse private keys and preserve existing external catalog entries."""
     project_root = tmp_path / "project"
     _empty_project(project_root)
     key_path = tmp_path / "home" / "release-signing-key.pem"
@@ -159,9 +148,16 @@ def test_existing_keys_are_reused_and_external_catalog_is_merged(
     root_public_path = tmp_path / "home" / "release-keyring-root.pub"
     release_private_key = Ed25519PrivateKey.generate()
     root_private_key = Ed25519PrivateKey.generate()
+    existing_private_key = Ed25519PrivateKey.generate()
+    existing_public_key = _public_key_bytes(existing_private_key)
+    existing_key_id = signature.signing_key_id(existing_public_key)
     key_path.parent.mkdir(parents=True)
     key_path.write_bytes(_private_key_bytes(release_private_key))
     root_path.write_bytes(_private_key_bytes(root_private_key))
+    catalog_path.write_text(
+        json.dumps({existing_key_id: existing_public_key.hex()}),
+        encoding="utf-8",
+    )
 
     key_id = make_signing_key(
         key_path,
@@ -174,19 +170,12 @@ def test_existing_keys_are_reused_and_external_catalog_is_merged(
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     public_key = _public_key_bytes(release_private_key)
     root_public_key = _public_key_bytes(root_private_key)
-    source_catalog = json.loads(
-        (project_root / "celune" / "assets" / "release_keyring.json").read_text(
-            encoding="utf-8"
-        )
-    )
     assert key_path.read_bytes() == _private_key_bytes(release_private_key)
     assert root_path.read_bytes() == _private_key_bytes(root_private_key)
     assert key_id == signature.signing_key_id(public_key)
     assert catalog[key_id] == public_key.hex()
     assert catalog[signature.signing_key_id(root_public_key)] == root_public_key.hex()
-    assert all(
-        catalog[existing_id] == value for existing_id, value in source_catalog.items()
-    )
+    assert catalog[existing_key_id] == existing_public_key.hex()
 
 
 def test_signed_build_configuration_receives_external_trust_paths(
@@ -236,14 +225,28 @@ def test_key_creation_rejects_destinations_inside_the_checkout(
     """Reject generated private-key and trust-data paths inside the checkout."""
     project_root = tmp_path / "project"
     _empty_project(project_root)
-    source_catalog = project_root / "celune" / "assets" / "release_keyring.json"
-    original_catalog = source_catalog.read_bytes()
+    source_python = project_root / "celune" / "constants.py"
+    source_launcher = project_root / "launcher" / "release_keys.h"
+    original_sources = (source_python.read_bytes(), source_launcher.read_bytes())
 
     with pytest.raises(ValueError, match="outside the repository"):
         make_signing_key(project_root / "release-signing-key.pem", project_root)
 
+    with pytest.raises(ValueError, match="outside the repository"):
+        make_signing_key(
+            tmp_path / "release-signing-key.pem",
+            project_root,
+            tmp_path / "root.pem",
+            project_root / "release_keyring.json",
+            tmp_path / "root.pub",
+        )
+
     assert not (project_root / "release-signing-key.pem").exists()
-    assert source_catalog.read_bytes() == original_catalog
+    assert not (project_root / "release_keyring.json").exists()
+    assert (
+        source_python.read_bytes(),
+        source_launcher.read_bytes(),
+    ) == original_sources
 
 
 @pytest.mark.skipif(

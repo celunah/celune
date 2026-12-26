@@ -21,8 +21,6 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PublicKey,
 )
 
-from .constants import RELEASE_KEYRING_ROOT_PUBLIC_KEY_HEX
-
 SIGNATURE_NAME = "celune-update.sig"
 SIGNATURE_FORMAT = 1
 SIGNATURE_ALGORITHM = "Ed25519"
@@ -41,8 +39,30 @@ KEYRING_MAX_BODY_SIZE = (
     + KEYRING_MAX_ENTRIES * KEYRING_ENTRY_SIZE
     + KEYRING_SIGNATURE_SIZE
 )
-_ROOT_PUBLIC_KEY = bytes.fromhex(RELEASE_KEYRING_ROOT_PUBLIC_KEY_HEX)
-_CATALOG_PATH = Path(__file__).parent / "assets" / KEYRING_CATALOG_NAME
+
+
+def _external_key_directory() -> Path:
+    """Return the user-local directory for source-mode release trust data."""
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if os.name == "nt" and local_app_data:
+        return Path(local_app_data) / "Celune" / "keys"
+    return Path.home() / ".celune"
+
+
+def _configured_key_path(environment_name: str, default_path: Path) -> Path:
+    """Resolve a configured external trust path or its user-local default."""
+    configured_path = os.environ.get(environment_name, "").strip()
+    return Path(configured_path).expanduser() if configured_path else default_path
+
+
+def _default_release_catalog_path() -> Path:
+    """Return the external catalog path used by source-mode verification."""
+    return _external_key_directory() / KEYRING_CATALOG_NAME
+
+
+def _default_root_public_key_path() -> Path:
+    """Return the external root public-key path used by source mode."""
+    return _external_key_directory() / "release-keyring-root.pub"
 
 
 def signing_key_id(public_key: bytes) -> str:
@@ -52,7 +72,10 @@ def signing_key_id(public_key: bytes) -> str:
 
 def _load_release_catalog(catalog_path: Optional[Path] = None) -> dict[str, bytes]:
     """Load and validate release public keys from a JSON catalog."""
-    path = catalog_path or _CATALOG_PATH
+    path = catalog_path or _configured_key_path(
+        "CELUNE_RELEASE_KEY_CATALOG_FILE",
+        _default_release_catalog_path(),
+    )
     raw_keys = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(raw_keys, dict) or not 1 <= len(raw_keys) <= KEYRING_MAX_ENTRIES:
         raise ValueError("the release key catalog has an invalid shape")
@@ -73,11 +96,12 @@ def _load_release_catalog(catalog_path: Optional[Path] = None) -> dict[str, byte
 
 
 def _load_source_release_keys() -> dict[str, bytes]:
-    """Load source-mode keys and require their pinned root to be catalogued."""
+    """Load external source-mode keys and require their root to be catalogued."""
     trusted_keys = _load_release_catalog()
-    root_id = signing_key_id(_ROOT_PUBLIC_KEY)
-    if trusted_keys.get(root_id) != _ROOT_PUBLIC_KEY:
-        raise ValueError("the release key catalog does not contain its trusted root")
+    root_public_key = _runtime_root_public_key()
+    root_id = signing_key_id(root_public_key)
+    if trusted_keys.get(root_id) != root_public_key:
+        raise ValueError("the external release key catalog does not contain its root")
     return trusted_keys
 
 
@@ -335,16 +359,20 @@ def _keyring_executable_path() -> Optional[Path]:
 
 
 def _runtime_root_public_key() -> bytes:
-    """Resolve the root key embedded in a compiled build or source checkout."""
-    if not _is_compiled_runtime():
-        return _ROOT_PUBLIC_KEY
-    launcher_path = _keyring_executable_path()
-    if launcher_path is None:
-        raise ValueError("the compiled launcher path is unavailable")
-    root_path = launcher_path.with_name(ROOT_PUBLIC_KEY_NAME)
+    """Resolve the build-local or user-local root public key."""
+    if _is_compiled_runtime():
+        launcher_path = _keyring_executable_path()
+        if launcher_path is None:
+            raise ValueError("the compiled launcher path is unavailable")
+        root_path = launcher_path.with_name(ROOT_PUBLIC_KEY_NAME)
+    else:
+        root_path = _configured_key_path(
+            "CELUNE_RELEASE_ROOT_PUBLIC_KEY_FILE",
+            _default_root_public_key_path(),
+        )
     root_public_key = bytes.fromhex(root_path.read_text(encoding="ascii").strip())
     if len(root_public_key) != 32:
-        raise ValueError("the compiled release root public key is invalid")
+        raise ValueError("the release root public key is invalid")
     return root_public_key
 
 

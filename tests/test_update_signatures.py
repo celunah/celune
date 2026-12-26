@@ -31,9 +31,64 @@ def _trusted_test_key(monkeypatch: pytest.MonkeyPatch) -> Ed25519PrivateKey:
     return private_key
 
 
-def test_source_release_key_catalog_loads_from_assets() -> None:
-    """Load the source release-key catalog from its ``assets`` directory."""
-    signature._load_source_release_keys()
+def test_source_release_keys_load_from_external_user_data(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Load source-mode trust only from external user-local files."""
+    root_key = Ed25519PrivateKey.generate()
+    root_public_key = root_key.public_key().public_bytes(
+        serialization.Encoding.Raw,
+        serialization.PublicFormat.Raw,
+    )
+    release_key = Ed25519PrivateKey.generate()
+    release_public_key = release_key.public_key().public_bytes(
+        serialization.Encoding.Raw,
+        serialization.PublicFormat.Raw,
+    )
+    root_id = signature.signing_key_id(root_public_key)
+    release_id = signature.signing_key_id(release_public_key)
+    catalog_path = tmp_path / "release_keyring.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                root_id: root_public_key.hex(),
+                release_id: release_public_key.hex(),
+            }
+        ),
+        encoding="utf-8",
+    )
+    root_public_path = tmp_path / "release-keyring-root.pub"
+    root_public_path.write_text(root_public_key.hex(), encoding="ascii")
+    monkeypatch.setenv("CELUNE_RELEASE_KEY_CATALOG_FILE", str(catalog_path))
+    monkeypatch.setenv("CELUNE_RELEASE_ROOT_PUBLIC_KEY_FILE", str(root_public_path))
+    monkeypatch.delenv("CELUNE_LAUNCHER_EXE", raising=False)
+    monkeypatch.setattr(signature, "_is_compiled_runtime", lambda: False)
+
+    assert signature._runtime_release_keys() == {
+        root_id: root_public_key,
+        release_id: release_public_key,
+    }
+
+
+def test_source_release_verification_fails_without_external_trust(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Do not fall back to trust anchors embedded in source files."""
+    monkeypatch.setenv(
+        "CELUNE_RELEASE_KEY_CATALOG_FILE",
+        str(tmp_path / "missing-catalog.json"),
+    )
+    monkeypatch.setenv(
+        "CELUNE_RELEASE_ROOT_PUBLIC_KEY_FILE",
+        str(tmp_path / "missing-root.pub"),
+    )
+    monkeypatch.delenv("CELUNE_LAUNCHER_EXE", raising=False)
+    monkeypatch.setattr(signature, "_is_compiled_runtime", lambda: False)
+
+    with pytest.raises(OSError):
+        signature._runtime_release_keys()
 
 
 def test_appended_keyring_requires_root_signature(

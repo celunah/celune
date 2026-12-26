@@ -250,16 +250,18 @@ signature is present, the C launcher allows startup and Python warns that the
 copy is unsigned. This keeps legacy JSON-manifest bundles usable. The updater
 still rejects unsigned remote release ZIPs.
 
-The tracked `celune/assets/release_keyring.json` is the source-mode catalog and
-the starting set for a build-local catalog. The signing tool writes the
-build-local catalog and root public key outside the checkout. CMake generates
-the launcher root-key header under its build directory, and the package carries
-the matching public key beside the launcher for the compiled Python verifier.
-The root signs the build-local catalog before the builder appends it to the
-launcher. A missing or invalid trailer rejects a signed bundle. Private keys
-remain outside the checkout. Previously published launchers keep their original
-key lists. Releases that must remain verifiable by those launchers must use a
-key they already trust.
+Release catalogs and root public keys are not stored in tracked source files.
+The signing tool writes the build-local catalog and root public key outside the
+checkout. Source-mode verification reads those external files from the paths in
+`CELUNE_RELEASE_KEY_CATALOG_FILE` and `CELUNE_RELEASE_ROOT_PUBLIC_KEY_FILE`, or
+from the standard user key directory. Without external trust data, source mode
+rejects signed manifests. CMake generates the launcher root-key header under
+its build directory, and the package carries the matching public key beside
+the launcher for the compiled Python verifier. The root signs the build-local
+catalog before the builder appends it to the launcher. A missing or invalid
+trailer rejects a signed bundle. Private keys remain outside the checkout.
+Previously published launchers keep their original key lists. Releases that
+must remain verifiable by those launchers must use a key they already trust.
 
 The key-preparation command above creates or reuses an unencrypted Ed25519
 release-key PEM at
@@ -275,13 +277,13 @@ release-key PEM at
 The script restricts generated private-key access to the current account,
 rejects all key and trust-data destinations inside the checkout, never
 overwrites an existing private key, and does not print private-key contents.
-It merges the tracked source catalog with the generated root and release public
-keys into the external catalog. It does not edit `celune/constants.py`,
-`launcher/release_keys.h`, or `celune/assets/release_keyring.json`. CMake uses
-the external root public key to generate a build-directory header, and the
-signed package includes the root public key beside the launcher. `--no-configure`
-prepares these external files without running CMake. The release key signs the
-manifest, while the root signs the public-key catalog trailer.
+It preserves entries in an existing external catalog and adds the generated
+root and release public keys. No release trust values are written to tracked
+source files. CMake uses the external root public key to generate a
+build-directory header, and the signed package includes the root public key
+beside the launcher. `--no-configure` prepares these external files without
+running CMake. The release key signs the manifest, while the root signs the
+public-key catalog trailer.
 
 `--output`, `--root-key`, `--catalog`, and `--root-public-key` select the
 external release key, root key, catalog, and root public-key paths. The CMake

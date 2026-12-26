@@ -95,7 +95,7 @@ def _load_trusted_keys(path: Path) -> dict[str, str]:
     validated: dict[str, str] = {}
     for key_id, public_key_hex in keys.items():
         if not isinstance(key_id, str) or not isinstance(public_key_hex, str):
-            raise TypeError("the trusted release key registry has invalid entries")
+            raise TypeError("the trusted release key catalog has invalid entries")
         public_key = bytes.fromhex(public_key_hex)
         if len(public_key) != 32 or _key_id(public_key) != key_id:
             raise ValueError(f"the trusted release key entry is invalid: {key_id}")
@@ -183,7 +183,7 @@ def _write_private_key(path: Path, private_key_pem: bytes) -> None:
 
 
 def _validated_destination(path: Path, repository: Path, role: str) -> Path:
-    """Resolve a private-key destination and keep it outside the checkout."""
+    """Resolve a generated artifact destination outside the checkout."""
     requested_destination = path.expanduser().absolute()
     if requested_destination.is_symlink():
         raise ValueError(f"the {role} destination cannot be a symbolic link")
@@ -206,7 +206,7 @@ def make_signing_key(
 
     Args:
         output_path: Release private-key path. An existing Ed25519 key is reused.
-        project_root: Checkout whose tracked catalog seeds the build catalog.
+        project_root: Checkout used to keep generated trust data external.
         root_key_path: Root private-key path. A missing root is generated.
         catalog_path: External release-key catalog destination.
         root_public_key_path: External root-public-key destination.
@@ -220,7 +220,6 @@ def make_signing_key(
         ValueError: if key paths or the release catalog are invalid.
     """
     repository = project_root or _repository_root()
-    source_catalog = repository / "celune" / "assets" / "release_keyring.json"
     release_destination = _validated_destination(
         output_path,
         repository,
@@ -269,15 +268,9 @@ def make_signing_key(
             "the release signing key and keyring root must be different keys"
         )
 
-    trusted_keys = _load_trusted_keys(source_catalog)
+    trusted_keys: dict[str, str] = {}
     if catalog_destination.exists():
-        existing_keys = _load_trusted_keys(catalog_destination)
-        if any(
-            key_id in trusted_keys and trusted_keys[key_id] != public_key
-            for key_id, public_key in existing_keys.items()
-        ):
-            raise ValueError("the external catalog conflicts with the source catalog")
-        trusted_keys.update(existing_keys)
+        trusted_keys.update(_load_trusted_keys(catalog_destination))
     root_key_id = _key_id(root_public_key)
     release_key_id = _key_id(release_public_key)
     if root_key_id == release_key_id:

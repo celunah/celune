@@ -313,11 +313,17 @@ int launcher_read_appended_keyring(
     LauncherTrustedReleaseKey keys[LAUNCHER_KEYRING_MAX_ENTRIES],
     size_t *key_count
 ) {
-    if (launcher_path == NULL || keys == NULL || key_count == NULL ||
-        sodium_init() < 0) {
+    if (launcher_path == NULL || keys == NULL || key_count == NULL) {
         return 0;
     }
     *key_count = 0U;
+#ifndef CELUNE_HAS_RELEASE_KEYRING_ROOT
+    sodium_memzero(keys, LAUNCHER_KEYRING_MAX_ENTRIES * sizeof(*keys));
+    return 0;
+#else
+    if (sodium_init() < 0) {
+        return 0;
+    }
 
     FILE *file = fopen(launcher_path, "rb");
     if (file == NULL || fseek(file, 0, SEEK_END) != 0) {
@@ -363,6 +369,7 @@ int launcher_read_appended_keyring(
     );
     sodium_memzero(trailer, sizeof(trailer));
     return decoded;
+#endif
 }
 
 static const unsigned char *find_bytes(

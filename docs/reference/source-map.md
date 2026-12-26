@@ -162,8 +162,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `scripts/celune-bin.cmd`                        | Windows compiled-binary handoff.                                                                |
 | `scripts/ci_warnings.py`                        | CI warning annotations.                                                                         |
 | `scripts/write_update_manifest.py`              | Release update metadata.                                                                        |
-| `celune/assets/release_keyring.json`            | Source-mode manifest key catalog and seed for build-local signed launcher catalogs.             |
-| `launcher/release_keys.h`                       | Source-mode root fallback, overridden by a generated header for signed builds.                   |
+| `launcher/release_keys.h`                       | Empty source-build header; signed builds generate root trust only under the build directory.       |
 | `celune/lang/`                                  | Localized runtime strings.                                                                      |
 | `voices/`                                       | Bundled CEVOICE packs.                                                                          |
 

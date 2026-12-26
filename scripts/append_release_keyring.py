@@ -12,7 +12,7 @@ from celune.signature import append_trusted_keyring
 
 
 def _default_root_key_path() -> Path:
-    """Return the protected path used for Celune's pinned keyring root."""
+    """Return the external path used for the release keyring root."""
     local_app_data = os.environ.get("LOCALAPPDATA")
     if os.name == "nt" and local_app_data:
         return Path(local_app_data) / "Celune" / "keys" / "release-keyring-root.pem"
@@ -24,22 +24,15 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)
     parser.add_argument("--root-key", type=Path, default=_default_root_key_path())
-    parser.add_argument(
-        "--catalog",
-        type=Path,
-        default=Path(__file__).resolve().parent.parent
-        / "celune"
-        / "assets"
-        / "release_keyring.json",
-    )
+    parser.add_argument("--catalog", type=Path)
     parser.add_argument("--root-public-key", type=Path)
     arguments = parser.parse_args()
     try:
         append_trusted_keyring(
             arguments.executable,
             arguments.root_key,
-            arguments.catalog,
-            arguments.root_public_key,
+            arguments.catalog or arguments.root_key.with_name("release_keyring.json"),
+            arguments.root_public_key or arguments.root_key.with_suffix(".pub"),
         )
     except (OSError, TypeError, ValueError) as error:
         parser.error(str(error))

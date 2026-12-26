@@ -175,8 +175,3 @@ COST_EQUIVALENTS = {
 
 # Celune user agent
 CELUNE_UA = f"{APP_NAME}/{VERSION}"
-
-# public anti-tamper signing key
-RELEASE_KEYRING_ROOT_PUBLIC_KEY_HEX = (
-    "44901708a6e510e8e644f70635f8eead2086eef5b2ddbb91a6928a76de3803bb"
-)
