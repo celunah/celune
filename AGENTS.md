@@ -2,12 +2,14 @@
 
 ## What you are working on
 
-Celune is a local-first, real-time character engine for expressive speech and
-voice conversion. It combines configurable voices, long-form narration, DSP,
-Persona conversations, agent tools, GPU inference, a Textual TUI, a FastAPI
-service, and a Gradio WebUI. It targets Windows and Linux with Python 3.12-3.14.
-Many features require an RTX 30-series GPU or newer. CPU-only support is limited
-to Pocket TTS.
+Celune is a local-first, real-time character and voice ecosystem for expressive
+speech, singing, and voice conversion. C-Aware provides full-duplex conversation,
+VPipe routes speech, voice-conversion, and singing runtimes, Audition supports
+voice design, and Persona powers character conversations and agent workflows.
+Celune also combines configurable voice packs, long-form narration, DSP, GPU
+inference, a Textual TUI, a FastAPI service, and a Gradio WebUI. It targets
+Windows and Linux with Python 3.12-3.14. Many features require an RTX 30-series
+GPU or newer. CPU-only support is limited to Pocket TTS.
 
 **Project map:** `celune/core/` owns startup and lifecycle.
 `celune/pipeline/`, `celune/persona/`, and `celune/agent/` own generation,
@@ -33,8 +35,11 @@ browser UI, API, and extension surfaces.
   work. Delegate only independent work when it saves coordination time. Give
   each worker exclusive files and keep integration, final review, docs,
   localization, formatting, and validation with the lead. When controls exist,
-  use GPT-6.2 Sol medium for Codex solo/lead work and GPT-6 Luna xhigh for
-  workers. Use Opus 5.5 medium / Sonnet 5.5 xhigh in Claude.
+  use a coding-capable model with medium reasoning for solo/lead work and a
+  strong reasoning-capable model with extra-high reasoning for delegated
+  workers. If an effort level is unavailable, use the closest supported one.
+  Select from the available configuration based on capability, not a required
+  model name or provider.
 - **Use project conventions.** Prefer concrete types and classic `Union` /
   `Optional` unions. Reuse existing values and helpers. Keep standard-library,
   third-party, and local imports in separate groups. Sort statements in each
@@ -76,27 +81,13 @@ browser UI, API, and extension surfaces.
   shortcuts, and use current Gradio APIs. Prefer pointer/hover queries when the
   input method matters.
 - **Document behavior with the change.** Put technical docs under `docs/` and
-  follow `docs/development/documentation.md`: each technical page has a title,
-  an immediately following purpose paragraph, task/contract sections, and
-  relevant verification, compatibility, troubleshooting, and `See also`
-  sections. Use sentence-case headings, language-tagged code fences, tables for
-  stable comparisons, numbered procedures, and unordered bullets. Preserve
-  acronyms, API names, commands, and format names. Document public call
-  signatures, arguments, returns, errors, side effects, and an example.
-  Specify versions, invariants, wire/file layout, compatibility, and failure
-  behavior for formats/protocols. Prerequisites, steps, expected results, and
-  recovery for procedures. Development pages identify owning paths,
-  boundaries, validation, and runtime/release effects. Use canonical commands
-  from the README and keep examples copyable. Keep contracts canonical instead
-  of duplicating them. Keep user-facing docs concise and task-oriented: include
-  details readers need to choose, configure, operate, and troubleshoot Celune.
-  Put implementation internals in development docs, and link to canonical
-  references instead of repeating them. Avoid filler, repeated explanations,
-  and exhaustive edge-case narration, while preserving details needed for
-  safety, compatibility, and recovery. Update `mkdocs.yml` when pages or
-  navigation change, and run strict MkDocs and MarkdownLint for docs changes.
-  Distinguish Celune's Apache 2.0 license (5.0.0+) from its earlier MIT license
-  and from third-party model/asset licenses.
+  follow the detailed structure and writing conventions in
+  `docs/development/documentation.md`. Include the information readers need to
+  safely choose, configure, operate, and troubleshoot changed behavior. Keep
+  `mkdocs.yml` navigation current when pages or navigation change, and run
+  strict MkDocs and MarkdownLint for documentation changes. Distinguish
+  Celune's Apache 2.0 license (5.0.0+) from its earlier MIT license and from
+  third-party model and asset licenses.
 - **Validate proportionally and report honestly.** After code changes, run
   `python scripts/update_docstrings.py`, replace remaining placeholder
   docstrings (remove typing/dataclass placeholders), then run
