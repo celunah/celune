@@ -147,7 +147,7 @@ def _resample_backend_stream(
             resampler = StreamingResampler(sample_rate, BASE_SR)
             resampler_rate = sample_rate
             last_timing = None
-        converted = resampler.process(make_stereo(audio))
+        converted = resampler.process(make_stereo(audio, clip=False))
         if len(converted):
             yield (
                 converted,

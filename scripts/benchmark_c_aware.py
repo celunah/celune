@@ -125,7 +125,6 @@ class SpeechLog:
         loglevel: LogLevel = "info",
     ) -> None:
         """Store timing events while allowing ordinary Celune logs through."""
-        del loglevel
         now = time.perf_counter()
         if severity in {"warning", "error"}:
             with self._lock:
@@ -142,6 +141,14 @@ class SpeechLog:
                     self._current["ttfp_seconds"] = value
                     self._current["ttfp_at"] = now
                 self.first_playback.set()
+        elif loglevel == "debug" and msg.startswith("[PIPELINE_TIMING] "):
+            try:
+                timing = json.loads(msg.removeprefix("[PIPELINE_TIMING] "))
+            except json.JSONDecodeError:
+                return
+            if isinstance(timing, dict):
+                with self._lock:
+                    self._current["pipeline_timing_ms"] = cast(JSONSerializable, timing)
         elif msg == "[GEN] done":
             with self._lock:
                 self._current["generation_done_at"] = now
@@ -1145,6 +1152,7 @@ def _run_tts_request(
         "text": text,
         "ttfc_ms": timing.get("ttfc_ms"),
         "ttfp_seconds": timing.get("ttfp_seconds"),
+        "pipeline_timing_ms": timing.get("pipeline_timing_ms"),
         "captured_first_audio_ms": first_capture_latency,
         "generation_seconds": generation_seconds,
         "captured_audio_seconds": audio_duration,
@@ -1211,6 +1219,7 @@ def _start_session(
     wake_word: Optional[str] = None,
     on_state: Optional[Callable[[str], None]] = None,
     on_error: Optional[Callable[[Exception], None]] = None,
+    startup_timeout_seconds: float = 240.0,
 ) -> tuple[VoiceSession, float, bool]:
     """Start the production VoiceSession with its explicit stream probe."""
     session = VoiceSession(engine, stream_factory=probe.stream_factory)
@@ -1223,25 +1232,36 @@ def _start_session(
     armed = accepted and _wait_for_session_state(
         session,
         VoiceSessionState.ARMED,
-        30.0,
+        startup_timeout_seconds,
     )
     return session, time.perf_counter() - started_at, armed
 
 
-def _stop_session(session: VoiceSession, *, discard: bool = False) -> float:
-    """Stop one session and report time until the worker reaches OFF."""
+def _stop_session(
+    session: VoiceSession,
+    *,
+    discard: bool = False,
+    timeout_seconds: float = 5.0,
+) -> float:
+    """Stop one session and fail if its worker has not released resources."""
     started_at = time.perf_counter()
     if discard:
         session.cancel()
     else:
         session.stop()
-    deadline = time.perf_counter() + 5.0
+    if session.state is VoiceSessionState.ERROR:
+        session.cancel()
+    deadline = started_at + timeout_seconds
     while time.perf_counter() < deadline:
         if session.state is VoiceSessionState.OFF:
             break
         time.sleep(0.01)
-    if session.state is VoiceSessionState.ERROR:
-        session.cancel()
+    if session.state is not VoiceSessionState.OFF:
+        raise TimeoutError(
+            "voice-session worker did not reach OFF within "
+            f"{timeout_seconds:.1f} seconds (state: {session.state.value}); "
+            "stopping the benchmark to avoid reusing its microphone or ASR lease"
+        )
     return time.perf_counter() - started_at
 
 
@@ -1278,6 +1298,7 @@ def _run_live_session_checks(
     cycle_count: int,
     wake_word: str,
     positive_wake_cases: dict[str, str],
+    startup_timeout_seconds: float = 240.0,
 ) -> JSON:
     """Exercise live wake, non-wake, self-audio, barge-in, and recovery paths."""
     states: list[JSONSerializable] = []
@@ -1317,12 +1338,13 @@ def _run_live_session_checks(
             wake_word=wake_word,
             on_state=state_changed,
             on_error=record_error,
+            startup_timeout_seconds=startup_timeout_seconds,
         )
         stop_seconds = _stop_session(session, discard=True)
         cycles.append(
             {
                 "cycle": index + 1,
-                "start_to_armed_seconds": start_seconds if armed else None,
+                "start_to_armed_seconds": start_seconds,
                 "stop_to_off_seconds": stop_seconds,
                 "armed": armed,
                 "final_state": session.state.value,
@@ -1358,6 +1380,7 @@ def _run_live_session_checks(
             wake_word=wake_word,
             on_state=wake_state,
             on_error=record_error,
+            startup_timeout_seconds=startup_timeout_seconds,
         )
         onset = time.perf_counter()
         status = "not_detected"
@@ -1387,7 +1410,7 @@ def _run_live_session_checks(
                 "speaker": speaker,
                 "case_id": case_id,
                 "status": status if armed else "startup_failed",
-                "startup_to_armed_seconds": startup_seconds if armed else None,
+                "startup_to_armed_seconds": startup_seconds,
                 "wake_to_active_ms": activation_latency,
                 "stop_to_off_seconds": stop_seconds,
                 "final_state": session.state.value,
@@ -1408,6 +1431,7 @@ def _run_live_session_checks(
             wake_word=wake_word,
             on_state=state_changed,
             on_error=record_error,
+            startup_timeout_seconds=startup_timeout_seconds,
         )
         if armed:
             capture = DigitalCapture(capture_device)
@@ -1434,6 +1458,7 @@ def _run_live_session_checks(
         else:
             self_echo = {
                 "status": "startup_failed",
+                "startup_to_armed_seconds": startup_seconds,
                 "session_error": (
                     None
                     if session.last_error is None
@@ -1469,6 +1494,7 @@ def _run_live_session_checks(
             wake_word=wake_word,
             on_state=barge_state,
             on_error=record_error,
+            startup_timeout_seconds=startup_timeout_seconds,
         )
         if armed:
             speech_log.reset()
@@ -1581,6 +1607,7 @@ def _run_full_stack_conversations(
     capture_device: int,
     playback_device: int,
     available_speakers: set[str],
+    startup_timeout_seconds: float = 240.0,
 ) -> JSON:
     """Run the full-stack suite through the engine-owned session API."""
     from scripts.c_aware.conversation import run_full_stack_conversations
@@ -1598,6 +1625,7 @@ def _run_full_stack_conversations(
         _rms,
         _SAMPLE_RATE,
         available_speakers,
+        startup_timeout_seconds,
     )
 
 
@@ -1669,6 +1697,7 @@ def _run_soak(
     output_interval_seconds: int,
     resource_interval_seconds: int,
     speech_log: SpeechLog,
+    startup_timeout_seconds: float = 240.0,
 ) -> JSON:
     """Keep the real wake/VAD/AEC session alive while TTS output self-tests."""
     transitions: list[JSONSerializable] = []
@@ -1692,11 +1721,14 @@ def _run_soak(
         probe,
         on_state=on_state,
         on_error=on_error,
+        startup_timeout_seconds=startup_timeout_seconds,
     )
     if not armed:
+        stop_seconds = _stop_session(session, discard=True)
         return {
             "status": "startup_failed",
             "start_to_armed_seconds": startup_seconds,
+            "stop_to_off_seconds": stop_seconds,
             "error": (
                 None
                 if session.last_error is None
@@ -1832,6 +1864,32 @@ def _aggregate(results: JSON) -> JSON:
             "maximum": max(values),
         }
 
+    pipeline_stage_names = (
+        "ttfc_ms",
+        "ttfp_ms",
+        "request_wait_ms",
+        "preparation_ms",
+        "normalization_ms",
+        "inference_wait_ms",
+        "language_resolution_ms",
+        "language_reload_ms",
+        "backend_startup_ms",
+        "backend_chunk_ms",
+        "adaptive_buffer_ms",
+        "playback_dispatch_ms",
+        "output_queue_wait_ms",
+    )
+
+    def pipeline_values(stage: str) -> list[float]:
+        """Select finite per-stage values from instrumented TTS trials."""
+        values: list[float] = []
+        for trial in tts_trials:
+            stages = trial.get("pipeline_timing_ms")
+            value = stages.get(stage) if isinstance(stages, dict) else None
+            if isinstance(value, (int, float)) and math.isfinite(float(value)):
+                values.append(float(value))
+        return values
+
     positive_correct = sum(trial.get("correct") is True for trial in positive)
     negative_correct = sum(trial.get("correct") is True for trial in negative)
     live_trials = cast(list[JSONSerializable], live.get("live_positive_wake", []))
@@ -1870,6 +1928,10 @@ def _aggregate(results: JSON) -> JSON:
             "generation_real_time_factor": describe(
                 numeric_values(tts_trials, "generation_real_time_factor")
             ),
+            "pipeline_timing_ms": {
+                stage: describe(pipeline_values(stage))
+                for stage in pipeline_stage_names
+            },
         },
         "live_session": {
             "positive_wake_trials": len(live_tested),
@@ -2068,6 +2130,12 @@ def _main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--capture-device", type=int)
     parser.add_argument("--playback-device", type=int)
     parser.add_argument("--cycles", type=int, default=10)
+    parser.add_argument(
+        "--session-startup-timeout-seconds",
+        type=float,
+        default=240.0,
+        help="maximum wait for a voice session to reach armed state",
+    )
     parser.add_argument("--soak-seconds", type=int, default=3600)
     parser.add_argument("--output-interval-seconds", type=int, default=300)
     parser.add_argument("--resource-interval-seconds", type=int, default=10)
@@ -2076,6 +2144,8 @@ def _main(argv: Optional[list[str]] = None) -> int:
     arguments = parser.parse_args(argv)
     if arguments.cycles < 0 or arguments.soak_seconds < 0:
         parser.error("--cycles and --soak-seconds cannot be negative")
+    if arguments.session_startup_timeout_seconds <= 0.0:
+        parser.error("--session-startup-timeout-seconds must be positive")
     if (
         arguments.output_interval_seconds <= 0
         or arguments.resource_interval_seconds <= 0
@@ -2113,6 +2183,7 @@ def _main(argv: Optional[list[str]] = None) -> int:
         "status": "running",
         "fixtures": str(_FIXTURE_PATH.relative_to(_PROJECT_ROOT)),
         "environment": {},
+        "session_startup_timeout_seconds": arguments.session_startup_timeout_seconds,
         "loopback": {},
         "wake": {},
         "aec_noise": {},
@@ -2213,6 +2284,7 @@ def _main(argv: Optional[list[str]] = None) -> int:
                 arguments.cycles,
                 wake_word,
                 positive_wake_cases,
+                arguments.session_startup_timeout_seconds,
             )
             results["live_session"] = live_session
             full_stack = _run_full_stack_conversations(
@@ -2223,6 +2295,7 @@ def _main(argv: Optional[list[str]] = None) -> int:
                 capture_device,
                 playback_device,
                 available_names,
+                arguments.session_startup_timeout_seconds,
             )
             results["full_stack"] = full_stack
             _write_json(arguments.raw_output, results)
@@ -2234,10 +2307,17 @@ def _main(argv: Optional[list[str]] = None) -> int:
                     arguments.output_interval_seconds,
                     arguments.resource_interval_seconds,
                     speech_log,
+                    arguments.session_startup_timeout_seconds,
                 )
         finally:
             queue_instrumentation.restore()
         results["status"] = "complete"
+    except TimeoutError as failure:
+        results["status"] = "failed"
+        results["failure"] = {
+            "type": type(failure).__name__,
+            "message": str(failure),
+        }
     except BaseException as failure:
         results["status"] = "failed"
         results["failure"] = {

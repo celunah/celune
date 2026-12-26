@@ -19,9 +19,13 @@ _READINESS_FREQUENCIES = (261.63, 329.63, 369.99, 440.0, 493.88, 739.99)
 
 
 def _resample_audio(
-    audio: AudioChunk, source_sr: int, target_sr: int = BASE_SR
+    audio: AudioChunk,
+    source_sr: int,
+    target_sr: int = BASE_SR,
+    *,
+    clip_input: bool = True,
 ) -> AudioChunk:
-    """Resample the given audio to the given sample rate."""
+    """Resample the given audio to the target rate, optionally preserving headroom."""
     if source_sr == 0:
         raise BadAudioError("cannot resample from zero sample rate")
     if target_sr == 0:
@@ -31,7 +35,7 @@ def _resample_audio(
     if target_sr < 0:
         raise BadAudioError("cannot resample to negative sample rate")
 
-    audio = _make_stereo(audio)
+    audio = _make_stereo(audio, clip=clip_input)
 
     if source_sr == target_sr:
         return audio
@@ -39,8 +43,8 @@ def _resample_audio(
     return _resample_array(audio, source_sr, target_sr)
 
 
-def _make_stereo(audio: AudioChunk) -> AudioChunk:
-    """Convert mono input to stereo input."""
+def _make_stereo(audio: AudioChunk, *, clip: bool = True) -> AudioChunk:
+    """Convert mono input to stereo, optionally clamping normalized PCM."""
     audio = np.asarray(audio, dtype=np.float32)
 
     if audio.ndim == 1:
@@ -55,12 +59,37 @@ def _make_stereo(audio: AudioChunk) -> AudioChunk:
     else:
         raise AudioMismatchError(f"expected 1D or 2D audio, got {audio.shape}")
 
-    return np.ascontiguousarray(np.clip(audio, -1.0, 1.0), dtype=np.float32)
+    if clip:
+        audio = np.clip(audio, -1.0, 1.0)
+    return np.ascontiguousarray(audio, dtype=np.float32)
 
 
 def _to_48khz(audio: AudioChunk, source_sr: int) -> AudioChunk:
-    """Cast a speech chunk to 48 kHz stereo format."""
-    return _resample_audio(audio, source_sr, BASE_SR)
+    """Convert a backend speech chunk while preserving headroom for the mixer."""
+    return _resample_audio(audio, source_sr, BASE_SR, clip_input=False)
+
+
+def _soft_limit_stereo(audio: AudioChunk) -> AudioChunk:
+    """Soft-limit a stereo mix while preserving stereo balance and sub-threshold audio."""
+    samples = np.asarray(audio, dtype=np.float32)
+    if samples.ndim != 2 or samples.shape[1] != 2:
+        raise AudioMismatchError(
+            f"expected frame-major stereo audio, got {samples.shape}"
+        )
+
+    threshold = np.float32(0.95)
+    ceiling = np.float32(0.99)
+    peaks = np.max(np.abs(samples), axis=1, keepdims=True)
+    over_threshold = peaks > threshold
+    if not np.any(over_threshold):
+        return np.ascontiguousarray(samples)
+
+    compressed_peaks = threshold + (ceiling - threshold) * np.tanh(
+        (peaks - threshold) / (ceiling - threshold)
+    )
+    gain = np.ones_like(peaks)
+    np.divide(compressed_peaks, peaks, out=gain, where=over_threshold)
+    return np.ascontiguousarray(samples * gain, dtype=np.float32)
 
 
 def pitch_shift_audio(
@@ -381,6 +410,7 @@ def _split(audio: AudioChunk, sr: int, chunk_size: float) -> Iterable[AudioChunk
 resample_audio = _resample_audio
 make_stereo = _make_stereo
 to_48khz = _to_48khz
+soft_limit_stereo = _soft_limit_stereo
 soften = _soften
 split = _split
 

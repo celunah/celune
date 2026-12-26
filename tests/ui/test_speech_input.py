@@ -87,6 +87,7 @@ class TestSpeechInput:
             low_cpu_mem_usage=True,
             device_map="auto",
             revision=revision,
+            use_kernels=False,
         )
         processor_factory.assert_called_once_with(
             "openai/whisper-small",
@@ -174,6 +175,7 @@ class TestSpeechInput:
             transcriber._load_model()
 
         model_factory.assert_called_once()
+        assert model_factory.call_args.kwargs["use_kernels"] is False
         assert transcriber.loaded_model is fake_model
 
     def test_default_whisper_model_uses_its_measured_revision(self) -> None:

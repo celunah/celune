@@ -1332,10 +1332,14 @@ class Celune(CeluneStateAccessors):
         It accepts the bare name or any configured prefix followed by it. The
         first Whisper snapshots use the pack's preferred alias as a spelling
         hint when non-empty, falling back to the full identity name. This does
-        not affect KWS detection. After activation,
-        Whisper stays warm across turns, returns to
-        armed after 5 seconds with no first utterance or 30 seconds idle after a
-        turn, and sends finalized transcripts through :meth:`think`.
+        not affect KWS detection. The session acquires ASR, preloads Whisper,
+        then reserves the microphone immediately before opening the input stream.
+        It holds both leases through armed and active states. Whisper stays warm
+        across turns and idle periods, returning to armed after
+        5 seconds with no first utterance or 30 seconds idle after a turn.
+        Explicit stop or cancellation unloads session-owned Whisper and releases
+        its component leases during teardown. Finalized transcripts go through
+        :meth:`think`.
 
         Callbacks may run on engine worker threads. The caller should marshal
         presentation updates to its own event loop.

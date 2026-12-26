@@ -232,7 +232,7 @@ class VoiceSession:
 
     @property
     def loaded_model(self) -> Optional[WhisperLoadedModel]:
-        """Return Whisper's loaded model while the active ASR session is warm."""
+        """Return the preloaded Whisper model owned by this voice session."""
         with self._lock:
             transcriber = self._transcriber
         return transcriber.loaded_model if transcriber is not None else None
@@ -251,7 +251,10 @@ class VoiceSession:
 
         Whisper's first-turn spelling hint prefers the selected CECHAR pack's
         non-empty alias, then falls back to the full character name. This does
-        not change wake-phrase detection.
+        not change wake-phrase detection. The session acquires ASR and preloads
+        Whisper before reserving the microphone immediately before capture opens.
+        Whisper, KWS, VAD, and available AEC remain warm until explicit stop or
+        cancellation, including while the listener returns to the armed state.
 
         Args:
             wake_word: Bare activation word. Defaults to the selected character's
@@ -308,17 +311,26 @@ class VoiceSession:
 
     def _request_stop(self, *, discard: bool) -> bool:
         """Signal one stop mode and let the session worker close the stream."""
+        emit_off = False
         with self._lock:
-            if self._state in {VoiceSessionState.OFF, VoiceSessionState.ERROR}:
-                if self._state is VoiceSessionState.ERROR:
-                    self._state = VoiceSessionState.OFF
+            if self._state is VoiceSessionState.OFF:
                 return False
-            self._stop_event.set()
-            if discard:
-                self._discard_event.set()
-            self._state = VoiceSessionState.STOPPING
             thread = self._thread
-            called_from_asr = threading.current_thread() in self._asr_threads
+            if self._state is VoiceSessionState.ERROR and (
+                thread is None or not thread.is_alive()
+            ):
+                self._state = VoiceSessionState.OFF
+                emit_off = True
+                called_from_asr = False
+            else:
+                self._stop_event.set()
+                if discard:
+                    self._discard_event.set()
+                self._state = VoiceSessionState.STOPPING
+                called_from_asr = threading.current_thread() in self._asr_threads
+        if emit_off:
+            self._emit_state(VoiceSessionState.OFF)
+            return False
         self._emit_state(VoiceSessionState.STOPPING)
         if (
             thread is not None
@@ -332,6 +344,7 @@ class VoiceSession:
     def _run(self, phrases: tuple[str, ...]) -> None:
         """Acquire resources, run capture, and converge every teardown path."""
         mic_lease: Optional[ComponentLockLease] = None
+        asr_lease: Optional[ComponentLockLease] = None
         reference_tap: Optional[PlaybackReferenceTap] = None
         reference_queue: Optional[queue.Queue[PlaybackReferenceFrame]] = None
         vad: Optional[LiveVoiceActivityDetector] = None
@@ -363,14 +376,18 @@ class VoiceSession:
             if self._spotter_factory is SherpaWakeWordSpotter:
                 require_wake_runtime()
 
-            owner = ComponentLockOwner(operation_id=f"voice-session-mic:{uuid4().hex}")
-            acquisition, mic_lease = engine.component_locks.try_acquire_lease(
-                (ComponentLockRequirement(ComponentLockName.MICROPHONE),),
-                owner,
+            asr_owner = ComponentLockOwner(
+                operation_id=f"voice-session-asr:{uuid4().hex}"
             )
-            if mic_lease is None:
-                engine._last_component_busy = acquisition.busy
-                raise RuntimeError("microphone is busy with another operation")
+            asr_acquisition, asr_lease = engine.component_locks.try_acquire_lease(
+                (ComponentLockRequirement(ComponentLockName.ASR),),
+                asr_owner,
+            )
+            if asr_lease is None:
+                engine._last_component_busy = asr_acquisition.busy
+                raise RuntimeError("ASR is busy with another operation")
+            with self._lock:
+                self._asr_lease = asr_lease
 
             input_device_key = (
                 "input_recording_device"
@@ -434,6 +451,27 @@ class VoiceSession:
                         reference_tap.unsubscribe(reference_queue)
                     raise
 
+            if self._stop_event.is_set():
+                return
+            transcriber = self._get_transcriber()
+            with self._lock:
+                self._transcriber = transcriber
+            if self._stop_event.is_set():
+                return
+            transcriber.preload()
+            if self._stop_event.is_set():
+                return
+
+            mic_owner = ComponentLockOwner(
+                operation_id=f"voice-session-mic:{uuid4().hex}"
+            )
+            acquisition, mic_lease = engine.component_locks.try_acquire_lease(
+                (ComponentLockRequirement(ComponentLockName.MICROPHONE),),
+                mic_owner,
+            )
+            if mic_lease is None:
+                engine._last_component_busy = acquisition.busy
+                raise RuntimeError("microphone is busy with another operation")
             if self._stop_event.is_set():
                 return
 
@@ -502,6 +540,7 @@ class VoiceSession:
                 asr_idle,
                 task_lock,
                 spotter,
+                transcriber,
                 vad,
                 duplex_processor,
                 reference_aligner,
@@ -514,6 +553,7 @@ class VoiceSession:
             if failed:
                 with self._lock:
                     self._last_error = error
+                    self._state = VoiceSessionState.ERROR
                 self._emit_error(error)
                 self._emit_state(VoiceSessionState.ERROR)
         finally:
@@ -549,6 +589,7 @@ class VoiceSession:
                 asr_lease.release()
             if mic_lease is not None:
                 mic_lease.release()
+            failed = failed and not self._stop_event.is_set()
             with self._lock:
                 self._thread = None
                 if failed:
@@ -568,6 +609,7 @@ class VoiceSession:
         asr_idle: threading.Event,
         task_lock: threading.Lock,
         spotter: WakeSpotter,
+        transcriber: WhisperTranscriber,
         vad: Optional[LiveVoiceActivityDetector],
         duplex_processor: Optional[DuplexAudioProcessor],
         reference_aligner: Optional[PlaybackReferenceAligner],
@@ -580,8 +622,6 @@ class VoiceSession:
         hangover_frames = vc_vad_hangover_frames(sample_rate) + int(
             sample_rate * _speech_end_delay_seconds(self._engine)
         )
-        asr_lease: Optional[ComponentLockLease] = None
-        transcriber: Optional[WhisperTranscriber] = None
         chunks: list[AudioChunk] = []
         preroll: deque[AudioChunk] = deque()
         preroll_samples = 0
@@ -622,17 +662,6 @@ class VoiceSession:
                             and asr_idle.is_set()
                             and asr_queue.empty()
                         ):
-                            if transcriber is not None:
-                                transcriber.unload()
-                                with self._lock:
-                                    if self._transcriber is transcriber:
-                                        self._transcriber = None
-                            if asr_lease is not None:
-                                asr_lease.release()
-                                asr_lease = None
-                                with self._lock:
-                                    self._asr_lease = None
-                            transcriber = None
                             chunks.clear()
                             preroll.clear()
                             preroll_samples = 0
@@ -714,34 +743,10 @@ class VoiceSession:
                         if detected is None:
                             buffer_preroll(processed_audio)
                             continue
-                        owner = ComponentLockOwner(
-                            operation_id=f"voice-session-asr:{uuid4().hex}"
-                        )
-                        acquisition, candidate_lease = (
-                            self._engine.component_locks.try_acquire_lease(
-                                (ComponentLockRequirement(ComponentLockName.ASR),),
-                                owner,
-                            )
-                        )
-                        if candidate_lease is None:
-                            self._engine._last_component_busy = acquisition.busy
-                            self._emit_error(
-                                RuntimeError(
-                                    "ASR is busy; wake phrase was not accepted"
-                                )
-                            )
-                            spotter.reset()
-                            buffer_preroll(processed_audio)
-                            continue
-                        asr_lease = candidate_lease
                         if playback_active:
                             from ..core.listening import interrupt_voice_turn
 
                             interrupt_voice_turn(self._engine)
-                        transcriber = self._get_transcriber()
-                        with self._lock:
-                            self._asr_lease = asr_lease
-                            self._transcriber = transcriber
                         active_at = time.monotonic()
                         last_voice_at = active_at
                         last_partial_at = active_at
@@ -855,11 +860,7 @@ class VoiceSession:
                 finally:
                     capture_queue.task_done()
 
-            if (
-                not self._discard_event.is_set()
-                and speech_started
-                and transcriber is not None
-            ):
+            if not self._discard_event.is_set() and speech_started:
                 self._queue_snapshot(
                     chunks,
                     final=True,
@@ -871,9 +872,8 @@ class VoiceSession:
                     task_lock=task_lock,
                 )
         finally:
-            if asr_lease is not None:
-                with self._lock:
-                    self._asr_lease = asr_lease
+            chunks.clear()
+            preroll.clear()
 
     @staticmethod
     def _queue_snapshot(

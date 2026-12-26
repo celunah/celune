@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import time
+import json
 import queue
 import ctypes
 import random
@@ -54,7 +55,13 @@ from .buffering import (
     dequeue_playback_item,
     should_apply_contention_buffering,
 )
-from ..audio.dsp import error_signal, working_signal, sleeping_signal, readiness_signal
+from ..audio.dsp import (
+    error_signal,
+    working_signal,
+    sleeping_signal,
+    readiness_signal,
+    soft_limit_stereo,
+)
 from ..constants import BASE_SR, APP_NAME
 from ..events.bus import runtime_event_bus
 from .sequencing import get_speech_sequencer
@@ -556,6 +563,46 @@ def log_first_playback(
         )
         for message in latency_report:
             engine.log(message, loglevel="debug")
+
+        stage_timings = {
+            "ttfc_ms": _latency_ms(timing.start_time, timing.first_chunk_time),
+            "ttfp_ms": _latency_ms(timing.start_time, timing.first_playback_time),
+            "request_wait_ms": _latency_ms(
+                timing.start_time, timing.worker_started_time
+            ),
+            "preparation_ms": timing.preparation_duration_ms,
+            "normalization_ms": timing.normalization_duration_ms,
+            "inference_wait_ms": timing.inference_wait_duration_ms,
+            "language_resolution_ms": timing.language_resolution_duration_ms,
+            "language_reload_ms": timing.language_reload_duration_ms,
+            "backend_startup_ms": _latency_ms(
+                timing.backend_started_time, timing.backend_first_frame_time
+            ),
+            "backend_chunk_ms": _latency_ms(
+                timing.backend_first_frame_time, timing.first_chunk_time
+            ),
+            "adaptive_buffer_ms": _latency_ms(
+                timing.first_chunk_time, timing.first_audio_queued_time
+            ),
+            "playback_dispatch_ms": _latency_ms(
+                timing.first_audio_queued_time, timing.writer_submitted_time
+            ),
+            "output_queue_wait_ms": _latency_ms(
+                timing.writer_submitted_time, timing.first_playback_time
+            ),
+        }
+        engine.log(
+            "[PIPELINE_TIMING] "
+            + json.dumps(stage_timings, separators=(",", ":"), allow_nan=False),
+            loglevel="debug",
+        )
+
+
+def _latency_ms(start: Optional[float], end: Optional[float]) -> Optional[float]:
+    """Return a nonnegative monotonic interval in milliseconds, if available."""
+    if start is None or end is None:
+        return None
+    return max(0.0, end - start) * 1000.0
 
 
 def _format_latency_interval(start: Optional[float], end: Optional[float]) -> str:
@@ -1578,7 +1625,7 @@ async def playback_worker_job(engine: Celune) -> None:
             )
             publish_buffered_seconds()
 
-            mixed = np.clip(mixed, -1.0, 1.0)
+            mixed = soft_limit_stereo(mixed)
 
             try:
                 if engine.utterance_force_stop.is_set():

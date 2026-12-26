@@ -70,11 +70,31 @@ class TestDsp:
         assert stereo.shape == (2, 2)
         assert np.array_equal(stereo[:, 0], mono)
 
+        hot_mono = np.array([1.2, -1.2], dtype=np.float32)
+        assert np.max(np.abs(dsp.make_stereo(hot_mono))) == 1.0
+        np.testing.assert_array_equal(
+            dsp.make_stereo(hot_mono, clip=False),
+            np.array([[1.2, 1.2], [-1.2, -1.2]], dtype=np.float32),
+        )
+        np.testing.assert_array_equal(
+            dsp.to_48khz(hot_mono, 48000), dsp.make_stereo(hot_mono, clip=False)
+        )
+
         with pytest.raises(AudioMismatchError):
             dsp.make_stereo(np.zeros((2, 3), dtype=np.float32))
         with pytest.raises(BadAudioError):
             dsp.resample_audio(stereo, 0)
         assert dsp.resample_audio(stereo, 48000).shape == (2, 2)
+
+    def test_soft_limit_stereo_preserves_headroom_and_caps_hot_peaks(self) -> None:
+        """Keep sub-threshold audio unchanged and softly cap overloaded mixes."""
+        audio = np.array([[0.5, -0.25], [1.2, -0.6]], dtype=np.float32)
+
+        limited = dsp.soft_limit_stereo(audio)
+
+        np.testing.assert_array_equal(limited[0], audio[0])
+        assert 0.95 < float(np.max(np.abs(limited))) <= 0.99
+        assert limited[1, 1] / limited[1, 0] == pytest.approx(-0.5)
 
     @pytest.mark.parametrize(
         ("source_rate", "frame_samples"),

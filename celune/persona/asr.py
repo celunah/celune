@@ -95,6 +95,10 @@ class WhisperTranscriber:
         """Return the loaded native or Transformers speech model."""
         return self._cpp_transcriber or self._model
 
+    def preload(self) -> None:
+        """Load the configured speech backend without decoding an audio snapshot."""
+        self._load_model()
+
     def unload(self) -> None:
         """Release the Whisper model and its processor from this transcriber."""
         with self._inference_lock, self._load_lock:
@@ -148,6 +152,8 @@ class WhisperTranscriber:
                 raise RuntimeError("can't load Whisper without a CUDA device")
 
             model_kwargs = {"revision": metadata.revision}
+            # Keep Whisper's GELU in PyTorch rather than fetching a Hub kernel at preload.
+            model_load_kwargs = {**model_kwargs, "use_kernels": False}
             with huggingface_progress(self._progress_callback):
                 if use_cuda:
                     from transformers import BitsAndBytesConfig
@@ -162,7 +168,7 @@ class WhisperTranscriber:
                                 load_in_8bit=True,
                             ),
                             device_map="auto",
-                            **model_kwargs,
+                            **model_load_kwargs,
                         ),
                     )
                     self._dtype = torch.bfloat16
@@ -174,7 +180,7 @@ class WhisperTranscriber:
                             dtype=torch.float32,
                             low_cpu_mem_usage=True,
                             device_map="cpu",
-                            **model_kwargs,
+                            **model_load_kwargs,
                         ),
                     )
                     self._dtype = torch.float32

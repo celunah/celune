@@ -126,6 +126,8 @@ class FullStackConversationProbe:
         wake_word: Optional[str] = None,
         wake_attempt_limit: int = 3,
         wake_activation_timeout_seconds: float = 5.0,
+        startup_timeout_seconds: float = 240.0,
+        shutdown_timeout_seconds: float = 5.0,
     ) -> None:
         self.engine = engine
         self.speech_log = speech_log
@@ -143,6 +145,8 @@ class FullStackConversationProbe:
         )
         self.wake_attempt_limit = max(1, wake_attempt_limit)
         self.wake_activation_timeout_seconds = max(0.1, wake_activation_timeout_seconds)
+        self.startup_timeout_seconds = max(0.1, startup_timeout_seconds)
+        self.shutdown_timeout_seconds = max(0.0, shutdown_timeout_seconds)
         self._active_event = threading.Event()
         self._completed_condition = threading.Condition()
         self._completed: list[dict[str, JSONSerializable]] = []
@@ -194,7 +198,7 @@ class FullStackConversationProbe:
         armed = accepted and _wait_engine_session_state(
             self.engine,
             VoiceSessionState.ARMED,
-            30.0,
+            self.startup_timeout_seconds,
         )
         return time.perf_counter() - started_at, armed
 
@@ -202,7 +206,21 @@ class FullStackConversationProbe:
         """Cancel the engine-owned session and wait for its worker to close."""
         started_at = time.perf_counter()
         self.engine.cancel_voice_session()
-        _wait_engine_session_state(self.engine, VoiceSessionState.OFF, 5.0)
+        remaining = max(
+            0.0,
+            started_at + self.shutdown_timeout_seconds - time.perf_counter(),
+        )
+        stopped = _wait_engine_session_state(
+            self.engine,
+            VoiceSessionState.OFF,
+            remaining,
+        )
+        if not stopped:
+            raise TimeoutError(
+                "engine voice-session worker did not reach OFF within "
+                f"{self.shutdown_timeout_seconds:.1f} seconds; "
+                "stopping the benchmark before another session starts"
+            )
         return time.perf_counter() - started_at
 
     def run_negative_wake(self, speaker: str, source: np.ndarray) -> JSON:
@@ -430,6 +448,7 @@ class FullStackConversationProbe:
                     if isinstance(ttfp_at, (int, float)) and transcript_at is not None
                     else None
                 ),
+                "pipeline_timing_ms": timing.get("pipeline_timing_ms"),
                 "end_to_end_playback_ms": (
                     (float(playback_done_at) - stimulus_started) * 1000.0
                     if (
@@ -479,6 +498,7 @@ def run_full_stack_conversations(
     rms: RmsCalculator,
     sample_rate: int,
     available_speakers: set[str],
+    startup_timeout_seconds: float = 240.0,
 ) -> JSON:
     """Run consent-cleared, real-ASR, real-Persona multi-turn scenarios."""
     wake_word_value = fixture_manifest.get("wake_word")
@@ -498,6 +518,7 @@ def run_full_stack_conversations(
         rms,
         sample_rate,
         wake_word=wake_word,
+        startup_timeout_seconds=startup_timeout_seconds,
     )
     negative_speaker = ""
     speakers = cast(list[JSONSerializable], fixture_manifest.get("sapi_speakers", []))
@@ -519,46 +540,79 @@ def run_full_stack_conversations(
     scenarios = cast(
         list[JSONSerializable], fixture_manifest.get("conversation_scenarios", [])
     )
-    for raw_scenario in scenarios:
+    if negative_wake.get("status") == "startup_failed":
+        scenarios_to_skip = scenarios
+        skip_reason = "the negative-wake session failed to start"
+    else:
+        scenarios_to_skip = []
+        skip_reason = "a preceding conversation session failed to start"
+    for raw_scenario in scenarios_to_skip:
         scenario = cast(dict[str, JSONSerializable], raw_scenario)
-        scenario_id = str(scenario.get("id", "unknown"))
-        speaker = str(scenario.get("speaker", ""))
-        turns = cast(list[JSONSerializable], scenario.get("turns", []))
-        if speaker not in available_speakers:
+        scenario_results.append(
+            {
+                "scenario_id": str(scenario.get("id", "unknown")),
+                "speaker": str(scenario.get("speaker", "")),
+                "status": "skipped_after_startup_failure",
+                "passed": False,
+                "reason": skip_reason,
+            }
+        )
+    if not scenarios_to_skip:
+        for scenario_index, raw_scenario in enumerate(scenarios):
+            scenario = cast(dict[str, JSONSerializable], raw_scenario)
+            scenario_id = str(scenario.get("id", "unknown"))
+            speaker = str(scenario.get("speaker", ""))
+            turns = cast(list[JSONSerializable], scenario.get("turns", []))
+            if speaker not in available_speakers:
+                scenario_results.append(
+                    {
+                        "scenario_id": scenario_id,
+                        "speaker": speaker,
+                        "status": "skipped_voice_unavailable",
+                        "passed": False,
+                    }
+                )
+                continue
+            startup_seconds, armed = probe.start()
+            turn_results: list[JSONSerializable] = []
+            if armed:
+                for raw_turn in turns:
+                    turn = cast(dict[str, JSONSerializable], raw_turn)
+                    result = probe.run_turn(speaker, turn)
+                    turn_results.append(result)
+                    if result.get("passed") is not True:
+                        break
+            stop_seconds = probe.stop()
+            passed = bool(armed and turns and len(turn_results) == len(turns)) and all(
+                cast(dict[str, JSONSerializable], result).get("passed") is True
+                for result in turn_results
+            )
             scenario_results.append(
                 {
                     "scenario_id": scenario_id,
                     "speaker": speaker,
-                    "status": "skipped_voice_unavailable",
-                    "passed": False,
+                    "status": (
+                        "passed" if passed else "failed" if armed else "startup_failed"
+                    ),
+                    "passed": passed,
+                    "startup_to_armed_seconds": startup_seconds,
+                    "stop_to_off_seconds": stop_seconds,
+                    "turns": turn_results,
                 }
             )
-            continue
-        startup_seconds, armed = probe.start()
-        turn_results: list[JSONSerializable] = []
-        if armed:
-            for raw_turn in turns:
-                turn = cast(dict[str, JSONSerializable], raw_turn)
-                result = probe.run_turn(speaker, turn)
-                turn_results.append(result)
-                if result.get("passed") is not True:
-                    break
-        stop_seconds = probe.stop()
-        passed = bool(armed and turns and len(turn_results) == len(turns)) and all(
-            cast(dict[str, JSONSerializable], result).get("passed") is True
-            for result in turn_results
-        )
-        scenario_results.append(
-            {
-                "scenario_id": scenario_id,
-                "speaker": speaker,
-                "status": "passed" if passed else "failed",
-                "passed": passed,
-                "startup_to_armed_seconds": startup_seconds if armed else None,
-                "stop_to_off_seconds": stop_seconds,
-                "turns": turn_results,
-            }
-        )
+            if not armed:
+                for raw_skipped in scenarios[scenario_index + 1 :]:
+                    skipped = cast(dict[str, JSONSerializable], raw_skipped)
+                    scenario_results.append(
+                        {
+                            "scenario_id": str(skipped.get("id", "unknown")),
+                            "speaker": str(skipped.get("speaker", "")),
+                            "status": "skipped_after_startup_failure",
+                            "passed": False,
+                            "reason": skip_reason,
+                        }
+                    )
+                break
     passed = (
         negative_wake.get("passed") is True
         and bool(scenario_results)

@@ -2248,7 +2248,7 @@ class TestPipelineAsync:
         """Verify backend frame resampling matches one continuous waveform."""
         source_rate = 24000
         time = np.arange(source_rate, dtype=np.float32) / source_rate
-        source = np.sin(2.0 * np.pi * 440.0 * time).astype(np.float32)
+        source = np.asarray(1.2 * np.sin(2.0 * np.pi * 440.0 * time), dtype=np.float32)
         frames = [
             (source[start : start + 1920], source_rate, None)
             for start in range(0, len(source), 1920)
@@ -2260,6 +2260,7 @@ class TestPipelineAsync:
         expected = resample_audio(stereo_source, source_rate, 48000)
 
         np.testing.assert_array_equal(actual, expected)
+        assert float(np.max(np.abs(actual))) > 1.0
         assert all(rate == source_rate for _chunk, rate, _timing in output_chunks)
 
     def test_playback_blocks_uses_true_50ms_chunks(self) -> None:
