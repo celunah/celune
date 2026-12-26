@@ -175,6 +175,9 @@ def test_wake_session_routes_final_transcript_and_reuses_active_asr(
     def stream_factory(**kwargs: object) -> FakeInputStream:
         transcriber.preload.assert_called_once_with()
         assert engine.component_locks.owner_for(ComponentLockName.ASR) is not None
+        assert (
+            engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is not None
+        )
         inp_stream = FakeInputStream(**kwargs)
         stream_box.append(inp_stream)
         stream_ready.set()
@@ -972,9 +975,7 @@ def test_stop_during_whisper_preload_prevents_microphone_open(
         worker = session._thread
         assert preload_started.wait(2.0)
         assert engine.component_locks.owner_for(ComponentLockName.ASR) is not None
-        assert (
-            engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is not None
-        )
+        assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
         stopper = threading.Thread(target=stop_session, daemon=True)
         stopper.start()
         assert stopping.wait(2.0)
@@ -1053,6 +1054,140 @@ def test_voice_session_preload_failure_releases_owned_resources(
     transcriber.preload.assert_called_once_with()
     transcriber.unload.assert_called_once_with()
     assert spotter.closed and vad.closed
+    assert engine.component_locks.owner_for(ComponentLockName.ASR) is None
+    assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
+
+
+def test_microphone_busy_after_preload_unloads_session_asr(
+    tmp_path: Path,
+) -> None:
+    """Leave another microphone owner untouched after warmup and clean ASR."""
+    engine = _engine()
+    external_owner = ComponentLockOwner(operation_id="external-microphone")
+    _, external_lease = engine.component_locks.try_acquire_lease(
+        (ComponentLockRequirement(ComponentLockName.MICROPHONE),),
+        external_owner,
+    )
+    assert external_lease is not None
+    stream_factory = mock.Mock()
+    transcriber = mock.Mock()
+    error_ready = threading.Event()
+    errors: list[Exception] = []
+    session = VoiceSession(
+        cast(Celune, engine),
+        model_resolver=lambda: tmp_path,
+        spotter_factory=cast(
+            Callable[[Path, Sequence[str]], WakeSpotter],
+            lambda _path, _phrases: FakeSpotter(),
+        ),
+        stream_factory=cast(Callable[..., sd.InputStream], stream_factory),
+        vad_factory=lambda: cast(LiveVoiceActivityDetector, FakeVad()),
+    )
+
+    def on_error(error: Exception) -> None:
+        errors.append(error)
+        error_ready.set()
+
+    try:
+        with (
+            mock.patch(
+                "celune.audio.session.resolve_audio_device_with_info",
+                return_value=(
+                    "microphone",
+                    {"max_input_channels": 1, "default_samplerate": 16000},
+                ),
+            ),
+            mock.patch("celune.audio.session.persona_enabled", return_value=True),
+            mock.patch(
+                "celune.audio.session.persona_talkback_enabled",
+                return_value=True,
+            ),
+            mock.patch(
+                "celune.audio.session.WhisperTranscriber",
+                return_value=transcriber,
+            ),
+        ):
+            assert session.start(on_error=on_error)
+            worker = session._thread
+            assert error_ready.wait(2.0)
+            if worker is not None:
+                worker.join(timeout=2.0)
+
+        assert session.state is VoiceSessionState.ERROR
+        assert errors and "microphone is busy" in str(errors[0])
+        transcriber.preload.assert_called_once_with()
+        transcriber.unload.assert_called_once_with()
+        stream_factory.assert_not_called()
+        assert engine.component_locks.owner_for(ComponentLockName.ASR) is None
+        assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) == (
+            external_owner
+        )
+    finally:
+        external_lease.release()
+
+
+def test_cancel_during_error_teardown_waits_for_worker_cleanup(
+    tmp_path: Path,
+) -> None:
+    """Keep ERROR from appearing stopped while the worker still owns cleanup."""
+    engine = _engine()
+    error_ready = threading.Event()
+    unload_started = threading.Event()
+    release_unload = threading.Event()
+    stopping = threading.Event()
+    off = threading.Event()
+    transcriber = mock.Mock()
+    transcriber.preload.side_effect = RuntimeError("preload failed")
+
+    def block_unload() -> None:
+        unload_started.set()
+        release_unload.wait(5.0)
+
+    transcriber.unload.side_effect = block_unload
+    session = VoiceSession(
+        cast(Celune, engine),
+        model_resolver=lambda: tmp_path,
+        spotter_factory=cast(
+            Callable[[Path, Sequence[str]], WakeSpotter],
+            lambda _path, _phrases: FakeSpotter(),
+        ),
+        stream_factory=cast(Callable[..., sd.InputStream], mock.Mock()),
+        vad_factory=lambda: cast(LiveVoiceActivityDetector, FakeVad()),
+    )
+
+    def on_error(_error: Exception) -> None:
+        error_ready.set()
+
+    def on_state(state: str) -> None:
+        if state == "stopping":
+            stopping.set()
+        elif state == "off":
+            off.set()
+
+    with (
+        mock.patch("celune.audio.session.persona_enabled", return_value=True),
+        mock.patch(
+            "celune.audio.session.persona_talkback_enabled",
+            return_value=True,
+        ),
+        mock.patch(
+            "celune.audio.session.WhisperTranscriber",
+            return_value=transcriber,
+        ),
+    ):
+        assert session.start(on_error=on_error, on_state=on_state)
+        assert error_ready.wait(2.0)
+        assert unload_started.wait(2.0)
+        assert session.state is VoiceSessionState.ERROR
+        stopper = threading.Thread(target=session.cancel, daemon=True)
+        stopper.start()
+        assert stopping.wait(2.0)
+        assert session.state == VoiceSessionState.STOPPING
+        release_unload.set()
+        stopper.join(timeout=2.0)
+        assert off.wait(2.0)
+
+    assert session.state is VoiceSessionState.OFF
     assert engine.component_locks.owner_for(ComponentLockName.ASR) is None
     assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
 

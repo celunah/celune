@@ -172,11 +172,12 @@ capture worker.
 
 `celune.audio.session.VoiceSession` is a separate engine-owned listener state
 machine (`off`, `starting`, `armed`, `active`, `stopping`, `error`). At session
-startup it acquires both microphone and ASR leases, loads the optional
-Sherpa-ONNX English KWS provider, initializes VAD and available AEC, and
-preloads its Whisper provider before opening the input stream. The ASR lease
-stays held for the entire session, so other ASR operations are busy until the
-listener stops. The pinned KWS artifact is downloaded only after model
+startup it acquires the ASR lease, loads the optional Sherpa-ONNX English KWS
+provider, initializes VAD and available AEC, and preloads its Whisper provider.
+It acquires the microphone lease immediately before opening the input stream,
+then retains both leases through armed and active states. The ASR lease stays
+held for the entire session, so other ASR operations are busy until the listener
+stops. The pinned KWS artifact is downloaded only after model
 acknowledgement; the archive is SHA-256 verified before selective safe
 extraction. Its GigaSpeech-derived license and training-data terms remain
 unreviewed, so commercial mode rejects it until those rights are cleared. By

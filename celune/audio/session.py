@@ -251,8 +251,8 @@ class VoiceSession:
 
         Whisper's first-turn spelling hint prefers the selected CECHAR pack's
         non-empty alias, then falls back to the full character name. This does
-        not change wake-phrase detection. The session reserves the microphone
-        and ASR components and preloads Whisper before opening the input stream.
+        not change wake-phrase detection. The session acquires ASR and preloads
+        Whisper before reserving the microphone immediately before capture opens.
         Whisper, KWS, VAD, and available AEC remain warm until explicit stop or
         cancellation, including while the listener returns to the armed state.
 
@@ -311,17 +311,26 @@ class VoiceSession:
 
     def _request_stop(self, *, discard: bool) -> bool:
         """Signal one stop mode and let the session worker close the stream."""
+        emit_off = False
         with self._lock:
-            if self._state in {VoiceSessionState.OFF, VoiceSessionState.ERROR}:
-                if self._state is VoiceSessionState.ERROR:
-                    self._state = VoiceSessionState.OFF
+            if self._state is VoiceSessionState.OFF:
                 return False
-            self._stop_event.set()
-            if discard:
-                self._discard_event.set()
-            self._state = VoiceSessionState.STOPPING
             thread = self._thread
-            called_from_asr = threading.current_thread() in self._asr_threads
+            if self._state is VoiceSessionState.ERROR and (
+                thread is None or not thread.is_alive()
+            ):
+                self._state = VoiceSessionState.OFF
+                emit_off = True
+                called_from_asr = False
+            else:
+                self._stop_event.set()
+                if discard:
+                    self._discard_event.set()
+                self._state = VoiceSessionState.STOPPING
+                called_from_asr = threading.current_thread() in self._asr_threads
+        if emit_off:
+            self._emit_state(VoiceSessionState.OFF)
+            return False
         self._emit_state(VoiceSessionState.STOPPING)
         if (
             thread is not None
@@ -366,15 +375,6 @@ class VoiceSession:
                 raise RuntimeError("Persona voice listening is not currently available")
             if self._spotter_factory is SherpaWakeWordSpotter:
                 require_wake_runtime()
-
-            owner = ComponentLockOwner(operation_id=f"voice-session-mic:{uuid4().hex}")
-            acquisition, mic_lease = engine.component_locks.try_acquire_lease(
-                (ComponentLockRequirement(ComponentLockName.MICROPHONE),),
-                owner,
-            )
-            if mic_lease is None:
-                engine._last_component_busy = acquisition.busy
-                raise RuntimeError("microphone is busy with another operation")
 
             asr_owner = ComponentLockOwner(
                 operation_id=f"voice-session-asr:{uuid4().hex}"
@@ -462,6 +462,19 @@ class VoiceSession:
             if self._stop_event.is_set():
                 return
 
+            mic_owner = ComponentLockOwner(
+                operation_id=f"voice-session-mic:{uuid4().hex}"
+            )
+            acquisition, mic_lease = engine.component_locks.try_acquire_lease(
+                (ComponentLockRequirement(ComponentLockName.MICROPHONE),),
+                mic_owner,
+            )
+            if mic_lease is None:
+                engine._last_component_busy = acquisition.busy
+                raise RuntimeError("microphone is busy with another operation")
+            if self._stop_event.is_set():
+                return
+
             def callback(
                 indata: np.ndarray,
                 frames: int,
@@ -540,6 +553,7 @@ class VoiceSession:
             if failed:
                 with self._lock:
                     self._last_error = error
+                    self._state = VoiceSessionState.ERROR
                 self._emit_error(error)
                 self._emit_state(VoiceSessionState.ERROR)
         finally:
@@ -575,6 +589,7 @@ class VoiceSession:
                 asr_lease.release()
             if mic_lease is not None:
                 mic_lease.release()
+            failed = failed and not self._stop_event.is_set()
             with self._lock:
                 self._thread = None
                 if failed:
