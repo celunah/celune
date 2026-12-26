@@ -87,6 +87,50 @@ def test_torch_runtime_dependencies_keep_cuda_packages_in_extras() -> None:
     lock = tomllib.loads(lock_path.read_text(encoding="utf-8"))
     project = pyproject["project"]
     cuda_indexes = configure.PYTORCH_INDEXES
+    expected_cuda_requirements = {
+        "cu128": {
+            "torch>=2.11.0,<2.12.0",
+            "torchaudio>=2.11.0,<2.12.0",
+            "torchvision>=0.26.0,<0.27.0",
+        },
+        "cu130": {
+            "torch>=2.14.1,<2.15.0",
+            "torchaudio>=2.11.0,<2.12.0",
+            "torchvision>=0.29.1,<0.30.0",
+        },
+        "cu132": {
+            "torch>=2.15.0,<2.16.0",
+            "torchaudio>=2.11.1,<2.12.0",
+            "torchvision>=0.29.2,<0.30.0",
+        },
+        "cu134": {
+            "torch>=2.15.0,<2.16.0",
+            "torchaudio>=2.11.1,<2.12.0",
+            "torchvision>=0.29.2,<0.30.0",
+        },
+    }
+    expected_locked_versions = {
+        "cu128": {
+            "torch": "2.11.0+cu128",
+            "torchaudio": "2.11.0+cu128",
+            "torchvision": "0.26.0+cu128",
+        },
+        "cu130": {
+            "torch": "2.14.1+cu130",
+            "torchaudio": "2.11.0+cu130",
+            "torchvision": "0.29.1+cu130",
+        },
+        "cu132": {
+            "torch": "2.15.0+cu132",
+            "torchaudio": "2.11.1+cu132",
+            "torchvision": "0.29.2+cu132",
+        },
+        "cu134": {
+            "torch": "2.15.0+cu134",
+            "torchaudio": "2.11.1+cu134",
+            "torchvision": "0.29.2+cu134",
+        },
+    }
     torch_runtime_packages = {
         "accelerate",
         "bitsandbytes",
@@ -119,10 +163,7 @@ def test_torch_runtime_dependencies_keep_cuda_packages_in_extras() -> None:
         extra = project["optional-dependencies"][cuda_index]
         extra_packages = {requirement_name(requirement) for requirement in extra}
         assert cuda_runtime_packages <= extra_packages
-        torch_requirement = next(
-            requirement for requirement in extra if requirement.startswith("torch>")
-        )
-        assert "<2.16.0" in torch_requirement
+        assert expected_cuda_requirements[cuda_index] <= set(extra)
 
     uv_config = pyproject["tool"]["uv"]
     sources = uv_config["sources"]
@@ -151,7 +192,8 @@ def test_torch_runtime_dependencies_keep_cuda_packages_in_extras() -> None:
             source_url = index_urls[source_index]
             assert any(
                 package["source"]["registry"] == source_url
-                and package["version"].endswith(f"+{cuda_index}")
+                and package["version"]
+                == expected_locked_versions[cuda_index][package_name]
                 for package in cuda_locked_packages
             )
 

@@ -225,30 +225,30 @@ cechar4-openzl = [
 cu128 = [
     "accelerate",
     "bitsandbytes",
-    "torch>=2.11.0,<2.16.0",
+    "torch>=2.11.0,<2.12.0",
     "torchao>=0.18.0",
-    "torchaudio>=2.11.0",
-    "torchvision>=0.26.0",
+    "torchaudio>=2.11.0,<2.12.0",
+    "torchvision>=0.26.0,<0.27.0",
 ]
 
 # CUDA 13.0
 cu130 = [
     "accelerate",
     "bitsandbytes",
-    "torch>=2.11.0,<2.16.0",
+    "torch>=2.14.1,<2.15.0",
     "torchao>=0.18.0",
-    "torchaudio>=2.11.0",
-    "torchvision>=0.26.0",
+    "torchaudio>=2.11.0,<2.12.0",
+    "torchvision>=0.29.1,<0.30.0",
 ]
 
 # CUDA 13.2 - stable, recommended
 cu132 = [
     "accelerate",
     "bitsandbytes",
-    "torch>=2.11.0,<2.16.0",
+    "torch>=2.15.0,<2.16.0",
     "torchao>=0.18.0",
-    "torchaudio>=2.11.0",
-    "torchvision>=0.26.0",
+    "torchaudio>=2.11.1,<2.12.0",
+    "torchvision>=0.29.2,<0.30.0",
 ]
 
 # CUDA 13.4 - latest, experimental
@@ -257,8 +257,8 @@ cu134 = [
     "bitsandbytes",
     "torch>=2.15.0,<2.16.0",
     "torchao>=0.18.0",
-    "torchaudio>=2.11.1",
-    "torchvision>=0.29.2",
+    "torchaudio>=2.11.1,<2.12.0",
+    "torchvision>=0.29.2,<0.30.0",
 ]
 
 # These dependency groups are currently handled internally by Celune backends and the Celune core no longer

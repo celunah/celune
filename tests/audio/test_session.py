@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import ctypes
+import os
 import threading
 from types import SimpleNamespace
 from typing import Union, Optional, cast
@@ -23,6 +25,7 @@ from celune.audio.session import (
     WakeSpotter,
     VoiceSession,
     VoiceSessionState,
+    _initialize_audio_com_apartment,
     _whisper_name_hint,
 )
 from celune.audio.reference import PlaybackReferenceTap
@@ -757,3 +760,51 @@ def test_consent_error_prevents_stream_creation_and_releases_microphone() -> Non
     stream_factory.assert_not_called()
     assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
     assert not session.active
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows audio workers require COM setup")
+def test_audio_worker_com_apartment_initializes_and_uninitializes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Initialize and release the worker's Windows COM apartment on one thread."""
+    initialized_threads: list[str] = []
+    uninitialized_threads: list[str] = []
+
+    def initialize_com(_reserved: Optional[ctypes.c_void_p], _flags: int) -> int:
+        initialized_threads.append(threading.current_thread().name)
+        return 0
+
+    def uninitialize_com() -> None:
+        uninitialized_threads.append(threading.current_thread().name)
+
+    ole32 = SimpleNamespace(
+        CoInitializeEx=mock.Mock(side_effect=initialize_com),
+        CoUninitialize=mock.Mock(side_effect=uninitialize_com),
+    )
+    monkeypatch.setattr(
+        ctypes,
+        "WinDLL",
+        mock.Mock(return_value=ole32),
+        raising=False,
+    )
+    completed = threading.Event()
+    errors: list[Exception] = []
+
+    def worker() -> None:
+        try:
+            uninitialize = _initialize_audio_com_apartment()
+            assert uninitialize is not None
+            uninitialize()
+        except Exception as error:
+            errors.append(error)
+        finally:
+            completed.set()
+
+    thread = threading.Thread(target=worker, name="test-audio-com-worker")
+    thread.start()
+    assert completed.wait(2.0)
+    thread.join(timeout=2.0)
+
+    assert not errors
+    assert initialized_threads == [thread.name]
+    assert uninitialized_threads == [thread.name]

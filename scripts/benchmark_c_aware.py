@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Measure Celune's C-Aware voice path through a local virtual audio cable.
+"""Measure Celune's full conversational voice path through a local virtual cable.
 
-This hardware benchmark keeps Persona and Whisper inference consent-gated. It
-uses the current TTS backend, the pinned wake model, Silero VAD, WebRTC AEC, and
-an explicitly selected VB-Audio Cable input/output pair.
+The hardware suite exercises wake detection, Whisper transcription, Persona
+response generation, TTS playback, and multi-turn context using configured
+models and an explicitly selected VB-Audio Cable input/output pair.
 """
 
 from __future__ import annotations
@@ -28,7 +28,6 @@ from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional, cast
-from unittest.mock import patch
 
 import numpy as np
 import sounddevice as sd
@@ -36,14 +35,24 @@ import soundfile as sf
 from scipy.signal import correlate, correlation_lags, resample_poly
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(_PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PROJECT_ROOT))
 
 try:
     from celune.audio.duplex import DuplexAudioProcessor
-    from celune.audio.session import VoiceSession, VoiceSessionState
+    from celune.audio.session import (
+        VoiceSession,
+        VoiceSessionState,
+        default_wake_word,
+    )
     from celune.audio.wake import SherpaWakeWordSpotter, ensure_wake_model, wake_phrases
     from celune.celune import Celune
     from celune.paths import config_path
-    from celune.persona.asr import WhisperTranscriber
+    from celune.persona.impl import (
+        persona_enabled,
+        persona_model_id,
+        persona_talkback_enabled,
+    )
     from celune.registry import get_model_metadata
     from celune.registry.asr import KWS_WAKE_MODEL_ID
     from celune.registry.consent import consent_status
@@ -54,11 +63,19 @@ except ModuleNotFoundError as error:
         raise
     sys.path.insert(0, str(_PROJECT_ROOT))
     from celune.audio.duplex import DuplexAudioProcessor
-    from celune.audio.session import VoiceSession, VoiceSessionState
+    from celune.audio.session import (
+        VoiceSession,
+        VoiceSessionState,
+        default_wake_word,
+    )
     from celune.audio.wake import SherpaWakeWordSpotter, ensure_wake_model, wake_phrases
     from celune.celune import Celune
     from celune.paths import config_path
-    from celune.persona.asr import WhisperTranscriber
+    from celune.persona.impl import (
+        persona_enabled,
+        persona_model_id,
+        persona_talkback_enabled,
+    )
     from celune.registry import get_model_metadata
     from celune.registry.asr import KWS_WAKE_MODEL_ID
     from celune.registry.consent import consent_status
@@ -72,7 +89,6 @@ _SAMPLE_RATE = 48_000
 _FRAME_SAMPLES = _SAMPLE_RATE // 100
 _PRE_ROLL_SECONDS = 0.25
 _POST_ROLL_SECONDS = 0.5
-_PERSONA_MODEL_ID = "huihui-ai/Huihui-Qwen3-VL-4B-Instruct-abliterated"
 _ASR_MODEL_ID = "openai/whisper-large-v3-turbo"
 _SELF_ECHO_TEXT = "The evening river is quiet, and the sky is clear."
 _BARGE_IN_TEXT = (
@@ -88,6 +104,7 @@ class SpeechLog:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._current: JSON = {}
+        self._diagnostics: list[JSONSerializable] = []
         self.playback_done = threading.Event()
         self.first_playback = threading.Event()
         self.generation_done = threading.Event()
@@ -108,8 +125,11 @@ class SpeechLog:
         loglevel: LogLevel = "info",
     ) -> None:
         """Store timing events while allowing ordinary Celune logs through."""
-        del severity, loglevel
+        del loglevel
         now = time.perf_counter()
+        if severity in {"warning", "error"}:
+            with self._lock:
+                self._diagnostics.append({"severity": severity, "message": msg})
         if msg.startswith("TTFC "):
             value = _number_before_suffix(msg, "ms")
             if value is not None:
@@ -135,6 +155,11 @@ class SpeechLog:
         """Return the active request's timing values."""
         with self._lock:
             return dict(self._current)
+
+    def diagnostics(self) -> list[JSONSerializable]:
+        """Return warnings and errors emitted during the benchmark."""
+        with self._lock:
+            return list(self._diagnostics)
 
 
 def _number_before_suffix(message: str, suffix: str) -> Optional[float]:
@@ -377,12 +402,21 @@ def _model_record(model_id: str) -> JSON:
     metadata = get_model_metadata(model_id)
     if metadata is None:
         return {"model_id": model_id, "metadata_available": False}
+    acknowledged = consent_status(metadata) if metadata.requires_consent else None
+    consent_state = (
+        "not_required"
+        if not metadata.requires_consent
+        else "acknowledged"
+        if acknowledged
+        else "missing"
+    )
     return {
         "model_id": metadata.model_id,
         "revision": metadata.revision,
         "license_id": metadata.license_id,
         "requires_consent": metadata.requires_consent,
-        "consent_acknowledged": consent_status(metadata),
+        "consent_acknowledged": acknowledged,
+        "consent_state": consent_state,
         "metadata_available": True,
     }
 
@@ -593,9 +627,17 @@ def _spot_one(
 def _load_fixture_definition() -> JSON:
     """Read and validate the text-only benchmark corpus manifest."""
     payload = json.loads(_FIXTURE_PATH.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+    if not isinstance(payload, dict) or payload.get("schema_version") != 2:
         raise RuntimeError(f"unsupported C-Aware fixture manifest: {_FIXTURE_PATH}")
     return cast(JSON, payload)
+
+
+def _configured_wake_word(engine: Celune, fixture_manifest: JSON) -> str:
+    """Use a fixture's explicit wake word or the selected CECHAR identity."""
+    value = fixture_manifest.get("wake_word")
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return default_wake_word(engine)
 
 
 def _run_sapi_wake_corpus(
@@ -676,7 +718,12 @@ def _run_sapi_wake_corpus(
                     correct = None
                 duration = len(loopback) / _SAMPLE_RATE
                 sample_key = f"{voice}|{case_id}"
-                if case_id == "wake_hey_cel":
+                if case_id in {
+                    "wake_hey_cel",
+                    "wake_alright_cel",
+                    "wake_bare_cel",
+                    "negative_ceiling",
+                }:
                     sources[sample_key] = np.asarray(source, dtype=np.float32)
                 trials.append(
                     {
@@ -1161,13 +1208,18 @@ def _start_session(
     engine: Celune,
     probe: SessionProbe,
     *,
+    wake_word: Optional[str] = None,
     on_state: Optional[Callable[[str], None]] = None,
     on_error: Optional[Callable[[Exception], None]] = None,
 ) -> tuple[VoiceSession, float, bool]:
     """Start the production VoiceSession with its explicit stream probe."""
     session = VoiceSession(engine, stream_factory=probe.stream_factory)
     started_at = time.perf_counter()
-    accepted = session.start(on_state=on_state, on_error=on_error)
+    accepted = session.start(
+        wake_word=wake_word,
+        on_state=on_state,
+        on_error=on_error,
+    )
     armed = accepted and _wait_for_session_state(
         session,
         VoiceSessionState.ARMED,
@@ -1224,9 +1276,10 @@ def _run_live_session_checks(
     playback_device: int,
     speech_log: SpeechLog,
     cycle_count: int,
+    wake_word: str,
+    positive_wake_cases: dict[str, str],
 ) -> JSON:
     """Exercise live wake, non-wake, self-audio, barge-in, and recovery paths."""
-    engine.persona_ready = True
     states: list[JSONSerializable] = []
     state_lock = threading.Lock()
     errors: list[JSONSerializable] = []
@@ -1261,6 +1314,7 @@ def _run_live_session_checks(
         session, start_seconds, armed = _start_session(
             engine,
             probe,
+            wake_word=wake_word,
             on_state=state_changed,
             on_error=record_error,
         )
@@ -1282,10 +1336,15 @@ def _run_live_session_checks(
 
     live_wake_trials: list[JSONSerializable] = []
     for speaker in speakers:
-        source = sources.get(f"{speaker}|wake_hey_cel")
+        case_id = positive_wake_cases.get(speaker)
+        source = sources.get(f"{speaker}|{case_id}") if case_id is not None else None
         if source is None:
             live_wake_trials.append(
-                {"speaker": speaker, "status": "skipped", "reason": "no SAPI fixture"}
+                {
+                    "speaker": speaker,
+                    "status": "skipped",
+                    "reason": "no offline-positive SAPI wake fixture",
+                }
             )
             continue
         probe.reset_signal()
@@ -1296,6 +1355,7 @@ def _run_live_session_checks(
         session, startup_seconds, armed = _start_session(
             engine,
             probe,
+            wake_word=wake_word,
             on_state=wake_state,
             on_error=record_error,
         )
@@ -1325,6 +1385,7 @@ def _run_live_session_checks(
         live_wake_trials.append(
             {
                 "speaker": speaker,
+                "case_id": case_id,
                 "status": status if armed else "startup_failed",
                 "startup_to_armed_seconds": startup_seconds if armed else None,
                 "wake_to_active_ms": activation_latency,
@@ -1335,7 +1396,6 @@ def _run_live_session_checks(
                     if session.last_error is None
                     else f"{type(session.last_error).__name__}: {session.last_error}"
                 ),
-                "asr_inference_started": False,
             }
         )
 
@@ -1345,6 +1405,7 @@ def _run_live_session_checks(
         session, startup_seconds, armed = _start_session(
             engine,
             probe,
+            wake_word=wake_word,
             on_state=state_changed,
             on_error=record_error,
         )
@@ -1383,7 +1444,11 @@ def _run_live_session_checks(
 
     barge_in: JSON = {"status": "not_run"}
     positive_source = next(
-        (value for key, value in sources.items() if key.endswith("|wake_hey_cel")),
+        (
+            sources[f"{speaker}|{case_id}"]
+            for speaker, case_id in positive_wake_cases.items()
+            if f"{speaker}|{case_id}" in sources
+        ),
         None,
     )
     if positive_source is not None:
@@ -1401,6 +1466,7 @@ def _run_live_session_checks(
         session, startup_seconds, armed = _start_session(
             engine,
             probe,
+            wake_word=wake_word,
             on_state=barge_state,
             on_error=record_error,
         )
@@ -1464,7 +1530,6 @@ def _run_live_session_checks(
                     else None
                 ),
                 "playback_done_confirmed": playback_done,
-                "asr_inference_started": False,
                 "error": playback_error,
                 "session_stats": probe.snapshot(),
             }
@@ -1481,9 +1546,11 @@ def _run_live_session_checks(
         _stop_session(session, discard=True)
 
     return {
-        "test_only_persona_ready_override": True,
-        "persona_model_loaded": False,
-        "asr_model_loaded": False,
+        "persona_model_ready": engine.persona_ready,
+        "wake_word": wake_word,
+        "positive_wake_speakers": cast(
+            list[JSONSerializable], sorted(positive_wake_cases)
+        ),
         "restart_cycles": cycles,
         "live_positive_wake": live_wake_trials,
         "self_output": self_echo,
@@ -1491,6 +1558,47 @@ def _run_live_session_checks(
         "session_errors": errors,
         "session_probe": probe.snapshot(),
     }
+
+
+def _synthesize_sapi_stimulus(voice: str, text: str) -> tuple[np.ndarray, int]:
+    """Create one temporary SAPI prompt and return its mono audio samples."""
+    with tempfile.TemporaryDirectory(prefix="celune-c-aware-turn-") as temporary:
+        destination = Path(temporary) / "turn.wav"
+        _generate_sapi_audio(voice, text, destination)
+        audio, sample_rate = sf.read(
+            destination,
+            dtype="float32",
+            always_2d=False,
+        )
+    return np.asarray(audio, dtype=np.float32), sample_rate
+
+
+def _run_full_stack_conversations(
+    engine: Celune,
+    speech_log: SpeechLog,
+    fixture_manifest: JSON,
+    wake_sources: dict[str, np.ndarray],
+    capture_device: int,
+    playback_device: int,
+    available_speakers: set[str],
+) -> JSON:
+    """Run the full-stack suite through the engine-owned session API."""
+    from scripts.c_aware.conversation import run_full_stack_conversations
+
+    return run_full_stack_conversations(
+        engine,
+        speech_log,
+        fixture_manifest,
+        wake_sources,
+        capture_device,
+        playback_device,
+        DigitalCapture,
+        _synthesize_sapi_stimulus,
+        _play_fixture,
+        _rms,
+        _SAMPLE_RATE,
+        available_speakers,
+    )
 
 
 def _process_snapshot() -> tuple[Optional[float], Optional[int]]:
@@ -1563,7 +1671,6 @@ def _run_soak(
     speech_log: SpeechLog,
 ) -> JSON:
     """Keep the real wake/VAD/AEC session alive while TTS output self-tests."""
-    engine.persona_ready = True
     transitions: list[JSONSerializable] = []
     errors: list[JSONSerializable] = []
 
@@ -1672,6 +1779,8 @@ def _aggregate(results: JSON) -> JSON:
     """Aggregate recorded latency, wake, AEC, and soak values."""
     wake = cast(dict[str, JSONSerializable], results.get("wake", {}))
     live = cast(dict[str, JSONSerializable], results.get("live_session", {}))
+    full_stack = cast(dict[str, JSONSerializable], results.get("full_stack", {}))
+    soak = cast(dict[str, JSONSerializable], results.get("soak", {}))
     tts = cast(dict[str, JSONSerializable], results.get("tts_latency", {}))
     sapi = cast(dict[str, JSONSerializable], wake.get("sapi", {}))
     demo = cast(dict[str, JSONSerializable], wake.get("demo", {}))
@@ -1726,11 +1835,16 @@ def _aggregate(results: JSON) -> JSON:
     positive_correct = sum(trial.get("correct") is True for trial in positive)
     negative_correct = sum(trial.get("correct") is True for trial in negative)
     live_trials = cast(list[JSONSerializable], live.get("live_positive_wake", []))
-    live_detected = [
+    live_tested = [
         cast(dict[str, JSONSerializable], trial)
         for trial in live_trials
-        if isinstance(trial, dict) and trial.get("status") == "wake_detected"
+        if isinstance(trial, dict) and trial.get("status") != "skipped"
     ]
+    live_detected = [
+        trial for trial in live_tested if trial.get("status") == "wake_detected"
+    ]
+    full_stack_passed = full_stack.get("passed") is True
+    soak_passed = not soak or soak.get("status") == "complete"
     return {
         "wake": {
             "sapi_positive_count": len(positive),
@@ -1758,12 +1872,25 @@ def _aggregate(results: JSON) -> JSON:
             ),
         },
         "live_session": {
-            "positive_wake_trials": len(live_trials),
+            "positive_wake_trials": len(live_tested),
+            "positive_wake_skipped": len(live_trials) - len(live_tested),
             "positive_wake_detected": len(live_detected),
             "wake_to_active_ms": describe(
                 numeric_values(live_detected, "wake_to_active_ms")
             ),
         },
+        "full_stack": {
+            "passed": full_stack_passed,
+            "scenario_count": len(
+                cast(list[JSONSerializable], full_stack.get("scenarios", []))
+            ),
+            "asr_inference_performed": full_stack.get("asr_inference_performed", False),
+            "persona_response_performed": full_stack.get(
+                "persona_response_performed", False
+            ),
+        },
+        "soak_passed": soak_passed,
+        "suite_passed": full_stack_passed and soak_passed,
         "status": results.get("status"),
     }
 
@@ -1783,6 +1910,13 @@ def _collect_environment(
         _, total_vram_bytes = torch.cuda.mem_get_info(torch.cuda.current_device())
     tts_model = engine.model_name or "unknown"
     tts_metadata = get_model_metadata(tts_model)
+    persona_model = persona_model_id(engine.config)
+    persona_settings = engine.config.get("persona")
+    speech_model = _ASR_MODEL_ID
+    if isinstance(persona_settings, dict):
+        configured_speech_model = persona_settings.get("speech_model_id")
+        if isinstance(configured_speech_model, str) and configured_speech_model.strip():
+            speech_model = configured_speech_model.strip()
     backend_name = engine.backend.name if engine.backend is not None else "unavailable"
     return {
         "captured_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -1837,8 +1971,8 @@ def _collect_environment(
         "model_consent": {
             "wake": _model_record(KWS_WAKE_MODEL_ID),
             "tts": _model_record(tts_model),
-            "persona": _model_record(_PERSONA_MODEL_ID),
-            "asr": _model_record(_ASR_MODEL_ID),
+            "persona": _model_record(persona_model),
+            "asr": _model_record(speech_model),
         },
     }
 
@@ -1861,27 +1995,70 @@ def _make_engine(
     speech_log: SpeechLog,
     capture_device: int,
     playback_device: int,
+    memory_directory: Path,
 ) -> Celune:
-    """Load the configured TTS backend without starting Persona or the API."""
+    """Load configured TTS and Persona models without API or caption services."""
     import yaml
 
     loaded = yaml.safe_load(config_path().read_text(encoding="utf-8"))
     if not isinstance(loaded, dict):
         raise TypeError("active Celune config must be a mapping")
     config = cast(Config, loaded)
+    if not persona_enabled(config) or not persona_talkback_enabled(config):
+        raise RuntimeError("full-stack benchmark requires Persona talkback enabled")
+    persona_settings = config.get("persona")
+    if not isinstance(persona_settings, dict):
+        raise TypeError("active Celune config has no Persona settings")
+    memory_settings = persona_settings.get("memory")
+    if not isinstance(memory_settings, dict):
+        memory_settings = {}
+        persona_settings["memory"] = memory_settings
+    memory_settings["storage_dir"] = str(memory_directory)
+
     config["api"] = False
+    config["captions"] = False
     config["input_device"] = capture_device
     config["output_device"] = playback_device
+    sleep_settings = config.get("sleep")
+    if not isinstance(sleep_settings, dict):
+        sleep_settings = {}
+        config["sleep"] = sleep_settings
+    sleep_settings["enabled"] = False
     engine = Celune(
         config,
         log_callback=speech_log,
         log_level="debug",
-        backend_mode="one_shot",
+        backend_mode="normal",
     )
-    if not engine.load(raise_on_error=True):
-        engine.close()
-        raise RuntimeError("Celune did not load the configured TTS backend")
+    try:
+        if not engine.load(raise_on_error=True):
+            raise RuntimeError("Celune did not load the configured TTS backend")
+    except BaseException:
+        with contextlib.suppress(Exception):
+            engine.close()
+        raise
     return engine
+
+
+def _wait_for_persona_ready(
+    engine: Celune,
+    speech_log: SpeechLog,
+    timeout: float = 300.0,
+) -> float:
+    """Wait for Celune's real configured Persona model to finish loading."""
+    started_at = time.perf_counter()
+    deadline = started_at + timeout
+    while time.perf_counter() < deadline:
+        if engine.persona_ready:
+            return time.perf_counter() - started_at
+        if engine.exit_requested:
+            raise RuntimeError("Celune exited while its Persona model was loading")
+        if not engine.persona_loading:
+            diagnostics = speech_log.diagnostics()
+            detail = f": {diagnostics[-1]}" if diagnostics else ""
+            raise RuntimeError(f"Celune Persona model did not become ready{detail}")
+        time.sleep(0.1)
+    raise TimeoutError(f"Celune Persona model did not load within {timeout:.0f}s")
 
 
 def _main(argv: Optional[list[str]] = None) -> int:
@@ -1928,10 +2105,11 @@ def _main(argv: Optional[list[str]] = None) -> int:
     fixture_manifest = _load_fixture_definition()
     speech_log = SpeechLog()
     engine: Optional[Celune] = None
+    memory_directory = Path(tempfile.mkdtemp(prefix="celune-c-aware-memory-"))
     probe = SessionProbe()
     queue_instrumentation = QueueInstrumentation(probe)
     results: JSON = {
-        "schema_version": 1,
+        "schema_version": 2,
         "status": "running",
         "fixtures": str(_FIXTURE_PATH.relative_to(_PROJECT_ROOT)),
         "environment": {},
@@ -1940,7 +2118,7 @@ def _main(argv: Optional[list[str]] = None) -> int:
         "aec_noise": {},
         "tts_latency": {},
         "live_session": {},
-        "asr_guard": {},
+        "full_stack": {},
         "soak": {},
     }
     _write_json(arguments.raw_output, results)
@@ -1950,12 +2128,28 @@ def _main(argv: Optional[list[str]] = None) -> int:
         if loopback.get("passed") is not True:
             raise RuntimeError("virtual-cable loopback signal check failed")
 
-        engine = _make_engine(speech_log, capture_device, playback_device)
-        results["environment"] = _collect_environment(
+        engine = _make_engine(
+            speech_log,
+            capture_device,
+            playback_device,
+            memory_directory,
+        )
+        persona_load_seconds = _wait_for_persona_ready(engine, speech_log)
+        if not engine.wait_until_idle(timeout=30.0, wait_for_speech=True):
+            raise RuntimeError("Celune did not finish its startup speech")
+        wake_word = _configured_wake_word(engine, fixture_manifest)
+        environment = _collect_environment(
             engine,
             capture_device,
             playback_device,
         )
+        environment["persona_load_seconds"] = persona_load_seconds
+        environment["wake_word"] = {
+            "configured_default": default_wake_word(engine),
+            "tested": wake_word,
+            "fixture_override": wake_word != default_wake_word(engine),
+        }
+        results["environment"] = environment
         capture = DigitalCapture(capture_device)
         capture.start()
         try:
@@ -1966,7 +2160,7 @@ def _main(argv: Optional[list[str]] = None) -> int:
 
         spotter = SherpaWakeWordSpotter(
             ensure_wake_model(),
-            wake_phrases(),
+            wake_phrases(wake_word),
         )
         try:
             sapi_results, wake_sources = _run_sapi_wake_corpus(
@@ -1999,44 +2193,48 @@ def _main(argv: Optional[list[str]] = None) -> int:
                 == "wake_hey_cel"
             }
             speakers = [name for name in requested_names if name in available_names]
-            asr_guard: JSON = {
-                "inference_performed": False,
-                "suppressed_transcription_calls": 0,
-            }
-            with patch.object(
-                WhisperTranscriber,
-                "transcribe",
-                autospec=True,
-                return_value="",
-            ) as suppressed_transcribe:
-                live_session = _run_live_session_checks(
+            positive_wake_cases: dict[str, str] = {}
+            for raw_trial in cast(
+                list[JSONSerializable], sapi_results.get("trials", [])
+            ):
+                trial = cast(dict[str, JSONSerializable], raw_trial)
+                if trial.get("kind") == "wake" and trial.get("correct") is True:
+                    speaker = str(trial.get("speaker", ""))
+                    case_id = str(trial.get("case_id", ""))
+                    positive_wake_cases.setdefault(speaker, case_id)
+            live_session = _run_live_session_checks(
+                engine,
+                probe,
+                wake_sources,
+                speakers,
+                capture_device,
+                playback_device,
+                speech_log,
+                arguments.cycles,
+                wake_word,
+                positive_wake_cases,
+            )
+            results["live_session"] = live_session
+            full_stack = _run_full_stack_conversations(
+                engine,
+                speech_log,
+                fixture_manifest,
+                wake_sources,
+                capture_device,
+                playback_device,
+                available_names,
+            )
+            results["full_stack"] = full_stack
+            _write_json(arguments.raw_output, results)
+            if arguments.soak_seconds > 0:
+                results["soak"] = _run_soak(
                     engine,
                     probe,
-                    wake_sources,
-                    speakers,
-                    capture_device,
-                    playback_device,
+                    arguments.soak_seconds,
+                    arguments.output_interval_seconds,
+                    arguments.resource_interval_seconds,
                     speech_log,
-                    arguments.cycles,
                 )
-                results["live_session"] = live_session
-                asr_guard["suppressed_transcription_calls"] = (
-                    suppressed_transcribe.call_count
-                )
-                results["asr_guard"] = asr_guard
-                _write_json(arguments.raw_output, results)
-                if arguments.soak_seconds > 0:
-                    results["soak"] = _run_soak(
-                        engine,
-                        probe,
-                        arguments.soak_seconds,
-                        arguments.output_interval_seconds,
-                        arguments.resource_interval_seconds,
-                        speech_log,
-                    )
-                    asr_guard["suppressed_transcription_calls"] = (
-                        suppressed_transcribe.call_count
-                    )
         finally:
             queue_instrumentation.restore()
         results["status"] = "complete"
@@ -2051,6 +2249,7 @@ def _main(argv: Optional[list[str]] = None) -> int:
         if engine is not None:
             with contextlib.suppress(Exception):
                 engine.close()
+        shutil.rmtree(memory_directory, ignore_errors=True)
         results["summary"] = _aggregate(results)
         _write_json(arguments.raw_output, results)
         _write_json(arguments.summary_output, results["summary"])
@@ -2058,7 +2257,7 @@ def _main(argv: Optional[list[str]] = None) -> int:
     print(f"Raw measurements: {arguments.raw_output}")
     print(f"Aggregated results: {arguments.summary_output}")
     print(json.dumps(results["summary"], indent=2, sort_keys=True))
-    return 0
+    return 0 if results["summary"].get("suite_passed") is True else 1
 
 
 def main(argv: Optional[list[str]] = None) -> int:

@@ -1,7 +1,8 @@
 {
-  "schema_version": 1,
-  "purpose": "Text-only stimuli for repeatable wake-word and near-miss checks. Windows SAPI audio is synthesized locally at run time and is not redistributed.",
+  "schema_version": 2,
+  "purpose": "Text-only stimuli for repeatable wake-word, near-miss, and full conversational-path checks. Windows SAPI audio is synthesized locally at run time and is not redistributed.",
   "preferred_virtual_cable": "B",
+  "wake_word": "Cel",
   "sample_rate": 48000,
   "sapi_speakers": [
     {
@@ -53,6 +54,60 @@
       "kind": "ambiguous",
       "text": "The cell phone is charging.",
       "expected_phrase": null
+    }
+  ],
+  "conversation_scenarios": [
+    {
+      "id": "arithmetic_zira",
+      "speaker": "Microsoft Zira Desktop",
+      "turns": [
+        {
+          "id": "arithmetic",
+          "text": "Hey Cel, what is two plus two? Please answer with only the number.",
+          "expected_transcript_any": [
+            "two plus two",
+            "2 plus 2",
+            "two plus 2",
+            "2 plus two"
+          ],
+          "expected_response_any": ["4", "four"]
+        }
+      ]
+    },
+    {
+      "id": "arithmetic_hazel",
+      "speaker": "Microsoft Hazel Desktop",
+      "turns": [
+        {
+          "id": "arithmetic",
+          "text": "Hey Cel, can you hear me? What is two plus two? Please answer with only the number.",
+          "expected_transcript_any": [
+            "two plus two",
+            "2 plus 2",
+            "two plus 2",
+            "2 plus two"
+          ],
+          "expected_response_any": ["4", "four"]
+        }
+      ]
+    },
+    {
+      "id": "context_followup",
+      "speaker": "Microsoft Hazel Desktop",
+      "turns": [
+        {
+          "id": "remember_phrase",
+          "text": "Hey Cel, can you hear me? Remember this test phrase exactly: violet maple. Please say the two words back to me.",
+          "expected_transcript_any": ["violet maple"],
+          "expected_response_all": ["violet", "maple"]
+        },
+        {
+          "id": "recall_phrase",
+          "text": "What test phrase did I ask you to remember? Reply with just the phrase.",
+          "expected_transcript_any": ["test phrase", "phrase"],
+          "expected_response_all": ["violet", "maple"]
+        }
+      ]
     }
   ],
   "demo_corpus": {

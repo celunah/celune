@@ -3,17 +3,19 @@
 
 from __future__ import annotations
 
-import time
+import contextlib
+import ctypes
+import os
 import queue
 import threading
-import contextlib
-from enum import StrEnum
-from uuid import uuid4
-from typing import TYPE_CHECKING, Optional, Protocol
-from pathlib import Path
-from dataclasses import dataclass
+import time
 from collections import deque
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+from typing import TYPE_CHECKING, Optional, Protocol, cast
+from uuid import uuid4
 
 import numpy as np
 import sounddevice as sd
@@ -70,6 +72,29 @@ from ..core.concurrency import ComponentLockLease
 if TYPE_CHECKING:
     from ..celune import Celune
     from ..typing.persona import WhisperLoadedModel
+
+
+def _initialize_audio_com_apartment() -> Optional[Callable[[], None]]:
+    """Initialize an MTA for this worker before opening a Windows audio stream."""
+    if os.name != "nt":
+        return None
+
+    loader_name = "WinDLL"
+    dll_loader = cast(Callable[..., ctypes.CDLL], getattr(ctypes, loader_name))
+    ole32 = dll_loader("ole32", use_last_error=True)
+    ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    ole32.CoInitializeEx.restype = ctypes.c_long
+    ole32.CoUninitialize.argtypes = []
+    ole32.CoUninitialize.restype = None
+
+    result = ole32.CoInitializeEx(None, 0)
+    if result < 0:
+        raise OSError(f"COM initialization failed: HRESULT 0x{result & 0xFFFFFFFF:08X}")
+
+    def uninitialize() -> None:
+        ole32.CoUninitialize()
+
+    return uninitialize
 
 
 VOICE_ACTIVE_IDLE_TIMEOUT_SECONDS = 30.0
@@ -320,7 +345,9 @@ class VoiceSession:
         task_lock = threading.Lock()
         asr_worker: Optional[threading.Thread] = None
         failed = False
+        com_uninitialize: Optional[Callable[[], None]] = None
         try:
+            com_uninitialize = _initialize_audio_com_apartment()
             if self._stop_event.is_set():
                 return
             engine = self._engine
@@ -491,6 +518,8 @@ class VoiceSession:
                 self._emit_state(VoiceSessionState.ERROR)
         finally:
             _shutdown_stream(stream)
+            if com_uninitialize is not None:
+                com_uninitialize()
             with self._lock:
                 if self._stream is stream:
                     self._stream = None
