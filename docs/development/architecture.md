@@ -171,29 +171,38 @@ writer itself only publishes references; it never performs AEC or waits for the
 capture worker.
 
 `celune.audio.session.VoiceSession` is a separate engine-owned listener state
-machine (`off`, `starting`, `armed`, `active`, `stopping`, `error`). It holds the
-microphone lease while armed, but no ASR lease. The optional Sherpa-ONNX English
-KWS artifact is pinned and downloaded only after the model acknowledgement flow
-succeeds; the archive is SHA-256 verified before selective safe extraction. Its
-GigaSpeech-derived license and training-data terms remain unreviewed, so
-commercial mode rejects it until those rights are cleared. By default, wake
-phrases use the selected CECHAR identity name, with `Cel` as a fallback, and
-accept that name alone or after `hey`/`alright`. Wake detection and AEC run on
-the session worker, never in the PortAudio callback. On activation the session
-acquires ASR ownership and lazily loads the existing Whisper provider,
-keeping it warm across turns until 30 seconds idle. It then unloads Whisper,
-releases ASR, and returns to armed. With a continuous, gap-free playback
-reference, the listener runs wake detection while armed and debounced VAD while
-active during assistant output. A wake hit or 180 ms of sustained post-AEC user
-speech invalidates the current Persona turn and cancels its sequenced speech
-source. The mixer preserves unrelated SFX; a mixed block already submitted to
-the output writer may still drain. Turn-generation checks suppress late Persona
-and agent responses. During output, barge-in is gated off when AEC is absent or
-its reference is discontinuous; ordinary capture continues while output is
-idle.
+machine (`off`, `starting`, `armed`, `active`, `stopping`, `error`). At session
+startup it acquires both microphone and ASR leases, loads the optional
+Sherpa-ONNX English KWS provider, initializes VAD and available AEC, and
+preloads its Whisper provider before opening the input stream. The ASR lease
+stays held for the entire session, so other ASR operations are busy until the
+listener stops. The pinned KWS artifact is downloaded only after model
+acknowledgement; the archive is SHA-256 verified before selective safe
+extraction. Its GigaSpeech-derived license and training-data terms remain
+unreviewed, so commercial mode rejects it until those rights are cleared. By
+default, wake phrases use the selected CECHAR identity name, with `Cel` as a
+fallback, and accept that name alone or after `hey`/`alright`. Wake detection
+and AEC run on the session worker, never in the PortAudio callback. Whisper,
+KWS, VAD, and available AEC remain warm through armed and active idle periods.
+The 5-second no-first-utterance timeout and 30-second post-turn idle timeout
+return the listener to armed without evicting Whisper. On explicit stop or
+cancellation, the session drains or discards pending transcription as
+appropriate, closes session-owned providers, unloads its Whisper instance, and
+releases its ASR and microphone leases. Engine TTS, Persona, and other shared
+model slots are not unloaded by this session cleanup. With a continuous,
+gap-free playback reference, the listener runs wake detection while armed and
+debounced VAD while active during assistant output. A wake hit or 180 ms of
+sustained post-AEC user speech invalidates the current Persona turn and cancels
+its sequenced speech source. The mixer preserves unrelated SFX; a mixed block
+already submitted to the output writer may still drain. Turn-generation checks
+suppress late Persona and agent responses. During output, barge-in is gated off
+when AEC is absent or its reference is discontinuous; ordinary capture
+continues while output is idle.
 
 `celune.persona.asr.WhisperTranscriber` remains the shared ASR boundary for
-Persona recording, voice sessions, and API transcription. For the configured
+Persona recording, voice sessions, and API transcription. Each VoiceSession
+owns and preloads its own transcriber instance; its session-long ASR lease
+serializes competing consumers rather than sharing a model object. For the configured
 default Whisper model, it selects `celune.persona.cpp.WhisperCppTranscriber`
 only when the optional `pywhispercpp` extension reports a CUDA build. The
 adapter downloads the large-v3 Turbo Q5_0 artifact at its pinned repository

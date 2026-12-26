@@ -275,12 +275,15 @@ SHA-256. The GigaSpeech-derived model and
 training-data terms are still under review, so commercial mode blocks this model
 for now.
 Prompting biases ASR spelling only and does not change Sherpa wake detection.
-Whisper is loaded after activation and kept
-warm across turns. If no first utterance follows within Persona's 5-second
-no-input timeout, the session returns to armed; after a completed turn, it stays
-warm for up to 30 seconds without user speech before releasing Whisper and the
-ASR lease. With the `duplex-voice` extra and a continuous playback reference,
-armed wake-word detection and active-session VAD can interrupt assistant output.
+Whisper is preloaded before the microphone stream opens. The session reserves
+both microphone and ASR for its lifetime, keeps Whisper, KWS, VAD, and available
+AEC warm through idle periods, and returns to armed after Persona's 5-second
+no-input timeout or 30 seconds idle after a turn without evicting Whisper. On
+explicit stop or cancellation, it unloads only its session-owned providers and
+Whisper instance, then releases the microphone and ASR leases. Other engine
+model slots remain loaded. The `duplex-voice` extra provides the Sherpa KWS
+runtime and optional AEC provider; AEC-based barge-in also requires a continuous
+playback reference.
 A wake hit or 180 ms of sustained post-AEC speech cancels only the current
 sequenced speech request, preserves unrelated SFX, and invalidates late Persona
 responses. A block already submitted to the output writer may finish. Playback-

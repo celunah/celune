@@ -18,7 +18,11 @@ import sounddevice as sd
 
 from celune.vc import LiveVoiceActivityDetector
 from celune.celune import Celune
-from celune.typing.locks import ComponentLockName
+from celune.typing.locks import (
+    ComponentLockName,
+    ComponentLockOwner,
+    ComponentLockRequirement,
+)
 
 # noinspection PyProtectedMember
 from celune.audio.session import (
@@ -164,9 +168,13 @@ def test_wake_session_routes_final_transcript_and_reuses_active_asr(
     spotter = FakeSpotter("Mira")
     vad = FakeVad()
     transcriber = mock.Mock()
+    loaded_model = object()
+    transcriber.loaded_model = loaded_model
     transcriber.transcribe.return_value = "a test command"
 
     def stream_factory(**kwargs: object) -> FakeInputStream:
+        transcriber.preload.assert_called_once_with()
+        assert engine.component_locks.owner_for(ComponentLockName.ASR) is not None
         inp_stream = FakeInputStream(**kwargs)
         stream_box.append(inp_stream)
         stream_ready.set()
@@ -242,6 +250,8 @@ def test_wake_session_routes_final_transcript_and_reuses_active_asr(
         assert armed.wait(2.0)
         stream = stream_box[0]
         assert session.state == VoiceSessionState.ARMED
+        assert session.loaded_model is loaded_model
+        assert engine.component_locks.owner_for(ComponentLockName.ASR) is not None
         stream.callback(
             np.ones((1600, 1), dtype=np.float32),
             1600,
@@ -270,6 +280,7 @@ def test_wake_session_routes_final_transcript_and_reuses_active_asr(
         "openai/whisper-large-v3-turbo",
         language=None,
     )
+    transcriber.preload.assert_called_once_with()
     transcriber.transcribe.assert_called_once_with(
         mock.ANY,
         16000,
@@ -284,6 +295,7 @@ def test_wake_session_routes_final_transcript_and_reuses_active_asr(
     assert stream.close_threads == ["celune-voice-session"]
     assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
     assert engine.component_locks.owner_for(ComponentLockName.ASR) is None
+    assert session.loaded_model is None
     assert "armed" in states and "active" in states and "off" in states
 
 
@@ -298,8 +310,10 @@ def test_manual_stop_leaves_stream_teardown_to_session_worker(
     stream_box: list[FakeInputStream] = []
     spotter = FakeSpotter()
     vad = FakeVad()
+    transcriber = mock.Mock()
 
     def stream_factory(**kwargs: object) -> FakeInputStream:
+        transcriber.preload.assert_called_once_with()
         inp_stream = FakeInputStream(**kwargs)
         stream_box.append(inp_stream)
         stream_ready.set()
@@ -335,16 +349,147 @@ def test_manual_stop_leaves_stream_teardown_to_session_worker(
             "celune.audio.session.persona_talkback_enabled",
             return_value=True,
         ),
+        mock.patch(
+            "celune.audio.session.WhisperTranscriber",
+            return_value=transcriber,
+        ),
     ):
         assert session.start(on_state=on_state)
         assert stream_ready.wait(2.0)
         assert armed.wait(2.0)
+        assert engine.component_locks.owner_for(ComponentLockName.ASR) is not None
         assert session.stop()
         assert off.wait(2.0)
 
     stream = stream_box[0]
     assert stream.stop_threads == ["celune-voice-session"]
     assert stream.close_threads == ["celune-voice-session"]
+    transcriber.preload.assert_called_once_with()
+    transcriber.unload.assert_called_once_with()
+    assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
+    assert engine.component_locks.owner_for(ComponentLockName.ASR) is None
+
+
+@pytest.mark.parametrize("with_utterance", (False, True))
+def test_voice_session_retains_whisper_until_explicit_stop(
+    tmp_path: Path,
+    with_utterance: bool,
+) -> None:
+    """Keep preloaded ASR and both component leases through idle transitions."""
+    engine = _engine()
+    stream_ready = threading.Event()
+    armed = threading.Event()
+    active = threading.Event()
+    complete = threading.Event()
+    rearmed = threading.Event()
+    off = threading.Event()
+    stream_box: list[FakeInputStream] = []
+    spotter = FakeSpotter()
+    vad = FakeVad()
+    if not with_utterance:
+        vad.results = iter((False, False, False))
+    transcriber = mock.Mock()
+    loaded_model = object()
+    transcriber.loaded_model = loaded_model
+    transcriber.transcribe.return_value = "a retained session query"
+
+    def stream_factory(**kwargs: object) -> FakeInputStream:
+        transcriber.preload.assert_called_once_with()
+        inp_stream = FakeInputStream(**kwargs)
+        stream_box.append(inp_stream)
+        stream_ready.set()
+        return inp_stream
+
+    session = VoiceSession(
+        cast(Celune, engine),
+        model_resolver=lambda: tmp_path,
+        spotter_factory=cast(
+            Callable[[Path, Sequence[str]], WakeSpotter],
+            lambda _path, _phrases: spotter,
+        ),
+        stream_factory=cast(Callable[..., sd.InputStream], stream_factory),
+        vad_factory=lambda: cast(LiveVoiceActivityDetector, vad),
+    )
+
+    def on_complete(text: str, error: Optional[Exception]) -> None:
+        if text == "a retained session query" and error is None:
+            complete.set()
+
+    def on_state(state: str) -> None:
+        if state == "armed":
+            if active.is_set():
+                rearmed.set()
+            else:
+                armed.set()
+        elif state == "active":
+            active.set()
+        elif state == "off":
+            off.set()
+
+    with (
+        mock.patch(
+            "celune.audio.session.resolve_audio_device_with_info",
+            return_value=(
+                "microphone",
+                {"max_input_channels": 1, "default_samplerate": 16000},
+            ),
+        ),
+        mock.patch("celune.audio.session.persona_enabled", return_value=True),
+        mock.patch(
+            "celune.audio.session.persona_talkback_enabled",
+            return_value=True,
+        ),
+        mock.patch("celune.audio.session.vc_vad_hangover_frames", return_value=1),
+        mock.patch(
+            "celune.audio.session.PERSONA_SPEECH_NO_INPUT_TIMEOUT_SECONDS",
+            0.05,
+        ),
+        mock.patch("celune.audio.session.VOICE_ACTIVE_IDLE_TIMEOUT_SECONDS", 0.05),
+        mock.patch(
+            "celune.audio.session.WhisperTranscriber",
+            return_value=transcriber,
+        ) as transcriber_factory,
+    ):
+        assert session.start(on_complete=on_complete, on_state=on_state)
+        assert stream_ready.wait(2.0)
+        assert armed.wait(2.0)
+        assert session.loaded_model is loaded_model
+        assert engine.component_locks.owner_for(ComponentLockName.ASR) is not None
+        assert (
+            engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is not None
+        )
+        stream = stream_box[0]
+        audio_blocks = (
+            (np.ones((1600, 1), dtype=np.float32),) * 2
+            + (np.zeros((1600, 1), dtype=np.float32),)
+            if with_utterance
+            else (np.zeros((1600, 1), dtype=np.float32),) * 2
+        )
+        for block in audio_blocks:
+            stream.callback(block, len(block), None, None)
+        assert active.wait(2.0)
+        if with_utterance:
+            assert complete.wait(2.0)
+        assert rearmed.wait(2.0)
+        assert session.state == VoiceSessionState.ARMED
+        assert transcriber.unload.call_count == 0
+        assert session.loaded_model is loaded_model
+        assert engine.component_locks.owner_for(ComponentLockName.ASR) is not None
+        assert (
+            engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is not None
+        )
+        assert session.stop()
+        assert off.wait(2.0)
+
+    transcriber_factory.assert_called_once_with(
+        "openai/whisper-large-v3-turbo",
+        language=None,
+    )
+    transcriber.preload.assert_called_once_with()
+    transcriber.unload.assert_called_once_with()
+    assert session.loaded_model is None
+    assert engine.component_locks.owner_for(ComponentLockName.ASR) is None
+    assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
 
 
 @pytest.mark.parametrize(
@@ -759,7 +904,210 @@ def test_consent_error_prevents_stream_creation_and_releases_microphone() -> Non
     assert errors == [consent_error]
     stream_factory.assert_not_called()
     assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
+    assert engine.component_locks.owner_for(ComponentLockName.ASR) is None
     assert not session.active
+
+
+def test_stop_during_whisper_preload_prevents_microphone_open(
+    tmp_path: Path,
+) -> None:
+    """Finish canceled startup cleanup without opening the microphone stream."""
+    engine = _engine()
+    preload_started = threading.Event()
+    release_preload = threading.Event()
+    stopping = threading.Event()
+    stop_finished = threading.Event()
+    off = threading.Event()
+    transcriber = mock.Mock()
+    spotter = FakeSpotter()
+    vad = FakeVad()
+    stream_factory = mock.Mock()
+    stop_results: list[bool] = []
+
+    def block_preload() -> None:
+        preload_started.set()
+        release_preload.wait(5.0)
+
+    transcriber.preload.side_effect = block_preload
+    session = VoiceSession(
+        cast(Celune, engine),
+        model_resolver=lambda: tmp_path,
+        spotter_factory=cast(
+            Callable[[Path, Sequence[str]], WakeSpotter],
+            lambda _path, _phrases: spotter,
+        ),
+        stream_factory=cast(Callable[..., sd.InputStream], stream_factory),
+        vad_factory=lambda: cast(LiveVoiceActivityDetector, vad),
+    )
+
+    def on_state(state: str) -> None:
+        if state == "stopping":
+            stopping.set()
+        elif state == "off":
+            off.set()
+
+    def stop_session() -> None:
+        stop_results.append(session.stop())
+        stop_finished.set()
+
+    with (
+        mock.patch(
+            "celune.audio.session.resolve_audio_device_with_info",
+            return_value=(
+                "microphone",
+                {"max_input_channels": 1, "default_samplerate": 16000},
+            ),
+        ),
+        mock.patch("celune.audio.session.persona_enabled", return_value=True),
+        mock.patch(
+            "celune.audio.session.persona_talkback_enabled",
+            return_value=True,
+        ),
+        mock.patch(
+            "celune.audio.session.WhisperTranscriber",
+            return_value=transcriber,
+        ),
+    ):
+        assert session.start(on_state=on_state)
+        worker = session._thread
+        assert preload_started.wait(2.0)
+        assert engine.component_locks.owner_for(ComponentLockName.ASR) is not None
+        assert (
+            engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is not None
+        )
+        stopper = threading.Thread(target=stop_session, daemon=True)
+        stopper.start()
+        assert stopping.wait(2.0)
+        release_preload.set()
+        assert stop_finished.wait(3.0)
+        stopper.join(timeout=1.0)
+        if worker is not None:
+            worker.join(timeout=1.0)
+        assert off.wait(2.0)
+
+    assert stop_results == [True]
+    assert session.state == VoiceSessionState.OFF
+    stream_factory.assert_not_called()
+    transcriber.preload.assert_called_once_with()
+    transcriber.unload.assert_called_once_with()
+    assert spotter.closed and vad.closed
+    assert engine.component_locks.owner_for(ComponentLockName.ASR) is None
+    assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
+
+
+def test_voice_session_preload_failure_releases_owned_resources(
+    tmp_path: Path,
+) -> None:
+    """Unload a failed Whisper preload and release ASR and microphone leases."""
+    engine = _engine()
+    stream_factory = mock.Mock()
+    transcriber = mock.Mock()
+    preload_error = RuntimeError("Whisper preload failed")
+    transcriber.preload.side_effect = preload_error
+    spotter = FakeSpotter()
+    vad = FakeVad()
+    error_ready = threading.Event()
+    errors: list[Exception] = []
+    session = VoiceSession(
+        cast(Celune, engine),
+        model_resolver=lambda: tmp_path,
+        spotter_factory=cast(
+            Callable[[Path, Sequence[str]], WakeSpotter],
+            lambda _path, _phrases: spotter,
+        ),
+        stream_factory=cast(Callable[..., sd.InputStream], stream_factory),
+        vad_factory=lambda: cast(LiveVoiceActivityDetector, vad),
+    )
+
+    def on_error(error: Exception) -> None:
+        errors.append(error)
+        error_ready.set()
+
+    with (
+        mock.patch(
+            "celune.audio.session.resolve_audio_device_with_info",
+            return_value=(
+                "microphone",
+                {"max_input_channels": 1, "default_samplerate": 16000},
+            ),
+        ),
+        mock.patch("celune.audio.session.persona_enabled", return_value=True),
+        mock.patch(
+            "celune.audio.session.persona_talkback_enabled",
+            return_value=True,
+        ),
+        mock.patch(
+            "celune.audio.session.WhisperTranscriber",
+            return_value=transcriber,
+        ),
+    ):
+        assert session.start(on_error=on_error)
+        worker = session._thread
+        assert error_ready.wait(2.0)
+        if worker is not None:
+            worker.join(timeout=2.0)
+
+    assert session.state == VoiceSessionState.ERROR
+    assert errors == [preload_error]
+    stream_factory.assert_not_called()
+    transcriber.preload.assert_called_once_with()
+    transcriber.unload.assert_called_once_with()
+    assert spotter.closed and vad.closed
+    assert engine.component_locks.owner_for(ComponentLockName.ASR) is None
+    assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
+
+
+def test_asr_busy_prevents_voice_session_start_without_leaking_microphone(
+    tmp_path: Path,
+) -> None:
+    """Leave another ASR owner's lease untouched when session startup is busy."""
+    engine = _engine()
+    external_owner = ComponentLockOwner(operation_id="external-asr-request")
+    _, external_lease = engine.component_locks.try_acquire_lease(
+        (ComponentLockRequirement(ComponentLockName.ASR),),
+        external_owner,
+    )
+    assert external_lease is not None
+    model_resolver = mock.Mock(return_value=tmp_path)
+    stream_factory = mock.Mock()
+    session = VoiceSession(
+        cast(Celune, engine),
+        model_resolver=model_resolver,
+        spotter_factory=cast(
+            Callable[[Path, Sequence[str]], WakeSpotter],
+            lambda _path, _phrases: FakeSpotter(),
+        ),
+        stream_factory=cast(Callable[..., sd.InputStream], stream_factory),
+    )
+    error_ready = threading.Event()
+    errors: list[Exception] = []
+
+    def on_error(error: Exception) -> None:
+        errors.append(error)
+        error_ready.set()
+
+    try:
+        with (
+            mock.patch("celune.audio.session.persona_enabled", return_value=True),
+            mock.patch(
+                "celune.audio.session.persona_talkback_enabled",
+                return_value=True,
+            ),
+        ):
+            assert session.start(on_error=on_error)
+            worker = session._thread
+            assert error_ready.wait(2.0)
+            if worker is not None:
+                worker.join(timeout=2.0)
+
+        assert session.state == VoiceSessionState.ERROR
+        assert errors and "ASR is busy" in str(errors[0])
+        model_resolver.assert_not_called()
+        stream_factory.assert_not_called()
+        assert engine.component_locks.owner_for(ComponentLockName.MICROPHONE) is None
+        assert engine.component_locks.owner_for(ComponentLockName.ASR) == external_owner
+    finally:
+        external_lease.release()
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows audio workers require COM setup")

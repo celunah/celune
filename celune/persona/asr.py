@@ -95,6 +95,10 @@ class WhisperTranscriber:
         """Return the loaded native or Transformers speech model."""
         return self._cpp_transcriber or self._model
 
+    def preload(self) -> None:
+        """Load the configured speech backend without decoding an audio snapshot."""
+        self._load_model()
+
     def unload(self) -> None:
         """Release the Whisper model and its processor from this transcriber."""
         with self._inference_lock, self._load_lock:
