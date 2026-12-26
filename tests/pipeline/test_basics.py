@@ -74,6 +74,18 @@ from ..platform import LINUX_ONLY, WINDOWS_ONLY
 class TestPipeline:
     """Tests for lightweight pipeline behavior."""
 
+    def test_smart_buffer_starts_at_minimum_without_speed_history(self) -> None:
+        """Avoid an unnecessary one-second cold-start buffer before profiling."""
+        engine = make_pipeline_engine()
+
+        target = buffering.smart_buffer_target_seconds(
+            cast(Celune, engine),
+            speech_len=0.0,
+            generation_elapsed=0.0,
+        )
+
+        assert target == pytest.approx(0.35)
+
     def test_singing_backend_rejects_plain_speech_before_queueing(self) -> None:
         """Require CESN notation at the shared speech submission boundary."""
         engine = make_pipeline_engine()
@@ -2079,8 +2091,15 @@ class TestPipelineAsync:
             np.full((2400, 2), 0.3, dtype=np.float32),
             48000,
         )
+        buffering.queue_playback_chunk(
+            cast(Celune, engine),
+            3,
+            np.full((1200, 2), 0.65, dtype=np.float32),
+            48000,
+        )
         buffering.queue_playback_done(cast(Celune, engine), 1)
         buffering.queue_playback_done(cast(Celune, engine), 2)
+        buffering.queue_playback_done(cast(Celune, engine), 3)
         engine.audio_queue.put(engine.sentinel)
 
         with mock.patch(
@@ -2089,12 +2108,17 @@ class TestPipelineAsync:
             await run_playback_worker(cast(Celune, engine))
 
         assert fake_stream.started
-        assert len(fake_stream.written) == 1
+        assert len(fake_stream.written) == 2
         mixed_audio = np.concatenate(fake_stream.written)
         assert mixed_audio.shape == (2400, 2)
-        np.testing.assert_allclose(mixed_audio, 0.5, atol=1e-6)
+        hot_mix = np.full((1200, 2), 1.15, dtype=np.float32)
+        expected = np.concatenate(
+            (playback.soft_limit_stereo(hot_mix), np.full((1200, 2), 0.5))
+        )
+        np.testing.assert_allclose(mixed_audio, expected, atol=1e-6)
+        assert np.max(np.abs(mixed_audio)) <= 0.99
         assert len(glow_calls) == len(fake_stream.written)
-        np.testing.assert_allclose(np.concatenate(glow_calls), 0.5, atol=1e-6)
+        np.testing.assert_allclose(np.concatenate(glow_calls), expected, atol=1e-6)
         assert engine.playback_done.is_set()
         start_logs = [
             message

@@ -125,7 +125,6 @@ class SpeechLog:
         loglevel: LogLevel = "info",
     ) -> None:
         """Store timing events while allowing ordinary Celune logs through."""
-        del loglevel
         now = time.perf_counter()
         if severity in {"warning", "error"}:
             with self._lock:
@@ -142,6 +141,14 @@ class SpeechLog:
                     self._current["ttfp_seconds"] = value
                     self._current["ttfp_at"] = now
                 self.first_playback.set()
+        elif loglevel == "debug" and msg.startswith("[PIPELINE_TIMING] "):
+            try:
+                timing = json.loads(msg.removeprefix("[PIPELINE_TIMING] "))
+            except json.JSONDecodeError:
+                return
+            if isinstance(timing, dict):
+                with self._lock:
+                    self._current["pipeline_timing_ms"] = cast(JSONSerializable, timing)
         elif msg == "[GEN] done":
             with self._lock:
                 self._current["generation_done_at"] = now
@@ -1145,6 +1152,7 @@ def _run_tts_request(
         "text": text,
         "ttfc_ms": timing.get("ttfc_ms"),
         "ttfp_seconds": timing.get("ttfp_seconds"),
+        "pipeline_timing_ms": timing.get("pipeline_timing_ms"),
         "captured_first_audio_ms": first_capture_latency,
         "generation_seconds": generation_seconds,
         "captured_audio_seconds": audio_duration,
@@ -1856,6 +1864,32 @@ def _aggregate(results: JSON) -> JSON:
             "maximum": max(values),
         }
 
+    pipeline_stage_names = (
+        "ttfc_ms",
+        "ttfp_ms",
+        "request_wait_ms",
+        "preparation_ms",
+        "normalization_ms",
+        "inference_wait_ms",
+        "language_resolution_ms",
+        "language_reload_ms",
+        "backend_startup_ms",
+        "backend_chunk_ms",
+        "adaptive_buffer_ms",
+        "playback_dispatch_ms",
+        "output_queue_wait_ms",
+    )
+
+    def pipeline_values(stage: str) -> list[float]:
+        """Select finite per-stage values from instrumented TTS trials."""
+        values: list[float] = []
+        for trial in tts_trials:
+            stages = trial.get("pipeline_timing_ms")
+            value = stages.get(stage) if isinstance(stages, dict) else None
+            if isinstance(value, (int, float)) and math.isfinite(float(value)):
+                values.append(float(value))
+        return values
+
     positive_correct = sum(trial.get("correct") is True for trial in positive)
     negative_correct = sum(trial.get("correct") is True for trial in negative)
     live_trials = cast(list[JSONSerializable], live.get("live_positive_wake", []))
@@ -1894,6 +1928,10 @@ def _aggregate(results: JSON) -> JSON:
             "generation_real_time_factor": describe(
                 numeric_values(tts_trials, "generation_real_time_factor")
             ),
+            "pipeline_timing_ms": {
+                stage: describe(pipeline_values(stage))
+                for stage in pipeline_stage_names
+            },
         },
         "live_session": {
             "positive_wake_trials": len(live_tested),

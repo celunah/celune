@@ -448,6 +448,7 @@ class FullStackConversationProbe:
                     if isinstance(ttfp_at, (int, float)) and transcript_at is not None
                     else None
                 ),
+                "pipeline_timing_ms": timing.get("pipeline_timing_ms"),
                 "end_to_end_playback_ms": (
                     (float(playback_done_at) - stimulus_started) * 1000.0
                     if (

@@ -779,7 +779,8 @@ def smart_buffer_target_seconds(
         backend_slot,
     )
     if speed_estimate is None:
-        return min(max_seconds, max(1.0, minimum_seconds))
+        # Avoid adding a fixed one-second delay before this backend has a profile.
+        return min(max_seconds, minimum_seconds)
 
     if speed_estimate >= realtime_speed:
         return 0.0

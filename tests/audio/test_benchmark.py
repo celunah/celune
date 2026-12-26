@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from types import SimpleNamespace
 from typing import cast
@@ -14,7 +15,7 @@ import pytest
 from celune.audio.session import VoiceSession, VoiceSessionState
 from celune.celune import Celune
 from celune.typing.common import JSON, JSONSerializable
-from scripts.benchmark_c_aware import _stop_session
+from scripts.benchmark_c_aware import SpeechLog, _aggregate, _stop_session
 from scripts.c_aware.conversation import (
     CaptureFactory,
     FullStackConversationProbe,
@@ -24,6 +25,54 @@ from scripts.c_aware.conversation import (
     StimulusSynthesizer,
     run_full_stack_conversations,
 )
+
+
+def test_speech_log_captures_structured_pipeline_timing() -> None:
+    """Retain debug timing fields for the next C-Aware benchmark report."""
+    speech_log = SpeechLog()
+    stages = {"ttfp_ms": 2470.0, "backend_chunk_ms": 35.0}
+
+    speech_log(
+        "[PIPELINE_TIMING] " + json.dumps(stages),
+        loglevel="debug",
+    )
+
+    assert speech_log.snapshot()["pipeline_timing_ms"] == stages
+
+
+def test_c_aware_summary_aggregates_pipeline_stage_timings() -> None:
+    """Expose stage percentiles alongside the aggregate TTFP metrics."""
+    summary = _aggregate(
+        cast(
+            JSON,
+            {
+                "tts_latency": {
+                    "trials": [
+                        {
+                            "warmup": False,
+                            "pipeline_timing_ms": {
+                                "backend_chunk_ms": 40.0,
+                                "output_queue_wait_ms": 12.0,
+                            },
+                        },
+                        {
+                            "warmup": False,
+                            "pipeline_timing_ms": {
+                                "backend_chunk_ms": 60.0,
+                                "output_queue_wait_ms": 18.0,
+                            },
+                        },
+                    ]
+                }
+            },
+        )
+    )
+
+    tts_summary = cast(dict[str, JSONSerializable], summary["tts_latency"])
+    stage_summary = cast(dict[str, JSONSerializable], tts_summary["pipeline_timing_ms"])
+    backend_chunk = cast(dict[str, JSONSerializable], stage_summary["backend_chunk_ms"])
+    assert backend_chunk["count"] == 2
+    assert backend_chunk["median"] == 50.0
 
 
 def test_stop_session_fails_instead_of_reusing_a_busy_microphone() -> None:

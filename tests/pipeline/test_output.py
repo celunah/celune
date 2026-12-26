@@ -302,6 +302,39 @@ class TestPipelineAsync:
         playback.close_stream(cast(Celune, holder), abort=True)
         assert stream.aborted
 
+    def test_log_first_playback_emits_machine_readable_stage_timings(self) -> None:
+        """Expose stable pipeline stage values to the C-Aware harness."""
+        engine = make_pipeline_engine()
+        timing = pipeline_types.SpeechTiming(
+            start_time=1.0,
+            worker_started_time=1.05,
+            preparation_duration_ms=12.0,
+            normalization_duration_ms=2.0,
+            inference_wait_duration_ms=5.0,
+            language_resolution_duration_ms=3.0,
+            language_reload_duration_ms=4.0,
+            backend_started_time=1.1,
+            backend_first_frame_time=1.15,
+            first_chunk_time=1.2,
+            first_audio_queued_time=1.25,
+            writer_submitted_time=1.3,
+        )
+
+        playback.log_first_playback(cast(Celune, engine), timing, timestamp=1.4)
+
+        message = next(
+            text
+            for text, _severity in engine.messages
+            if text.startswith("[PIPELINE_TIMING] ")
+        )
+        stages = _json.loads(message.removeprefix("[PIPELINE_TIMING] "))
+        assert stages["ttfc_ms"] == pytest.approx(200.0)
+        assert stages["ttfp_ms"] == pytest.approx(400.0)
+        assert stages["request_wait_ms"] == pytest.approx(50.0)
+        assert stages["backend_startup_ms"] == pytest.approx(50.0)
+        assert stages["adaptive_buffer_ms"] == pytest.approx(50.0)
+        assert stages["output_queue_wait_ms"] == pytest.approx(100.0)
+
     def test_playback_write_is_serialized_with_stream_close(self) -> None:
         """Verify stream teardown waits for an in-flight native audio write."""
         engine = make_pipeline_engine()
