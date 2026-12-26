@@ -1165,6 +1165,13 @@ def test_cancel_during_error_teardown_waits_for_worker_cleanup(
             off.set()
 
     with (
+        mock.patch(
+            "celune.audio.session.resolve_audio_device_with_info",
+            return_value=(
+                "microphone",
+                {"max_input_channels": 1, "default_samplerate": 16000},
+            ),
+        ),
         mock.patch("celune.audio.session.persona_enabled", return_value=True),
         mock.patch(
             "celune.audio.session.persona_talkback_enabled",
@@ -1178,6 +1185,7 @@ def test_cancel_during_error_teardown_waits_for_worker_cleanup(
         assert session.start(on_error=on_error, on_state=on_state)
         assert error_ready.wait(2.0)
         assert unload_started.wait(2.0)
+        assert transcriber.preload.call_count == 1
         assert session.state is VoiceSessionState.ERROR
         stopper = threading.Thread(target=session.cancel, daemon=True)
         stopper.start()
