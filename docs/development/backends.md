@@ -80,11 +80,11 @@ manifest uses `huggingface-hub>=1.5.0,<2.0.0` and `transformers==5.6.2`, which
 cannot be resolved alongside the shared Hub-below-1 and Transformers-below-5
 constraints. The core project's `cu128`, `cu130`, `cu132`, and `cu134` extras
 select an explicit PyTorch index and compatible `torch`, `torchaudio`, and
-`torchvision` ranges. `cu132` is the recommended default. Silero VAD is a core
-dependency and requires PyTorch, so a sync without a CUDA extra may resolve the
-default PyPI build. The project caps `torch` below 2.16.0 because Silero VAD uses
-the TorchScript `torch.jit.load` API. Use exactly one CUDA extra with `uv sync`
-to select its matching GPU build. The CUDA extras are mutually exclusive. The
+`torchvision` ranges. Each also includes Silero VAD, which uses PyTorch's
+TorchScript `torch.jit.load` API. `cu132` is the recommended default. There is
+no unconditional Torch dependency, so a sync without a CUDA extra cannot fall
+back to PyPI's CPU build. Use exactly one CUDA extra with `uv sync` to select
+its matching GPU build. The CUDA extras are mutually exclusive. The
 core and backend environments are intentionally not the same lockfile. PyTorch does
 publish every release for every CUDA index, so check the
 [release compatibility

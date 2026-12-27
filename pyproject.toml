@@ -9,7 +9,7 @@ authors = [
 ]
 
 dependencies = [
-    # Core Silero VAD needs a supported TorchScript build. CUDA extras select its GPU index.
+    # PyTorch is now a selectable index, you must select one before running Celune.
     #
     # Hugging Face stack
     # If not installed, Hugging Face falls back to the older Git LFS way of downloading models.
@@ -68,10 +68,6 @@ dependencies = [
     "yt-dlp[default]",
     # For Lua-based Celune extensions.
     "lupa",
-    # Silero VAD uses the TorchScript loader, so keep the default build supported.
-    "torch>=2.11.0,<2.16.0",
-    # For many voice-controlled features.
-    "silero-vad",
 ]
 
 [project.urls]
@@ -220,11 +216,13 @@ cechar4-openzl = [
     "openzl",
 ]
 
-# CUDA indexes for PyTorch
+# CUDA indexes for PyTorch, other stack components have been moved here
+# to prevent `uv` from resolving an incorrect PyTorch installation.
 # CUDA 12.8 - oldest, most supported
 cu128 = [
     "accelerate",
     "bitsandbytes",
+    "silero-vad",
     "torch>=2.11.0,<2.12.0",
     "torchao>=0.18.0",
     "torchaudio>=2.11.0,<2.12.0",
@@ -235,6 +233,7 @@ cu128 = [
 cu130 = [
     "accelerate",
     "bitsandbytes",
+    "silero-vad",
     "torch>=2.14.1,<2.15.0",
     "torchao>=0.18.0",
     "torchaudio>=2.11.0,<2.12.0",
@@ -245,6 +244,7 @@ cu130 = [
 cu132 = [
     "accelerate",
     "bitsandbytes",
+    "silero-vad",
     "torch>=2.15.0,<2.16.0",
     "torchao>=0.18.0",
     "torchaudio>=2.11.1,<2.12.0",
@@ -255,6 +255,7 @@ cu132 = [
 cu134 = [
     "accelerate",
     "bitsandbytes",
+    "silero-vad",
     "torch>=2.15.0,<2.16.0",
     "torchao>=0.18.0",
     "torchaudio>=2.11.1,<2.12.0",

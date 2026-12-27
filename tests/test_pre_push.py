@@ -62,8 +62,8 @@ def test_installed_extras_retains_fully_installed_non_cuda_extras() -> None:
     )
 
 
-def test_sync_command_keeps_cpu_environments_cpu_only() -> None:
-    """Synchronize platform defaults and retained extras without a CUDA index."""
+def test_sync_command_defaults_unmatched_environments_to_cuda() -> None:
+    """Use the recommended CUDA stack when no installed wheel tag is present."""
     command = pre_push._sync_command(
         "Windows",
         Path("uv.exe"),
@@ -90,14 +90,16 @@ def test_sync_command_keeps_cpu_environments_cpu_only() -> None:
         "--extra",
         "api",
         "--extra",
+        "cu132",
+        "--extra",
         "duplex-voice",
         "--locked",
         "--exact",
     ]
 
 
-def test_sync_command_prunes_stale_cuda_packages_for_cpu_environment() -> None:
-    """Remove unselected CUDA wheels instead of keeping a mixed Torch stack."""
+def test_sync_command_replaces_cpu_torch_with_default_cuda_stack() -> None:
+    """Replace an untagged CPU Torch stack with the configured CUDA build."""
     command = pre_push._sync_command(
         "Windows",
         Path("uv.exe"),
@@ -112,6 +114,8 @@ def test_sync_command_prunes_stale_cuda_packages_for_cpu_environment() -> None:
         "--dev",
         "--extra",
         "api",
+        "--extra",
+        "cu132",
         "--locked",
         "--exact",
     ]

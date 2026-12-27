@@ -139,11 +139,11 @@ When the repository's `.githooks/pre-push` hook is enabled, it runs
 `configure.sync_arguments` and `uv.lock` to synchronize the platform's test
 extras with `uv sync --locked --exact`. It detects the selected CUDA extra
 from installed PyTorch wheel tags, including torchvision and torchaudio when a
-CPU PyTorch wheel has replaced only the main package. Clean CPU environments
-stay CPU-only, and fully installed non-CUDA extras are explicitly retained.
-Exact syncing removes stale CUDA companions when the CPU stack is selected,
-preventing CPU Torch from coexisting with CUDA torchvision or torchaudio. If
-companion CUDA wheel tags conflict, the hook stops rather than guessing.
+CPU PyTorch wheel has replaced only the main package. If no CUDA wheel tag is
+present, it selects the recommended `cu132` extra rather than resolving PyPI's
+CPU build. Fully installed non-CUDA extras are explicitly retained, and exact
+syncing replaces a CPU Torch stack with the selected CUDA stack. If companion
+CUDA wheel tags conflict, the hook stops rather than guessing.
 
 Every test has a 125-second timeout supplied by `pytest-timeout`. Celtest marks
 a timed-out test with a red `T`. On platforms with `SIGALRM`, pytest reports the

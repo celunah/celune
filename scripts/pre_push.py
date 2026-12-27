@@ -110,7 +110,8 @@ def _sync_command(
     lock_path: Path,
 ) -> list[str]:
     """Build the locked uv synchronization command for the current environment."""
-    command = configure.sync_arguments(system_name, uv, cuda_index)
+    selected_cuda_index = cuda_index or configure.DEFAULT_PYTORCH_INDEX
+    command = configure.sync_arguments(system_name, uv, selected_cuda_index)
     selected_extras = {
         command[index + 1]
         for index, argument in enumerate(command[:-1])

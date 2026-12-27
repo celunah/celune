@@ -51,8 +51,8 @@ def test_sync_arguments_allow_a_different_cuda_index() -> None:
     ]
 
 
-def test_sync_arguments_support_cpu_only_environments() -> None:
-    """Leave the CUDA extra out when the installed environment is CPU-only."""
+def test_sync_arguments_can_omit_cuda_extra() -> None:
+    """Omit PyTorch and Silero VAD when CUDA support is explicitly skipped."""
     assert sync_arguments("Windows", Path("uv.exe"), None) == [
         "uv.exe",
         "sync",
@@ -80,7 +80,7 @@ def test_sync_arguments_reject_unknown_cuda_index() -> None:
 
 
 def test_torch_runtime_dependencies_keep_cuda_packages_in_extras() -> None:
-    """Keep Silero VAD in core while CUDA packages remain index-scoped."""
+    """Keep Silero VAD and the Torch stack in one selected CUDA extra."""
     pyproject_path = Path(__file__).resolve().parents[1] / "pyproject.toml"
     pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
     lock_path = pyproject_path.with_name("uv.lock")
@@ -148,21 +148,17 @@ def test_torch_runtime_dependencies_keep_cuda_packages_in_extras() -> None:
     default_packages = {
         requirement_name(requirement) for requirement in project["dependencies"]
     }
-    core_runtime_packages = {"silero-vad", "torch"}
-    cuda_runtime_packages = torch_runtime_packages - core_runtime_packages
-    assert core_runtime_packages <= default_packages
-    assert default_packages.isdisjoint(cuda_runtime_packages)
-    core_torch_requirement = next(
-        requirement
-        for requirement in project["dependencies"]
-        if requirement.startswith("torch>")
+    assert default_packages.isdisjoint(torch_runtime_packages)
+    assert not any(
+        package["name"] in {"torch", "torchaudio", "torchvision"}
+        and package.get("source", {}).get("registry") == "https://pypi.org/simple"
+        for package in lock["package"]
     )
-    assert "<2.16.0" in core_torch_requirement
 
     for cuda_index in cuda_indexes:
         extra = project["optional-dependencies"][cuda_index]
         extra_packages = {requirement_name(requirement) for requirement in extra}
-        assert cuda_runtime_packages <= extra_packages
+        assert torch_runtime_packages <= extra_packages
         assert expected_cuda_requirements[cuda_index] <= set(extra)
 
     uv_config = pyproject["tool"]["uv"]
