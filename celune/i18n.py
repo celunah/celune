@@ -15,6 +15,7 @@ DEFAULT_LOCALE = "en"
 _LANG_DIR = Path(__file__).resolve().parent / "lang"
 
 STRINGS: dict[str, dict[str, str]] = {}
+_strict_locale_mode = False
 
 
 def _normalize_locale_name(locale_name: Optional[str]) -> str:
@@ -50,7 +51,8 @@ def _load_locale_strings(locale_name: str) -> dict[str, str]:
     path = _lang_file(normalized)
 
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        contents = path.read_text(encoding="utf-8")
+        payload = json.loads(contents) if contents.strip() else {}
     except (FileNotFoundError, OSError):
         return {}
     except json.JSONDecodeError:
@@ -115,13 +117,19 @@ def _detect_system_locale_name() -> Optional[str]:
     return os.environ.get("LANG")
 
 
-def get_system_locale() -> str:
+def get_system_locale(strict: bool = False) -> str:
     """Get the current system locale, trying localized candidates before English.
+
+    Args:
+        strict: Preserve the detected locale even when no translation file exists.
 
     Returns:
         str: The best matching locale code, or ``"en"`` when no locale can be found.
     """
     detected_locale = _detect_system_locale_name()
+    if strict and detected_locale:
+        return _normalize_locale_name(detected_locale)
+
     resolved_locale = _resolve_loaded_locale(detected_locale)
     if resolved_locale is not None:
         if (
@@ -138,14 +146,16 @@ def get_system_locale() -> str:
 _ensure_locale_loaded(DEFAULT_LOCALE)
 
 
-def set_locale(locale: str) -> None:
-    """Set Celune's active locale.
+def set_locale(locale: str, strict: bool = False) -> None:
+    """Set Celune's active locale and missing-translation behavior.
 
     Args:
         locale: The locale code to store as the current language selection.
+        strict: Return raw keys instead of English fallback for missing strings.
     """
-    global _current_locale
+    global _current_locale, _strict_locale_mode
     _current_locale = locale
+    _strict_locale_mode = strict
 
 
 def get_locale() -> str:
@@ -169,7 +179,17 @@ def string(key: str, locale: Optional[str] = None, **kwargs: Any) -> str:
         str: The translated string, or the key itself when no translation exists.
     """
     text = None
-    for lang in _locale_candidates(locale or _current_locale):
+    requested_locale = locale or _current_locale
+    candidates = _locale_candidates(requested_locale)
+    normalized_locale = _normalize_locale_name(requested_locale)
+    if (
+        _strict_locale_mode
+        and normalized_locale != DEFAULT_LOCALE
+        and not normalized_locale.startswith(f"{DEFAULT_LOCALE}-")
+    ):
+        candidates = [lang for lang in candidates if lang != DEFAULT_LOCALE]
+
+    for lang in candidates:
         _ensure_locale_loaded(lang)
         text = STRINGS.get(lang, {}).get(key)
         if text is not None:

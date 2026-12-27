@@ -72,10 +72,11 @@ log_level: info
 # Locale settings
 #
 # `null` = auto-detect from the current system locale
-# `...` = use language file for the specified locale
+# `...` = use the specified locale
+# `locale_strict: true` = show raw keys instead of English fallbacks for missing translations
 #
-# non-existing locales will fall back to raw keys
 locale: null
+locale_strict: false
 
 # Discord Rich Presence
 #

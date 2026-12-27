@@ -203,7 +203,11 @@ def initialize(
     self.config = config
     self._api_tunnel = None
     self._runtime_state.backend_mode = backend_mode
-    set_locale(_configured_locale(config) or get_system_locale())
+    locale_strict = config_bool(config, "CELUNE_LOCALE_STRICT", "locale_strict")
+    set_locale(
+        _configured_locale(config) or get_system_locale(strict=locale_strict),
+        strict=locale_strict,
+    )
     self.mode = resolve_operation_mode(config)
     if backend_mode == "agent_test":
         self.agent_tools = agent_test_tools(self)

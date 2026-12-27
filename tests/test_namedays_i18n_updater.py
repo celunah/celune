@@ -69,6 +69,31 @@ class TestI18n:
             i18n.STRINGS.clear()
             i18n.STRINGS.update(original)
 
+    def test_strict_locale_returns_keys_without_english_fallback(self) -> None:
+        """Show untranslated keys in strict mode while retaining base-locale lookup."""
+        original = dict(i18n.STRINGS)
+        try:
+            i18n.STRINGS["en"] = {"hello": "Hello"}
+            i18n.STRINGS["pl"] = {"translated": "Cześć"}
+            i18n.set_locale("PL", strict=True)
+            assert i18n.string("hello") == "hello"
+            assert i18n.string("translated") == "Cześć"
+            assert i18n.string("hello", locale="en-US") == "Hello"
+        finally:
+            i18n.STRINGS.clear()
+            i18n.STRINGS.update(original)
+
+    def test_empty_locale_file_is_a_valid_empty_catalogue(self, tmp_path: Path) -> None:
+        """Allow an empty locale file for strict localization audits."""
+        with mock.patch.object(i18n, "_LANG_DIR", tmp_path):
+            (tmp_path / "pl.json").write_text("", encoding="utf-8")
+            assert not i18n._load_locale_strings("PL")
+
+    def test_strict_system_locale_keeps_untranslated_detected_locale(self) -> None:
+        """Use the detected locale even when strict mode has no translation table."""
+        with mock.patch("celune.i18n._locale.getlocale", return_value=("pl_PL", None)):
+            assert i18n.get_system_locale(strict=True) == "pl-pl"
+
     def test_string_falls_back_from_specific_locale_to_base_language(self) -> None:
         """Verify locale variants can reuse a base-language translation table.
 

@@ -443,11 +443,17 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
             ),
             mock.patch("celune.core.lifecycle.get_system_locale", return_value="pl"),
         ):
-            celune = Celune(config={"locale": "en-US"}, tts_backend=FakeBackend)
+            celune = Celune(
+                config={"locale": "PL", "locale_strict": True},
+                tts_backend=FakeBackend,
+            )
             request.addfinalizer(partial(self._close_celune, celune))
 
         request.addfinalizer(partial(i18n.set_locale, previous_locale))
-        assert i18n.get_locale() == "en-US"
+        assert i18n.get_locale() == "PL"
+        assert i18n.string("ui.settings_explanation.locale") == (
+            "ui.settings_explanation.locale"
+        )
 
     def test_constructor_uses_system_locale_when_no_override_is_configured(
         self,

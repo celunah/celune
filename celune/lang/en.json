@@ -1219,6 +1219,7 @@
     "ui.settings_explanation.input_device": "Choose the microphone device, or use the system default.",
     "ui.settings_explanation.ipa": "Convert IPA input into an English-like pronunciation before speaking.",
     "ui.settings_explanation.locale": "Choose the interface language, or follow the system locale automatically.",
+    "ui.settings_explanation.locale_strict": "Show missing translations as raw keys instead of English text. Restart {app_name} to apply.",
     "ui.settings_explanation.log_level": "Choose how much runtime detail {app_name} writes to the log.",
     "ui.settings_explanation.quantize": "Use supported INT8 or FP8 TTS weights to reduce memory use. Disable to keep BF16 weights.",
     "ui.settings_explanation.quantize_kv_cache": "Quantize supported Persona and TTS KV caches to reduce memory use. Disable to keep native precision.",
