@@ -2357,8 +2357,81 @@ class TestUIStartup:
         pages = ui_resources.resource_pages(celune, "celune")
 
         exit_page = next(page for page in pages if "^Q exit" in page)
+        assert exit_page == string(
+            "ui.footer_shortcuts",
+            theme=string("ui.footer_theme_light"),
+            enter_action="say",
+        )
+        assert string("ui.footer_help_command") in pages
         assert "^C" not in exit_page
-        assert "^R toggle recording" not in pages
+        assert string("ui.footer_toggle_recording") not in pages
+
+    def test_textual_resource_footer_localizes_lunar_phase_and_countdown(self) -> None:
+        """Use localized phase and singular/plural countdown footer strings."""
+        for days, countdown_key in (
+            (1.0, "ui.full_moon_countdown_one"),
+            (2.0, "ui.full_moon_countdown_other"),
+        ):
+            celune = cast(
+                Celune,
+                SimpleNamespace(
+                    is_in_tutorial=False,
+                    config={"theme": "dark"},
+                    backend=SimpleNamespace(current_seed=None),
+                    input_mode="text_to_speech",
+                ),
+            )
+            with (
+                mock.patch.object(ui_resources, "_RESOURCE_PAGE_CACHE", None),
+                mock.patch.object(
+                    ui_resources,
+                    "lunar_info",
+                    return_value=(0.2, 0.5, days),
+                ),
+            ):
+                pages = ui_resources.resource_pages(celune, "celune")
+
+            assert string("ui.footer_lunar_phase_waxing_crescent") in pages
+            assert string(countdown_key, days=int(days)) in pages
+
+    def test_textual_resource_footer_localizes_active_character(self) -> None:
+        """Format the current character through the localization table."""
+        celune = cast(
+            Celune,
+            SimpleNamespace(
+                is_in_tutorial=False,
+                config={"theme": "dark"},
+                backend=SimpleNamespace(current_seed=None),
+                input_mode="text_to_speech",
+                current_character="Mira",
+            ),
+        )
+
+        pages = ui_resources.resource_pages(celune, "celune")
+
+        assert string("ui.footer_active_character", character="Mira") in pages
+        celune.current_character = "Kira"
+        pages = ui_resources.resource_pages(celune, "celune")
+        assert string("ui.footer_active_character", character="Kira") in pages
+
+    def test_resource_footer_metric_labels_use_localization(self) -> None:
+        """Keep VRAM, CPU/GPU, and seed text in the language catalog."""
+        with (
+            mock.patch.object(
+                ui_resources.torch.cuda, "is_available", return_value=False
+            ),
+            mock.patch.object(ui_resources.psutil, "cpu_percent", return_value=37.6),
+            mock.patch.object(ui_resources, "gpu_usage", return_value=9),
+        ):
+            assert ui_resources.format_vram() == string("ui.footer_vram_unavailable")
+            assert ui_resources.format_usage() == string(
+                "ui.footer_usage",
+                cpu="38",
+                gpu="9%",
+            )
+
+        celune = cast(Celune, SimpleNamespace(backend=SimpleNamespace(current_seed=42)))
+        assert ui_resources.format_seed(celune) == string("ui.footer_seed", seed=42)
 
     def test_log_source_hint_has_its_own_resource_page_and_names_other_source(
         self,
@@ -2463,7 +2536,7 @@ class TestUIStartup:
 
         pages = ui_resources.resource_pages(celune, "celune")
 
-        assert "/help commands" in pages
+        assert string("ui.footer_help_command") in pages
         assert not any("(this session): $" in page for page in pages)
         assert not any("(overall): $" in page for page in pages)
         assert not any("gemini-3.8-flash-tts" in page for page in pages)

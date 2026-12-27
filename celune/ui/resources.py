@@ -44,6 +44,7 @@ _RESOURCE_PAGE_CACHE: Optional[
             bool,
             str,
             bool,
+            Optional[str],
             str,
         ],
         float,
@@ -59,15 +60,19 @@ def format_vram() -> str:
         str: The formatted CUDA memory usage.
     """
     if not torch.cuda.is_available():
-        return "VRAM: nothing to fetch"
+        return string("ui.footer_vram_unavailable")
 
     try:
         device = torch.cuda.current_device()
         avail, total = torch.cuda.mem_get_info(device)
     except (AssertionError, RuntimeError, ValueError):
-        return "VRAM: cannot fetch"
+        return string("ui.footer_vram_error")
 
-    return f"VRAM: {avail / 1024**3:.2f}/{total / 1024**3:.2f} GB available"
+    return string(
+        "ui.footer_vram_available",
+        available=f"{avail / 1024**3:.2f}",
+        total=f"{total / 1024**3:.2f}",
+    )
 
 
 async def _query_gpu_usage() -> Optional[int]:
@@ -188,7 +193,7 @@ def format_usage() -> str:
     cpu = psutil.cpu_percent(interval=None)
     gpu = gpu_usage()
     gpu_text = f"{gpu}%" if gpu is not None else "N/A"
-    return f"CPU: {cpu:.0f}% • GPU: {gpu_text}"
+    return string("ui.footer_usage", cpu=f"{cpu:.0f}", gpu=gpu_text)
 
 
 def prime_usage() -> None:
@@ -206,7 +211,24 @@ def format_seed(celune: Celune) -> str:
         str: The formatted seed for UI displays.
     """
     seed = getattr(celune.backend or celune.right_backend, "current_seed", None)
-    return f"Seed: {seed}" if seed is not None else "Seed: N/A"
+    if seed is None:
+        return string("ui.footer_seed_unavailable")
+    return string("ui.footer_seed", seed=seed)
+
+
+def _localized_lunar_phase(phase: float) -> str:
+    """Return the localized display label for a lunar phase."""
+    labels = {
+        "new moon": string("ui.footer_lunar_phase_new_moon"),
+        "waxing crescent": string("ui.footer_lunar_phase_waxing_crescent"),
+        "first quarter": string("ui.footer_lunar_phase_first_quarter"),
+        "waxing gibbous": string("ui.footer_lunar_phase_waxing_gibbous"),
+        "full moon": string("ui.footer_lunar_phase_full_moon"),
+        "waning gibbous": string("ui.footer_lunar_phase_waning_gibbous"),
+        "last quarter": string("ui.footer_lunar_phase_last_quarter"),
+        "waning crescent": string("ui.footer_lunar_phase_waning_crescent"),
+    }
+    return labels[lunar_phase(phase)]
 
 
 def resource_pages(celune: Celune, theme_name: Optional[str] = None) -> tuple[str, ...]:
@@ -234,6 +256,10 @@ def resource_pages(celune: Celune, theme_name: Optional[str] = None) -> tuple[st
     tutorial = getattr(celune, "is_in_tutorial", False)
     voice_input_mode = persona_voice_input_mode(celune.config)
     voice_session_active = getattr(celune, "voice_session_active", False)
+    raw_current_character = getattr(celune, "current_character", None)
+    current_character = (
+        raw_current_character if isinstance(raw_current_character, str) else None
+    )
     raw_configured_theme = celune.config.get("theme", "dark")
     configured_theme = (
         raw_configured_theme if isinstance(raw_configured_theme, str) else "dark"
@@ -248,6 +274,7 @@ def resource_pages(celune: Celune, theme_name: Optional[str] = None) -> tuple[st
         tutorial,
         voice_input_mode,
         voice_session_active,
+        current_character,
         configured_theme,
     )
     cached = _RESOURCE_PAGE_CACHE
@@ -265,18 +292,22 @@ def resource_pages(celune: Celune, theme_name: Optional[str] = None) -> tuple[st
 
     now = datetime.datetime.now(datetime.UTC)
     phase, _, days = lunar_info(now)
-    suffix = "s" if int(days) != 1 else ""
 
-    pages.append(now.strftime("%A, %B %d, %Y"))
+    pages.append(now.strftime(string("ui.footer_date_format")))
     pages.append(celune_day_status(now))
-    pages.append(lunar_phase(phase).title())
-    if lunar_phase(phase) != "full moon":
-        pages.append(f"{int(days)} day{suffix} until full moon")
+    phase_name = lunar_phase(phase)
+    pages.append(_localized_lunar_phase(phase))
+    if phase_name != "full moon":
+        countdown_key = (
+            "ui.full_moon_countdown_one"
+            if int(days) == 1
+            else "ui.full_moon_countdown_other"
+        )
+        pages.append(string(countdown_key, days=int(days)))
 
-    pages.append("/help commands")
-    current_character = getattr(celune, "current_character", None)
+    pages.append(string("ui.footer_help_command"))
     if current_character is not None:
-        pages.append(f"{current_character} is the active character")
+        pages.append(string("ui.footer_active_character", character=current_character))
 
     if voice_session_active:
         pages.append(string("ui.footer_voice_session_stop"))
@@ -299,10 +330,20 @@ def resource_pages(celune: Celune, theme_name: Optional[str] = None) -> tuple[st
         active_theme = "celune_light" if configured_theme == "light" else "celune"
 
     if active_theme == "celune_april_fools":
-        pages.append(f"^Q exit • ^ENTER {enter_action}")
+        pages.append(string("ui.footer_shortcuts_no_theme", enter_action=enter_action))
     else:
-        other_theme = "light" if active_theme == "celune" else "dark"
-        pages.append(f"^Q exit • ^T {other_theme} • ^ENTER {enter_action}")
+        other_theme_key = (
+            "ui.footer_theme_light"
+            if active_theme == "celune"
+            else "ui.footer_theme_dark"
+        )
+        pages.append(
+            string(
+                "ui.footer_shortcuts",
+                theme=string(other_theme_key),
+                enter_action=enter_action,
+            )
+        )
 
     result = tuple(pages)
     _RESOURCE_PAGE_CACHE = (cache_key, now_monotonic, result)

@@ -130,6 +130,14 @@ def voice_session_wake_word(engine: Celune) -> str:
     return default_wake_word(engine)
 
 
+def voice_session_display_name(engine: Celune) -> str:
+    """Return the preferred character alias, falling back to the wake word."""
+    from ..persona.impl import pack_preferred_alias
+
+    preferred_alias = pack_preferred_alias()
+    return preferred_alias or voice_session_wake_word(engine)
+
+
 def voice_session_speech_model(engine: Celune) -> Optional[WhisperLoadedModel]:
     """Return the active listener's loaded Whisper model, if initialized."""
     session = _voice_session(engine, create=False)

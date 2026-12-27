@@ -23,6 +23,7 @@ from typing import Any, Union, TextIO, Literal, Optional, overload, TYPE_CHECKIN
 import psutil
 
 from .paths import traceback_path
+from .i18n import string as localized_string
 from .typing.aliases import LogLevel
 from .constants import REFERENCE_NEW_MOON
 from .typing.utils import CallerInfo, LanguageResult
@@ -174,7 +175,7 @@ def celune_day_status(now: datetime.datetime) -> str:
     celune_day_this_year = datetime.datetime(now.year, 6, 2, tzinfo=datetime.UTC)
 
     if now.date() == celune_day_this_year.date():
-        return f"Today is Celune Day {now.year}"
+        return localized_string("ui.footer_celune_day_today", year=now.year)
 
     if now > celune_day_this_year:
         next_celune_day = datetime.datetime(now.year + 1, 6, 2, tzinfo=datetime.UTC)
@@ -182,8 +183,17 @@ def celune_day_status(now: datetime.datetime) -> str:
         next_celune_day = celune_day_this_year
 
     days_until = (next_celune_day.date() - now.date()).days
-    suffix = "s" if days_until != 1 else ""
-    return f"{days_until} day{suffix} until Celune Day {next_celune_day.year}"
+    if days_until == 1:
+        return localized_string(
+            "ui.footer_celune_day_one",
+            days=days_until,
+            year=next_celune_day.year,
+        )
+    return localized_string(
+        "ui.footer_celune_day_other",
+        days=days_until,
+        year=next_celune_day.year,
+    )
 
 
 def range_interpolated(value: float, lo: float, hi: float, power: float = 3.0) -> float:

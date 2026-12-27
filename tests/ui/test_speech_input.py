@@ -12,6 +12,8 @@ import pytest
 from textual import events
 
 from celune.i18n import string
+from celune.celune import Celune
+from celune.core import listening as core_listening
 from celune.config import (
     PERSONA_VOICE_INPUT_MODE_PUSH_TO_TALK,
     PERSONA_VOICE_INPUT_MODE_WAKE_SESSION,
@@ -297,6 +299,10 @@ class TestSpeechInput:
                 "_run_on_ui_thread",
                 side_effect=lambda callback: callback(),
             ),
+            mock.patch(
+                "celune.persona.impl.pack_preferred_alias",
+                return_value="Cel",
+            ),
         ):
             assert ui.toggle_persona_recording()
             engine.start_voice_session.assert_called_once()
@@ -308,7 +314,7 @@ class TestSpeechInput:
             }
             callbacks["on_state"]("armed")
             engine.status_callback.assert_called_with(
-                string("ui.voice_session_listening", wake_word="Mira"),
+                string("ui.voice_session_listening", wake_word="Cel"),
                 "info",
             )
 
@@ -317,6 +323,29 @@ class TestSpeechInput:
             assert ui.toggle_persona_recording()
 
         engine.stop_voice_session.assert_called_once_with()
+
+    def test_voice_session_display_name_prefers_alias_then_wake_word(self) -> None:
+        """Use the pack alias when present and retain wake-word fallback."""
+        engine = cast(Celune, SimpleNamespace())
+
+        with mock.patch(
+            "celune.persona.impl.pack_preferred_alias",
+            return_value="Cel",
+        ):
+            assert core_listening.voice_session_display_name(engine) == "Cel"
+
+        with (
+            mock.patch(
+                "celune.persona.impl.pack_preferred_alias",
+                return_value="",
+            ),
+            mock.patch.object(
+                core_listening,
+                "voice_session_wake_word",
+                return_value="Mira",
+            ),
+        ):
+            assert core_listening.voice_session_display_name(engine) == "Mira"
 
     def test_voice_session_status_distinguishes_listening_and_transcribing(
         self,
@@ -333,10 +362,14 @@ class TestSpeechInput:
         ui.persona_recording_active = mock.Mock(return_value=False)
         ui.vc_recording_active = mock.Mock(return_value=False)
 
-        assert ui._terminal_status_for(
-            string("ui.voice_session_listening", wake_word="Mira"),
-            "info",
-        ) == ("listening", string("osc.action_listening_microphone"))
+        with mock.patch(
+            "celune.persona.impl.pack_preferred_alias",
+            return_value="Cel",
+        ):
+            assert ui._terminal_status_for(
+                string("ui.voice_session_listening", wake_word="Cel"),
+                "info",
+            ) == ("listening", string("osc.action_listening_microphone"))
         assert ui._terminal_status_for(
             string("ui.persona_transcribing"),
             "info",

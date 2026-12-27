@@ -1466,12 +1466,14 @@ def _terminal_status_for(
     self: _app.CeluneUI, msg: str, severity: str
 ) -> tuple[str, str]:
     """Resolve the terminal glossary state and action for one UI status."""
-    from ..core.listening import voice_session_wake_word
+    from ..core.listening import voice_session_display_name
 
     listening_status = _app.string(
         "ui.voice_session_listening",
         wake_word=(
-            voice_session_wake_word(self.celune) if self.celune is not None else "Cel"
+            voice_session_display_name(self.celune)
+            if self.celune is not None
+            else "Cel"
         ),
     )
     status_actions = {

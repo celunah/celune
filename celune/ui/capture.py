@@ -1074,12 +1074,12 @@ def _start_persona_recording(self: _app.CeluneUI) -> bool:
 
 
 def _voice_session_listening_status(engine: _app.Celune) -> str:
-    """Format the active character's wake word for the listening status."""
-    from ..core.listening import voice_session_wake_word
+    """Format the preferred character alias for the listening status."""
+    from ..core.listening import voice_session_display_name
 
     return _app.string(
         "ui.voice_session_listening",
-        wake_word=voice_session_wake_word(engine),
+        wake_word=voice_session_display_name(engine),
     )
 
 

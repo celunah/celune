@@ -46,6 +46,9 @@ def test_product_name_uses_placeholder_in_user_facing_messages() -> None:
         "commands.help_cesn_tutorial",
         "commands.vram_engine_processes",
         "commands.vram_engine_processes_partial",
+        "ui.footer_celune_day_one",
+        "ui.footer_celune_day_other",
+        "ui.footer_celune_day_today",
         "ui.missing_dependency_launcher_linux",
         "ui.missing_dependency_launcher_windows",
     }
@@ -60,7 +63,7 @@ def test_literal_localization_calls_have_english_entries() -> None:
             if (
                 isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Name)
-                and node.func.id in {"string", "tagged_string"}
+                and node.func.id in {"localized_string", "string", "tagged_string"}
                 and node.args
                 and isinstance(node.args[0], ast.Constant)
                 and isinstance(node.args[0].value, str)

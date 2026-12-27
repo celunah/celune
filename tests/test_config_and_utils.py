@@ -14,6 +14,7 @@ from collections.abc import Mapping
 import pytest
 
 from celune import utils, config
+from celune.i18n import string
 from celune.typing.common import JSON, JSONSerializable
 
 from .platform import WINDOWS_ONLY
@@ -722,6 +723,15 @@ class TestUtils:
         assert illumination == pytest.approx(0.0)
         assert days > 14.0
         assert utils.lunar_phase(0.5) == "full moon"
+        assert utils.celune_day_status(
+            datetime.datetime(2026, 6, 2, tzinfo=datetime.UTC)
+        ) == string("ui.footer_celune_day_today", year=2026)
+        assert utils.celune_day_status(
+            datetime.datetime(2026, 6, 1, tzinfo=datetime.UTC)
+        ) == string("ui.footer_celune_day_one", days=1, year=2026)
+        assert utils.celune_day_status(
+            datetime.datetime(2026, 6, 3, tzinfo=datetime.UTC)
+        ) == string("ui.footer_celune_day_other", days=364, year=2027)
         assert utils.range_interpolated(-1.0, 10, 20) == 10.0
         assert utils.range_interpolated(1.0, 10, 20) == 20.0
         assert utils.cuda_architecture((8, 9)) == "Ada Lovelace"
