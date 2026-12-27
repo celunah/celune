@@ -65,6 +65,7 @@ from .server.auth import (
     clean_token,
     same_origin,
     rate_limited,
+    mcp_rate_limited,
     authenticated,
     new_ui_session,
     rate_limit_response,
@@ -129,6 +130,7 @@ from .registry.consent import (
 )
 from .server.constants import (
     WEBUI_AUTH_PATH,
+    MCP_ENDPOINT_PATH,
     MAX_PENDING_SPEECH_JOBS,
 )
 from .backends.tts.base import CeluneBackend
@@ -461,7 +463,10 @@ async def api_security(
         and request.method.upper() == "POST"
         and request.url.path.rstrip("/") == "/v1/speak/async"
     )
-    if (not internal_sapi or is_sapi_speech_start) and rate_limited(request):
+    if request.url.path.rstrip("/") == MCP_ENDPOINT_PATH:
+        if await mcp_rate_limited(request):
+            return rate_limit_response()
+    elif (not internal_sapi or is_sapi_speech_start) and rate_limited(request):
         return rate_limit_response()
 
     model_request_token = enter_api_model_request()

@@ -20,14 +20,21 @@ Authorization: Bearer YOUR_API_KEY
 ```
 
 The API key is the configured `api.token`, `CELUNE_API_TOKEN`, or generated key
-stored in the app-data `api.key` file. The endpoint uses the same authentication
-and per-client request limit as REST routes. For network access, use the machine
-address accepted by the API listener. MCP validates the Host against loopback
-and the machine's active network interfaces.
+stored in the app-data `api.key` file. The endpoint shares API authentication;
+its separate per-client request buckets are described below. For network access,
+use the machine address accepted by the API listener. MCP validates the Host
+against loopback and the machine's active network interfaces.
 
 Install the optional API dependencies with `uv sync --extra api --extra cu132`,
 or select another CUDA extra. The MCP endpoint starts with the API and shuts
 down with it. It does not start a second Celune process.
+
+MCP uses two independent rolling-minute buckets per client. Calls to `speak`,
+`sing`, and `run_persona` use the configured `api.rate_limit_per_minute` speech
+limit. Other MCP requests, including status checks and speech-task polling, get
+10 times that allowance. The buckets are separate from each other and from REST
+request limits. Setting `api.rate_limit_per_minute` to `0` disables both MCP
+limits.
 
 ## Tools
 

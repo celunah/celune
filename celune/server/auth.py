@@ -29,6 +29,9 @@ from ..paths import api_key_path, app_data_dir
 from .session import server_session
 from .constants import (
     MAX_RATE_LIMIT_CLIENTS,
+    MCP_ENDPOINT_PATH,
+    MCP_NON_SPEECH_RATE_LIMIT_MULTIPLIER,
+    MCP_SPEECH_TOOL_NAMES,
     WEBUI_AUTH_COOKIE,
     WEBUI_AUTH_CLIENT_LIMIT,
     WEBUI_AUTH_SESSION_SECONDS,
@@ -281,9 +284,27 @@ def _rate_limit_key(request: Request) -> str:
     return address
 
 
-def _rate_limited_client(client_key: str) -> bool:
-    """Return whether a client exceeds the configured rate limit."""
-    if server_session.rate_limit_per_minute <= 0:
+def _mcp_payload_is_speech(payload: object) -> bool:
+    """Return whether an MCP JSON-RPC payload starts speech generation."""
+    if isinstance(payload, list):
+        return any(_mcp_payload_is_speech(item) for item in payload)
+    if not isinstance(payload, dict) or payload.get("method") != "tools/call":
+        return False
+    params = payload.get("params")
+    return isinstance(params, dict) and params.get("name") in MCP_SPEECH_TOOL_NAMES
+
+
+def _rate_limited_client(
+    client_key: str,
+    limit_per_minute: Optional[int] = None,
+) -> bool:
+    """Return whether a client exceeds the selected rolling-minute limit."""
+    limit = (
+        server_session.rate_limit_per_minute
+        if limit_per_minute is None
+        else max(0, limit_per_minute)
+    )
+    if limit <= 0:
         return False
 
     now = time.monotonic()
@@ -308,7 +329,7 @@ def _rate_limited_client(client_key: str) -> bool:
         while hits and hits[0] < window_start:
             hits.popleft()
 
-        if len(hits) >= server_session.rate_limit_per_minute:
+        if len(hits) >= limit:
             return True
 
         hits.append(now)
@@ -318,6 +339,37 @@ def _rate_limited_client(client_key: str) -> bool:
 def rate_limited(request: Request) -> bool:
     """Return whether the request exceeds the configured rate limit."""
     return _rate_limited_client(_rate_limit_key(request))
+
+
+async def mcp_rate_limited(request: Request) -> bool:
+    """Apply separate speech and non-speech MCP request buckets per client."""
+    base_limit = server_session.rate_limit_per_minute
+    if base_limit <= 0:
+        return False
+
+    is_speech_request = False
+    if (
+        request.method.upper() == "POST"
+        and request.url.path.rstrip("/") == MCP_ENDPOINT_PATH
+    ):
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            pass
+        else:
+            is_speech_request = _mcp_payload_is_speech(payload)
+
+    bucket = "speech" if is_speech_request else "other"
+    limit = (
+        base_limit
+        if is_speech_request
+        else base_limit * MCP_NON_SPEECH_RATE_LIMIT_MULTIPLIER
+    )
+    address = _client_address(request) or "unknown"
+    return _rate_limited_client(
+        f"mcp:{address}:{bucket}",
+        limit_per_minute=limit,
+    )
 
 
 async def is_webui_generation_request(request: Request) -> bool:

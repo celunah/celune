@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for Celune API-key generation and persistence."""
 
+import asyncio
+import json
 import os
 import re
 import stat
 from pathlib import Path
 from collections import deque
+
+from starlette.requests import Request
 
 from celune.config import config_api_settings
 from celune.server import auth as server_auth
@@ -63,6 +67,61 @@ def test_get_or_create_api_key_uses_environment_key(
 
     assert get_or_create_api_key(path=key_file) == "environment-key"
     assert not key_file.exists()
+
+
+def test_mcp_speech_and_non_speech_use_separate_rate_limit_buckets() -> None:
+    """Keep speech calls restrictive while allowing more non-speech MCP calls."""
+    previous_limit = server_session.rate_limit_per_minute
+    previous_hits = {
+        key: deque(hits) for key, hits in server_session.rate_limit_hits.items()
+    }
+    previous_cleanup = server_session.rate_limit_last_cleanup
+
+    def mcp_tool_request(name: str) -> Request:
+        body = json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": name, "arguments": {}},
+            }
+        ).encode()
+
+        async def receive():
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        return Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": "/mcp",
+                "headers": [],
+                "client": ("127.0.0.1", 2060),
+                "scheme": "http",
+                "server": ("127.0.0.1", 2060),
+                "query_string": b"",
+            },
+            receive,
+        )
+
+    server_session.rate_limit_per_minute = 1
+    server_session.rate_limit_hits.clear()
+    server_session.rate_limit_last_cleanup = 0.0
+    try:
+        assert not asyncio.run(server_auth.mcp_rate_limited(mcp_tool_request("speak")))
+        assert asyncio.run(
+            server_auth.mcp_rate_limited(mcp_tool_request("run_persona"))
+        )
+        assert all(
+            not asyncio.run(server_auth.mcp_rate_limited(mcp_tool_request("status")))
+            for _ in range(10)
+        )
+        assert asyncio.run(server_auth.mcp_rate_limited(mcp_tool_request("status")))
+    finally:
+        server_session.rate_limit_per_minute = previous_limit
+        server_session.rate_limit_hits.clear()
+        server_session.rate_limit_hits.update(previous_hits)
+        server_session.rate_limit_last_cleanup = previous_cleanup
 
 
 def test_rate_limit_state_has_a_fixed_client_bound(monkeypatch) -> None:

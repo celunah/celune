@@ -831,6 +831,84 @@ class TestApiWebUI:
         assert response.status_code == 401
         assert response.headers["WWW-Authenticate"] == "Bearer"
 
+    def test_mcp_speech_and_non_speech_use_separate_rate_limit_buckets(self) -> None:
+        """Give MCP speech calls their own stricter limit and spare REST capacity."""
+        api.server_session.auth_token = "secret"
+        authentication = (("authorization", "Bearer secret"),)
+        speech_body = (
+            b'{"jsonrpc":"2.0","id":1,"method":"tools/call",'
+            b'"params":{"name":"run_persona","arguments":{"content":"hello"}}}'
+        )
+        status_body = (
+            b'{"jsonrpc":"2.0","id":2,"method":"tools/call",'
+            b'"params":{"name":"status","arguments":{}}}'
+        )
+        speak_body = (
+            b'{"jsonrpc":"2.0","id":3,"method":"tools/call",'
+            b'"params":{"name":"speak","arguments":{"content":"hello"}}}'
+        )
+
+        with mock.patch.object(api.server_session, "rate_limit_per_minute", 1):
+            first_speech = asyncio.run(
+                api.api_security(
+                    self._request(
+                        "/mcp",
+                        method="POST",
+                        headers=authentication,
+                        body=speech_body,
+                    ),
+                    self._passthrough_response,
+                )
+            )
+            non_speech_responses = [
+                asyncio.run(
+                    api.api_security(
+                        self._request(
+                            "/mcp",
+                            method="POST",
+                            headers=authentication,
+                            body=status_body,
+                        ),
+                        self._passthrough_response,
+                    )
+                )
+                for _ in range(10)
+            ]
+            limited_non_speech = asyncio.run(
+                api.api_security(
+                    self._request(
+                        "/mcp",
+                        method="POST",
+                        headers=authentication,
+                        body=status_body,
+                    ),
+                    self._passthrough_response,
+                )
+            )
+            limited_speech = asyncio.run(
+                api.api_security(
+                    self._request(
+                        "/mcp",
+                        method="POST",
+                        headers=authentication,
+                        body=speak_body,
+                    ),
+                    self._passthrough_response,
+                )
+            )
+            rest_request = asyncio.run(
+                api.api_security(
+                    self._request("/v1/version", headers=authentication),
+                    self._passthrough_response,
+                )
+            )
+
+        assert first_speech.status_code == 200
+        assert all(response.status_code == 200 for response in non_speech_responses)
+        assert limited_non_speech.status_code == 429
+        assert limited_speech.status_code == 429
+        assert rest_request.status_code == 200
+
     def test_loopback_sapi_only_rate_limits_speech_starts(self) -> None:
         """Limit costly SAPI starts while exempting its polling and cancellation."""
         api.server_session.auth_token = "secret"
