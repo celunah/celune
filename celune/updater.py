@@ -104,6 +104,9 @@ def _repo_root() -> Path:
 
 def _bundle_dir() -> Path:
     """Return the compiled bundle directory used by the launcher."""
+    if running_compiled():
+        return project_root()
+
     executable = Path(sys.argv[0]).resolve()
     if executable.is_dir():
         return executable
@@ -709,15 +712,46 @@ def check_for_update() -> Optional[UpdateInfo]:
 def _extract_artifact_root(zip_path: Path, destination: Path) -> Path:
     """Extract one artifact ZIP and return the directory containing the manifest."""
     destination_root = destination.resolve()
+    destination.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zip_path) as archive:
         for member in archive.infolist():
             _validate_zip_member(member, destination_root)
         archive.extractall(destination)
+        _restore_zip_permissions(archive, destination, destination_root)
 
     for manifest in destination.rglob(UPDATE_MANIFEST_NAME):
         return manifest.parent
 
     raise UpdateError("downloaded artifact is missing update metadata")
+
+
+def _restore_zip_permissions(
+    archive: zipfile.ZipFile,
+    destination: Path,
+    destination_root: Path,
+) -> None:
+    """Restore safe POSIX permission bits that ``zipfile`` extraction drops."""
+    if os.name != "posix":
+        return
+
+    for member in archive.infolist():
+        mode = (member.external_attr >> 16) & 0o777
+        if member.is_dir() or not mode:
+            continue
+
+        normalized_name = member.filename.replace("\\", "/")
+        member_path = PurePosixPath(normalized_name)
+        path = destination.joinpath(*member_path.parts)
+        try:
+            path.resolve().relative_to(destination_root)
+        except ValueError as exc:
+            raise UpdateError(
+                f"ZIP member escapes extraction directory: {member.filename!r}"
+            ) from exc
+        if path.is_symlink():
+            raise UpdateError(f"unsafe ZIP symbolic link: {member.filename!r}")
+        if path.is_file():
+            path.chmod(mode)
 
 
 def _validate_extracted_update(
@@ -728,6 +762,11 @@ def _validate_extracted_update(
     """Verify extracted files match the authenticated update manifest."""
     extraction_root = extraction_root.resolve()
     root = root.resolve()
+    try:
+        root.relative_to(extraction_root)
+    except ValueError as exc:
+        raise UpdateError(_UPDATE_INVALID_RELEASE_MESSAGE) from exc
+
     manifest_path = root / UPDATE_MANIFEST_NAME
     signature_path = root / SIGNATURE_NAME
     if (
@@ -749,32 +788,42 @@ def _validate_extracted_update(
     for path in extraction_root.rglob("*"):
         if path.is_symlink():
             raise UpdateError(_UPDATE_INVALID_RELEASE_MESSAGE)
-        if path.is_dir():
-            if path.resolve() != root and path.resolve() not in root.parents:
-                raise UpdateError(_UPDATE_INVALID_RELEASE_MESSAGE)
-        elif path.is_file():
-            if path.parent.resolve() != root:
-                raise UpdateError(_UPDATE_INVALID_RELEASE_MESSAGE)
-        else:
+        resolved_path = path.resolve()
+        is_inside_root = resolved_path == root or root in resolved_path.parents
+        is_root_parent = path.is_dir() and resolved_path in root.parents
+        if not is_inside_root and not is_root_parent:
+            raise UpdateError(_UPDATE_INVALID_RELEASE_MESSAGE)
+        if not path.is_file() and not path.is_dir():
             raise UpdateError(_UPDATE_INVALID_RELEASE_MESSAGE)
 
     reserved_names = {UPDATE_MANIFEST_NAME, SIGNATURE_NAME}
     expected_names = set(manifest.files)
     for filename, digest in manifest.files.items():
+        manifest_path = PurePosixPath(filename)
+        windows_path = PureWindowsPath(filename)
         if (
-            not filename
-            or PurePosixPath(filename).name != filename
-            or PureWindowsPath(filename).name != filename
+            filename in {"", "."}
+            or "\\" in filename
+            or ":" in filename
+            or "\x00" in filename
+            or manifest_path.is_absolute()
+            or windows_path.drive
+            or windows_path.is_absolute()
+            or manifest_path.as_posix() != filename
+            or any(part in {".", ".."} for part in manifest_path.parts)
             or filename in reserved_names
             or re.fullmatch(r"[0-9a-f]{64}", digest) is None
         ):
             raise UpdateError(_UPDATE_INVALID_RELEASE_MESSAGE)
 
     actual_names: set[str] = set()
-    for path in root.iterdir():
-        if path.is_symlink() or not path.is_file():
+    for path in root.rglob("*"):
+        if path.is_symlink():
             raise UpdateError(_UPDATE_INVALID_RELEASE_MESSAGE)
-        actual_names.add(path.name)
+        if path.is_file():
+            actual_names.add(path.relative_to(root).as_posix())
+        elif not path.is_dir():
+            raise UpdateError(_UPDATE_INVALID_RELEASE_MESSAGE)
 
     if actual_names != expected_names | reserved_names:
         raise UpdateError(_UPDATE_INVALID_RELEASE_MESSAGE)

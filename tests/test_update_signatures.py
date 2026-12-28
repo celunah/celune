@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import os
 import json
+import stat
 import hashlib
 import zipfile
 from pathlib import Path
@@ -369,6 +371,88 @@ def test_compiled_update_installs_matching_signed_archive(
     assert {
         filename: (install_dir / filename).read_bytes() for filename in payload_files
     } == payload_files
+
+
+def test_compiled_update_installs_nested_signed_archive_and_modes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Install nested signed payloads and preserve launcher execute bits."""
+    private_key = _trusted_test_key(monkeypatch)
+    payload_files = {
+        ".celune-root": b"v5.1.0 (0123456), 01/01/2026\n",
+        "bin/celune": b"launcher payload",
+        "bin/celune-bin": b"runtime payload",
+        "celune/paths.py": b"package sidecar",
+    }
+    manifest_files = {
+        filename: hashlib.sha256(contents).hexdigest()
+        for filename, contents in payload_files.items()
+    }
+    manifest_data = _manifest_data(manifest_files)
+    archive_path = tmp_path / "nested-release.zip"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        archive.writestr(updater.UPDATE_MANIFEST_NAME, manifest_data)
+        archive.writestr(
+            signature.SIGNATURE_NAME,
+            _signature_data(manifest_data, private_key),
+        )
+        for filename, contents in payload_files.items():
+            member = zipfile.ZipInfo(filename)
+            mode = 0o755 if filename in {"bin/celune", "bin/celune-bin"} else 0o644
+            member.external_attr = (stat.S_IFREG | mode) << 16
+            archive.writestr(member, contents)
+
+    install_dir = tmp_path / "nested-install"
+    install_dir.mkdir()
+    release = updater.ReleaseInfo(
+        tag="v5.1.0",
+        version="5.1.0",
+        revision="0123456789abcdef",
+        asset_url="https://example.invalid/release.zip",
+    )
+    monkeypatch.setattr(updater, "_get_latest_release", lambda: release)
+    monkeypatch.setattr(
+        updater,
+        "_download_release_zip",
+        lambda _release, destination: destination.write_bytes(
+            archive_path.read_bytes()
+        ),
+    )
+
+    updater._apply_compiled_update(install_dir)
+
+    assert {
+        filename: (install_dir / filename).read_bytes() for filename in payload_files
+    } == payload_files
+    if os.name == "posix":
+        assert stat.S_IMODE((install_dir / "bin/celune").stat().st_mode) == 0o755
+        assert stat.S_IMODE((install_dir / "bin/celune-bin").stat().st_mode) == 0o755
+
+
+def test_compiled_bundle_verification_uses_package_root(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify a nested compiled runtime against the manifest at package root."""
+    private_key = _trusted_test_key(monkeypatch)
+    runtime_dir = tmp_path / "bin"
+    runtime_dir.mkdir()
+    runtime_path = runtime_dir / "celune-bin"
+    runtime_path.write_bytes(b"compiled Celune runtime")
+    manifest_data = _manifest_data(
+        {
+            "bin/celune-bin": hashlib.sha256(runtime_path.read_bytes()).hexdigest(),
+        }
+    )
+    (tmp_path / updater.UPDATE_MANIFEST_NAME).write_bytes(manifest_data)
+    (tmp_path / signature.SIGNATURE_NAME).write_bytes(
+        _signature_data(manifest_data, private_key)
+    )
+    monkeypatch.setattr(updater, "running_compiled", lambda: True)
+    monkeypatch.setattr(updater, "project_root", lambda: tmp_path)
+
+    updater.verify_local_bundle()
 
 
 def test_local_bundle_verification_detects_changed_files(

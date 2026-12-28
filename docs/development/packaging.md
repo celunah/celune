@@ -202,8 +202,11 @@ hook.
 
 ## Relocatable data
 
-The runtime root is the directory containing the compiled launcher, not a Git
-checkout discovered above it. Release archives carry the default config,
+The runtime root is the packaged distribution root resolved from the compiled
+executable, not the executable's containing directory or a Git checkout
+installed above it. This matters for CMake Linux releases, where the launcher
+and runtime live under `bin/` while the manifest and sidecars live at package
+root. Release archives carry the default config,
 voice packs, fonts, icon, and CEDTS worker source there. Workers import the
 packaged source under their selected backend environment's Python, keeping
 backend dependencies isolated from the core. See [Backend
@@ -233,6 +236,12 @@ silently restarts Celune when no manifest is present, and uses the existing
 update helper and internal `__apply_update` command when the compiled bundle
 contains a manifest. The UI terminal title changes to `Restarting` before the
 handoff. Do not call that internal command directly. It is a launcher protocol.
+
+The current signed-era updater accepts manifest paths beneath the package
+root, such as `bin/celune` and `bin/celune-bin`. It verifies the complete
+extracted file set and each manifest digest before replacing installed paths.
+On POSIX, it restores regular-file permission bits from ZIP metadata so
+launcher and runtime executables remain runnable after extraction.
 
 ### Release signatures
 
