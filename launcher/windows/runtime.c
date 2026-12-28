@@ -1,5 +1,6 @@
 #include "launcher_platform.h"
 #include "signature.h"
+#include "update_manifest.h"
 
 #include <windows.h>
 
@@ -94,17 +95,6 @@ static HANDLE create_launcher_pipe(char *name, size_t size) {
 static int file_exists(const char *path) {
     DWORD attr = GetFileAttributesA(path);
     return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
-}
-
-static int launcher_has_update_manifest(const char *repo_root) {
-    char manifest[2048];
-    int written = snprintf(
-        manifest,
-        sizeof(manifest),
-        "%s\\celune-update.json",
-        repo_root
-    );
-    return written > 0 && (size_t)written < sizeof(manifest) && file_exists(manifest);
 }
 
 static int lookup_file_exists(const char *path) {
