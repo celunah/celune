@@ -10,6 +10,10 @@ trap 'slop' ERR
 repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 
+for git_variable in $(git rev-parse --local-env-vars); do
+	unset "$git_variable"
+done
+
 echo "Checking for slop..."
 
 uv run ruff check
