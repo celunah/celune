@@ -232,22 +232,32 @@ def test_inspector_remains_usable_without_an_attached_core() -> None:
             assert 16 <= source_input.region.width <= 34
             inspector = host.screen
             assert isinstance(inspector, DebugInspectorScreen)
-
             source_input.value = "celune"
             await pilot.pause()
-            await pilot.click("#debug-select-source")
-            await pilot.pause()
+            assert await pilot.click("#debug-select-source")
+            for _ in range(300):
+                await pilot.pause()
+                if trace.source_filters == ("celune",):
+                    break
             assert trace.source_filters == ("celune",)
             assert source_input.value == "celune"
 
             source_input.value = "celune.ui.debug"
             await pilot.pause()
-            await pilot.click("#debug-select-source")
-            await pilot.pause()
+            assert source_input.value == "celune.ui.debug"
+            assert await pilot.click("#debug-select-source")
+            for _ in range(300):
+                await pilot.pause()
+                if trace.source_filters == ("celune", "celune.ui.debug"):
+                    break
             assert trace.source_filters == ("celune", "celune.ui.debug")
             assert source_input.value == "celune.ui.debug"
 
-            await pilot.click("#debug-reset-sources")
+            assert await pilot.click("#debug-reset-sources")
+            for _ in range(300):
+                await pilot.pause()
+                if trace.source_filters == ():
+                    break
             assert trace.source_filters == ()
             assert trace.paused
             with trace._lock:
@@ -293,7 +303,7 @@ def test_inspector_remains_usable_without_an_attached_core() -> None:
             assert " ms running" in calls.render_line(1).text
             calls.move_cursor(row=9, column=0, animate=False, scroll=True)
             for _ in range(300):
-                await pilot.pause(0.01)
+                await pilot.pause()
                 if (
                     inspector._selected_call_id == 10
                     and inspector._shown_call_detail_id == 10
@@ -342,11 +352,14 @@ def test_inspector_remains_usable_without_an_attached_core() -> None:
             calls.scroll_to(y=row_tops[10], animate=False, force=True)
             scroll_anchor_id: Optional[int] = None
             for _ in range(300):
-                await pilot.pause(0.01)
+                await pilot.pause()
                 scroll_anchor_id, _ = inspector._call_table_scroll_anchor(calls)
                 if scroll_anchor_id == 10:
                     break
-            assert scroll_anchor_id == 10
+            assert scroll_anchor_id == 10, (
+                f"scroll anchor did not move: scroll_y={calls.scroll_y}, "
+                f"max_scroll_y={calls.max_scroll_y}, target_y={row_tops[10]}"
+            )
             with trace._lock:
                 trace._next_entry_id += 1
                 trace._entries.append(
@@ -369,7 +382,7 @@ def test_inspector_remains_usable_without_an_attached_core() -> None:
             inspector._refresh_live_calls()
             restored_anchor_id: Optional[int] = None
             for _ in range(300):
-                await pilot.pause(0.01)
+                await pilot.pause()
                 restored_anchor_id, _ = inspector._call_table_scroll_anchor(calls)
                 if restored_anchor_id == scroll_anchor_id:
                     break
@@ -382,7 +395,11 @@ def test_inspector_remains_usable_without_an_attached_core() -> None:
             await pilot.pause()
             assert not calls.is_vertical_scroll_end
 
-            await pilot.click("#debug-show-special-methods")
+            assert await pilot.click("#debug-show-special-methods")
+            for _ in range(300):
+                await pilot.pause()
+                if trace._show_special_methods:
+                    break
             assert trace._show_special_methods
 
             trace.set_paused(True)
