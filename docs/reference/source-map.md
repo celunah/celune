@@ -59,7 +59,12 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/audio/dsp.py`           | Pitch/speed support, readiness signals, silence detection, and streaming reverb.                  |
 | `celune/vc.py`                  | Stable VC helper entrypoints for normalization, RMS/VAD, live conversion, and diagnostic capture. |
 | `celune/modeling.py`            | CeluneNorm loading and quantized autoregressive cache helpers.                                    |
-| `celune/chroma.py`              | OpenRGB connection, audio reactivity, sleep/wake, and fatal glow state.                           |
+| `celune/glow/core.py`           | Audio reactivity, sleep/wake, lifecycle, and fatal glow state.                                    |
+| `celune/glow/registry.py`       | Registered output drivers and capability contract.                                               |
+| `celune/glow/ext/openrgb.py`    | Existing OpenRGB output and its device correction.                                               |
+| `celune/glow/ext/chroma/kraken.py` | Exact-collection Kraken V4 direct HID output.                                                 |
+| `celune/glow/ext/thor660.py`    | Thor 660 profile codec and guarded profile operations.                                           |
+| `celune/chroma.py`              | Compatibility import for the glow controller.                                                    |
 | `celune/theme/colors.py`        | Built-in themes and pack color integration.                                                       |
 | `celune/analysis.py`            | Voice metrics, embedding similarity, traits, assessments, plots, and reports.                     |
 

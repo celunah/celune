@@ -1017,7 +1017,7 @@
     "runtime.no_cuda_runtime": "No CUDA runtime found",
     "runtime.no_gpus": "No GPUs found.",
     "runtime.no_supported_backend": "No supported backend found",
-    "runtime.openrgb_unavailable": "Cannot connect to OpenRGB. Presence features will be disabled.",
+    "runtime.glow_unavailable": "No realtime lighting device is available. Presence lighting will be disabled.",
     "runtime.pytorch_cpu_build": "You currently have a CPU build of PyTorch.",
     "runtime.pytorch_unsupported_build": "You currently have an unsupported build of PyTorch.",
     "runtime.ui_test_backend": "in UI test mode, ",

@@ -33,7 +33,8 @@ Install these before using the corresponding features:
 - SoX for audio inspection and conversion helpers.
 - Rubber Band for high-quality time stretching and pitch shifting. Celune
   falls back to a simpler speed path when it is unavailable.
-- OpenRGB, plus a compatible device, for audio-reactive lighting.
+- OpenRGB, plus a compatible device, for audio-reactive lighting. Direct HID
+  output for the Kraken V4 additionally requires the optional `glow-hid` extra.
 - A C/C++ compiler for VoxCPM2 and any backend that builds native extensions.
 - A driver that supports the installed PyTorch CUDA build. Celune's runtime
   check accepts CUDA 12.8 to 13.4. The setup helper defaults to CUDA 13.2,

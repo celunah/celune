@@ -5,14 +5,15 @@ import datetime
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
 import torch
 import pytest
-import numpy as np
 
 from celune import i18n, analysis
-from celune.theme.colors import RGB
-from celune.chroma import AudioRGBGlow
 from celune.constants import BASE_SR, N_A_NUMERIC
+from celune.glow.core import AudioRGBGlow
+from celune.theme.colors import RGB
+from celune.glow.ext.openrgb import OpenRGBDriver
 
 
 class TestAnalysis:
@@ -326,7 +327,7 @@ class TestChroma:
         mono = AudioRGBGlow.to_mono(stereo)
         assert np.array_equal(mono, np.array([0.5, 0.5], dtype=np.float32))
 
-        fixed = AudioRGBGlow.fix_color_rendering((255, 255, 255))
+        fixed = OpenRGBDriver.fix_color_rendering((255, 255, 255))
         assert len(fixed) == 3
         assert max(fixed) <= 255
 
@@ -342,9 +343,7 @@ class TestChroma:
 
         glow._set_color("#d8751c")
 
-        expected = np.array(
-            AudioRGBGlow.fix_color_rendering((216, 117, 28)), dtype=np.float32
-        )
+        expected = np.array((216, 117, 28), dtype=np.float32)
         assert np.array_equal(glow.base_color, expected)
         assert np.array_equal(glow._target_color, expected)
 
@@ -423,9 +422,9 @@ class TestChroma:
         glow._special_effect = "christmas"
         with (
             mock.patch(
-                "celune.chroma.random.choice", side_effect=lambda values: values[0]
+                "celune.glow.core.random.choice", side_effect=lambda values: values[0]
             ),
-            mock.patch("celune.chroma.random.uniform", side_effect=[0.5, 1.0, 2.0]),
+            mock.patch("celune.glow.core.random.uniform", side_effect=[0.5, 1.0, 2.0]),
         ):
             glow._apply_special_effect_color()
             first_color = glow._last_christmas_color
@@ -447,9 +446,7 @@ class TestChroma:
 
         glow.set_color("#ffffff", 2.0)
 
-        target = np.array(
-            AudioRGBGlow.fix_color_rendering((255, 255, 255)), dtype=np.float32
-        )
+        target = np.array((255, 255, 255), dtype=np.float32)
         assert glow._custom_color_override
         assert glow._custom_color_transition_active
         assert np.array_equal(glow._target_color, target)
@@ -578,7 +575,9 @@ class TestChroma:
             if len(writes) >= 2:
                 glow._stop_event.set()
 
-        with mock.patch("celune.chroma.time.sleep", side_effect=stop_after_two_sleeps):
+        with mock.patch(
+            "celune.glow.core.time.sleep", side_effect=stop_after_two_sleeps
+        ):
             glow.run()
 
         assert len(writes) >= 1

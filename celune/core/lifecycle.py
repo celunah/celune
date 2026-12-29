@@ -49,6 +49,7 @@ from ..constants import (
     AGENT_CONTEXT_SPACE,
     DEFAULT_TARGET_CHUNK_LENGTH_SECONDS,
 )
+from ..glow.core import AudioRGBGlow
 from ..exceptions import BackendError, ModelConsentRequired
 from .concurrency import ComponentLockLease
 from ..agent.tools import (
@@ -378,7 +379,7 @@ def initialize(
         _wrap_fatal_glow(self)
         self.glow.start()
         if self.glow.connect_failed:
-            self.log(string("runtime.openrgb_unavailable"), "warning")
+            self.log(string("runtime.glow_unavailable"), "warning")
 
     self._backend_spec = (
         cast(Union[str, type[CeluneBackend]], tts_backend)

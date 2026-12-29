@@ -1,0 +1,241 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Tests for device-specific glow drivers and profile safety."""
+
+from __future__ import annotations
+
+from unittest import mock
+
+import pytest
+
+from celune.glow.core import AudioRGBGlow
+from celune.glow.registry import GlowRegistry
+from celune.glow.ext.openrgb import OpenRGBDriver
+from celune.glow.ext.thor660 import (
+    KEY_BASE,
+    ACTIVE_BASE,
+    PROFILE_BYTES,
+    Thor660Driver,
+    profile_checksum,
+    validate_profile,
+    encode_static_profile,
+    encode_per_key_profile,
+)
+from celune.glow.ext.thor660 import fix_color_rendering as fix_thor_color
+from celune.glow.ext.thor660 import is_lighting_collection as is_thor_collection
+from celune.glow.ext.chroma.kraken import (
+    PID,
+    VID,
+    TAIL,
+    HEADER,
+    MAX_UPDATE_HZ,
+    KrakenV4Driver,
+    encode_frame,
+    is_lighting_collection,
+)
+from celune.glow.ext.chroma.kraken import fix_color_rendering as fix_kraken_color
+
+
+class FakeHidDevice:
+    """Record exact HID operations without opening hardware."""
+
+    def __init__(self) -> None:
+        self.path: bytes | str | None = None
+        self.reports: list[bytes] = []
+        self.closed = False
+
+    def open_path(self, path: bytes | str) -> None:
+        self.path = path
+
+    def write(self, data: bytes) -> int:
+        self.reports.append(data)
+        return len(data)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeHidApi:
+    """Expose exact Kraken and decoy collections to the driver."""
+
+    def __init__(self, device: FakeHidDevice) -> None:
+        self.device_handle = device
+        self.records: list[dict[str, object]] = [
+            {
+                "path": b"usb#vid_1532&pid_056c&mi_05&col05",
+                "usage_page": 0xFF14,
+                "usage": 1,
+            },
+            {
+                "path": b"usb#vid_1532&pid_056c&mi_05&col04",
+                "usage_page": 0xFF14,
+                "usage": 1,
+            },
+        ]
+        self.enumeration: tuple[int, int] | None = None
+
+    def enumerate(self, vendor_id: int, product_id: int) -> list[dict[str, object]]:
+        self.enumeration = (vendor_id, product_id)
+        return self.records
+
+    def device(self) -> FakeHidDevice:
+        return self.device_handle
+
+
+def valid_thor_profile() -> bytes:
+    """Build a structurally valid synthetic profile for codec tests."""
+    profile = bytearray(PROFILE_BYTES)
+    for offset in range(0, 320, 16):
+        profile[offset] = offset // 16 + 1 if offset < 304 else 0x80
+        profile[offset + 14 : offset + 16] = b"\xaa\x55"
+    for offset in range(KEY_BASE, ACTIVE_BASE, 4):
+        profile[offset] = 0x80
+    profile[ACTIVE_BASE : ACTIVE_BASE + 16] = profile[:16]
+    return bytes(profile)
+
+
+class TestKrakenV4:
+    """Verify Kraken collection matching, correction, encoding, and pacing."""
+
+    def test_exact_capture_frame_and_device_color_correction(self) -> None:
+        corrected = fix_kraken_color((206, 186, 255))
+        assert corrected == (163, 107, 255)
+        assert encode_frame(corrected) == (HEADER + bytes.fromhex("a36bff") * 9 + TAIL)
+        assert len(encode_frame(corrected)) == 64
+
+    def test_only_exact_verified_hid_collection_matches(self) -> None:
+        target = {
+            "path": b"usb#vid_1532&pid_056c&mi_05&col04",
+            "usage_page": 0xFF14,
+            "usage": 1,
+        }
+        assert is_lighting_collection(target)
+        assert not is_lighting_collection(
+            {**target, "path": b"usb#vid_1532&pid_056c&mi_05&col05"}
+        )
+        assert not is_lighting_collection({**target, "usage": 2})
+        assert not is_lighting_collection({**target, "usage_page": 1})
+
+    def test_driver_writes_exact_report_and_limits_rate(self) -> None:
+        handle = FakeHidDevice()
+        api = FakeHidApi(handle)
+        driver = KrakenV4Driver(api)
+        assert driver.connect()
+        assert api.enumeration == (VID, PID)
+        assert handle.path == b"usb#vid_1532&pid_056c&mi_05&col04"
+
+        with mock.patch(
+            "celune.glow.ext.chroma.kraken.time.monotonic",
+            side_effect=[10.0, 10.1, 10.21, 10.25],
+        ):
+            assert driver.set_color((206, 186, 255))
+            assert not driver.set_color((200, 180, 240))
+            assert driver.set_color((200, 180, 240))
+            assert driver.set_color((0, 0, 0))
+
+        assert MAX_UPDATE_HZ == 5.0
+        assert len(handle.reports) == 3
+        assert handle.reports[0] == encode_frame((163, 107, 255))
+        assert handle.reports[-1] == encode_frame((0, 0, 0))
+        driver.disconnect()
+        assert handle.closed
+
+    def test_invalid_rgb_is_rejected(self) -> None:
+        with pytest.raises(ValueError, match="RGB channels"):
+            encode_frame((256, 0, 0))
+
+
+class TestOpenRGB:
+    """Verify the existing OpenRGB route owns its correction and dedupe."""
+
+    def test_adapter_corrects_once_and_deduplicates_output(self) -> None:
+        calls: list[tuple[tuple[int, int, int], bool]] = []
+
+        class Device:
+            def set_color(self, color: tuple[int, int, int], fast: bool) -> None:
+                calls.append((color, fast))
+
+        driver = OpenRGBDriver()
+        driver.client = object()
+        driver.devices = [Device()]
+        with mock.patch("openrgb.utils.RGBColor", side_effect=lambda *rgb: rgb):
+            assert driver.set_color((206, 186, 255))
+            assert not driver.set_color((206, 186, 255))
+        assert calls == [(OpenRGBDriver.fix_color_rendering((206, 186, 255)), True)]
+
+
+class TestThor660:
+    """Verify profile preservation and prohibit realtime flash writes."""
+
+    def test_exact_feature_collection_is_required(self) -> None:
+        target = {
+            "vendor_id": 0x331A,
+            "product_id": 0x5006,
+            "path": b"usb#vid_331a&pid_5006&mi_00",
+            "usage_page": 1,
+            "usage": 6,
+        }
+        assert is_thor_collection(target)
+        assert not is_thor_collection(
+            {**target, "path": b"usb#vid_331a&pid_5006&mi_01&col05"}
+        )
+        assert not is_thor_collection({**target, "usage": 1})
+        assert not is_thor_collection({**target, "product_id": 0x5007})
+
+    def test_calibration_is_applied_once_at_profile_output(self) -> None:
+        profile = valid_thor_profile()
+        assert fix_thor_color((206, 186, 255)) == (180, 176, 255)
+        prepared = Thor660Driver().prepare_static_color(profile, (206, 186, 255))
+        validate_profile(prepared)
+        assert prepared[1:4] == bytes((180, 176, 255))
+        assert prepared[ACTIVE_BASE : ACTIVE_BASE + 16] == prepared[:16]
+        assert profile_checksum(prepared) != profile_checksum(profile)
+
+    def test_static_codec_preserves_unrelated_profile_data(self) -> None:
+        profile = valid_thor_profile()
+        changed = encode_static_profile(profile, (1, 2, 3))
+        for offset, (before, after) in enumerate(zip(profile, changed)):
+            if offset in range(1, 4) or offset in range(ACTIVE_BASE, ACTIVE_BASE + 16):
+                continue
+            assert before == after
+
+    def test_per_key_codec_changes_only_requested_slots_and_active_record(self) -> None:
+        profile = valid_thor_profile()
+        active = bytearray(profile[:16])
+        active[0] = 0x80
+        active = bytes(active)
+        prepared = encode_per_key_profile(profile, {56: (0, 255, 0)}, active)
+        assert prepared[KEY_BASE + 56 * 4 : KEY_BASE + 56 * 4 + 4] == bytes(
+            (0x80, 0, 255, 0)
+        )
+        assert prepared[:KEY_BASE] == profile[:KEY_BASE]
+        assert (
+            prepared[KEY_BASE + 57 * 4 : ACTIVE_BASE]
+            == profile[KEY_BASE + 57 * 4 : ACTIVE_BASE]
+        )
+
+    def test_realtime_write_path_is_disabled(self) -> None:
+        driver = Thor660Driver()
+        assert not driver.supports_realtime
+        assert driver.native_effects
+        assert driver.persistence == "flash"
+        assert not driver.connect()
+        with pytest.raises(RuntimeError, match="flash-backed"):
+            driver.set_color((1, 2, 3))
+
+    def test_unknown_profile_and_slot_are_rejected(self) -> None:
+        profile = valid_thor_profile()
+        with pytest.raises(ValueError, match="exactly 1152"):
+            validate_profile(profile[:-1])
+        custom_active = bytearray(profile[:16])
+        custom_active[0] = 0x80
+        with pytest.raises(ValueError, match="outside"):
+            encode_per_key_profile(profile, {144: (1, 2, 3)}, bytes(custom_active))
+
+
+class TestGlowRegistry:
+    """Verify the shared engine keeps colors canonical across adapters."""
+
+    def test_core_does_not_apply_openrgb_correction_before_dispatch(self) -> None:
+        glow = AudioRGBGlow(celune=None, color="#cebaff", registry=GlowRegistry(()))
+        assert tuple(glow.base_color.astype(int)) == (206, 186, 255)
+        assert OpenRGBDriver.fix_color_rendering((206, 186, 255)) != (206, 186, 255)

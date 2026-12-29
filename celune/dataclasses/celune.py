@@ -12,7 +12,7 @@ import sounddevice as sd
 from transformers.modeling_utils import PreTrainedModel
 from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
-from ..chroma import AudioRGBGlow
+from ..glow.core import AudioRGBGlow
 from ..config import Config
 from .cevoice import CEVoicePersona
 from .pipeline import SpeechRequest, CaptionPlaybackState

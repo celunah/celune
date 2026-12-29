@@ -141,7 +141,7 @@ def validate_runtime(
         log: Logging callback for informational and error messages.
         error: Error callback for surfaced user-facing failures.
         set_state: Callback used to update the app runtime state.
-        glow_connect_failed: Whether the OpenRGB glow backend failed to connect.
+        glow_connect_failed: Whether every realtime glow output backend failed to connect.
         format_error: Error formatter used for exception messages.
         log_level: The active Celune log level.
         backend_name: The active app backend name selected for this session.
@@ -212,7 +212,7 @@ def validate_runtime(
     if allow_cpu_backend:
         if glow_connect_failed:
             log(
-                string("runtime.openrgb_unavailable"),
+                string("runtime.glow_unavailable"),
                 "warning",
             )
         return True
@@ -335,7 +335,7 @@ def validate_runtime(
         log(f"{unused_devices} working GPUs will not be used.", "warning")
 
     if glow_connect_failed:
-        log(string("runtime.openrgb_unavailable"), "warning")
+        log(string("runtime.glow_unavailable"), "warning")
 
     try:
         __import__("flash_attn")

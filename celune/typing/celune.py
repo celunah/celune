@@ -24,11 +24,11 @@ if TYPE_CHECKING:
     from ..api import CloudflaredQuickTunnel
     from ..rpc import DiscordPresence
     from .locks import ComponentLockOwner, ComponentBusyResult
-    from ..chroma import AudioRGBGlow
     from .aliases import AudioChunks
     from ..audio.dsp import StreamingPedalboardReverb
     from ..audio.reference import PlaybackReferenceTap
     from ..constants import PipelineStates
+    from ..glow.core import AudioRGBGlow
     from ..backends.vc import CeluneVCBackend
     from ..cedts.vpipe import VBackendPipe
     from ..backends.tts import BackendModel, CeluneBackend

@@ -198,6 +198,11 @@ api = [
     "mcp",
 ]
 
+# Install to use direct HID lighting for supported devices.
+glow-hid = [
+    "hidapi>=0.14.0",
+]
+
 # Install to run ONNX Runtime's CUDA execution provider for speech caption alignment.
 captions = [
     "onnxruntime-gpu",
