@@ -225,8 +225,7 @@ class TestApiWebUI:
                     iterator=result["iterator"],
                     session_hash="celune-e2e-session",
                 )
-                if result["is_generating"]:
-                    output = cast(list[object], result["data"])
+                output = cast(list[object], result["data"])
             return output
 
         return asyncio.run(process_event())

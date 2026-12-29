@@ -567,7 +567,7 @@ class TestChroma:
         glow._target_color = glow.base_color.copy()
 
         writes: list[RGB] = []
-        glow._set_all_devices = lambda rgb: writes.append(
+        glow._set_all_devices = lambda rgb, _slow_rgb=None: writes.append(
             (int(rgb[0]), int(rgb[1]), int(rgb[2]))
         )
 

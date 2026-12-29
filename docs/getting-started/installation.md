@@ -33,8 +33,11 @@ Install these before using the corresponding features:
 - SoX for audio inspection and conversion helpers.
 - Rubber Band for high-quality time stretching and pitch shifting. Celune
   falls back to a simpler speed path when it is unavailable.
-- OpenRGB, plus a compatible device, for audio-reactive lighting. Direct HID
-  output for the Kraken V4 additionally requires the optional `glow-hid` extra.
+- OpenRGB, plus a compatible device, for audio-reactive lighting. Source setup
+  and release builds include direct HID support for the Kraken V4. Thor 660
+  supports low-rate startup/shutdown fades and static seasonal changes only
+  with its verified static mode active. These updates persist the full profile
+  to flash, and speech-reactive output is disabled. Source users need `glow-hid`.
 - A C/C++ compiler for VoxCPM2 and any backend that builds native extensions.
 - A driver that supports the installed PyTorch CUDA build. Celune's runtime
   check accepts CUDA 12.8 to 13.4. The setup helper defaults to CUDA 13.2,

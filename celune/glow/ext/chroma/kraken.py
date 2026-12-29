@@ -105,6 +105,7 @@ class KrakenV4Driver:
 
     name = "razer-kraken-v4"
     supports_realtime = True
+    supports_low_rate_updates = False
 
     def __init__(self, hid_api: Optional[HidApi] = None) -> None:
         """Create a lazy HID adapter.

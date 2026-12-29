@@ -63,7 +63,9 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/glow/registry.py`       | Registered output drivers and capability contract.                                               |
 | `celune/glow/ext/openrgb.py`    | Existing OpenRGB output and its device correction.                                               |
 | `celune/glow/ext/chroma/kraken.py` | Exact-collection Kraken V4 direct HID output.                                                 |
-| `celune/glow/ext/thor660.py`    | Thor 660 profile codec and guarded profile operations.                                           |
+| `celune/glow/ext/thor660.py`    | Thor 660 profile codec, readback-gated updates, and low-rate writer.                              |
+| `celune/glow/ext/thor660_transport.py` | Exact Thor 660 HID profile transport and checksum verification.                             |
+| `celune/glow/ext/thor660_wear.py` | Durable Thor 660 worst-page flash-wear accounting.                                              |
 | `celune/chroma.py`              | Compatibility import for the glow controller.                                                    |
 | `celune/theme/colors.py`        | Built-in themes and pack color integration.                                                       |
 | `celune/analysis.py`            | Voice metrics, embedding similarity, traits, assessments, plots, and reports.                     |

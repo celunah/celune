@@ -14,6 +14,7 @@ class GlowDriver(Protocol):
 
     name: str
     supports_realtime: bool
+    supports_low_rate_updates: bool
 
     @property
     def connected(self) -> bool:
@@ -23,7 +24,7 @@ class GlowDriver(Protocol):
         """Connect to the exact device or service owned by this adapter."""
 
     def set_color(self, rgb: RGB) -> bool:
-        """Send one canonical RGB value when realtime output is supported."""
+        """Send one canonical RGB value when the driver supports output."""
 
     def disconnect(self) -> None:
         """Release any adapter-owned connection."""

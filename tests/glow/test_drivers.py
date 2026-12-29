@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from typing import Optional
 from unittest import mock
 
 import pytest
@@ -15,6 +16,7 @@ from celune.glow.ext.thor660 import (
     ACTIVE_BASE,
     PROFILE_BYTES,
     Thor660Driver,
+    Thor660ProfileTransport,
     profile_checksum,
     validate_profile,
     encode_static_profile,
@@ -170,11 +172,13 @@ class TestThor660:
         target = {
             "vendor_id": 0x331A,
             "product_id": 0x5006,
+            "interface_number": 0,
             "path": b"usb#vid_331a&pid_5006&mi_00",
             "usage_page": 1,
             "usage": 6,
         }
         assert is_thor_collection(target)
+        assert not is_thor_collection({**target, "interface_number": 1})
         assert not is_thor_collection(
             {**target, "path": b"usb#vid_331a&pid_5006&mi_01&col05"}
         )
@@ -184,7 +188,7 @@ class TestThor660:
     def test_calibration_is_applied_once_at_profile_output(self) -> None:
         profile = valid_thor_profile()
         assert fix_thor_color((206, 186, 255)) == (180, 176, 255)
-        prepared = Thor660Driver().prepare_static_color(profile, (206, 186, 255))
+        prepared = encode_static_profile(profile, fix_thor_color((206, 186, 255)))
         validate_profile(prepared)
         assert prepared[1:4] == bytes((180, 176, 255))
         assert prepared[ACTIVE_BASE : ACTIVE_BASE + 16] == prepared[:16]
@@ -213,14 +217,77 @@ class TestThor660:
             == profile[KEY_BASE + 57 * 4 : ACTIVE_BASE]
         )
 
-    def test_realtime_write_path_is_disabled(self) -> None:
+    def test_low_rate_writer_is_separate_from_realtime_support(self) -> None:
         driver = Thor660Driver()
         assert not driver.supports_realtime
+        assert driver.supports_low_rate_updates
+        assert driver.MAX_UPDATE_HZ == 5.0
         assert driver.native_effects
         assert driver.persistence == "flash"
-        assert not driver.connect()
-        with pytest.raises(RuntimeError, match="flash-backed"):
-            driver.set_color((1, 2, 3))
+        assert not driver.connected
+        assert not driver.set_color((1, 2, 3))
+
+    def test_static_preparation_uses_live_readback_and_preserves_other_bytes(
+        self,
+    ) -> None:
+        profile = valid_thor_profile()
+
+        class Transport(Thor660ProfileTransport):
+            last_error: Optional[str] = None
+
+            def __init__(self) -> None:
+                self.read_count = 0
+                self.disconnect_count = 0
+
+            @property
+            def connected(self) -> bool:
+                return False
+
+            def connect(self) -> bool:
+                return True
+
+            def read_profile(self) -> bytes:
+                self.read_count += 1
+                return profile
+
+            def write_profile(self, profile: bytes) -> None:
+                del profile
+                raise AssertionError("profile preparation must not write")
+
+            def disconnect(self) -> None:
+                self.disconnect_count += 1
+
+        transport = Transport()
+        prepared = Thor660Driver(transport).prepare_static_color((206, 186, 255))
+        assert transport.read_count == 1
+        assert transport.disconnect_count == 1
+        assert prepared[1:4] == bytes((180, 176, 255))
+        assert prepared[4:ACTIVE_BASE] == profile[4:ACTIVE_BASE]
+
+    def test_failed_live_readback_prevents_profile_preparation(self) -> None:
+        class Transport(Thor660ProfileTransport):
+            last_error: Optional[str] = "Error: checksum mismatch"
+
+            @property
+            def connected(self) -> bool:
+                return False
+
+            def connect(self) -> bool:
+                return False
+
+            def read_profile(self) -> bytes:
+                raise AssertionError("failed connection must not read")
+
+            def write_profile(self, profile: bytes) -> None:
+                del profile
+                raise AssertionError("failed connection must not write")
+
+            def disconnect(self) -> None:
+                raise AssertionError("failed connection has no handle")
+
+        driver = Thor660Driver(Transport())
+        with pytest.raises(RuntimeError, match="checksum mismatch"):
+            driver.prepare_static_color((1, 2, 3))
 
     def test_unknown_profile_and_slot_are_rejected(self) -> None:
         profile = valid_thor_profile()

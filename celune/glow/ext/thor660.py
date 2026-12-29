@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Transport-free static profile codec for the flash-backed Thor 660."""
+"""Profile codec and guarded live readback for the flash-backed Thor 660."""
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
-from dataclasses import dataclass
+import logging
+import threading
+import time
 from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional, Protocol
 
 from ...typing.common import RGB
 
@@ -53,6 +57,7 @@ def is_lighting_collection(record: Mapping[str, object]) -> bool:
     return (
         record.get("vendor_id") == VID
         and record.get("product_id") == PID
+        and record.get("interface_number") == 0
         and "&MI_00" in normalized_path
         and record.get("usage_page") == 1
         and record.get("usage") == 6
@@ -233,47 +238,256 @@ def captured_profiles(path: Path) -> list[ThorCapture]:
     return result
 
 
+class Thor660ProfileTransport(Protocol):
+    """The profile transport contract used by the Thor driver."""
+
+    last_error: Optional[str]
+
+    @property
+    def connected(self) -> bool:
+        """Return whether the exact feature collection is open."""
+
+    def connect(self) -> bool:
+        """Open the exact HID collection."""
+
+    def read_profile(self) -> bytes:
+        """Return a validated profile from the connected device."""
+
+    def write_profile(self, profile: bytes) -> None:
+        """Commit a profile derived from the latest live readback."""
+
+    def disconnect(self) -> None:
+        """Close the feature handle."""
+
+
 class Thor660Driver:
-    """Prepare static Thor profiles without exposing a flash-write transport."""
+    """Queue low-rate Thor fades through a verified flash-profile writer."""
 
     name = "genesis-thor-660"
     supports_realtime = False
+    supports_low_rate_updates = True
     supports_per_key = True
     native_effects = True
     persistence = "flash"
     correction_is_provisional = True
+    MAX_UPDATE_HZ = 5.0
+    LOGGER = logging.getLogger(__name__)
+
+    def __init__(self, transport: Optional[Thor660ProfileTransport] = None) -> None:
+        """Create a profile driver with an injectable HID transport.
+
+        Args:
+            transport: Optional transport, primarily for deterministic tests.
+        """
+        if transport is None:
+            from .thor660_transport import Thor660Transport
+
+            transport = Thor660Transport()
+        self._transport = transport
+        self._lock = threading.RLock()
+        self._condition = threading.Condition(self._lock)
+        self._io_lock = threading.Lock()
+        self._profile: Optional[bytes] = None
+        self._pending_rgb: Optional[RGB] = None
+        self._last_requested_rgb: Optional[RGB] = None
+        self._writer_stop = False
+        self._writer_failed = False
+        self._writer_thread: Optional[threading.Thread] = None
+        self.last_error: Optional[str] = None
 
     @property
     def connected(self) -> bool:
-        """Return false because no verified live transport is enabled."""
-        return False
+        """Return whether the exact keyboard feature collection is open."""
+        return self._transport.connected
 
     def connect(self) -> bool:
-        """Decline runtime connection until safe profile readback is verified."""
-        return False
+        """Connect and require a verified live profile before accepting writes."""
+        with self._condition:
+            if self._writer_thread is not None and self._writer_thread.is_alive():
+                return self._transport.connected
+            if not self._transport.connect():
+                detail = self._transport.last_error or "Thor 660 HID connection failed"
+                self.last_error = detail
+                return False
+            try:
+                with self._io_lock:
+                    profile = self._transport.read_profile()
+                if (
+                    profile[ACTIVE_BASE] != 1
+                    or profile[ACTIVE_BASE : ACTIVE_BASE + 16] != profile[:16]
+                ):
+                    self.last_error = (
+                        "Thor 660 low-rate effects require the verified static mode"
+                    )
+                    self._transport.disconnect()
+                    return False
+                self._profile = profile
+            except Exception as error:
+                self.last_error = str(error)
+                self._transport.disconnect()
+                return False
+
+            self._pending_rgb = None
+            self._last_requested_rgb = None
+            self._writer_failed = False
+            self._writer_stop = False
+            self.last_error = None
+            self._writer_thread = threading.Thread(
+                target=self._write_pending_colors,
+                name="celune-thor660-writer",
+                daemon=True,
+            )
+            self._writer_thread.start()
+        return True
+
+    def read_profile(self) -> bytes:
+        """Read and validate the current profile from the connected device.
+
+        Returns:
+            bytes: The current, checksum-verified lighting profile.
+
+        Raises:
+            RuntimeError: If the exact device or a complete live read is unavailable.
+            ValueError: If the live profile has an unknown structure.
+        """
+        opened_here = not self._transport.connected
+        if opened_here and not self._transport.connect():
+            detail = self._transport.last_error or "Thor 660 HID connection failed"
+            raise RuntimeError(detail)
+        try:
+            with self._io_lock:
+                profile = self._transport.read_profile()
+            with self._condition:
+                self._profile = profile
+            return profile
+        finally:
+            if opened_here:
+                self._transport.disconnect()
 
     def set_color(self, rgb: RGB) -> bool:
-        """Reject realtime output so the glow loop cannot write flash."""
-        del rgb
-        raise RuntimeError("Thor 660 lighting is flash-backed, not realtime")
+        """Queue a corrected profile update for the low-rate writer thread."""
+        validate_color(rgb)
+        with self._condition:
+            if (
+                not self._transport.connected
+                or self._writer_failed
+                or self._profile is None
+            ):
+                return False
+            if rgb == self._last_requested_rgb:
+                return False
+            self._last_requested_rgb = rgb
+            self._pending_rgb = rgb
+            self._condition.notify()
+        return True
+
+    def _write_pending_colors(self) -> None:
+        """Serialize coalesced colors, never exceeding five profile writes/sec."""
+        last_write_at = 0.0
+        minimum_interval = 1.0 / self.MAX_UPDATE_HZ
+        while True:
+            with self._condition:
+                while self._pending_rgb is None and not self._writer_stop:
+                    self._condition.wait()
+                if self._writer_stop and self._pending_rgb is None:
+                    return
+                delay = minimum_interval - (time.monotonic() - last_write_at)
+                if delay > 0.0:
+                    self._condition.wait(delay)
+                    continue
+                rgb = self._pending_rgb
+                self._pending_rgb = None
+                profile = self._profile
+
+            if rgb is None or profile is None:
+                continue
+            candidate = encode_static_profile(profile, fix_color_rendering(rgb))
+            if candidate == profile:
+                last_write_at = time.monotonic()
+                continue
+            try:
+                with self._io_lock:
+                    self._transport.write_profile(candidate)
+            except Exception as error:
+                with self._condition:
+                    self.last_error = str(error)
+                    self._writer_failed = True
+                    self._writer_stop = True
+                    self._pending_rgb = None
+                    self._condition.notify_all()
+                self.LOGGER.error("Thor 660 profile update stopped: %s", error)
+                return
+
+            with self._condition:
+                self._profile = candidate
+            last_write_at = time.monotonic()
 
     def disconnect(self) -> None:
-        """No live transport is opened by this codec-only driver."""
+        """Drain queued low-rate output and verify the final profile by readback."""
+        with self._condition:
+            self._writer_stop = True
+            self._condition.notify_all()
+            worker = self._writer_thread
+        if worker is not None and worker is not threading.current_thread():
+            worker.join()
 
-    def prepare_static_color(self, profile: bytes, rgb: RGB) -> bytes:
-        """Prepare one corrected static profile from a caller-supplied snapshot.
+        if self._transport.connected:
+            try:
+                with self._io_lock:
+                    actual = self._transport.read_profile()
+                with self._condition:
+                    expected = self._profile
+                if expected is not None and actual != expected:
+                    raise RuntimeError(
+                        "Error: Thor 660 final readback differs from committed profile"
+                    )
+            except Exception as error:
+                self.last_error = str(error)
+                self.LOGGER.error("Thor 660 final profile readback failed: %s", error)
+            finally:
+                self._transport.disconnect()
 
-        This method does not transmit the profile. The snapshot must be current
-        before any separately authorized transport is implemented.
+        with self._condition:
+            self._writer_thread = None
+            self._profile = None
+            self._pending_rgb = None
+            self._last_requested_rgb = None
+            self._writer_stop = False
+
+    def prepare_static_color(self, rgb: RGB) -> bytes:
+        """Prepare a static profile only after a successful live readback.
+
+        Args:
+            rgb: Canonical RGB color to prepare for the active static mode.
+
+        Returns:
+            bytes: Prepared profile bytes. No hardware write is performed.
+
+        Raises:
+            RuntimeError: If live readback cannot be completed and verified.
+            ValueError: If the color or live profile is invalid.
         """
+        profile = self.read_profile()
         return encode_static_profile(profile, fix_color_rendering(rgb))
 
     def prepare_per_key_colors(
         self,
-        profile: bytes,
         updates: dict[int, RGB],
         custom_active: bytes,
     ) -> bytes:
-        """Prepare calibrated per-key profile data without writing hardware."""
+        """Prepare per-key bytes from a successful current-profile readback.
+
+        Args:
+            updates: Key slots and canonical RGB values to update.
+            custom_active: Verified custom-mode record for this keyboard.
+
+        Returns:
+            bytes: Prepared profile bytes. No hardware write is performed.
+
+        Raises:
+            RuntimeError: If live readback cannot be completed and verified.
+            ValueError: If the profile, key slots, colors, or custom mode is invalid.
+        """
+        profile = self.read_profile()
         corrected = {slot: fix_color_rendering(rgb) for slot, rgb in updates.items()}
         return encode_per_key_profile(profile, corrected, custom_active)
