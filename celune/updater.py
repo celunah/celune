@@ -103,14 +103,12 @@ def _repo_root() -> Path:
 
 
 def _bundle_dir() -> Path:
-    """Return the compiled bundle directory used by the launcher."""
-    if running_compiled():
-        return project_root()
-
+    """Return the directory containing the active update manifest."""
     executable = Path(sys.argv[0]).resolve()
-    if executable.is_dir():
-        return executable
-    return executable.parent
+    bundle_dir = executable if executable.is_dir() else executable.parent
+    if running_compiled() and not (bundle_dir / UPDATE_MANIFEST_NAME).is_file():
+        return project_root()
+    return bundle_dir
 
 
 def _manifest_path(bundle_dir: Optional[Path] = None) -> Path:

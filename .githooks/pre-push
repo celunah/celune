@@ -5,4 +5,7 @@ repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 
 git lfs pre-push "$@"
+for git_variable in $(git rev-parse --local-env-vars); do
+    unset "$git_variable"
+done
 exec uv run --no-sync python -m scripts.pre_push

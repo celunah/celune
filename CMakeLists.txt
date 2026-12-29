@@ -320,6 +320,12 @@ target_include_directories(launcher_signature_test PRIVATE "${_generated_include
 target_link_libraries(launcher_signature_test PRIVATE celune_sodium)
 add_dependencies(launcher_signature_test celune_libsodium_source)
 
+add_executable(launcher_update_manifest_test tests/launcher_update_manifest_test.c)
+set_target_properties(launcher_update_manifest_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native-tests"
+)
+target_include_directories(launcher_update_manifest_test PRIVATE launcher)
+
 if(WIN32)
     target_compile_definitions(celune_launcher PRIVATE SODIUM_STATIC SODIUM_EXPORT=)
     target_compile_definitions(launcher_signature_test PRIVATE SODIUM_STATIC SODIUM_EXPORT=)
@@ -328,6 +334,7 @@ if(WIN32)
     target_link_options(celune_launcher PRIVATE /OPT:REF /OPT:ICF /DYNAMICBASE /NXCOMPAT /GUARD:CF)
     target_compile_options(launcher_signature_test PRIVATE /O2 /W4)
     target_link_libraries(launcher_signature_test PRIVATE bcrypt)
+    target_compile_options(launcher_update_manifest_test PRIVATE /O2 /W4)
 else()
     find_package(Threads REQUIRED)
     target_compile_options(celune_launcher PRIVATE
@@ -338,12 +345,14 @@ else()
     target_link_libraries(celune_launcher PRIVATE Threads::Threads)
     target_compile_options(launcher_signature_test PRIVATE -O2 -Wall -Wextra -Wpedantic)
     target_link_libraries(launcher_signature_test PRIVATE Threads::Threads)
+    target_compile_options(launcher_update_manifest_test PRIVATE -O2 -Wall -Wextra -Wpedantic)
 endif()
 
 add_custom_target(celune_native_verified
     COMMAND "$<TARGET_FILE:launcher_signature_test>"
-    DEPENDS celune_launcher launcher_signature_test
-    COMMENT "Running native launcher signature verification"
+    COMMAND "$<TARGET_FILE:launcher_update_manifest_test>" "${CMAKE_BINARY_DIR}/native-tests/manifest-fixture"
+    DEPENDS celune_launcher launcher_signature_test launcher_update_manifest_test
+    COMMENT "Running native launcher verification"
     VERBATIM
 )
 
