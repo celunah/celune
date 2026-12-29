@@ -417,6 +417,7 @@ def sync_arguments(
                 "cechar4-openzl",
             )
         )
+    command.extend(("--extra", "glow-hid"))
     if pytorch_index is not None:
         command.extend(("--extra", pytorch_index))
     return command

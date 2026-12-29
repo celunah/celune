@@ -361,6 +361,7 @@ set(_nuitka_arguments
     --jobs=2
     --follow-import-to=celune
     --include-package-data=celune
+    --include-module=hid
     "--output-dir=${_binary_output_dir}"
     --lto=no
     "${CMAKE_CURRENT_SOURCE_DIR}/nuitka_main.py"
@@ -402,7 +403,7 @@ list(FILTER _celune_core_sources EXCLUDE REGEX "/__pycache__/")
 add_custom_command(
     OUTPUT "${_python_core_output}"
     COMMAND "${CMAKE_COMMAND}" -E env ${_nuitka_environment}
-        "${UV_EXECUTABLE}" run --python 3.13 python -m nuitka ${_nuitka_arguments}
+        "${UV_EXECUTABLE}" run --no-sync --python 3.13 python -m nuitka ${_nuitka_arguments}
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     DEPENDS
         ${_celune_core_sources}

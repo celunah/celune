@@ -37,8 +37,10 @@ other collections are ignored. One uniform output frame is verified against the
 supplied capture and the hardware report. Nine independent physical lighting
 zones and sustained update smoothness are not confirmed.
 
-HID support is optional. Include the `glow-hid` extra in the normal project
-sync command. For example, with the CUDA 13.2 extra:
+HID support is an optional dependency, but the setup helper and release builds
+include it by default. Manual sync commands must include the `glow-hid` extra.
+Nuitka explicitly includes the `hid` extension module for compiled releases. For
+example, with the CUDA 13.2 extra:
 
 ```bash
 uv sync --extra glow-hid --extra cu132

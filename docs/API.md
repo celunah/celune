@@ -51,9 +51,9 @@ the tunnel fails or does not publish a URL by then, the startup message uses the
 loopback API URL. A public URL that appears later is logged separately.
 
 The API is an optional core extra. Install it with
-`uv sync --extra api --extra cu132` (or select another CUDA extra). Keep a
-network-facing listener behind authentication and an appropriate firewall. The
-API can start speech, load voices, and play uploaded audio.
+`uv sync --extra api --extra glow-hid --extra cu132` (or select another CUDA
+extra). Keep a network-facing listener behind authentication and an appropriate
+firewall. The API can start speech, load voices, and play uploaded audio.
 
 Authenticated requests may send either header:
 

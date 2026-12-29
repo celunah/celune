@@ -47,8 +47,11 @@ Both presets build the `celune_release` target with at most two build jobs.
 Nuitka's C compiler is also capped at two jobs.
 The dependency chain enforces libsodium → C launcher and native signature
 verification → Python core (Nuitka) → release packaging. Set up the source
-environment with `python configure.py` first. It defaults to CUDA 13.2, use
-`--cuda-index` to choose another supported index. Run build tasks with
+environment with `python configure.py` first. It defaults to CUDA 13.2 and
+installs direct HID support for Kraken V4. Use `--cuda-index` to choose another
+supported index. Nuitka explicitly includes the `hid` extension module, and the
+build uses `uv run --no-sync` so synchronization cannot remove selected extras.
+Run build tasks with
 `uv run --no-sync poe build` for the unsigned preset or
 `uv run --no-sync poe build_signed` for the signed preset, preserving the
 selected PyTorch build.

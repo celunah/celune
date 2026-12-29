@@ -60,13 +60,13 @@ jobs:
         if: matrix.kind == 'core' && matrix.runner != 'windows-latest'
         run: >-
           python scripts/ci_warnings.py -- uv sync --dev --extra api
-          --extra captions --extra cechar4-openzl --extra cu132
+          --extra captions --extra cechar4-openzl --extra glow-hid --extra cu132
 
       - name: Sync dependencies (Windows)
         if: matrix.kind == 'core' && matrix.runner == 'windows-latest'
         run: >-
           python scripts/ci_warnings.py -- uv sync --dev --extra api
-          --extra cu132
+          --extra glow-hid --extra cu132
 
       - name: Sync backend analysis dependencies
         if: matrix.kind == 'backend'
@@ -221,7 +221,7 @@ jobs:
         uses: astral-sh/setup-uv@v7
 
       - name: Sync dependencies
-        run: python3 scripts/ci_warnings.py -- uv sync --dev --extra cu132
+        run: python3 scripts/ci_warnings.py -- uv sync --dev --extra glow-hid --extra cu132
 
       - name: Install appimagetool
         run: |
@@ -256,7 +256,7 @@ jobs:
 
       - name: Sync dependencies
         shell: powershell
-        run: python .\scripts\ci_warnings.py -- uv sync --dev --extra api --extra cu132
+        run: python .\scripts\ci_warnings.py -- uv sync --dev --extra api --extra glow-hid --extra cu132
 
       - name: Build SAPI bridge smoke target
         shell: powershell

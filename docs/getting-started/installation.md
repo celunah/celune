@@ -91,18 +91,18 @@ For a dependency-only manual setup, select one CUDA extra. The `cu132` examples
 below use the recommended index:
 
 ```bash
-uv sync --dev --extra all --extra cechar4-openzl --extra cu132
+uv sync --dev --extra all --extra cechar4-openzl --extra cu132 --extra glow-hid
 ```
 
 ```powershell
-uv sync --dev --extra all --extra cu132
+uv sync --dev --extra all --extra cu132 --extra glow-hid
 ```
 
 Do not use `--all-extras`, because the CUDA extras are mutually exclusive. Keep
-the selected CUDA extra on every `uv sync` command so VAD and PyTorch stay on
-the matching CUDA build. Without a CUDA extra, uv does not install PyTorch.
-The CI runner uses `uv run --no-sync` after
-syncing to preserve that selected environment.
+the selected CUDA extra and `glow-hid` on every `uv sync` command so VAD and
+PyTorch stay on the matching CUDA build and Kraken support remains installed.
+Without a CUDA extra, uv does not install PyTorch. The CI runner uses
+`uv run --no-sync` after syncing to preserve that selected environment.
 
 Backend-specific dependencies are normally installed by Celune's isolated
 backend environment manager. Do not add backend packages to core application

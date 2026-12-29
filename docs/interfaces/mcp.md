@@ -25,7 +25,8 @@ its separate per-client request buckets are described below. For network access,
 use the machine address accepted by the API listener. MCP validates the Host
 against loopback and the machine's active network interfaces.
 
-Install the optional API dependencies with `uv sync --extra api --extra cu132`,
+Install the optional API dependencies with
+`uv sync --extra api --extra glow-hid --extra cu132`,
 or select another CUDA extra. The MCP endpoint starts with the API and shuts
 down with it. It does not start a second Celune process.
 

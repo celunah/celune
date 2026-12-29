@@ -11,7 +11,7 @@ from configure import sync_arguments, initialize_app_data
 
 
 def test_sync_arguments_avoid_openzl_on_windows() -> None:
-    """Verify Windows setup selects API and the default CUDA extra."""
+    """Verify Windows setup selects API, HID, and the default CUDA extras."""
     command = sync_arguments("Windows", Path("uv.exe"))
 
     assert command == [
@@ -20,6 +20,8 @@ def test_sync_arguments_avoid_openzl_on_windows() -> None:
         "--dev",
         "--extra",
         "api",
+        "--extra",
+        "glow-hid",
         "--extra",
         "cu132",
     ]
@@ -38,6 +40,8 @@ def test_sync_arguments_include_linux_extras() -> None:
         "captions",
         "--extra",
         "cechar4-openzl",
+        "--extra",
+        "glow-hid",
         "--extra",
         "cu132",
     ]
