@@ -2,6 +2,7 @@
 
 #include "launcher_platform.h"
 #include "signature.h"
+#include "update_manifest.h"
 
 #include <unistd.h>
 #include <sys/wait.h>
@@ -66,12 +67,6 @@ int launcher_cpu_supports_avx(void) {
 
 static int file_exists(const char *path) {
     return access(path, F_OK) == 0;
-}
-
-static int launcher_has_update_manifest(const char *repo_root) {
-    char manifest[2048];
-    int written = snprintf(manifest, sizeof(manifest), "%s/celune-update.json", repo_root);
-    return written > 0 && (size_t)written < sizeof(manifest) && file_exists(manifest);
 }
 
 static int lookup_file_exists(const char *path) {

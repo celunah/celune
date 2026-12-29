@@ -462,6 +462,37 @@ class TestUpdater:
         ):
             assert updater.check_for_update() is None
 
+    def test_compiled_bundle_dir_prefers_manifest_next_to_executable(
+        self, tmp_path: Path
+    ) -> None:
+        """Use the manifest beside the compiled runtime when the bundle is in bin."""
+        bundle_dir = tmp_path / "bin"
+        bundle_dir.mkdir()
+        (bundle_dir / updater.UPDATE_MANIFEST_NAME).write_text("{}", encoding="utf-8")
+        executable = bundle_dir / "celune-bin.exe"
+
+        with (
+            mock.patch("celune.updater.running_compiled", return_value=True),
+            mock.patch("celune.updater.project_root", return_value=tmp_path),
+            mock.patch("sys.argv", [str(executable)]),
+        ):
+            assert updater._bundle_dir() == bundle_dir
+
+    def test_compiled_bundle_dir_falls_back_to_project_root(
+        self, tmp_path: Path
+    ) -> None:
+        """Fall back to the repository root when the executable directory has no manifest."""
+        bundle_dir = tmp_path / "bin"
+        bundle_dir.mkdir()
+        executable = bundle_dir / "celune-bin.exe"
+
+        with (
+            mock.patch("celune.updater.running_compiled", return_value=True),
+            mock.patch("celune.updater.project_root", return_value=tmp_path),
+            mock.patch("sys.argv", [str(executable)]),
+        ):
+            assert updater._bundle_dir() == tmp_path
+
     def test_check_for_update_compiled_uses_bundle_checksums(self) -> None:
         """Verify compiled update detection compares bundle checksums against artifact metadata."""
         with tempfile.TemporaryDirectory() as temp_dir:

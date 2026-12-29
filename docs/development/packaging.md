@@ -211,6 +211,30 @@ update helper and internal `__apply_update` command when the compiled bundle
 contains a manifest. The UI terminal title changes to `Restarting` before the
 handoff. Do not call that internal command directly. It is a launcher protocol.
 
+### Manifest lookup and update handoff
+
+Keep `celune-update.json` beside the compiled launchers. Source-build output
+places it in `bin/`, while a standalone ZIP places it at the runtime root. The
+native launcher checks the runtime root and its `bin/` child before starting
+the update helper. The compiled updater prefers the manifest beside
+`celune-bin` and falls back to the project root for older bundle layouts. The
+helper applies updates beside the launcher, so the adjacent manifest advances
+with the installed executables. New builds should not keep a second root copy,
+which can become stale after an update.
+
+Older v5.0.0 Windows launchers only check the project root when handing off an
+update. For an already-built v5.0.0 checkout, copy the manifest to the root
+once before launching the update:
+
+```powershell
+Copy-Item -LiteralPath .\bin\celune-update.json -Destination .\celune-update.json -Force
+```
+
+This bootstrap copy is ignored by Git. After the update, the newer compiled
+updater prefers the current manifest beside its launcher in `bin/`. Rebuild
+v5.0.0 with its source-repair patch or use v5.3.1 and later to avoid the
+bootstrap step.
+
 ### Release signatures
 
 Compatible release ZIPs carry `celune-update.json` and its detached
