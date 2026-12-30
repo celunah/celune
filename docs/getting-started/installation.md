@@ -141,7 +141,7 @@ If the pack cannot be activated, Celune keeps the configured character.
 Double-clicking a `.cesn` file submits it to the singing runtime in the right
 V-pipe slot. If needed, Celune loads SoulX-Singer there, provided the active
 character pack has a singing voice. The Windows release also includes
-`cevoice_association.reg` for manual association setup. If you move the package
+`association.reg` for manual association setup. If you move the package
 after extraction, launch Celune once to refresh its associations.
 
 ## First model download

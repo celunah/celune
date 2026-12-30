@@ -108,7 +108,7 @@ The packaged Windows app owns a per-user named pipe before runtime startup.
 Subsequent launcher invocations forward the associated path to that owner and
 exit instead of starting another UI. Requests wait in a bounded queue until the
 engine is ready, then run sequentially. Windows packaging generates
-`cevoice_association.reg` with the build's launcher path and includes it in the
+`association.reg` with the build's launcher path and includes it in the
 release archive and update manifest. If the package is moved after extraction,
 launch Celune once to refresh its current-user associations.
 
@@ -143,11 +143,11 @@ Typical output files are:
 
 | Platform | Artifacts                                                                                                                                                                                                 |
 |----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Windows  | `bin/celune.exe`, `bin/celune-bin.exe`, `bin/vcruntime140.dll`, `bin/cevoice_association.reg`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-win-x64.zip` or `bin/Celune-win-x64-signed.zip` |
+| Windows  | `bin/celune.exe`, `bin/celune-bin.exe`, `bin/vcruntime140.dll`, `bin/association.reg`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-win-x64.zip` or `bin/Celune-win-x64-signed.zip` |
 | Linux    | `bin/bin/celune`, `bin/bin/celune-bin`, `bin/celune/`, `bin/celune.AppImage`, `bin/celune-update.json`, optional `bin/celune-update.sig`, `bin/Celune-linux-x64.zip` or `bin/Celune-linux-x64-signed.zip` |
 
 The Windows archive contains `celune.exe`, `celune-bin.exe`,
-`vcruntime140.dll`, `cevoice_association.reg`, update metadata, the packaged
+`vcruntime140.dll`, `association.reg`, update metadata, the packaged
 `celune` worker sources,
 `default_config.yaml`, the bundled voices, `resources/`, the update helper
 `main.py`, and setup inputs `configure.py`, `pyproject.toml`, `uv.lock`, and

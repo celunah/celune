@@ -69,22 +69,22 @@ if(PLATFORM_WINDOWS)
         celune-bin.exe
         vcruntime140.dll
         celune-update.json
-        cevoice_association.reg
+        association.reg
     )
     file(COPY_FILE "${REPO_ROOT}/resources/vcruntime140.dll" "${OUTPUT_DIR}/vcruntime140.dll" ONLY_IF_DIFFERENT)
     file(TO_NATIVE_PATH "${OUTPUT_DIR}/${_executable}" _association_launcher_path)
     string(REPLACE "\\" "\\\\" _association_launcher_path "${_association_launcher_path}")
-    file(READ "${REPO_ROOT}/launcher/cevoice_association.reg" _association_reg)
+    file(READ "${REPO_ROOT}/launcher/association.reg" _association_reg)
     string(REPLACE
-        "__CEVOICE_LAUNCHER_EXE__"
+        "__CELUNE_LAUNCHER_EXE__"
         "${_association_launcher_path}"
         _association_reg
         "${_association_reg}"
     )
-    if(_association_reg MATCHES "__CEVOICE_LAUNCHER_EXE__")
-        message(FATAL_ERROR "The CEVOICE association template was not fully generated")
+    if(_association_reg MATCHES "__CELUNE_LAUNCHER_EXE__")
+        message(FATAL_ERROR "The Windows association template was not fully generated")
     endif()
-    file(WRITE "${OUTPUT_DIR}/cevoice_association.reg" "${_association_reg}")
+    file(WRITE "${OUTPUT_DIR}/association.reg" "${_association_reg}")
 else()
     set(_executable "bin/celune")
     set(_runtime "bin/celune-bin")
@@ -200,7 +200,7 @@ foreach(_sidecar_file IN LISTS _runtime_sidecar_files)
     list(APPEND _manifest_args --file "${_sidecar_file}")
 endforeach()
 if(PLATFORM_WINDOWS)
-    list(APPEND _manifest_args --file vcruntime140.dll --file cevoice_association.reg)
+    list(APPEND _manifest_args --file vcruntime140.dll --file association.reg)
 else()
     list(APPEND _manifest_args --file celune.AppImage)
 endif()

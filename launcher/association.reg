@@ -14,17 +14,17 @@
 "FriendlyTypeName"="Celune Character Pack"
 
 [HKEY_CURRENT_USER\Software\Classes\Celune.CharacterPack\DefaultIcon]
-@="\"__CEVOICE_LAUNCHER_EXE__\",0"
+@="\"__CELUNE_LAUNCHER_EXE__\",0"
 
 [HKEY_CURRENT_USER\Software\Classes\Celune.CharacterPack\shell\open\command]
-@="\"__CEVOICE_LAUNCHER_EXE__\" \"%1\""
+@="\"__CELUNE_LAUNCHER_EXE__\" \"%1\""
 
 [HKEY_CURRENT_USER\Software\Classes\Celune.SingingScore]
 @="Celune Singing Score"
 "FriendlyTypeName"="Celune Singing Score"
 
 [HKEY_CURRENT_USER\Software\Classes\Celune.SingingScore\DefaultIcon]
-@="\"__CEVOICE_LAUNCHER_EXE__\",0"
+@="\"__CELUNE_LAUNCHER_EXE__\",0"
 
 [HKEY_CURRENT_USER\Software\Classes\Celune.SingingScore\shell\open\command]
-@="\"__CEVOICE_LAUNCHER_EXE__\" \"%1\""
+@="\"__CELUNE_LAUNCHER_EXE__\" \"%1\""
