@@ -361,7 +361,6 @@ set(_nuitka_arguments
     --jobs=2
     --follow-import-to=celune
     --include-package-data=celune
-    --include-module=hid
     "--output-dir=${_binary_output_dir}"
     --lto=no
     "${CMAKE_CURRENT_SOURCE_DIR}/nuitka_main.py"

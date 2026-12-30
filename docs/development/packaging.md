@@ -49,8 +49,10 @@ The dependency chain enforces libsodium → C launcher and native signature
 verification → Python core (Nuitka) → release packaging. Set up the source
 environment with `python configure.py` first. It defaults to CUDA 13.2 and
 installs direct HID support for Kraken V4. Use `--cuda-index` to choose another
-supported index. Nuitka explicitly includes the `hid` extension module, and the
-build uses `uv run --no-sync` so synchronization cannot remove selected extras.
+supported index. Nuitka compiles Celune's own modules and uses the matching
+`.venv` for third-party imports, including `hidapi`. The build uses
+`uv run --no-sync` so synchronization cannot remove selected extras. Third-party
+Python packages are not bundled into the Nuitka executable.
 Run build tasks with
 `uv run --no-sync poe build` for the unsigned preset or
 `uv run --no-sync poe build_signed` for the signed preset, preserving the
