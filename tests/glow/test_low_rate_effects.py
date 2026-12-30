@@ -123,6 +123,7 @@ class TestLowRateGlow:
                 if state == "entering"
                 else glow.idle_brightness
             )
+            glow._low_rate_current_brightness = glow.max_brightness
 
             def stop_after_one_frame(
                 _delay: float,
@@ -138,6 +139,33 @@ class TestLowRateGlow:
             assert driver.colors[0] != (0, 0, 0)
             assert driver.colors[-1] == (0, 0, 0)
             driver.disconnect()
+
+    def test_startup_fade_forces_maximum_thor_brightness(self) -> None:
+        """Reach full brightness even when the shared update gate is closed."""
+        driver = FakeSlowDriver()
+        assert driver.connect()
+        glow = self.make_glow(driver)
+        glow._state = "entering"
+        glow._special_effect = None
+        glow._current_color = glow.base_color.copy()
+        glow._target_color = glow.base_color.copy()
+        glow._current_brightness = 0.0
+        glow._low_rate_current_brightness = 0.0
+        glow.transition_rate = 1.0
+        glow._last_slow_update_at = 100.0
+
+        def stop_after_one_frame(_delay: float) -> None:
+            glow._stop_event.set()
+
+        with (
+            mock.patch("celune.glow.core.time.monotonic", return_value=100.1),
+            mock.patch("celune.glow.core.time.sleep", side_effect=stop_after_one_frame),
+        ):
+            glow._run()
+
+        expected = tuple(int(channel) for channel in glow.base_color)
+        assert driver.colors == [expected, (0, 0, 0)]
+        driver.disconnect()
 
     def test_seasonal_change_sends_one_static_color(self) -> None:
         """Send one seasonal palette update without cycling brightness or color."""
@@ -157,7 +185,7 @@ class TestLowRateGlow:
         ):
             glow._run()
         assert len(driver.colors) == 2
-        assert driver.colors[0] == glow._low_rate_seasonal_rgb(glow.idle_brightness)
+        assert driver.colors[0] == glow._low_rate_seasonal_rgb(glow.max_brightness)
         assert driver.colors[-1] == (0, 0, 0)
         driver.disconnect()
 

@@ -82,11 +82,15 @@ the active profile is not the verified static mode.
 
 Startup and shutdown fades are sent through a single-slot worker queue at no
 more than five updates per second. New pending values replace stale queued frames,
-and writes never block OpenRGB or Kraken. The writer verifies the captured
-handshake, page-count ACK, device checksum, and a complete profile readback when
-the device connection closes. It does not retry an ambiguous commit. Profile
-transactions take substantially longer than a direct RGB HID frame, so five FPS
-is a ceiling, not a guaranteed physical update rate.
+and writes never block OpenRGB or Kraken. Thor's startup fade maps the engine's
+idle transition to full selected-color brightness, then bypasses the shared
+output gate for its final frame. Its shutdown fade starts from that full
+brightness and returns to black. Realtime drivers retain the engine's normal
+idle-level fade. The writer verifies the captured handshake, page-count ACK,
+device checksum, and a complete profile readback when the device connection
+closes. It does not retry an ambiguous commit. Profile transactions take
+substantially longer than a direct RGB HID frame, so five FPS is a ceiling, not
+a guaranteed physical update rate.
 
 Speech-reactive brightness is never routed to Thor. Seasonal updates are
 simplified to one static palette color per effect change: June lavender,

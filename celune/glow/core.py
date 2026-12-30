@@ -8,19 +8,19 @@ import math
 import time
 import random
 import datetime
-import contextlib
 import threading
+import contextlib
+from typing import TYPE_CHECKING, Union, ClassVar, Optional
 from collections import deque
-from typing import TYPE_CHECKING, ClassVar, Optional, Union
 
 import numpy as np
 import numpy.typing as npt
 
-from ..constants import BASE_SR
-from ..typing.common import RGB
-from ..theme.colors import ERROR
-from .registry import GlowDriver, GlowRegistry
 from ..utils import to_rgb, discard, lunar_info, is_celune_day, range_interpolated
+from .registry import GlowDriver, GlowRegistry
+from ..constants import BASE_SR
+from ..theme.colors import ERROR
+from ..typing.common import RGB
 
 if TYPE_CHECKING:
     from ..celune import Celune
@@ -103,6 +103,7 @@ class AudioRGBGlow:
         self.idle_brightness = self._base_idle_brightness
 
         self.max_brightness = 1.0
+        self._low_rate_current_brightness = self.max_brightness
 
         self.input_gain = 4.0
         self.gamma = 1.8
@@ -238,9 +239,10 @@ class AudioRGBGlow:
             amount = np.float32(
                 self._christmas_transition_elapsed / self._christmas_transition_seconds
             )
-            self._current_color = (
+            self._current_color = np.asarray(
                 self._christmas_color_start
-                + (self._christmas_color_target - self._christmas_color_start) * amount
+                + (self._christmas_color_target - self._christmas_color_start) * amount,
+                dtype=np.float32,
             )
             if self._christmas_transition_elapsed >= self._christmas_transition_seconds:
                 self._current_color = self._christmas_color_target.copy()
@@ -265,13 +267,14 @@ class AudioRGBGlow:
             self._custom_color_transition_elapsed
             / self._custom_color_transition_seconds
         )
-        self._current_color = (
+        self._current_color = np.asarray(
             self._custom_color_transition_start
             + (
                 self._custom_color_transition_target
                 - self._custom_color_transition_start
             )
-            * amount
+            * amount,
+            dtype=np.float32,
         )
         if (
             self._custom_color_transition_elapsed
@@ -467,13 +470,14 @@ class AudioRGBGlow:
             self._set_low_rate_devices((0, 0, 0), force=True)
 
     def enter(self) -> None:
-        """Fade in from black to idle presence."""
+        """Fade in from black, with low-rate drivers reaching full brightness."""
         if not self.start():
             return
 
         with self._lock:
             self._state = "entering"
             self._current_brightness = 0.0
+            self._low_rate_current_brightness = 0.0
             self._target_brightness = self.idle_brightness
             self._slow_effect_dirty = False
             self._apply_special_effect_color()
@@ -721,6 +725,7 @@ class AudioRGBGlow:
                     self._slow_effect_dirty = False
                 target = self._target_brightness
 
+            force_low_rate_update = False
             if state == "entering":
                 target = self.idle_brightness
                 alpha = self.transition_rate
@@ -731,6 +736,7 @@ class AudioRGBGlow:
                     with self._lock:
                         if self._state == "entering":
                             self._state = "normal"
+                    force_low_rate_update = True
 
             elif state == "leaving":
                 target = 0.0
@@ -789,6 +795,22 @@ class AudioRGBGlow:
                     )
                 )
 
+            if state == "entering":
+                progress = (
+                    self._current_brightness / self.idle_brightness
+                    if self.idle_brightness > 0.0
+                    else 0.0
+                )
+                self._low_rate_current_brightness = min(
+                    self.max_brightness,
+                    max(0.0, progress * self.max_brightness),
+                )
+            elif state == "leaving":
+                self._low_rate_current_brightness = max(
+                    0.0,
+                    self._low_rate_current_brightness * (1.0 - self.transition_rate),
+                )
+
             if not custom_color_active and (
                 self._special_effect != "christmas"
                 or state in {"fatal", "leaving", "none"}
@@ -800,19 +822,27 @@ class AudioRGBGlow:
             low_rate_rgb: Optional[RGB] = None
             if state in {"entering", "leaving"}:
                 if self._special_effect is not None:
-                    low_rate_rgb = self._low_rate_seasonal_rgb(self._current_brightness)
+                    low_rate_rgb = self._low_rate_seasonal_rgb(
+                        self._low_rate_current_brightness
+                    )
                 else:
-                    channels = np.clip(current_rgb, 0, 255).astype(int)
+                    channels = np.clip(
+                        self._current_color * self._low_rate_current_brightness,
+                        0,
+                        255,
+                    ).astype(int)
                     low_rate_rgb = (
                         int(channels[0]),
                         int(channels[1]),
                         int(channels[2]),
                     )
             elif low_rate_effect_dirty:
-                low_rate_rgb = self._low_rate_seasonal_rgb(self.idle_brightness)
+                low_rate_rgb = self._low_rate_seasonal_rgb(
+                    self._low_rate_current_brightness
+                )
             self._set_all_devices(current_rgb)
             if low_rate_rgb is not None:
-                self._set_low_rate_devices(low_rate_rgb)
+                self._set_low_rate_devices(low_rate_rgb, force=force_low_rate_update)
             time.sleep(frame_sleep)
 
         self._set_all_devices((0, 0, 0))
