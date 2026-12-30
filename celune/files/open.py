@@ -14,6 +14,8 @@ from pathlib import Path
 from collections.abc import Callable
 from multiprocessing.connection import Client, Listener
 
+from ..constants import APP_NAME
+
 LOGGER = logging.getLogger(__name__)
 _SUPPORTED_EXTENSIONS = frozenset({".cechar", ".cevoice", ".cesn"})
 _MAX_REQUEST_BYTES = 131072
@@ -26,7 +28,7 @@ FileOpenHandler = Callable[[Path], None]
 
 def _pipe_address() -> str:
     """Return the per-user Windows pipe address for associated-file requests."""
-    from .paths import app_data_dir
+    from ..paths import app_data_dir
 
     identity = str(app_data_dir(create=False)).casefold().encode("utf-8")
     user_hash = hashlib.sha256(identity).hexdigest()[:32]
@@ -240,7 +242,7 @@ class AssociatedFileBroker:
 
 def handle_associated_file(engine: Celune, path: Path) -> None:
     """Switch character packs or submit a CESN file through the active runtime."""
-    from .i18n import string
+    from ..i18n import string
 
     extension = path.suffix.casefold()
     if not path.is_file():
@@ -253,7 +255,12 @@ def handle_associated_file(engine: Celune, path: Path) -> None:
         return
     if extension != ".cesn":
         engine.log(
-            string("association.unsupported_file", filename=path.name), "warning"
+            string(
+                "association.unsupported_file",
+                app_name=APP_NAME,
+                filename=path.name,
+            ),
+            "warning",
         )
         return
 
@@ -274,7 +281,7 @@ def handle_associated_file(engine: Celune, path: Path) -> None:
         engine.log(string("association.singing_backend_unavailable"), "warning")
         return
 
-    from .cesn import validate_singing_notation
+    from ..cesn import validate_singing_notation
 
     notation_error = validate_singing_notation(
         engine,
@@ -292,4 +299,4 @@ def handle_associated_file(engine: Celune, path: Path) -> None:
 
 
 if TYPE_CHECKING:
-    from .celune import Celune
+    from ..celune import Celune

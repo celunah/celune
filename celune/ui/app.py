@@ -157,10 +157,10 @@ if TYPE_CHECKING:
 
     # noinspection PyUnresolvedReferences
     from .resources import FOOTER_ROTATE_SECONDS
-    from ..file_open import AssociatedFileBroker
 
     # noinspection PyUnresolvedReferences
     from ..exceptions import CEDTSError
+    from ..files.open import AssociatedFileBroker
 
     # noinspection PyUnresolvedReferences
     from ..persona.impl import persona_config, persona_enabled, persona_talkback_enabled
@@ -1872,13 +1872,13 @@ class CeluneUI(
                 )
                 engine = self.celune
                 if self._associated_file_broker is not None and engine is not None:
-                    from ..file_open import handle_associated_file
+                    from ..files.open import handle_associated_file
 
                     self._associated_file_broker.set_handler(
                         lambda path: handle_associated_file(engine, path)
                     )
                 elif self._startup_score_file is not None and engine is not None:
-                    from ..file_open import handle_associated_file
+                    from ..files.open import handle_associated_file
 
                     score_file = self._startup_score_file
                     self._startup_score_file = None

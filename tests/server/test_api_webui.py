@@ -6,35 +6,35 @@ import shutil
 import asyncio
 import tempfile
 from queue import Queue
-from pathlib import Path
-from unittest import mock
 from types import SimpleNamespace
 from typing import Optional, cast
+from pathlib import Path
+from unittest import mock
 from collections import abc, deque
 from collections.abc import Iterator
 
-import pytest
 import numpy as np
+import pytest
 import soundfile as sf
 import fastapi.testclient
+from starlette.types import Send, Scope, Message, Receive
 from starlette.requests import Request
 from starlette.responses import Response
-from starlette.types import Send, Scope, Message, Receive
 
 from celune import api
-from celune.cedts.vpipe import VBackendPipe
 from celune.i18n import string
 from celune.theme import colors
-from celune.celune import Celune
+from celune.webui import actions as webui_actions
 from celune.webui import runtime as webui
+from celune.celune import Celune
 from celune.server import auth as server_auth
+from celune.server import constants as server_constants
+from celune.cedts.vpipe import VBackendPipe
 from celune.typing.agent import AgentTaskState
+from celune.typing.celune import ChunkCaptionProgressCallback
 from celune.dataclasses.ui import UiTimedUpdate
 from celune.server.session import ServerSession
-from celune.webui import actions as webui_actions
 from celune.typing.pipeline import SpeechStreamQueue
-from celune.server import constants as server_constants
-from celune.typing.celune import ChunkCaptionProgressCallback
 from celune.server.constants import WEBUI_CONVERT_API_NAME, WEBUI_SPEAK_INPUT_API_NAME
 
 from ..celtest import celtest
@@ -225,7 +225,8 @@ class TestApiWebUI:
                     iterator=result["iterator"],
                     session_hash="celune-e2e-session",
                 )
-                output = cast(list[object], result["data"])
+                if result["is_generating"]:
+                    output = cast(list[object], result["data"])
             return output
 
         return asyncio.run(process_event())

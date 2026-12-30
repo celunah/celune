@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from celune.glow.ext.thor660_wear import (
+from celune.glow.ext.wear.thor660 import (
     MAX_WORST_PAGE_OPERATIONS,
     WARNING_WORST_PAGE_OPERATIONS,
     ThorWearLedger,

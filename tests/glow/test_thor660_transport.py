@@ -3,36 +3,36 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
 from unittest import mock
+from collections.abc import Sequence
 
 import pytest
 
 from celune.glow.ext.thor660 import (
+    KEY_BASE,
     ACTIVE_BASE,
     BLOCK_COUNT,
-    KEY_BASE,
-    PROFILE_BYTES,
     REPORT_BYTES,
+    PROFILE_BYTES,
     Thor660Driver,
     challenge_value,
-    encode_static_profile,
     profile_checksum,
+    encode_static_profile,
 )
-from celune.glow.ext.thor660_transport import (
-    FINALIZE_OPCODE,
-    HANDSHAKE_ACK,
-    HANDSHAKE_STATUS_ACK,
-    HID_REPORT_BYTES,
+from celune.glow.ext.wear.thor660 import ThorWearLedger
+from celune.glow.ext.transport.thor660 import (
     READ_ACK,
-    READ_OPCODE,
-    STATUS_ACK,
-    STATUS_OPCODE,
     WRITE_ACK,
+    STATUS_ACK,
+    READ_OPCODE,
+    HANDSHAKE_ACK,
+    STATUS_OPCODE,
+    FINALIZE_OPCODE,
+    HID_REPORT_BYTES,
+    HANDSHAKE_STATUS_ACK,
     Thor660Transport,
 )
-from celune.glow.ext.thor660_wear import ThorWearLedger
 
 
 def valid_profile() -> bytes:
@@ -269,7 +269,7 @@ class TestThor660Readback:
         assert transport.connect()
         assert transport.read_profile() == profile
         with mock.patch(
-            "celune.glow.ext.thor660_transport.secrets.token_bytes",
+            "celune.glow.ext.transport.thor660.secrets.token_bytes",
             return_value=nonce,
         ):
             transport.write_profile(candidate)
@@ -316,7 +316,7 @@ class TestThor660Readback:
         assert transport.read_profile() == profile
         with (
             mock.patch(
-                "celune.glow.ext.thor660_transport.secrets.token_bytes",
+                "celune.glow.ext.transport.thor660.secrets.token_bytes",
                 return_value=nonce,
             ),
             pytest.raises(RuntimeError, match="profile-write ACK"),

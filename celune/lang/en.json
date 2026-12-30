@@ -56,7 +56,7 @@
     "association.file_missing": "Cannot open {filename}: the file is unavailable.",
     "association.file_read_failed": "Could not read {filename} as UTF-8.",
     "association.singing_backend_unavailable": "Could not load a singing backend in the right slot.",
-    "association.unsupported_file": "Celune cannot open {filename}.",
+    "association.unsupported_file": "{app_name} cannot open {filename}.",
     "analysis.cvs_header": "Cel Voice Score",
     "analysis.cvs_latency": "Time to first audio",
     "analysis.cvs_realtime": "Realtime speed",

@@ -1513,7 +1513,7 @@ def start(
 
     file_open_broker = None
     if LAUNCHED_VIA_LAUNCHER and sys.platform == "win32" and not testing:
-        from celune.file_open import AssociatedFileBroker
+        from celune.files.open import AssociatedFileBroker
 
         file_open_broker = AssociatedFileBroker.try_create(initial_path=score_file)
         if file_open_broker is None:
@@ -1906,7 +1906,7 @@ def start(
 
                 if voice_pack is not None:
                     celune.set_cevoice_and_wait(voice_pack)
-                from celune.file_open import handle_associated_file
+                from celune.files.open import handle_associated_file
 
                 if file_open_broker is not None:
                     file_open_broker.set_handler(

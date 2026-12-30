@@ -15,9 +15,9 @@ the safety limits of the supported device adapters.
   matching, correction, and frame pacing.
 - `celune/glow/ext/thor660.py` owns Thor profile validation, correction,
   readback-gated preparation, and the low-rate queued driver.
-- `celune/glow/ext/thor660_transport.py` owns exact MI_00 feature access,
+- `celune/glow/ext/transport/thor660.py` owns exact MI_00 feature access,
   captured read/write transactions, and profile/checksum verification.
-- `celune/glow/ext/thor660_wear.py` owns the durable cross-process flash-wear
+- `celune/glow/ext/wear/thor660.py` owns the durable cross-process flash-wear
   ledger and its conservative operation budget.
 
 The shared effect engine sends canonical, brightness-scaled RGB. Each adapter

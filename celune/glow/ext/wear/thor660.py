@@ -6,14 +6,14 @@ from __future__ import annotations
 import os
 import json
 import logging
-import threading
 import importlib
-from pathlib import Path
+import threading
 from types import TracebackType
+from typing import Self, BinaryIO, Optional, Protocol, cast
+from pathlib import Path
 from dataclasses import dataclass
-from typing import BinaryIO, Optional, Protocol, Self, cast
 
-from ...paths import app_data_dir
+from ....paths import app_data_dir
 
 MAX_WORST_PAGE_OPERATIONS = 5000
 WARNING_WORST_PAGE_OPERATIONS = 4500

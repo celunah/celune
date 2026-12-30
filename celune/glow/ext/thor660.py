@@ -4,13 +4,13 @@
 from __future__ import annotations
 
 import json
+import time
 import logging
 import threading
-import time
-from collections.abc import Mapping
-from dataclasses import dataclass
-from pathlib import Path
 from typing import Optional, Protocol
+from pathlib import Path
+from dataclasses import dataclass
+from collections.abc import Mapping
 
 from ...typing.common import RGB
 
@@ -280,7 +280,7 @@ class Thor660Driver:
             transport: Optional transport, primarily for deterministic tests.
         """
         if transport is None:
-            from .thor660_transport import Thor660Transport
+            from .transport.thor660 import Thor660Transport
 
             transport = Thor660Transport()
         self._transport = transport

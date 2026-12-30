@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for pre-push dependency synchronization."""
 
-from pathlib import Path
 from typing import Optional
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -90,6 +90,8 @@ def test_sync_command_defaults_unmatched_environments_to_cuda() -> None:
         "--extra",
         "api",
         "--extra",
+        "glow-hid",
+        "--extra",
         "cu132",
         "--extra",
         "duplex-voice",
@@ -114,6 +116,8 @@ def test_sync_command_replaces_cpu_torch_with_default_cuda_stack() -> None:
         "--dev",
         "--extra",
         "api",
+        "--extra",
+        "glow-hid",
         "--extra",
         "cu132",
         "--locked",
@@ -141,6 +145,8 @@ def test_sync_command_selects_cuda_tag_and_linux_extras() -> None:
         "captions",
         "--extra",
         "cechar4-openzl",
+        "--extra",
+        "glow-hid",
         "--extra",
         "cu130",
         "--locked",

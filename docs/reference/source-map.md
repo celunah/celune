@@ -28,7 +28,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/audition/types.py`      | Audition request, settings, progress, take, and batch records.                                                    |
 | `celune/entrypoint.py`        | CLI dispatch, CEVOICE pack commands and file-open startup, doctor, config commands, updates, and UI handoff.       |
 | `celune/association.py`       | Per-user Windows CEVOICE/CECHAR/CESN file associations with the packaged launcher.                             |
-| `celune/file_open.py`         | Single-instance Windows file forwarding and in-process pack/CESN dispatch.                                     |
+| `celune/files/open.py`        | Single-instance Windows file forwarding and in-process pack/CESN dispatch.                                     |
 | `celune/updater.py`           | Signed compiled updates, Git updates, and launcher handoff.                                                       |
 | `celune/signature.py`         | Ed25519 manifest verification and appended keyring handling.                                                      |
 | `main.py`                     | Lightweight interpreter-safe launcher.                                                                            |
@@ -65,8 +65,8 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/glow/ext/openrgb.py`    | Existing OpenRGB output and its device correction.                                               |
 | `celune/glow/ext/chroma/kraken.py` | Exact-collection Kraken V4 direct HID output.                                                 |
 | `celune/glow/ext/thor660.py`    | Thor 660 profile codec, readback-gated updates, and low-rate writer.                              |
-| `celune/glow/ext/thor660_transport.py` | Exact Thor 660 HID profile transport and checksum verification.                             |
-| `celune/glow/ext/thor660_wear.py` | Durable Thor 660 worst-page flash-wear accounting.                                              |
+| `celune/glow/ext/transport/thor660.py` | Exact Thor 660 HID profile transport and checksum verification.                         |
+| `celune/glow/ext/wear/thor660.py` | Durable Thor 660 worst-page flash-wear accounting.                                              |
 | `celune/chroma.py`              | Compatibility import for the glow controller.                                                    |
 | `celune/theme/colors.py`        | Built-in themes and pack color integration.                                                       |
 | `celune/analysis.py`            | Voice metrics, embedding similarity, traits, assessments, plots, and reports.                     |

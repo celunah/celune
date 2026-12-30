@@ -3,27 +3,27 @@
 
 from __future__ import annotations
 
-import importlib
-import secrets
-import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
-from typing import Optional, Protocol, Union, cast
+import secrets
+import importlib
+import threading
+from typing import Union, Optional, Protocol, cast
+from collections.abc import Mapping, Callable, Sequence
 
-from .thor660 import (
+from ..thor660 import (
+    PID,
+    VID,
     ACTIVE_BASE,
     BLOCK_COUNT,
-    PID,
-    PROFILE_BYTES,
     REPORT_BYTES,
-    VID,
+    PROFILE_BYTES,
     challenge_value,
-    is_lighting_collection,
-    profile_checksum,
     profile_packets,
+    profile_checksum,
     validate_profile,
+    is_lighting_collection,
 )
-from .thor660_wear import ThorWearLedger, ThorWearStatus
+from ..wear.thor660 import ThorWearLedger, ThorWearStatus
 
 REPORT_ID = 0
 HID_REPORT_BYTES = REPORT_BYTES + 1

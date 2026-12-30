@@ -13,7 +13,7 @@ from unittest import mock
 
 import pytest
 
-from celune.file_open import (
+from celune.files.open import (
     AssociatedFileBroker,
     _decode_request,
     _encode_request,
