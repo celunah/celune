@@ -63,6 +63,8 @@ def test_sync_arguments_can_omit_cuda_extra() -> None:
         "--dev",
         "--extra",
         "api",
+        "--extra",
+        "glow-hid",
     ]
 
 

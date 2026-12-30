@@ -24,7 +24,7 @@ from ..vram import backend_allowed, resolve_vram_preset, resolve_backend_name
 from ..modes import resolve_operation_mode
 from ..paths import api_key_path, temp_data_dir
 from ..utils import discard, available, clear_queue, format_error_message
-from ..chroma import AudioRGBGlow
+from ..glow.core import AudioRGBGlow
 from ..config import (
     Config,
     config_bool,
@@ -49,7 +49,6 @@ from ..constants import (
     AGENT_CONTEXT_SPACE,
     DEFAULT_TARGET_CHUNK_LENGTH_SECONDS,
 )
-from ..glow.core import AudioRGBGlow
 from ..exceptions import BackendError, ModelConsentRequired
 from .concurrency import ComponentLockLease
 from ..agent.tools import (

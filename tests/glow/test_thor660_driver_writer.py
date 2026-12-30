@@ -94,7 +94,10 @@ class TestThor660LowRateWriter:
         """Drop stale queued colors and space commits at the five FPS ceiling."""
 
         class BlockingTransport(FakeTransport):
+            """Hold one mock commit until the test releases it."""
+
             def __init__(self) -> None:
+                """Prepare synchronization events for a blocked write."""
                 super().__init__()
                 self.write_entered = threading.Event()
                 self.release_write = threading.Event()

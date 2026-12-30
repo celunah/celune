@@ -18,18 +18,22 @@ class FakeSlowDriver:
     supports_low_rate_updates = True
 
     def __init__(self) -> None:
+        """Initialize an isolated fake low-rate adapter."""
         self.colors: list[RGB] = []
         self.connected = False
 
     def connect(self) -> bool:
+        """Mark the fake adapter connected."""
         self.connected = True
         return True
 
     def set_color(self, rgb: RGB) -> bool:
+        """Record one color update without touching a device."""
         self.colors.append(rgb)
         return True
 
     def disconnect(self) -> None:
+        """Mark the fake adapter disconnected."""
         self.connected = False
 
 

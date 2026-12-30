@@ -46,13 +46,16 @@ class FakeHidDevice:
         self.closed = False
 
     def open_path(self, path: bytes | str) -> None:
+        """Record the HID path chosen by the driver."""
         self.path = path
 
     def write(self, data: bytes) -> int:
+        """Capture one output frame and report its full length."""
         self.reports.append(data)
         return len(data)
 
     def close(self) -> None:
+        """Record that the fake HID handle was closed."""
         self.closed = True
 
 
@@ -76,10 +79,12 @@ class FakeHidApi:
         self.enumeration: tuple[int, int] | None = None
 
     def enumerate(self, vendor_id: int, product_id: int) -> list[dict[str, object]]:
+        """Return the supported collection and one decoy."""
         self.enumeration = (vendor_id, product_id)
         return self.records
 
     def device(self) -> FakeHidDevice:
+        """Return the fake HID handle used to capture writes."""
         return self.device_handle
 
 
@@ -99,12 +104,14 @@ class TestKrakenV4:
     """Verify Kraken collection matching, correction, encoding, and pacing."""
 
     def test_exact_capture_frame_and_device_color_correction(self) -> None:
+        """Preserve the captured Kraken frame layout and color correction."""
         corrected = fix_kraken_color((206, 186, 255))
         assert corrected == (163, 107, 255)
         assert encode_frame(corrected) == (HEADER + bytes.fromhex("a36bff") * 9 + TAIL)
         assert len(encode_frame(corrected)) == 64
 
     def test_only_exact_verified_hid_collection_matches(self) -> None:
+        """Reject other Kraken HID collections and usages."""
         target = {
             "path": b"usb#vid_1532&pid_056c&mi_05&col04",
             "usage_page": 0xFF14,
@@ -118,6 +125,7 @@ class TestKrakenV4:
         assert not is_lighting_collection({**target, "usage_page": 1})
 
     def test_driver_writes_exact_report_and_limits_rate(self) -> None:
+        """Send the captured frame and enforce the conservative update interval."""
         handle = FakeHidDevice()
         api = FakeHidApi(handle)
         driver = KrakenV4Driver(api)
@@ -142,6 +150,7 @@ class TestKrakenV4:
         assert handle.closed
 
     def test_invalid_rgb_is_rejected(self) -> None:
+        """Reject channel values that cannot be encoded as RGB bytes."""
         with pytest.raises(ValueError, match="RGB channels"):
             encode_frame((256, 0, 0))
 
@@ -150,10 +159,14 @@ class TestOpenRGB:
     """Verify the existing OpenRGB route owns its correction and dedupe."""
 
     def test_adapter_corrects_once_and_deduplicates_output(self) -> None:
+        """Apply correction once and skip duplicate device output."""
         calls: list[tuple[tuple[int, int, int], bool]] = []
 
         class Device:
+            """Record output calls from the fake OpenRGB device."""
+
             def set_color(self, color: tuple[int, int, int], fast: bool) -> None:
+                """Capture the requested color and transfer mode."""
                 calls.append((color, fast))
 
         driver = OpenRGBDriver()
@@ -169,6 +182,7 @@ class TestThor660:
     """Verify profile preservation and prohibit realtime flash writes."""
 
     def test_exact_feature_collection_is_required(self) -> None:
+        """Reject Thor interfaces and usages outside the verified collection."""
         target = {
             "vendor_id": 0x331A,
             "product_id": 0x5006,
@@ -186,6 +200,7 @@ class TestThor660:
         assert not is_thor_collection({**target, "product_id": 0x5007})
 
     def test_calibration_is_applied_once_at_profile_output(self) -> None:
+        """Apply provisional device correction only at the profile boundary."""
         profile = valid_thor_profile()
         assert fix_thor_color((206, 186, 255)) == (180, 176, 255)
         prepared = encode_static_profile(profile, fix_thor_color((206, 186, 255)))
@@ -195,6 +210,7 @@ class TestThor660:
         assert profile_checksum(prepared) != profile_checksum(profile)
 
     def test_static_codec_preserves_unrelated_profile_data(self) -> None:
+        """Change only the static RGB and matching active record."""
         profile = valid_thor_profile()
         changed = encode_static_profile(profile, (1, 2, 3))
         for offset, (before, after) in enumerate(zip(profile, changed)):
@@ -203,6 +219,7 @@ class TestThor660:
             assert before == after
 
     def test_per_key_codec_changes_only_requested_slots_and_active_record(self) -> None:
+        """Keep every per-key profile entry except the requested slot intact."""
         profile = valid_thor_profile()
         active = bytearray(profile[:16])
         active[0] = 0x80
@@ -218,6 +235,7 @@ class TestThor660:
         )
 
     def test_low_rate_writer_is_separate_from_realtime_support(self) -> None:
+        """Advertise flash persistence separately from realtime device output."""
         driver = Thor660Driver()
         assert not driver.supports_realtime
         assert driver.supports_low_rate_updates
@@ -230,9 +248,12 @@ class TestThor660:
     def test_static_preparation_uses_live_readback_and_preserves_other_bytes(
         self,
     ) -> None:
+        """Prepare color output only from a fresh preserved profile snapshot."""
         profile = valid_thor_profile()
 
         class Transport(Thor660ProfileTransport):
+            """Return a stable profile without allowing write operations."""
+
             last_error: Optional[str] = None
 
             def __init__(self) -> None:
@@ -265,7 +286,11 @@ class TestThor660:
         assert prepared[4:ACTIVE_BASE] == profile[4:ACTIVE_BASE]
 
     def test_failed_live_readback_prevents_profile_preparation(self) -> None:
+        """Reject profile preparation when the fresh readback cannot connect."""
+
         class Transport(Thor660ProfileTransport):
+            """Represent a feature collection that failed before opening."""
+
             last_error: Optional[str] = "Error: checksum mismatch"
 
             @property
@@ -290,6 +315,7 @@ class TestThor660:
             driver.prepare_static_color((1, 2, 3))
 
     def test_unknown_profile_and_slot_are_rejected(self) -> None:
+        """Reject profiles with invalid sizes and per-key slot indices."""
         profile = valid_thor_profile()
         with pytest.raises(ValueError, match="exactly 1152"):
             validate_profile(profile[:-1])
@@ -303,6 +329,7 @@ class TestGlowRegistry:
     """Verify the shared engine keeps colors canonical across adapters."""
 
     def test_core_does_not_apply_openrgb_correction_before_dispatch(self) -> None:
+        """Keep adapter-specific color correction out of canonical engine output."""
         glow = AudioRGBGlow(celune=None, color="#cebaff", registry=GlowRegistry(()))
         assert tuple(glow.base_color.astype(int)) == (206, 186, 255)
         assert OpenRGBDriver.fix_color_rendering((206, 186, 255)) != (206, 186, 255)
