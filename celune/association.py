@@ -1,25 +1,40 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Windows file associations for Celune character packs."""
+"""Windows file associations for Celune character packs and singing scores."""
 
 import os
 import sys
 import ctypes
 import importlib
-from pathlib import Path
-from collections.abc import Callable
 from typing import Optional, Protocol, cast
+from pathlib import Path
 from contextlib import AbstractContextManager
+from collections.abc import Callable
 
 _CLASSES_ROOT = r"Software\Classes"
 _CHARACTER_PACK_PROG_ID = "Celune.CharacterPack"
 _CHARACTER_PACK_DESCRIPTION = "Celune character pack"
 _CHARACTER_PACK_EXTENSIONS = (".cechar", ".cevoice")
+_SINGING_SCORE_PROG_ID = "Celune.SingingScore"
+_SINGING_SCORE_DESCRIPTION = "Celune singing score"
+_SINGING_SCORE_EXTENSIONS = (".cesn",)
+_FILE_ASSOCIATION_TYPES = (
+    (
+        _CHARACTER_PACK_PROG_ID,
+        _CHARACTER_PACK_DESCRIPTION,
+        _CHARACTER_PACK_EXTENSIONS,
+    ),
+    (
+        _SINGING_SCORE_PROG_ID,
+        _SINGING_SCORE_DESCRIPTION,
+        _SINGING_SCORE_EXTENSIONS,
+    ),
+)
 _ASSOCIATION_CHANGED = 0x08000000
 _NOTIFY_IDLIST = 0x0000
 
 
 class _WindowsRegistry(Protocol):
-    """Registry operations used by character-pack association setup."""
+    """Registry operations used by file-association setup."""
 
     HKEY_CURRENT_USER: object
     KEY_WRITE: int
@@ -38,10 +53,10 @@ def _windows_registry() -> Optional[_WindowsRegistry]:
 
 
 def register_pack_associations() -> bool:
-    """Register CECHAR and CEVOICE files to open with the active Windows launcher.
+    """Register CECHAR, CEVOICE, and CESN files with the active launcher.
 
     Returns:
-        bool: Whether the current-user association was registered.
+        bool: Whether the current-user associations were registered.
     """
     if sys.platform != "win32":
         return False
@@ -62,7 +77,7 @@ def register_pack_associations() -> bool:
 
 
 def _register_pack_associations(launcher: Path) -> bool:
-    """Write character-pack associations when the registry is available."""
+    """Write supported file associations when the registry is available."""
     windows_registry = _windows_registry()
     if windows_registry is None:
         return False
@@ -75,62 +90,39 @@ def _register_pack_associations(launcher: Path) -> bool:
     registry_string = registry.REG_SZ
 
     try:
-        with create_key(
-            current_user,
-            rf"{_CLASSES_ROOT}\{_CHARACTER_PACK_PROG_ID}",
-            0,
-            key_write,
-        ) as key:
-            set_value(
-                key,
-                "",
-                0,
-                registry_string,
-                _CHARACTER_PACK_DESCRIPTION,
-            )
-
-        with create_key(
-            current_user,
-            rf"{_CLASSES_ROOT}\{_CHARACTER_PACK_PROG_ID}\DefaultIcon",
-            0,
-            key_write,
-        ) as key:
-            set_value(
-                key,
-                "",
-                0,
-                registry_string,
-                f'"{launcher}",0',
-            )
-
-        with create_key(
-            current_user,
-            rf"{_CLASSES_ROOT}\{_CHARACTER_PACK_PROG_ID}\shell\open\command",
-            0,
-            key_write,
-        ) as key:
-            set_value(
-                key,
-                "",
-                0,
-                registry_string,
-                f'"{launcher}" "%1"',
-            )
-
-        for extension in _CHARACTER_PACK_EXTENSIONS:
+        for prog_id, description, extensions in _FILE_ASSOCIATION_TYPES:
             with create_key(
                 current_user,
-                rf"{_CLASSES_ROOT}\{extension}",
+                rf"{_CLASSES_ROOT}\{prog_id}",
                 0,
                 key_write,
             ) as key:
-                set_value(
-                    key,
-                    "",
+                set_value(key, "", 0, registry_string, description)
+
+            with create_key(
+                current_user,
+                rf"{_CLASSES_ROOT}\{prog_id}\DefaultIcon",
+                0,
+                key_write,
+            ) as key:
+                set_value(key, "", 0, registry_string, f'"{launcher}",0')
+
+            with create_key(
+                current_user,
+                rf"{_CLASSES_ROOT}\{prog_id}\shell\open\command",
+                0,
+                key_write,
+            ) as key:
+                set_value(key, "", 0, registry_string, f'"{launcher}" "%1"')
+
+            for extension in extensions:
+                with create_key(
+                    current_user,
+                    rf"{_CLASSES_ROOT}\{extension}",
                     0,
-                    registry_string,
-                    _CHARACTER_PACK_PROG_ID,
-                )
+                    key_write,
+                ) as key:
+                    set_value(key, "", 0, registry_string, prog_id)
     except OSError:
         return False
 

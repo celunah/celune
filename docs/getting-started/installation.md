@@ -135,11 +135,14 @@ user-facing `celune` launcher so environment setup, update checks, process
 ownership, and shutdown behavior remain intact.
 
 On Windows, the packaged launcher registers `.cevoice` and `.cechar` as Celune
-character packs for the current user. Double-click a pack to start Celune and
-activate it after the configured voice loads. If the selected pack cannot be
-activated, Celune keeps the configured voice active. The Windows release also
-includes `cevoice_association.reg` for manual association setup. If you move
-the package after extraction, launch Celune once to refresh its association.
+character packs and `.cesn` as a singing score for the current user.
+Double-clicking a pack activates it in Celune, even when Celune is already open.
+If the pack cannot be activated, Celune keeps the configured character.
+Double-clicking a `.cesn` file submits it to the singing runtime in the right
+V-pipe slot. If needed, Celune loads SoulX-Singer there, provided the active
+character pack has a singing voice. The Windows release also includes
+`cevoice_association.reg` for manual association setup. If you move the package
+after extraction, launch Celune once to refresh its associations.
 
 ## First model download
 

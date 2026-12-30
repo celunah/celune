@@ -93,14 +93,22 @@ compiled 3.13 executable.
 
 Each packaged Windows launcher run sets `CELUNE_LAUNCHER_EXE`. The Python
 entrypoint uses that path to register `.cevoice` and `.cechar` under the
-current user's `HKCU\Software\Classes`, with a `Celune.CharacterPack` open
-command that quotes the launcher and passes the selected pack path. Source
-launches do not write associations. Double-clicking a pack opens Celune and
-activates it after the configured voice loads. If activation fails, Celune
-keeps the configured voice active. Windows packaging generates
+current user's `HKCU\Software\Classes` as `Celune.CharacterPack`, and `.cesn`
+as `Celune.SingingScore`. Each open command quotes the launcher and passes the
+selected file path. Source launches do not write associations. A pack opened
+while Celune is running switches the existing instance to that pack. A CESN
+score opened while running is submitted through the singing runtime. If no
+singing backend is loaded, Celune tries to load SoulX-Singer into the right
+V-pipe slot. The active pack must provide a singing voice; Celune does not
+silently replace it with another character.
+
+The packaged Windows app owns a per-user named pipe before runtime startup.
+Subsequent launcher invocations forward the associated path to that owner and
+exit instead of starting another UI. Requests wait in a bounded queue until the
+engine is ready, then run sequentially. Windows packaging generates
 `cevoice_association.reg` with the build's launcher path and includes it in the
 release archive and update manifest. If the package is moved after extraction,
-launch Celune once to refresh its current-user association.
+launch Celune once to refresh its current-user associations.
 
 Windows builds use CMake, Visual Studio C++ tools, the launcher C sources, the
 project icon/resource, and `scripts/write_update_manifest.py`. Linux builds

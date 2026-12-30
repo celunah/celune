@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for Windows character-pack file associations."""
+"""Tests for Windows pack and singing-score file associations."""
 
 import sys
 from types import ModuleType, TracebackType
@@ -45,10 +45,10 @@ class _RegistryKey:
         return None
 
 
-def test_register_pack_associations_creates_character_pack_handlers(
+def test_register_pack_associations_creates_supported_file_handlers(
     tmp_path: Path,
 ) -> None:
-    """Register both pack extensions with a quoted launcher command."""
+    """Register pack and score extensions with quoted launcher commands."""
     launcher = tmp_path / "Celune App" / "celune.exe"
     launcher.parent.mkdir()
     launcher.touch()
@@ -89,6 +89,21 @@ def test_register_pack_associations_creates_character_pack_handlers(
     ) in writes
     for extension in (".cechar", ".cevoice"):
         assert (registry_root + "\\" + extension, "", 1, prog_id) in writes
+
+    singing_prog_id = "Celune.SingingScore"
+    assert (
+        registry_root + "\\" + singing_prog_id,
+        "",
+        1,
+        "Celune singing score",
+    ) in writes
+    assert (
+        registry_root + "\\" + singing_prog_id + "\\shell\\open\\command",
+        "",
+        1,
+        f'"{launcher.resolve()}" "%1"',
+    ) in writes
+    assert (registry_root + "\\.cesn", "", 1, singing_prog_id) in writes
     notify_shell.assert_called_once_with()
 
 
@@ -135,6 +150,19 @@ def test_main_registers_associations_for_launcher_invocations() -> None:
 
     start.assert_called_once_with()
     register.assert_called_once_with()
+
+
+def test_main_opens_singing_scores_with_the_app(tmp_path: Path) -> None:
+    """Forward double-clicked CESN paths to application startup."""
+    score = tmp_path / "scores" / "evening.cesn"
+    with (
+        mock.patch.object(entrypoint, "LAUNCHED_VIA_LAUNCHER", True),
+        mock.patch.object(entrypoint, "start") as start,
+        mock.patch.object(association, "register_pack_associations"),
+    ):
+        entrypoint.main(["celune", str(score)])
+
+    start.assert_called_once_with(score_file=score.expanduser().resolve())
 
 
 def test_main_opens_character_packs_with_the_app(tmp_path: Path) -> None:

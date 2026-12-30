@@ -11,27 +11,16 @@ import platform
 import warnings
 import contextlib
 import subprocess
+from types import ModuleType, SimpleNamespace
+from typing import TYPE_CHECKING, Literal, NoReturn, Optional, cast
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from importlib import util, import_module
 from dataclasses import dataclass
 from collections.abc import Callable
-from importlib import util, import_module
-from types import ModuleType, SimpleNamespace
-from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import TYPE_CHECKING, Literal, NoReturn, Optional, cast
 
-from celune.i18n import string
-from celune.typing.common import Config
-from celune.terminal import set_terminal_status
 from celune import REVISION, __tagline__, __version__
 from celune.vcs import is_git_checkout, git_checkout_hint
-from celune.config import config_log_level, normalize_log_level
-from celune.exceptions import CEVoiceDependencyUnavailableError
-from celune.constants import (
-    APP_NAME,
-    APP_SLUG,
-    NVIDIA_DEVICE_KEYWORDS,
-    SUPPORTED_CUDA_VERSIONS,
-    ExitCodes,
-)
+from celune.i18n import string
 from celune.paths import (
     project_root,
     runtime_root,
@@ -39,6 +28,17 @@ from celune.paths import (
     migrate_legacy_app_data,
     configure_huggingface_runtime,
 )
+from celune.config import config_log_level, normalize_log_level
+from celune.terminal import set_terminal_status
+from celune.constants import (
+    APP_NAME,
+    APP_SLUG,
+    NVIDIA_DEVICE_KEYWORDS,
+    SUPPORTED_CUDA_VERSIONS,
+    ExitCodes,
+)
+from celune.exceptions import CEVoiceDependencyUnavailableError
+from celune.typing.common import Config
 
 if TYPE_CHECKING:
     from celune.celune import Celune
@@ -1483,6 +1483,7 @@ def start(
     testing: bool = False,
     test_mode: Optional[str] = None,
     voice_pack: Optional[Path] = None,
+    score_file: Optional[Path] = None,
 ) -> None:
     """Instantiate and start the app.
 
@@ -1491,6 +1492,7 @@ def start(
         testing: Whether the app should be started in UI test mode.
         test_mode: Explicit test mode selected by the test command hierarchy.
         voice_pack: Optional CEVOICE or CECHAR pack to activate after startup.
+        score_file: Optional CESN score to submit after startup.
 
     Raises:
         Exception: Re-raised after printing a traceback in developer mode.
@@ -1498,9 +1500,33 @@ def start(
     global _FORCE_STARTUP_DIAGNOSTICS
     global _STARTUP_DIAGNOSTIC_SINK
 
+    if voice_pack is not None and score_file is not None:
+        raise ValueError(
+            "Error: a startup request cannot include both a voice pack and a score"
+        )
+    if score_file is not None and score_file.suffix.casefold() != ".cesn":
+        raise ValueError("Error: score_file must point to a CESN file")
+
     from rich.console import Console
 
     from celune.watchdog import start_watchdog, launcher_loss_requested
+
+    file_open_broker = None
+    if LAUNCHED_VIA_LAUNCHER and sys.platform == "win32" and not testing:
+        from celune.file_open import AssociatedFileBroker
+
+        file_open_broker = AssociatedFileBroker.try_create(initial_path=score_file)
+        if file_open_broker is None:
+            requested_file = score_file or voice_pack
+            if requested_file is not None and AssociatedFileBroker.forward(
+                requested_file
+            ):
+                return
+            print(string("cli.already_running", app_name=APP_NAME))
+            sys.exit(ExitCodes.EXIT_ALREADY_RUNNING.value)
+        import atexit
+
+        atexit.register(file_open_broker.close)
 
     configured_color_system = os.environ.get("TEXTUAL_COLOR_SYSTEM", "auto")
     if sys.platform == "win32" and configured_color_system == "auto":
@@ -1787,7 +1813,7 @@ def start(
 
         if not headless and runtime.supports_ansi():
             from celune.ui import CeluneUI
-            from celune.modes import resolve_audition_return_mode, resolve_workspace
+            from celune.modes import resolve_workspace, resolve_audition_return_mode
 
             if csystem != "truecolor":
                 print(
@@ -1835,6 +1861,8 @@ def start(
                 initial_workspace=initial_workspace,
                 audition_return_mode=audition_return_mode,
                 startup_voice_pack=voice_pack,
+                startup_score_file=(score_file if file_open_broker is None else None),
+                associated_file_broker=file_open_broker,
             )
             _STARTUP_DIAGNOSTIC_SINK = ui.receive_startup_diagnostic
             try:
@@ -1878,6 +1906,14 @@ def start(
 
                 if voice_pack is not None:
                     celune.set_cevoice_and_wait(voice_pack)
+                from celune.file_open import handle_associated_file
+
+                if file_open_broker is not None:
+                    file_open_broker.set_handler(
+                        lambda path: handle_associated_file(celune, path)
+                    )
+                elif score_file is not None:
+                    handle_associated_file(celune, score_file)
 
                 _flush_startup_diagnostics(headless_logging.startup_callback)
 
@@ -2414,8 +2450,10 @@ def main(argv: Optional[list[str]] = None) -> None:
 
                 sys.exit(run_piped_speech(piped_input))
         start()
-    elif len(args) == 1 and Path(args[0]).suffix.lower() in {".cechar", ".cevoice"}:
+    elif len(args) == 1 and Path(args[0]).suffix.casefold() in {".cechar", ".cevoice"}:
         start(voice_pack=Path(args[0]).expanduser().resolve())
+    elif len(args) == 1 and Path(args[0]).suffix.casefold() == ".cesn":
+        start(score_file=Path(args[0]).expanduser().resolve())
     elif args[0] in {"start", "run"}:
         allowed_args = {"--verbose", "-v", "--debug", "--test", "-t"}
         value_args = [arg for arg in args[1:] if arg.startswith("--log-level=")]

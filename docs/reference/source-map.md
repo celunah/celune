@@ -27,7 +27,8 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `celune/audition/pack.py`       | Speech-only CECHAR v5 creation from a selected Audition take.                                                       |
 | `celune/audition/types.py`      | Audition request, settings, progress, take, and batch records.                                                    |
 | `celune/entrypoint.py`        | CLI dispatch, CEVOICE pack commands and file-open startup, doctor, config commands, updates, and UI handoff.       |
-| `celune/association.py`       | Per-user Windows CEVOICE/CECHAR file associations with the packaged launcher.                                  |
+| `celune/association.py`       | Per-user Windows CEVOICE/CECHAR/CESN file associations with the packaged launcher.                             |
+| `celune/file_open.py`         | Single-instance Windows file forwarding and in-process pack/CESN dispatch.                                     |
 | `celune/updater.py`           | Signed compiled updates, Git updates, and launcher handoff.                                                       |
 | `celune/signature.py`         | Ed25519 manifest verification and appended keyring handling.                                                      |
 | `main.py`                     | Lightweight interpreter-safe launcher.                                                                            |

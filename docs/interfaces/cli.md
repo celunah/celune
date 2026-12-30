@@ -10,6 +10,7 @@ loads the configured engine and integrations.
 | Command                                                            | Behavior                                                        |
 |--------------------------------------------------------------------|-----------------------------------------------------------------|
 | `celune`                                                           | Start Celune interactively, or speak piped input once.          |
+| `celune <file>`                                                    | Activate a CEVOICE/CECHAR pack or submit a CESN score.          |
 | packaged `celune --root <path>`                                    | Start from a validated Celune root, bypassing automatic lookup. |
 | `celune start` / `celune run`                                      | Start explicitly.                                               |
 | `celune start --verbose` / `-v`                                    | Start with verbose startup diagnostics.                         |

@@ -6,6 +6,9 @@
 [HKEY_CURRENT_USER\Software\Classes\.cevoice]
 @="Celune.CharacterPack"
 
+[HKEY_CURRENT_USER\Software\Classes\.cesn]
+@="Celune.SingingScore"
+
 [HKEY_CURRENT_USER\Software\Classes\Celune.CharacterPack]
 @="Celune Character Pack"
 "FriendlyTypeName"="Celune Character Pack"
@@ -14,4 +17,14 @@
 @="\"__CEVOICE_LAUNCHER_EXE__\",0"
 
 [HKEY_CURRENT_USER\Software\Classes\Celune.CharacterPack\shell\open\command]
+@="\"__CEVOICE_LAUNCHER_EXE__\" \"%1\""
+
+[HKEY_CURRENT_USER\Software\Classes\Celune.SingingScore]
+@="Celune Singing Score"
+"FriendlyTypeName"="Celune Singing Score"
+
+[HKEY_CURRENT_USER\Software\Classes\Celune.SingingScore\DefaultIcon]
+@="\"__CEVOICE_LAUNCHER_EXE__\",0"
+
+[HKEY_CURRENT_USER\Software\Classes\Celune.SingingScore\shell\open\command]
 @="\"__CEVOICE_LAUNCHER_EXE__\" \"%1\""

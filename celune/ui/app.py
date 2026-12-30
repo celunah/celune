@@ -4,20 +4,17 @@
 from __future__ import annotations
 
 import sys
+import queue as queue_module
 import asyncio
 import logging
 import itertools
 import threading
-from pathlib import Path
 from io import TextIOWrapper
-import queue as queue_module
 from types import ModuleType
-from dataclasses import field, dataclass
-from collections.abc import Callable, Iterator, Awaitable
 from typing import (
     TYPE_CHECKING,
-    Never,
     Self,
+    Never,
     Union,
     TextIO,
     Literal,
@@ -27,8 +24,10 @@ from typing import (
     cast,
     final,
 )
+from pathlib import Path
+from dataclasses import field, dataclass
+from collections.abc import Callable, Iterator, Awaitable
 
-from rich.text import Text
 from textual import (
     app,
     css,
@@ -40,45 +39,42 @@ from textual import (
     widgets,
     containers,
 )
-from textual import (
-    color as textual_color,
-    screen as textual_screen,
-    widget as textual_widget,
-    message as textual_message,
-)
+from textual import color as textual_color
+from textual import screen as textual_screen
+from textual import widget as textual_widget
+from textual import message as textual_message
+from rich.text import Text
 
-from .buttons import CeluneButton
+from . import debug as _debug
+from . import capture as _capture
+from . import runtime as _runtime
+from . import interaction as _interaction
 from .log import SelectableRichLog
 from ..i18n import string, tagged_string
+from .theme import CELUNE_CSS, severity_color, with_brightness
+from .compat import install_textual_timer_sleep
+from .buttons import CeluneButton
 from .loading import CeluneLoadingScreen
-from ..typing.agent import AgentTaskState
-from ..typing.aliases import VCAudioCallback
-from ..typing.modes import LifecycleAction, OperationMode, OperationState, UIWorkspace
-from ..typing.registry import ModelMetadata
-from ..typing.common import JSONSerializable
+from .terminal import SelectMenuOption, SelectMenuWidget
 
 # noinspection PyUnresolvedReferences
 from ..watchdog import launcher_loss_requested
-from .compat import install_textual_timer_sleep
-from ..typing.config import AudioDeviceInfoValue
-from ..core.concurrency import run_in_daemon_thread
-from .terminal import SelectMenuOption, SelectMenuWidget
-from ..core.capabilities import speech_backend_capabilities
 from ..constants import BASE_SR, SIGTSTP, APP_NAME, ExitCodes
-from .theme import CELUNE_CSS, severity_color, with_brightness
-from ..process.control import WindowsControlEventListener
-from ..theme.defaults import default_theme_family, default_error_theme_family
+from ..typing.agent import AgentTaskState
 from ..typing.locks import (
     ComponentLockName,
     ComponentLockOwner,
     ComponentLockRequirement,
 )
-from . import (
-    debug as _debug,
-    capture as _capture,
-    runtime as _runtime,
-    interaction as _interaction,
-)
+from ..typing.modes import UIWorkspace, OperationMode, OperationState, LifecycleAction
+from ..typing.common import JSONSerializable
+from ..typing.config import AudioDeviceInfoValue
+from ..theme.defaults import default_theme_family, default_error_theme_family
+from ..typing.aliases import VCAudioCallback
+from ..process.control import WindowsControlEventListener
+from ..typing.registry import ModelMetadata
+from ..core.concurrency import run_in_daemon_thread
+from ..core.capabilities import speech_backend_capabilities
 
 App = app.App
 ReturnType = app.ReturnType
@@ -161,6 +157,7 @@ if TYPE_CHECKING:
 
     # noinspection PyUnresolvedReferences
     from .resources import FOOTER_ROTATE_SECONDS
+    from ..file_open import AssociatedFileBroker
 
     # noinspection PyUnresolvedReferences
     from ..exceptions import CEDTSError
@@ -1189,6 +1186,8 @@ class CeluneUI(
         initial_workspace: UIWorkspace = "speech",
         audition_return_mode: Optional[OperationMode] = None,
         startup_voice_pack: Optional[Path] = None,
+        startup_score_file: Optional[Path] = None,
+        associated_file_broker: Optional[AssociatedFileBroker] = None,
     ) -> None:
         """Initialize the TUI and its startup workspace.
 
@@ -1201,6 +1200,8 @@ class CeluneUI(
             initial_workspace: Workspace selected by application configuration.
             audition_return_mode: Engine mode retained for a startup Audition session.
             startup_voice_pack: Optional voice pack to activate after the configured pack loads.
+            startup_score_file: Optional CESN file to submit after the configured pack loads.
+            associated_file_broker: Optional Windows broker for files opened after launch.
         """
         super().__init__()
 
@@ -1236,6 +1237,8 @@ class CeluneUI(
         self._loading_screen: Optional[CeluneLoadingScreen] = None
         self._startup_loader = startup_loader
         self._startup_voice_pack = startup_voice_pack
+        self._startup_score_file = startup_score_file
+        self._associated_file_broker = associated_file_broker
         self._startup_messages = list(startup_messages or [])
         self._startup_log_level = startup_log_level
         self._debug_call_trace = _debug.DebugCallTrace(self)
@@ -1867,6 +1870,19 @@ class CeluneUI(
                         else None
                     )
                 )
+                engine = self.celune
+                if self._associated_file_broker is not None and engine is not None:
+                    from ..file_open import handle_associated_file
+
+                    self._associated_file_broker.set_handler(
+                        lambda path: handle_associated_file(engine, path)
+                    )
+                elif self._startup_score_file is not None and engine is not None:
+                    from ..file_open import handle_associated_file
+
+                    score_file = self._startup_score_file
+                    self._startup_score_file = None
+                    handle_associated_file(engine, score_file)
             else:
                 self.cur_state = "error"
                 self.change_input_state(
