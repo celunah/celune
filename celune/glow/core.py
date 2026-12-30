@@ -8,19 +8,19 @@ import math
 import time
 import random
 import datetime
-import threading
 import contextlib
-from typing import TYPE_CHECKING, ClassVar, Optional, Union
+import threading
 from collections import deque
+from typing import TYPE_CHECKING, ClassVar, Optional, Union
 
 import numpy as np
 import numpy.typing as npt
 
-from ..utils import to_rgb, discard, lunar_info, is_celune_day, range_interpolated
-from .registry import GlowDriver, GlowRegistry
 from ..constants import BASE_SR
-from ..theme.colors import ERROR
 from ..typing.common import RGB
+from ..theme.colors import ERROR
+from .registry import GlowDriver, GlowRegistry
+from ..utils import to_rgb, discard, lunar_info, is_celune_day, range_interpolated
 
 if TYPE_CHECKING:
     from ..celune import Celune
@@ -235,7 +235,7 @@ class AudioRGBGlow:
                 self._christmas_transition_seconds,
                 self._christmas_transition_elapsed + elapsed,
             )
-            amount = (
+            amount = np.float32(
                 self._christmas_transition_elapsed / self._christmas_transition_seconds
             )
             self._current_color = (
@@ -261,7 +261,7 @@ class AudioRGBGlow:
             self._custom_color_transition_seconds,
             self._custom_color_transition_elapsed + elapsed,
         )
-        amount = (
+        amount = np.float32(
             self._custom_color_transition_elapsed
             / self._custom_color_transition_seconds
         )

@@ -3,14 +3,14 @@
 
 from __future__ import annotations
 
-import importlib
+import os
 import json
 import logging
-import os
 import threading
-from dataclasses import dataclass
+import importlib
 from pathlib import Path
 from types import TracebackType
+from dataclasses import dataclass
 from typing import BinaryIO, Optional, Protocol, Self, cast
 
 from ...paths import app_data_dir
@@ -40,6 +40,16 @@ class FcntlModule(Protocol):
         """Lock or unlock one ledger file descriptor."""
 
 
+class MsvcrtModule(Protocol):
+    """The Windows file-lock calls used when Celune runs on Windows."""
+
+    LK_LOCK: int
+    LK_UNLCK: int
+
+    def locking(self, file_descriptor: int, mode: int, byte_count: int) -> None:
+        """Lock or unlock a byte range in the ledger lock file."""
+
+
 class _FileLock:
     """Cross-process lock for the small JSON wear ledger."""
 
@@ -61,8 +71,7 @@ class _FileLock:
                 handle.flush()
             handle.seek(0)
             if os.name == "nt":
-                import msvcrt
-
+                msvcrt = cast(MsvcrtModule, importlib.import_module("msvcrt"))
                 msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
             else:
                 fcntl = cast(FcntlModule, importlib.import_module("fcntl"))
@@ -87,8 +96,7 @@ class _FileLock:
             return
         try:
             if os.name == "nt":
-                import msvcrt
-
+                msvcrt = cast(MsvcrtModule, importlib.import_module("msvcrt"))
                 handle.seek(0)
                 msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
             elif self._fcntl is not None:
