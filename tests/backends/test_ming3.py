@@ -6,21 +6,21 @@ import sys
 import json
 import base64
 import threading
+from types import SimpleNamespace
+from typing import Self, cast
 from pathlib import Path
 from unittest import mock
-from typing import Self, cast
-from types import SimpleNamespace
 from collections.abc import Iterator
 
-import pytest
 import numpy as np
+import pytest
 
 from celune.cedts import worker
 from celune.registry.tts import (
+    MING3_TTS_Q8_FILE,
+    MING3_TTS_MODEL_ID,
     MING3_TTS_BF16_FILE,
     MING3_TTS_GGUF_REPO,
-    MING3_TTS_MODEL_ID,
-    MING3_TTS_Q8_FILE,
 )
 from celune.typing.worker import WorkerRequest
 from celune.typing.backends import BackendRuntime
@@ -80,9 +80,9 @@ def test_ming3_runtime_architecture_falls_back_to_python_platform() -> None:
         assets = Ming3._runtime_assets()
 
     expected_archive = (
-        "audio-v0.9.8-mr3-acemusic-bin-windows-x64-cuda13.3.zip"
+        "audio-v0.9.10-preview-bin-windows-x64-cuda13.3.zip"
         if sys.platform == "win32"
-        else "audio-v0.9.8-mr3-acemusic-bin-ubuntu-x64-cuda12.8-colab.tar.gz"
+        else "audio-v0.9.10-preview-bin-ubuntu-x64-cuda13.0-colab.tar.gz"
     )
     assert assets[0][0] == expected_archive
 

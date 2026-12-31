@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for the isolated Qwen3 VoiceDesign adapter path."""
 
-from unittest import mock
 from types import SimpleNamespace
 from typing import Optional, cast
+from pathlib import Path
+from unittest import mock
 from collections.abc import Iterator
 
 import numpy as np
 import pytest
 
+from tests.support import mock_qwen3_backend
 from celune.typing.common import JSON
 from celune.typing.aliases import AudioChunk
-from celune.typing.backends import BackendArgumentValue, BackendGeneration
-from tests.support import mock_qwen3_backend
+from celune.typing.backends import BackendGeneration, BackendArgumentValue
+from celune.backends.tts.audio.cpp import AudioCppRuntime
 
 
 class FakeVoiceDesignStream:
@@ -97,6 +99,61 @@ def test_qwen_design_worker_seeds_and_closes_the_upstream_stream() -> None:
     assert chunks[0][0].tolist() == [-1.0, 0.25]
     assert chunks[0][1] == 24_000
     assert model.stream.closed
+
+
+def test_qwen_design_worker_streams_audio_cpp_without_reference_audio(
+    tmp_path: Path,
+) -> None:
+    """Send the design instruction and seed through the audio.cpp SSE path."""
+    with mock_qwen3_backend() as qwen3_cls:
+        backend = qwen3_cls(
+            log=lambda _message, _severity="info": None,
+            clone_model_id="Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+            voice_design_only=True,
+            quantize=False,
+            quantize_kv_cache=False,
+        )
+        runtime = AudioCppRuntime(
+            process=None,
+            base_url="http://127.0.0.1:1234",
+            log_path=tmp_path / "server.log",
+            model_path=tmp_path / "model.gguf",
+            precision="BF16",
+            server_model_id="celune-qwen3-design",
+        )
+        audio = np.asarray([0.25, -0.25], dtype=np.float32)
+        with mock.patch.object(
+            AudioCppRuntime,
+            "stream_speech",
+            return_value=iter([(audio, 24_000, None)]),
+        ) as stream_speech:
+            chunks = list(
+                backend.generate_stream(
+                    runtime,
+                    voice_design=True,
+                    text="The design path is ready.",
+                    instruct="A warm, measured narrator.",
+                    language="English",
+                    seed=234,
+                    temperature=0.7,
+                )
+            )
+
+    request = stream_speech.call_args.args[0]
+    assert request == {
+        "model": "celune-qwen3-design",
+        "input": "The design path is ready.",
+        "language": "English",
+        "instruct": "A warm, measured narrator.",
+        "response_format": "pcm",
+        "stream_format": "sse",
+        "options": {
+            "temperature": 0.7,
+            "seed": 234,
+        },
+    }
+    assert len(chunks) == 1
+    assert chunks[0][0] is audio
 
 
 def test_qwen_design_worker_refuses_a_voice_cloning_backend() -> None:

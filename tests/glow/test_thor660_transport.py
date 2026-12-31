@@ -184,6 +184,28 @@ def make_transport(
 class TestThor660Readback:
     """Verify both observed read response orders and fail-closed checks."""
 
+    @pytest.mark.parametrize(
+        "guard_name",
+        ("CELUNE_TEST_HARDWARE_DISABLED", "PYTEST_CURRENT_TEST"),
+    )
+    def test_default_transport_blocks_real_hid_in_test_processes(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        guard_name: str,
+    ) -> None:
+        """Block implicit HID import before enumeration or device access."""
+        monkeypatch.delenv("CELUNE_TEST_HARDWARE_DISABLED", raising=False)
+        monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+        monkeypatch.setenv(guard_name, "1")
+        transport = Thor660Transport(sleeper=lambda _delay: None)
+        with mock.patch(
+            "celune.glow.ext.transport.thor660.importlib.import_module"
+        ) as import_module:
+            assert not transport.connect()
+        assert transport.last_error is not None
+        assert "disabled during tests" in transport.last_error
+        import_module.assert_not_called()
+
     def test_ack_then_all_profile_pages_is_verified(self) -> None:
         """Verify ACK-first reads collect and validate all eighteen pages."""
         profile = valid_profile()

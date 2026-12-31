@@ -329,7 +329,11 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
             celune = Celune(
                 config={
                     "backend_options": {
-                        "soulxsinger": {"high_precision": True},
+                        "soulxsinger": {
+                            "high_precision": True,
+                            "meanflow": True,
+                            "meanflow_steps": 6,
+                        },
                     },
                 },
                 tts_backend="soulxsinger",
@@ -341,7 +345,15 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
             core_reload.backend_reload_kwargs(celune, "soulxsinger")["high_precision"]
             is True
         )
-        assert "high_precision" not in core_reload.backend_reload_kwargs(celune, "mini")
+        assert resolve.call_args.kwargs["meanflow"] is True
+        assert resolve.call_args.kwargs["meanflow_steps"] == 6
+        singing_options = core_reload.backend_reload_kwargs(celune, "soulxsinger")
+        assert singing_options["meanflow"] is True
+        assert singing_options["meanflow_steps"] == 6
+        mini_options = core_reload.backend_reload_kwargs(celune, "mini")
+        assert (
+            not {"high_precision", "meanflow", "meanflow_steps"} & mini_options.keys()
+        )
 
     def test_qwen3_backend_option_reaches_initial_and_reloaded_backends(
         self, request: pytest.FixtureRequest

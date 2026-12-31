@@ -112,11 +112,30 @@ backend_options:
   soulxsinger:
     high_precision: true
     streaming: false
+    meanflow: false
+    meanflow_steps: 8
 ```
 
 `backend_options.qwen3.x_vector_only` defaults to `false`, preserving full
 reference prosody and expression. Set it to `true` when speaker identity
 stability matters more than expressive conditioning.
+
+Set `backend_options.soulxsinger.meanflow: true` to opt into the distilled
+SoulX-Singer checkpoint. Choose `meanflow_steps: 8` (the default) for the
+initial quality audition or `4` for lower inference work. Any positive integer
+is accepted, including `6` for an intermediate audition; other counts are
+experimental and their quality is not guaranteed. MeanFlow uses fixed guidance
+of zero because guidance is distilled into its weights. Celune loads
+the selected checkpoint only. The original CFM checkpoint remains the default
+and keeps its original sampling settings. Restart the singing worker when
+changing the checkpoint variant.
+
+High-precision and chunked singing work with either checkpoint. MeanFlow
+reduces the number of inference steps, not the number of calls required for
+two-pass high-precision singing. It is not native model streaming. The
+MeanFlow source uses selective CUDA autocast and keeps model weights in FP32,
+so VRAM use can differ from the original FP16 checkpoint. Actual output
+quality and latency depend on the score and device.
 
 With `streaming: true`, Celune divides long singing sections into chunks of
 about 1.92 seconds, equal to three default TTS chunk lengths, at event

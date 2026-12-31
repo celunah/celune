@@ -76,14 +76,17 @@ def test_nocturne_score_adds_context_only_at_continuous_chunk_boundaries(
 
 
 @pytest.mark.parametrize("high_precision", (False, True))
+@pytest.mark.parametrize("meanflow", (False, True))
 def test_streamed_inference_crossfades_shared_note_context(
     high_precision: bool,
+    meanflow: bool,
 ) -> None:
     """Trim the duplicated note and blend its tail without changing score time."""
     backend = object.__new__(SoulXSinger)
     backend.name = "soulxsinger"
     backend.high_precision = high_precision
     backend.streaming = True
+    backend.meanflow = meanflow
     singer = CESNSinger("Test Singer", Path("singer.cevoice"))
     inference_call_count = 0
 
@@ -110,8 +113,8 @@ def test_streamed_inference_crossfades_shared_note_context(
         processor=processor,
         f0_extractor=object() if high_precision else None,
         sample_rate=1000,
-        inference_steps=4,
-        cfg=1.5,
+        inference_steps=8 if meanflow else 4,
+        cfg=0.0 if meanflow else 1.5,
     )
     singer_loader = SimpleNamespace(
         bundle=SimpleNamespace(
@@ -157,6 +160,11 @@ def test_streamed_inference_crossfades_shared_note_context(
         )
 
     assert [chunk[0].size for chunk in chunks] == [1920, 2080]
+    assert all(
+        call.kwargs["n_steps"] == (8 if meanflow else 4)
+        and call.kwargs["cfg"] == (0.0 if meanflow else 1.5)
+        for call in inference_model.infer.call_args_list
+    )
     assert all(chunk[1] == 1000 for chunk in chunks)
     assert chunks[0][0] == pytest.approx(np.full(1920, 0.1))
     assert chunks[1][0][0] == pytest.approx(0.1)
