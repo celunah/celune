@@ -14,7 +14,6 @@ from unittest import mock
 from dataclasses import replace
 from collections.abc import Iterator
 
-import httpx
 import numpy as np
 import pytest
 
@@ -637,14 +636,15 @@ def test_audio_cpp_stream_converts_sse_pcm_to_normalized_float32(
 
 
 class _WavResponse:
-    """Small successful response for one offline audio.cpp WAV request."""
+    """Small response for one offline audio.cpp WAV request."""
 
-    def __init__(self, payload: bytes) -> None:
-        self.content = payload
+    def __init__(self, payload: bytes, status: int = 200) -> None:
+        self._payload = payload
+        self.status = status
 
-    def raise_for_status(self) -> Self:
-        """Accept the successful test response."""
-        return self
+    def read(self) -> bytes:
+        """Return the complete test response payload."""
+        return self._payload
 
 
 def test_audio_cpp_offline_wav_decodes_to_normalized_float32(
@@ -666,17 +666,23 @@ def test_audio_cpp_offline_wav_decodes_to_normalized_float32(
         model_path=tmp_path / "model.gguf",
         precision="F16",
     )
+    response = _WavResponse(buffer.getvalue())
+    connection = mock.Mock()
+    connection.getresponse.return_value = response
     with mock.patch(
-        "celune.backends.tts.audio.cpp.httpx.post",
-        return_value=_WavResponse(buffer.getvalue()),
-    ) as post:
+        "celune.backends.tts.audio.cpp.http.client.HTTPConnection",
+        return_value=connection,
+    ) as http_connection:
         audio, sample_rate = runtime.generate_speech({"input": "Offline audio."})
 
-    post.assert_called_once_with(
-        "http://127.0.0.1:1234/v1/audio/speech",
-        json={"input": "Offline audio."},
-        timeout=300.0,
+    http_connection.assert_called_once_with("127.0.0.1", 1234, timeout=300.0)
+    connection.request.assert_called_once_with(
+        "POST",
+        "/v1/audio/speech",
+        body=b'{"input": "Offline audio."}',
+        headers={"Content-Type": "application/json"},
     )
+    connection.close.assert_called_once_with()
     assert sample_rate == 24_000
     assert audio.dtype == np.float32
     assert audio.size == 4_800
@@ -692,15 +698,30 @@ def test_audio_cpp_offline_wav_reports_http_errors(tmp_path: Path) -> None:
         model_path=tmp_path / "model.gguf",
         precision="F16",
     )
-    request = httpx.Request("POST", "http://127.0.0.1:1234/v1/audio/speech")
-    response = httpx.Response(500, text="bad request", request=request)
+    connection = mock.Mock()
+    connection.getresponse.return_value = _WavResponse(b"bad request", status=500)
     with (
         mock.patch(
-            "celune.backends.tts.audio.cpp.httpx.post",
-            return_value=response,
+            "celune.backends.tts.audio.cpp.http.client.HTTPConnection",
+            return_value=connection,
         ),
         pytest.raises(
             RuntimeError, match="audio.cpp rejected the request \\(500\\): bad request"
         ),
     ):
+        runtime.generate_speech({"input": "Offline audio."})
+
+    connection.close.assert_called_once_with()
+
+
+def test_audio_cpp_offline_wav_rejects_remote_server(tmp_path: Path) -> None:
+    """Reject non-loopback servers before sending an offline task request."""
+    runtime = AudioCppRuntime(
+        process=None,
+        base_url="http://example.com:1234",
+        log_path=tmp_path / "server.log",
+        model_path=tmp_path / "model.gguf",
+        precision="F16",
+    )
+    with pytest.raises(RuntimeError, match="loopback"):
         runtime.generate_speech({"input": "Offline audio."})

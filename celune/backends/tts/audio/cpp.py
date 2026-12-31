@@ -13,13 +13,16 @@ import socket
 import hashlib
 import tarfile
 import zipfile
+import ipaddress
 import platform
 import tempfile
 import sysconfig
 import threading
 import contextlib
+import http.client
 import subprocess
 import urllib.error
+import urllib.parse
 import urllib.request
 from uuid import uuid4
 from typing import Union, Optional, cast
@@ -27,7 +30,6 @@ from pathlib import Path
 from dataclasses import field, dataclass
 from collections.abc import Callable, Iterator
 
-import httpx
 import numpy as np
 from huggingface_hub import hf_hub_download
 
@@ -312,32 +314,66 @@ class AudioCppRuntime:
             _MAX_AUDIO_SECONDS,
             max(10.0, len(text.strip()) * _MAX_AUDIO_SECONDS_PER_CHARACTER),
         )
+        server_url = urllib.parse.urlsplit(self.base_url)
+        if (
+            server_url.scheme != "http"
+            or server_url.hostname is None
+            or server_url.path not in ("", "/")
+            or server_url.query
+            or server_url.fragment
+            or server_url.username is not None
+            or server_url.password is not None
+        ):
+            raise RuntimeError(
+                "audio.cpp server URL must be a plain HTTP loopback address"
+            )
+        try:
+            port = server_url.port
+        except ValueError as error:
+            raise RuntimeError("audio.cpp server URL has an invalid port") from error
+        if port is None:
+            raise RuntimeError("audio.cpp server URL must include a port")
+        try:
+            is_loopback = ipaddress.ip_address(server_url.hostname).is_loopback
+        except ValueError:
+            is_loopback = server_url.hostname.casefold() == "localhost"
+        if not is_loopback:
+            raise RuntimeError("audio.cpp server URL must use a loopback address")
+
         with self.request_lock:
             if self.process is not None and self.process.poll() is not None:
                 raise RuntimeError(
                     "audio.cpp server is no longer running:\n"
                     + server_log_tail(self.log_path)
                 )
+            connection = http.client.HTTPConnection(
+                server_url.hostname,
+                port,
+                timeout=_SERVER_REQUEST_TIMEOUT_SECONDS,
+            )
             try:
-                response = httpx.post(
-                    f"{self.base_url}/v1/audio/speech",
-                    json=request_body,
-                    timeout=_SERVER_REQUEST_TIMEOUT_SECONDS,
+                connection.request(
+                    "POST",
+                    "/v1/audio/speech",
+                    body=json.dumps(request_body).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
                 )
-                response.raise_for_status()
-                payload = response.content
-            except httpx.HTTPStatusError as error:
-                details = error.response.text
-                raise RuntimeError(
-                    "audio.cpp rejected the request "
-                    f"({error.response.status_code}): {details}"
-                ) from error
-            except httpx.RequestError as error:
+                response = connection.getresponse()
+                payload = response.read()
+            except (http.client.HTTPException, OSError) as error:
                 details = server_log_tail(self.log_path) if self.shared_server else ""
                 details_suffix = f"\n{details}" if details else ""
                 raise RuntimeError(
                     f"audio.cpp server is unavailable: {error}{details_suffix}"
                 ) from error
+            finally:
+                connection.close()
+
+            if response.status < 200 or response.status >= 300:
+                details = payload.decode("utf-8", errors="replace")
+                raise RuntimeError(
+                    f"audio.cpp rejected the request ({response.status}): {details}"
+                )
 
         return self._decode_wav(
             payload,
