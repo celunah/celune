@@ -54,7 +54,7 @@ backend_options:
     streaming: false
     # opt in to the distilled checkpoint for faster singing inference
     meanflow: false
-    # choose 4 steps for speed or 8 for quality
+    # any positive integer; 8 is the initial quality reference, 4 is faster
     meanflow_steps: 8
 
 # Character selection

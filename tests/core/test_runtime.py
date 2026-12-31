@@ -332,7 +332,7 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
                         "soulxsinger": {
                             "high_precision": True,
                             "meanflow": True,
-                            "meanflow_steps": 4,
+                            "meanflow_steps": 6,
                         },
                     },
                 },
@@ -346,10 +346,10 @@ class TestCeluneRuntime(CeluneCoreTestSupport):
             is True
         )
         assert resolve.call_args.kwargs["meanflow"] is True
-        assert resolve.call_args.kwargs["meanflow_steps"] == 4
+        assert resolve.call_args.kwargs["meanflow_steps"] == 6
         singing_options = core_reload.backend_reload_kwargs(celune, "soulxsinger")
         assert singing_options["meanflow"] is True
-        assert singing_options["meanflow_steps"] == 4
+        assert singing_options["meanflow_steps"] == 6
         mini_options = core_reload.backend_reload_kwargs(celune, "mini")
         assert (
             not {"high_precision", "meanflow", "meanflow_steps"} & mini_options.keys()

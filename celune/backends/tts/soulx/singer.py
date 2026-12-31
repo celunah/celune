@@ -88,7 +88,6 @@ _DEFAULT_TIME_SIGNATURE = CESNTimeSignature(4, 4)
 _MODEL_FILES = ["config.yaml", "model.pt"]
 _MEANFLOW_MODEL_FILES = ["config.yaml", "model-mf.pt"]
 _MEANFLOW_INTERVAL_KEY = "cfm_decoder.model.diff_estimator.interval.weight"
-_MEANFLOW_STEPS = (4, 8)
 _MODEL_LOAD_STEPS = 8
 _MODEL_ONSET_PREROLL_SECONDS = 2.0
 _SOULX_STREAMING_BOUNDARY_OVERLAP_SECONDS = 0.08
@@ -1506,11 +1505,11 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
                 conditioning.
             streaming: Split long score sections into shorter inference calls.
             meanflow: Opt into the distilled MeanFlow singing checkpoint.
-            meanflow_steps: MeanFlow sampling steps, either 4 or 8.
+            meanflow_steps: Positive integer number of MeanFlow sampling steps.
 
         Raises:
             TypeError: If a boolean option or the step count has the wrong type.
-            ValueError: If the MeanFlow step count is not supported.
+            ValueError: If the MeanFlow step count is not positive.
         """
         discard(quantize)
         discard(quantize_kv_cache)
@@ -1522,8 +1521,8 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
             raise TypeError("meanflow must be a boolean")
         if isinstance(meanflow_steps, bool) or not isinstance(meanflow_steps, int):
             raise TypeError("meanflow_steps must be an integer")
-        if meanflow_steps not in _MEANFLOW_STEPS:
-            raise ValueError("meanflow_steps must be 4 or 8")
+        if meanflow_steps <= 0:
+            raise ValueError("meanflow_steps must be positive")
         super().__init__(
             log=log,
             model_name=SOULX_SINGER_MODEL_ID,

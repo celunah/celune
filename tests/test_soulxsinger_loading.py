@@ -154,7 +154,7 @@ def test_soulxsinger_load_model_reports_progress_without_stage_logs(
     backend._progress_callback = mock.Mock()
     backend.high_precision = high_precision
     backend.meanflow = meanflow
-    backend.meanflow_steps = 8
+    backend.meanflow_steps = 6
     model = mock.Mock()
     estimator = mock.Mock()
     model.get_submodule.return_value = estimator
@@ -232,7 +232,7 @@ def test_soulxsinger_load_model_reports_progress_without_stage_logs(
     )
     model.load_state_dict.assert_called_once_with(state_dict, strict=True)
     if meanflow:
-        assert runtime.inference_steps == 8
+        assert runtime.inference_steps == 6
         assert runtime.cfg == 0.0
         assert model.meanflow is True
         model.float.assert_called_once_with()
@@ -317,9 +317,9 @@ def test_meanflow_preload_selects_only_the_distilled_weights(tmp_path: Path) -> 
     load_source.assert_called_once_with(meanflow=True)
 
 
-@pytest.mark.parametrize("steps", (4, 8))
+@pytest.mark.parametrize("steps", (1, 3, 4, 6, 8, 13, 32))
 def test_meanflow_option_preserves_explicit_step_count(steps: int) -> None:
-    """The optional checkpoint accepts both reviewed inference step counts."""
+    """The optional checkpoint accepts any positive integer step count."""
     with (
         mock.patch.object(CeluneBackend, "__init__"),
         mock.patch.object(soulxsinger.SoulXSinger, "_validate_refs"),
@@ -331,7 +331,7 @@ def test_meanflow_option_preserves_explicit_step_count(steps: int) -> None:
     assert backend.meanflow_steps == steps
 
 
-@pytest.mark.parametrize("steps", (0, 3, 32, True))
+@pytest.mark.parametrize("steps", (-1, 0, False, True))
 def test_meanflow_rejects_unsupported_step_counts(steps: int) -> None:
     """Reject invalid or boolean step values rather than silently clamping."""
     with pytest.raises((TypeError, ValueError), match="meanflow_steps"):
