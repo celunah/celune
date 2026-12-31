@@ -6,38 +6,28 @@ import inspect
 import contextlib
 from typing import Union, Optional, Protocol, cast
 from pathlib import Path
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import Callable, Iterator, Generator
 
-import torch
 import numpy as np
+import torch
 from huggingface_hub import snapshot_download
 from faster_qwen3_tts import FasterQwen3TTS
 from faster_qwen3_tts import __version__ as qwen3_ver
 
-
-from ...i18n import string
-from ...typing.common import JSON
-from ...utils import discard, custom_assert
-from ...typing.backends import BackendArgumentValue, BackendGeneration
-from ...cevoice import CEVoiceLoader, default_loader
-from ...registry.consent import require_model_consent
-from ...registry.audio.cpp import audio_cpp_model_artifact
-from ...registry.tts import (
-    QWEN3_DEFAULT_MODEL_ID,
-    QWEN3_VOICEDESIGN_MODEL_ID,
-    TTS_DEFAULT_VOICE,
-)
 from .base import (
-    _pop_backend_string,
     CeluneBackend,
-    cached_hf_snapshot_path,
+    _pop_backend_string,
     local_hf_offline_mode,
+    cached_hf_snapshot_path,
 )
+from ...i18n import string
 from ...paths import (
     huggingface_progress,
     configure_numba_cache,
     huggingface_hub_cache_dir,
 )
+from ...utils import discard, custom_assert
+from ...cevoice import CEVoiceLoader, default_loader
 from .audio.cpp import (
     AudioCppRuntime,
     ensure_audio_cpp_server,
@@ -49,6 +39,15 @@ from ...modeling import (
     create_quantized_kv_cache,
     create_graph_quantized_kv_cache,
 )
+from ...registry.tts import (
+    TTS_DEFAULT_VOICE,
+    QWEN3_DEFAULT_MODEL_ID,
+    QWEN3_VOICEDESIGN_MODEL_ID,
+)
+from ...typing.common import JSON
+from ...typing.backends import BackendGeneration, BackendArgumentValue
+from ...registry.consent import require_model_consent
+from ...registry.audio.cpp import audio_cpp_model_artifact
 
 
 class _Qwen3TalkerGraph(Protocol):
@@ -363,7 +362,11 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
             )
             bundle = self._require_compatible_bundle()
             transcript_missing = False
-            if bundle is not None and not self.x_vector_only:
+            if (
+                model_id != QWEN3_VOICEDESIGN_MODEL_ID
+                and bundle is not None
+                and not self.x_vector_only
+            ):
                 loader, _ = bundle
                 for voice_settings in loader.bundle.voices.values():
                     reference_text = voice_settings.get("reference_text")
@@ -453,8 +456,9 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
             if not self.voice_design_only:
                 raise ValueError("voice design requires a dedicated Qwen3 worker")
             if isinstance(model, AudioCppRuntime):
-                raise ValueError("Qwen3 VoiceDesign requires native inference")
-            yield from self._generate_voice_design_stream(model, kwargs)
+                yield from self._generate_audio_cpp_voice_design_stream(model, kwargs)
+            else:
+                yield from self._generate_voice_design_stream(model, kwargs)
             return
 
         if not kwargs.get("text", None):
@@ -634,6 +638,52 @@ class Qwen3(CeluneBackend[Union[FasterQwen3TTS, AudioCppRuntime]]):
                     close_stream()
             self.current_seed = previous_seed
             self.random_seed = previous_random_seed
+
+    def _generate_audio_cpp_voice_design_stream(
+        self,
+        model: AudioCppRuntime,
+        kwargs: dict[str, BackendArgumentValue],
+    ) -> Iterator[BackendGeneration]:
+        """Stream Qwen3 VoiceDesign GGUF audio without a reference voice."""
+        text = kwargs.pop("text", None)
+        instruction = kwargs.pop("instruct", None)
+        language = kwargs.pop("language", None)
+        seed = kwargs.pop("seed", None)
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("expected text to say")
+        if not isinstance(instruction, str) or not instruction.strip():
+            raise ValueError("expected a voice-design instruction")
+        if not isinstance(language, str) or not language.strip():
+            raise ValueError("expected a language for voice design")
+        if (
+            not isinstance(seed, int)
+            or isinstance(seed, bool)
+            or not 0 <= seed <= 0xFFFFFFFF
+        ):
+            raise ValueError("voice-design seed must be an unsigned 32-bit integer")
+
+        options: JSON = {}
+        for source, target in (
+            ("temperature", "temperature"),
+            ("top_k", "top_k"),
+            ("top_p", "top_p"),
+            ("repetition_penalty", "repetition_penalty"),
+            ("max_new_tokens", "max_tokens"),
+        ):
+            value = kwargs.pop(source, None)
+            if value is not None:
+                options[target] = value
+        options["seed"] = seed
+        request_body: JSON = {
+            "model": model.server_model_id,
+            "input": text,
+            "language": language,
+            "instruct": instruction,
+            "response_format": "pcm",
+            "stream_format": "sse",
+            "options": options,
+        }
+        yield from model.stream_speech(request_body, default_sample_rate=24_000)
 
     def _generate_audio_cpp_stream(
         self,

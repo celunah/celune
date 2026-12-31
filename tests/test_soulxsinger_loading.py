@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for SoulX-Singer model loading progress and preparation."""
 
-from typing import Optional
+import json
 from pathlib import Path
-from unittest import mock
 from types import SimpleNamespace
+from typing import Optional, cast
+from unittest import mock
 
 import pytest
 
-from celune.exceptions import BackendError, InvalidCharacterError
-from celune.backends.tts.soulx import singer as soulxsinger
 from celune.backends.tts.base import CeluneBackend
+from celune.backends.tts.soulx import singer as soulxsinger
+from celune.cesn import CESNSinger
+from celune.exceptions import BackendError, InvalidCharacterError
 
 
 def test_soulxsinger_preload_prepares_only_the_pinned_source() -> None:
@@ -18,6 +20,7 @@ def test_soulxsinger_preload_prepares_only_the_pinned_source() -> None:
     backend = object.__new__(soulxsinger.SoulXSinger)
     backend.log = mock.Mock()
     backend._progress_callback = mock.Mock()
+    backend.effective_inference_mode = "native"
     backend.high_precision = False
 
     with (
@@ -42,6 +45,7 @@ def test_soulxsinger_preload_downloads_f0_checkpoint_only_in_melody_mode() -> No
     backend = object.__new__(soulxsinger.SoulXSinger)
     backend.log = mock.Mock()
     backend._progress_callback = mock.Mock()
+    backend.effective_inference_mode = "native"
     backend.high_precision = True
 
     with (
@@ -152,6 +156,8 @@ def test_soulxsinger_load_model_reports_progress_without_stage_logs(
     backend = object.__new__(soulxsinger.SoulXSinger)
     backend.log = mock.Mock()
     backend._progress_callback = mock.Mock()
+    backend.effective_inference_mode = "native"
+    backend.quantization_requested = False
     backend.high_precision = high_precision
     backend.meanflow = meanflow
     backend.meanflow_steps = 6
@@ -188,6 +194,7 @@ def test_soulxsinger_load_model_reports_progress_without_stage_logs(
         )
     )
     omega_module = mock.Mock(OmegaConf=omega_conf)
+    modules["omegaconf"] = omega_module
 
     with (
         mock.patch.object(soulxsinger, "require_model_consent"),
@@ -217,7 +224,10 @@ def test_soulxsinger_load_model_reports_progress_without_stage_logs(
         mock.patch.dict(soulxsinger.sys.modules, {"omegaconf": omega_module}),
     ):
         backend.prepare_model_loading()
-        runtime = backend.load_model(soulxsinger.SOULX_SINGER_MODEL_ID)
+        runtime = cast(
+            soulxsinger._SoulXRuntime,
+            backend.load_model(soulxsinger.SOULX_SINGER_MODEL_ID),
+        )
 
     expected_imports = [
         mock.call("soulxsinger.models.soulxsinger"),
@@ -225,6 +235,7 @@ def test_soulxsinger_load_model_reports_progress_without_stage_logs(
     ]
     if high_precision:
         expected_imports.append(mock.call("preprocess.tools.f0_extraction"))
+    expected_imports.append(mock.call("omegaconf"))
     assert import_module.call_args_list == expected_imports
     assert load_checkpoint.call_args.kwargs["weights_only"] is True
     assert load_checkpoint.call_args.args[0] == tmp_path / (
@@ -290,6 +301,7 @@ def test_meanflow_checkpoint_rejects_mismatched_variant(
 def test_meanflow_preload_selects_only_the_distilled_weights(tmp_path: Path) -> None:
     """Download only the respective model files and matching pinned source."""
     backend = object.__new__(soulxsinger.SoulXSinger)
+    backend.effective_inference_mode = "native"
     backend.high_precision = False
     backend.meanflow = True
     backend._progress_callback = mock.Mock()
@@ -445,3 +457,158 @@ def test_meanflow_cache_lookup_rejects_an_unreviewed_registry_revision(
             ["config.yaml", "model-mf.pt"],
             "0" * 40,
         )
+
+
+def test_soulxsinger_audio_cpp_preload_skips_native_source() -> None:
+    """Prepare the audio.cpp server without downloading native checkpoints."""
+    backend = object.__new__(soulxsinger.SoulXSinger)
+    backend.effective_inference_mode = "audio_cpp"
+    backend.high_precision = False
+    backend.streaming = False
+    backend.meanflow = False
+    backend.log = mock.Mock()
+    backend._progress_callback = mock.Mock()
+
+    with (
+        mock.patch.object(soulxsinger, "require_model_consent"),
+        mock.patch.object(soulxsinger.torch.cuda, "is_available", return_value=True),
+        mock.patch.object(soulxsinger, "ensure_audio_cpp_server") as ensure_server,
+        mock.patch.object(soulxsinger, "load_upstream_source") as load_source,
+    ):
+        backend.preload_models()
+
+    ensure_server.assert_called_once()
+    load_source.assert_not_called()
+
+
+def test_soulxsinger_audio_cpp_loads_pinned_offline_package() -> None:
+    """Load the Q8_0 SVS artifact through the shared audio.cpp runtime."""
+    backend = object.__new__(soulxsinger.SoulXSinger)
+    backend.effective_inference_mode = "audio_cpp"
+    backend.quantization_requested = True
+    backend.high_precision = False
+    backend.streaming = False
+    backend.meanflow = False
+    backend.log = mock.Mock()
+    backend._progress_callback = mock.Mock()
+    runtime = soulxsinger.AudioCppRuntime(
+        process=None,
+        base_url="http://127.0.0.1:8080",
+        log_path=Path("audio-cpp.log"),
+        model_path=Path("soulx.gguf"),
+        precision="Q8_0",
+    )
+
+    with (
+        mock.patch.object(soulxsinger, "require_model_consent"),
+        mock.patch.object(soulxsinger.torch.cuda, "is_available", return_value=True),
+        mock.patch.object(soulxsinger.torch.cuda, "current_device", return_value=0),
+        mock.patch.object(
+            soulxsinger,
+            "load_audio_cpp_tts_model",
+            return_value=runtime,
+        ) as load_model,
+    ):
+        loaded = backend.load_model(soulxsinger.SOULX_SINGER_MODEL_ID)
+
+    assert loaded is runtime
+    assert backend.quantization_attempted
+    assert backend.quantization_active
+    artifact = load_model.call_args.args[0]
+    assert artifact.quantization == "Q8_0"
+    assert load_model.call_args.kwargs["task"] == "gen"
+    assert load_model.call_args.kwargs["mode"] == "offline"
+
+
+def test_soulxsinger_audio_cpp_emits_complete_score_sections(
+    tmp_path: Path,
+) -> None:
+    """Send aligned reference and target metadata through the offline task path."""
+    backend = object.__new__(soulxsinger.SoulXSinger)
+    backend.high_precision = False
+    backend.streaming = False
+    backend.meanflow = False
+    backend.current_seed = 41
+    backend.random_seed = False
+    notation = "[lang:en][slur:2][c4:4,d4:4][ˈtʃɛl.oʊ]hello."
+    singer = CESNSinger("Test Singer", Path("singer.cevoice"))
+    with mock.patch.object(
+        soulxsinger,
+        "resolve_active_singer",
+        return_value=singer,
+    ):
+        score_text = backend.cesn_to_model(notation)
+    reference_wav = tmp_path / "reference.wav"
+    loader = SimpleNamespace(
+        bundle=SimpleNamespace(
+            path=tmp_path / "singer.cevoice",
+            singing_pitch_range=(0, 127),
+        )
+    )
+    runtime = soulxsinger.AudioCppRuntime(
+        process=None,
+        base_url="http://127.0.0.1:8080",
+        log_path=tmp_path / "audio-cpp.log",
+        model_path=tmp_path / "soulx.gguf",
+        precision="Q8_0",
+    )
+
+    def run_offline_task(
+        _runtime: soulxsinger.AudioCppRuntime,
+        request_body: dict[str, object],
+        *,
+        maximum_audio_seconds: float,
+    ) -> tuple[soulxsinger.np.ndarray, int]:
+        """Inspect temporary task files while the request is in flight."""
+        options = cast(dict[str, object], request_body["options"])
+        reference_metadata = json.loads(
+            Path(cast(str, options["reference_metadata_file"])).read_text(
+                encoding="utf-8"
+            )
+        )
+        target_metadata = json.loads(
+            Path(cast(str, options["target_metadata_file"])).read_text(encoding="utf-8")
+        )
+        assert request_body["voice_ref"] == reference_wav.resolve().as_posix()
+        assert options["control"] == "score"
+        assert options["seed"] == 41
+        assert reference_metadata[0]["phoneme"]
+        assert target_metadata[0]["phoneme"]
+        assert reference_metadata[0]["time"][1] > 0
+        assert target_metadata[0]["time"][1] > 0
+        assert maximum_audio_seconds >= 10.0
+        return soulxsinger.np.full(4_800, 0.25, dtype=soulxsinger.np.float32), 24_000
+
+    with (
+        mock.patch.object(
+            soulxsinger.SoulXSinger,
+            "_singer_loader",
+            return_value=loader,
+        ),
+        mock.patch.object(
+            soulxsinger.SoulXSinger,
+            "_validate_singing_voice",
+            return_value=(notation, reference_wav),
+        ),
+        mock.patch.object(
+            soulxsinger,
+            "bundle_character_name",
+            return_value="Test Singer",
+        ),
+        mock.patch.object(backend, "_apply_seed"),
+        mock.patch.object(
+            soulxsinger.AudioCppRuntime,
+            "run_offline_task",
+            autospec=True,
+            side_effect=run_offline_task,
+        ),
+    ):
+        chunks = list(backend.generate_stream(runtime, text=score_text))
+
+    assert len(chunks) == 1
+    audio, sample_rate, metadata = chunks[0]
+    assert sample_rate == 24_000
+    assert audio.dtype == soulxsinger.np.float32
+    assert audio.shape == (4_800,)
+    assert metadata is not None
+    assert metadata["is_final"] is True

@@ -1,33 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
 """Shared process, download, and streaming support for audio.cpp TTS adapters."""
 
+import io
 import os
 import sys
 import json
 import time
+import wave
 import base64
 import shutil
 import socket
+import hashlib
 import tarfile
 import zipfile
-import hashlib
 import platform
-import sysconfig
 import tempfile
+import sysconfig
 import threading
 import contextlib
 import subprocess
 import urllib.error
 import urllib.request
 from uuid import uuid4
+from typing import Union, Optional, cast
 from pathlib import Path
-from typing import cast, Optional
 from dataclasses import field, dataclass
 from collections.abc import Callable, Iterator
 
 import numpy as np
 from huggingface_hub import hf_hub_download
 
+from ....i18n import string
 from ....paths import (
     app_data_dir,
     temp_data_dir,
@@ -35,33 +38,29 @@ from ....paths import (
     huggingface_hub_cache_dir,
     temp_directory_environment,
 )
-from ....i18n import string
+from ....typing.common import JSON, JSONSerializable
+from ....typing.backends import BackendGeneration
 from ....registry.audio.cpp import (
     AUDIOCPP_GGUF_REPO,
     AUDIOCPP_GGUF_REVISION,
+    AudioCppModelPackage,
     AudioCppModelArtifact,
 )
-from ....typing.common import JSON, JSONSerializable
-from ....typing.backends import BackendGeneration
 
-_AUDIOCPP_RELEASE = "v0.9.8-mr3-acemusic"
+_AUDIOCPP_RELEASE = "v0.9.10-preview"
 _AUDIOCPP_RELEASE_URL = (
     "https://github.com/0xShug0/audio.cpp/releases/download/" + _AUDIOCPP_RELEASE
 )
 _WINDOWS_RUNTIME = (
     (
-        "audio-v0.9.8-mr3-acemusic-bin-windows-x64-cuda13.3.zip",
-        "4483603b89947f53c26b85a94a23dd4281ded7e20a105741b98bdef5760920e9",
-    ),
-    (
-        "audio-v0.9.8-mr3-acemusic-cudart-windows-x64-cuda13.3.zip",
-        "995d2dc2525d7672cb3b763efa6448939a5a0ad9bd23b8ddf977f03a0a993472",
+        "audio-v0.9.10-preview-bin-windows-x64-cuda13.3.zip",
+        "399ad229aee4892398a2350b27679760ee99c2300a8af399d4067f00fce35246",
     ),
 )
 _LINUX_RUNTIME = (
     (
-        "audio-v0.9.8-mr3-acemusic-bin-ubuntu-x64-cuda12.8-colab.tar.gz",
-        "509b75baeb8473c02f117c2dcf58433f8c44f9097e16834b99bf6ca64fd9a7e7",
+        "audio-v0.9.10-preview-bin-ubuntu-x64-cuda13.0-colab.tar.gz",
+        "16c62af3be6266df81f77de6e57d9d696676a079831cf5a5a356f826d4d6dcc5",
     ),
 )
 _SERVER_START_TIMEOUT_SECONDS = 600.0
@@ -224,6 +223,129 @@ class AudioCppRuntime:
                     f"({total_duration:.3f} seconds)"
                 )
 
+    def run_offline_task(
+        self,
+        request_body: JSON,
+        *,
+        maximum_audio_seconds: float,
+    ) -> tuple[np.ndarray, int]:
+        """Run one offline audio.cpp task and decode its complete WAV result."""
+        if maximum_audio_seconds <= 0:
+            raise ValueError("maximum_audio_seconds must be positive")
+        with self.request_lock:
+            if self.process is not None and self.process.poll() is not None:
+                raise RuntimeError(
+                    "audio.cpp server is no longer running:\n"
+                    + server_log_tail(self.log_path)
+                )
+            response = server_json(
+                self.base_url,
+                "/v1/tasks/run",
+                timeout=_SERVER_REQUEST_TIMEOUT_SECONDS,
+                method="POST",
+                payload={
+                    "model": self.server_model_id,
+                    "request": request_body,
+                },
+            )
+        encoded_audio = response.get("audio")
+        if not isinstance(encoded_audio, str):
+            raise TypeError("audio.cpp offline task returned no WAV audio")
+        payload = base64.b64decode(encoded_audio, validate=True)
+        audio, sample_rate = self._decode_wav(
+            payload,
+            maximum_audio_seconds=min(_MAX_AUDIO_SECONDS, maximum_audio_seconds),
+        )
+        reported_rate = response.get("sample_rate")
+        if (
+            isinstance(reported_rate, int)
+            and not isinstance(reported_rate, bool)
+            and reported_rate != sample_rate
+        ):
+            raise RuntimeError("audio.cpp task sample rate does not match its WAV")
+        channels = response.get("channels")
+        if (
+            isinstance(channels, int)
+            and not isinstance(channels, bool)
+            and channels != 1
+        ):
+            raise RuntimeError("audio.cpp task returned non-mono audio")
+        return audio, sample_rate
+
+    @staticmethod
+    def _decode_wav(
+        payload: bytes,
+        *,
+        maximum_audio_seconds: float,
+    ) -> tuple[np.ndarray, int]:
+        """Validate one mono PCM16 WAV and convert it to normalized float32."""
+        try:
+            with wave.open(io.BytesIO(payload), "rb") as wav_file:
+                channels = wav_file.getnchannels()
+                sample_width = wav_file.getsampwidth()
+                sample_rate = wav_file.getframerate()
+                compression = wav_file.getcomptype()
+                pcm = wav_file.readframes(wav_file.getnframes())
+        except (EOFError, wave.Error) as error:
+            raise RuntimeError("audio.cpp returned an invalid WAV response") from error
+        if channels != 1 or sample_width != 2 or compression != "NONE":
+            raise RuntimeError("audio.cpp returned an unsupported WAV encoding")
+        if sample_rate < 1 or len(pcm) % 2:
+            raise RuntimeError("audio.cpp returned an invalid WAV sample stream")
+        audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32)
+        audio *= 1.0 / 32768.0
+        duration = audio.size / sample_rate
+        if duration < _MIN_AUDIO_SECONDS or duration > maximum_audio_seconds:
+            raise RuntimeError(
+                "audio.cpp generated implausible WAV duration "
+                f"({duration:.3f} seconds, limit {maximum_audio_seconds:.1f})"
+            )
+        return audio, sample_rate
+
+    def generate_speech(self, request_body: JSON) -> tuple[np.ndarray, int]:
+        """Generate and decode one complete WAV response from an offline TTS model."""
+        text = request_body.get("input")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("expected text to say")
+        maximum_audio_seconds = min(
+            _MAX_AUDIO_SECONDS,
+            max(10.0, len(text.strip()) * _MAX_AUDIO_SECONDS_PER_CHARACTER),
+        )
+        request = urllib.request.Request(
+            f"{self.base_url}/v1/audio/speech",
+            data=json.dumps(request_body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.request_lock:
+            if self.process is not None and self.process.poll() is not None:
+                raise RuntimeError(
+                    "audio.cpp server is no longer running:\n"
+                    + server_log_tail(self.log_path)
+                )
+            try:
+                with urllib.request.urlopen(
+                    request,
+                    timeout=_SERVER_REQUEST_TIMEOUT_SECONDS,
+                ) as response:
+                    payload = response.read()
+            except urllib.error.HTTPError as error:
+                details = error.read().decode("utf-8", errors="replace")
+                raise RuntimeError(
+                    f"audio.cpp rejected the request ({error.code}): {details}"
+                ) from error
+            except urllib.error.URLError as error:
+                details = server_log_tail(self.log_path) if self.shared_server else ""
+                details_suffix = f"\n{details}" if details else ""
+                raise RuntimeError(
+                    f"audio.cpp server is unavailable: {error}{details_suffix}"
+                ) from error
+
+        return self._decode_wav(
+            payload,
+            maximum_audio_seconds=maximum_audio_seconds,
+        )
+
 
 def runtime_assets() -> tuple[tuple[str, str], ...]:
     """Select the pinned audio.cpp CUDA server archives for this platform."""
@@ -307,7 +429,7 @@ def ensure_audio_cpp_server(
 
 
 def load_audio_cpp_tts_model(
-    artifact: AudioCppModelArtifact,
+    artifact: Union[AudioCppModelArtifact, AudioCppModelPackage],
     *,
     backend_id: str,
     sample_rate: int,
@@ -316,7 +438,8 @@ def load_audio_cpp_tts_model(
     log: Callable[[str, str], None],
     report_progress: Callable[[Optional[float], Optional[float]], None],
     legacy_cache_root: Optional[Path] = None,
-    task: str = "tts",
+    task: Optional[str] = None,
+    mode: Optional[str] = None,
     load_options: Optional[JSON] = None,
     session_options: Optional[JSON] = None,
     default_request_options: Optional[JSON] = None,
@@ -328,20 +451,35 @@ def load_audio_cpp_tts_model(
         log=log,
         backend_name=backend_id,
     )
-    downloaded_path = download_verified_gguf(
-        artifact.filename,
-        size=artifact.size,
-        sha256=artifact.sha256,
-        report_progress=report_progress,
+    primary = (
+        artifact.primary if isinstance(artifact, AudioCppModelPackage) else artifact
     )
-    model_path = materialize_audio_cpp_gguf(downloaded_path, artifact, backend_id)
+    artifacts = (
+        artifact.artifacts
+        if isinstance(artifact, AudioCppModelPackage)
+        else (artifact,)
+    )
+    model_paths: list[Path] = []
+    for model_artifact in artifacts:
+        downloaded_path = download_verified_gguf(
+            model_artifact.filename,
+            size=model_artifact.size,
+            sha256=model_artifact.sha256,
+            report_progress=report_progress,
+            repo_id=model_artifact.repo_id,
+            revision=model_artifact.revision,
+        )
+        model_paths.append(
+            materialize_audio_cpp_gguf(downloaded_path, model_artifact, backend_id)
+        )
+    model_path = model_paths[0]
     server_model_id = f"celune-{backend_id}-{uuid4().hex[:12]}"
     model_config: JSON = {
         "id": server_model_id,
-        "family": artifact.family,
+        "family": primary.family,
         "path": model_path.as_posix(),
-        "task": task,
-        "mode": "streaming",
+        "task": task or primary.task,
+        "mode": mode or primary.mode,
         "lazy": False,
     }
     if load_options:
@@ -358,13 +496,13 @@ def load_audio_cpp_tts_model(
             shared_server_url,
             model_config,
             model_path=model_path,
-            precision=artifact.quantization,
+            precision=primary.quantization,
             sample_rate=sample_rate,
         )
     return start_audio_cpp_server(
         server_path,
         model_path=model_path,
-        precision=artifact.quantization,
+        precision=primary.quantization,
         sample_rate=sample_rate,
         model_config=model_config,
         torch_root=torch_root,
@@ -381,15 +519,17 @@ def download_verified_gguf(
     size: int,
     sha256: str,
     report_progress: Callable[[Optional[float], Optional[float]], None],
+    repo_id: str = AUDIOCPP_GGUF_REPO,
+    revision: str = AUDIOCPP_GGUF_REVISION,
 ) -> Path:
     """Download the pinned package file and verify its SHA-256 and size."""
     cache_dir = huggingface_hub_cache_dir(create=True)
     with huggingface_progress(report_progress):
         path = Path(
             hf_hub_download(
-                repo_id=AUDIOCPP_GGUF_REPO,
+                repo_id=repo_id,
                 filename=filename,
-                revision=AUDIOCPP_GGUF_REVISION,
+                revision=revision,
                 cache_dir=str(cache_dir),
                 force_download=False,
             )
@@ -398,9 +538,9 @@ def download_verified_gguf(
         with huggingface_progress(report_progress):
             path = Path(
                 hf_hub_download(
-                    repo_id=AUDIOCPP_GGUF_REPO,
+                    repo_id=repo_id,
                     filename=filename,
-                    revision=AUDIOCPP_GGUF_REVISION,
+                    revision=revision,
                     cache_dir=str(cache_dir),
                     force_download=True,
                 )
@@ -429,13 +569,17 @@ def materialize_audio_cpp_gguf(
     relative_path = Path(artifact.filename)
     if relative_path.is_absolute() or ".." in relative_path.parts:
         raise RuntimeError("audio.cpp GGUF filename contains an unsafe path")
+    repository_root = Path(artifact.repo_id.replace("/", "__"))
+    if artifact.repo_id == AUDIOCPP_GGUF_REPO:
+        repository_root = Path()
     runtime_root = (
         app_data_dir(create=True)
         / "backends"
         / "audio_cpp"
         / "models"
         / backend_id
-        / AUDIOCPP_GGUF_REVISION
+        / repository_root
+        / artifact.revision
     )
     runtime_root.mkdir(parents=True, exist_ok=True)
     target = runtime_root / relative_path
@@ -919,14 +1063,17 @@ class _SharedAudioCppServerManager:
                     backend_name=backend_name,
                     log=log,
                 )
+            existing_server = self._server
+            if existing_server is None:
+                raise RuntimeError("audio.cpp server failed to initialize")
             self._references += 1
-            return AudioCppServerLease(self, self._server)
+            return AudioCppServerLease(self, existing_server)
 
     def release(self, server: _SharedAudioCppServer) -> None:
         """Stop the server after the final backend worker releases it."""
-        existing_server: _SharedAudioCppServer = self._server
         with self._lock:
-            if existing_server is not server:
+            existing_server = self._server
+            if existing_server is None or existing_server is not server:
                 return
             self._references = max(0, self._references - 1)
             if self._references == 0:

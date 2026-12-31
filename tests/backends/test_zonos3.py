@@ -4,25 +4,27 @@
 import base64
 import warnings
 import threading
+from types import SimpleNamespace
 from pathlib import Path
 from unittest import mock
-from types import SimpleNamespace
 from collections.abc import Callable
 
+import numpy as np
 import torch
 import pytest
-import numpy as np
 
-# noinspection PyProtectedMember
+from celune.registry.tts import TTS_MODELS, ZONOS3_TTS_MODEL_ID, ZONOS3_TTS_REVISION
+from celune.typing.backends import BackendArgumentValue
 from celune.backends.tts.zonos3 import (
     Zonos3,
     Zonos3Runtime,
-    _load_codec_decoder_with_fallback,
-    _resolve_codec_device,
     _snapshot_asset_path,
+    _resolve_codec_device,
+    _load_codec_decoder_with_fallback,
 )
-from celune.typing.backends import BackendArgumentValue
-from celune.registry.tts import TTS_MODELS, ZONOS3_TTS_MODEL_ID, ZONOS3_TTS_REVISION
+
+# noinspection PyProtectedMember
+from celune.backends.tts.audio.cpp import AudioCppRuntime
 
 
 def _backend() -> Zonos3:
@@ -53,17 +55,85 @@ def test_zonos3_resolves_celune_language_codes(
     assert _backend().resolve_generation_language(language) == expected
 
 
-def test_zonos3_uses_info_for_expected_native_inference_fallback() -> None:
-    """Report the expected lack of an audio.cpp adapter without a warning."""
-    log = mock.Mock()
-    backend = Zonos3(log=log)
+def test_zonos3_audio_cpp_stream_uses_the_selected_voice_reference(
+    tmp_path: Path,
+) -> None:
+    """Send the reference WAV and supported controls to audio.cpp."""
+    backend = _backend()
+    backend.default_voice = "default"
+    reference_path = tmp_path / "reference.wav"
+    loader = SimpleNamespace(
+        materialize=mock.Mock(return_value=reference_path),
+    )
+    runtime = AudioCppRuntime(
+        process=None,
+        base_url="http://127.0.0.1:1234",
+        log_path=tmp_path / "server.log",
+        model_path=tmp_path / "backbone-ptq.gguf",
+        precision="PTQ",
+        server_model_id="celune-zonos3",
+    )
+    audio = np.asarray([0.25, -0.25], dtype=np.float32)
+    with (
+        mock.patch.object(
+            backend,
+            "_require_compatible_bundle",
+            return_value=(loader, {"default"}),
+        ),
+        mock.patch.object(backend, "_truncate_reference", return_value=reference_path),
+        mock.patch.object(
+            backend,
+            "_apply_seed",
+            return_value=None,
+        ),
+        mock.patch.object(
+            AudioCppRuntime,
+            "stream_speech",
+            return_value=iter([(audio, 44_100, None)]),
+        ) as stream_speech,
+    ):
+        chunks = list(
+            backend.generate_stream(
+                runtime,
+                text="A short ZONOS check.",
+                language="en",
+                max_new_tokens=128,
+                temperature=0.7,
+                top_k=40,
+                top_p=0.8,
+                speaker_cfg_scale=1.2,
+            )
+        )
+
+    request = stream_speech.call_args.args[0]
+    assert request == {
+        "model": "celune-zonos3",
+        "input": "A short ZONOS check.",
+        "language": "en_us",
+        "voice_ref": reference_path.resolve().as_posix(),
+        "response_format": "pcm",
+        "stream_format": "sse",
+        "options": {
+            "max_tokens": 128,
+            "temperature": 0.7,
+            "top_k": 40,
+            "top_p": 0.8,
+            "guidance_scale": 1.2,
+            "seed": 19,
+        },
+    }
+    assert len(chunks) == 1
+    assert chunks[0][0] is audio
+
+
+def test_zonos3_selects_audio_cpp_when_requested() -> None:
+    """Select the registered audio.cpp package for GGUF inference."""
+    backend = Zonos3(log=mock.Mock())
 
     backend.configure_inference_mode("gguf")
 
-    fallback_log = next(
-        call for call in log.call_args_list if "audio.cpp adapter" in call.args[0]
-    )
-    assert fallback_log.args[1] == "info"
+    assert backend.requested_inference_mode == "gguf"
+    assert backend.effective_inference_mode == "audio_cpp"
 
 
 def test_zonos3_registers_apache_model_snapshot() -> None:
