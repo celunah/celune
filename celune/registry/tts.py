@@ -488,6 +488,7 @@ TTS_MODELS: tuple[ModelMetadata, ...] = (
         research_only=False,
         repository_url="https://huggingface.co/Soul-AILab/SoulX-Singer",
         roles=("singing-synthesis",),
+        additional_revisions=(SOULX_SINGER_MEANFLOW_REVISION,),
     ),
 )
 

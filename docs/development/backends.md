@@ -357,7 +357,10 @@ Celune's source license. The registry pins both model weights and source code.
 The worker downloads only `config.yaml` and the selected checkpoint from its
 reviewed model revision, then strictly loads the state dictionary with
 `weights_only=True`. The original `model.pt` retains its existing model and
-source revisions, including offline cache compatibility.
+source revisions, including offline cache compatibility. The registry lists the
+original and MeanFlow checkpoint commits separately. Cache lookup and consent
+resolve the selected commit against those explicit pins, and reject any other
+revision for this built-in repository.
 
 The optional MeanFlow variant selects `model-mf.pt` from the
 [distilled model revision](https://huggingface.co/Soul-AILab/SoulX-Singer/tree/ecbb8cd605dcd557e15637b3327230cd933dcad8)

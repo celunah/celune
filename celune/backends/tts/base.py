@@ -164,7 +164,8 @@ def cached_hf_snapshot_path(
     Args:
         model: The model ID to return a cache path for.
         expected_files: The files that are expected to already exist in the cache path, if found.
-        revision: Exact commit to inspect when the model is not built in.
+        revision: Exact commit to inspect. Built-in models accept only their
+            canonical or explicitly reviewed additional registry revisions.
 
     Returns:
         tuple[bool, Optional[str]]: Whether there is a usable cache path for the model, and its location.
@@ -177,9 +178,14 @@ def cached_hf_snapshot_path(
     from ...registry import get_model_metadata
 
     metadata = get_model_metadata(model)
-    commit = metadata.revision if metadata is not None else revision
-    if metadata is not None and revision is not None and revision != metadata.revision:
-        raise ValueError("built-in model cache lookup requires its registry revision")
+    if metadata is not None:
+        if revision is not None and revision not in metadata.pinned_revisions:
+            raise ValueError(
+                "built-in model cache lookup requires a reviewed registry revision"
+            )
+        commit = metadata.revision if revision is None else revision
+    else:
+        commit = revision
     if commit is None:
         refs_main = os.path.join(model_dir, "refs", "main")
         if not os.path.exists(refs_main):

@@ -293,10 +293,14 @@ def test_meanflow_preload_selects_only_the_distilled_weights(tmp_path: Path) -> 
     backend.high_precision = False
     backend.meanflow = True
     backend._progress_callback = mock.Mock()
-    metadata = SimpleNamespace(revision=soulxsinger.SOULX_SINGER_REVISION)
+    metadata = SimpleNamespace(revision=soulxsinger.SOULX_SINGER_MEANFLOW_REVISION)
 
     with (
-        mock.patch.object(soulxsinger, "require_model_consent", return_value=metadata),
+        mock.patch.object(
+            soulxsinger,
+            "require_model_consent",
+            return_value=metadata,
+        ) as consent,
         mock.patch.object(
             backend, "model_is_available_locally", return_value=(False, None)
         ),
@@ -309,6 +313,10 @@ def test_meanflow_preload_selects_only_the_distilled_weights(tmp_path: Path) -> 
     ):
         backend.preload_models()
 
+    consent.assert_called_once_with(
+        soulxsinger.SOULX_SINGER_MODEL_ID,
+        soulxsinger.SOULX_SINGER_MEANFLOW_REVISION,
+    )
     assert download.call_args.kwargs["allow_patterns"] == ["config.yaml", "model-mf.pt"]
     assert (
         download.call_args.kwargs["revision"]
@@ -390,3 +398,50 @@ def test_soulxsinger_cache_lookup_selects_the_requested_weights(meanflow: bool) 
         if meanflow
         else soulxsinger.SOULX_SINGER_REVISION,
     )
+
+
+def test_meanflow_cache_lookup_finds_the_reviewed_variant_revision(
+    tmp_path: Path,
+) -> None:
+    """Find the distilled checkpoint under its additional registry pin."""
+    backend = object.__new__(soulxsinger.SoulXSinger)
+    backend.high_precision = False
+    backend.meanflow = True
+    snapshot = (
+        tmp_path
+        / "models--Soul-AILab--SoulX-Singer"
+        / "snapshots"
+        / soulxsinger.SOULX_SINGER_MEANFLOW_REVISION
+    )
+    snapshot.mkdir(parents=True)
+    (snapshot / "config.yaml").write_text("{}\n", encoding="utf-8")
+    (snapshot / "model-mf.pt").write_bytes(b"checkpoint")
+
+    with mock.patch(
+        "celune.backends.tts.base.huggingface_hub_cache_dir",
+        return_value=tmp_path,
+    ):
+        available, cached_path = backend.model_is_available_locally(
+            soulxsinger.SOULX_SINGER_MODEL_ID
+        )
+
+    assert available
+    assert cached_path == str(snapshot)
+
+
+def test_meanflow_cache_lookup_rejects_an_unreviewed_registry_revision(
+    tmp_path: Path,
+) -> None:
+    """Keep the built-in cache lookup restricted to reviewed revisions."""
+    with (
+        mock.patch(
+            "celune.backends.tts.base.huggingface_hub_cache_dir",
+            return_value=tmp_path,
+        ),
+        pytest.raises(ValueError, match="reviewed registry revision"),
+    ):
+        soulxsinger.cached_hf_snapshot_path(
+            soulxsinger.SOULX_SINGER_MODEL_ID,
+            ["config.yaml", "model-mf.pt"],
+            "0" * 40,
+        )

@@ -1685,7 +1685,7 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
 
     def preload_models(self) -> None:
         """Prepare the reviewed model weights and pinned SoulX source."""
-        require_model_consent(SOULX_SINGER_MODEL_ID)
+        require_model_consent(SOULX_SINGER_MODEL_ID, self._model_revision())
         available, _ = self.model_is_available_locally(SOULX_SINGER_MODEL_ID)
         if not available:
             with huggingface_progress(self.report_progress):
@@ -1712,7 +1712,7 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
                 f"SoulX-Singer does not support model {model_id!r}",
                 error_code="soulx_unsupported_model",
             )
-        require_model_consent(model_id)
+        require_model_consent(model_id, self._model_revision())
         if not torch.cuda.is_available():
             raise BackendError(
                 "SoulX-Singer requires a CUDA-capable GPU",
