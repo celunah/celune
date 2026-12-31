@@ -10,7 +10,15 @@ import tempfile
 import threading
 import contextlib
 import urllib.request
-from typing import TYPE_CHECKING, Union, ClassVar, Optional, Protocol, cast
+from typing import (
+    TYPE_CHECKING,
+    Union,
+    ClassVar,
+    Optional,
+    Protocol,
+    cast,
+    runtime_checkable,
+)
 from pathlib import Path
 from collections import OrderedDict
 from collections.abc import Callable, Iterator, Generator
@@ -70,6 +78,7 @@ _FIRERED_ATTENTION_IMPLEMENTATION = "sdpa"
 _FIRERED_REFERENCE_CACHE_SIZE = 4
 
 
+@runtime_checkable
 class FireRedModel(BackendModel, Protocol):
     """Subset of FireRedTTS3 used by the Celune streaming adapter."""
 
