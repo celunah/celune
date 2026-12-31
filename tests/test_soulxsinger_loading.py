@@ -361,6 +361,7 @@ def test_meanflow_loads_tiny_interval_projection_strictly() -> None:
 
     soulxsinger._configure_meanflow_checkpoint(model, state_dict, True)
     model.load_state_dict(state_dict, strict=True)
+    assert getattr(model, "meanflow", False) is True
     assert torch.equal(model.state_dict()[soulxsinger._MEANFLOW_INTERVAL_KEY], interval)
     projection = estimator.get_submodule("interval")
     assert isinstance(projection, torch.nn.Linear)

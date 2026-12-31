@@ -196,6 +196,12 @@ class _SoulXInferenceModel(Protocol):
     ) -> torch.Tensor: ...
 
 
+class _SoulXMeanFlowModel(Protocol):
+    """MeanFlow switch exposed by the pinned contributor model."""
+
+    meanflow: bool
+
+
 class _SoulXDataProcessor(Protocol):
     """Metadata processor used by the pinned upstream model."""
 
@@ -1422,7 +1428,7 @@ def _configure_meanflow_checkpoint(
             error_code="soulx_checkpoint_variant_mismatch",
         )
     estimator.add_module("interval", torch.nn.Linear(dim, dim, bias=False))
-    model.meanflow = True
+    cast(_SoulXMeanFlowModel, model).meanflow = True
 
 
 def _load_soulx_reference_wav(
