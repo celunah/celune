@@ -30,6 +30,11 @@ from celune.registry.other import (
     SOULX_SINGER_RMVPE_MODEL_ID,
     SOULX_SINGER_RMVPE_REVISION,
 )
+from celune.registry.tts import (
+    SOULX_SINGER_MEANFLOW_REVISION,
+    SOULX_SINGER_MODEL_ID,
+    SOULX_SINGER_REVISION,
+)
 from celune.registry.asr import (
     KWS_WAKE_MODEL_ID,
     KWS_WAKE_MODEL_REVISION,
@@ -47,6 +52,7 @@ from celune.registry.consent import (
     record_model_consent,
     require_model_consent,
     resolve_model_metadata,
+    model_metadata_for_revision,
 )
 
 
@@ -66,7 +72,12 @@ def test_catalogs_have_unique_pinned_models_and_explicit_unknown_terms() -> None
 
     assert len(model_ids) == len(set(model_ids))
     assert all(
-        re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", model.revision)
+        re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", revision)
+        for model in ALL_MODELS
+        for revision in model.pinned_revisions
+    )
+    assert all(
+        len(model.pinned_revisions) == len(set(model.pinned_revisions))
         for model in ALL_MODELS
     )
     assert all(
@@ -173,6 +184,56 @@ def test_soulxsinger_rmvpe_checkpoint_has_reviewed_model_metadata() -> None:
     assert metadata.revision == SOULX_SINGER_RMVPE_REVISION
     assert metadata.license_id == "apache-2.0"
     assert metadata.commercial_use_allowed
+
+
+def test_soulxsinger_meanflow_revision_is_explicitly_pinned(
+    tmp_path: Path,
+) -> None:
+    """Allow only the reviewed SoulX variant in metadata and exact consent."""
+    metadata = get_model_metadata(SOULX_SINGER_MODEL_ID)
+    assert metadata is not None
+    assert metadata.revision == SOULX_SINGER_REVISION
+    assert metadata.additional_revisions == (SOULX_SINGER_MEANFLOW_REVISION,)
+    assert SOULX_SINGER_MEANFLOW_REVISION in metadata.pinned_revisions
+    assert is_pinned_model_revision(
+        SOULX_SINGER_MODEL_ID,
+        SOULX_SINGER_MEANFLOW_REVISION,
+    )
+
+    selected = resolve_model_metadata(
+        SOULX_SINGER_MODEL_ID,
+        SOULX_SINGER_MEANFLOW_REVISION,
+    )
+    assert selected.revision == SOULX_SINGER_MEANFLOW_REVISION
+    assert (
+        model_metadata_for_revision(
+            SOULX_SINGER_MODEL_ID,
+            SOULX_SINGER_MEANFLOW_REVISION,
+        )
+        == selected
+    )
+    assert selected.additional_revisions == (SOULX_SINGER_REVISION,)
+    assert selected.to_dict()["additional_revisions"] == [SOULX_SINGER_REVISION]
+    with pytest.raises(ValueError, match="reviewed registry revision"):
+        resolve_model_metadata(SOULX_SINGER_MODEL_ID, "0" * 40)
+
+    store = ModelConsentStore(tmp_path / "consent.json")
+    with (
+        mock.patch("celune.registry.consent._STORE", store),
+        mock.patch("celune.registry.consent._PENDING_CONSENTS", {}),
+    ):
+        recorded = record_model_consent(
+            SOULX_SINGER_MODEL_ID,
+            SOULX_SINGER_MEANFLOW_REVISION,
+            True,
+        )
+        assert recorded.revision == SOULX_SINGER_MEANFLOW_REVISION
+        assert store.has_acknowledged(
+            SOULX_SINGER_MODEL_ID,
+            SOULX_SINGER_MEANFLOW_REVISION,
+        )
+        with pytest.raises(ValueError, match="registry pin"):
+            record_model_consent(SOULX_SINGER_MODEL_ID, "0" * 40, True)
 
 
 def test_commercial_mode_requires_reviewed_commercial_terms() -> None:

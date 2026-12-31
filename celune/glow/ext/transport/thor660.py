@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 import secrets
 import importlib
@@ -106,7 +107,14 @@ class Thor660Transport:
 
     @staticmethod
     def _load_hid_api() -> HidApi:
-        """Import the optional direct HID dependency on demand."""
+        """Import HID only outside pytest-controlled test processes."""
+        if (
+            os.environ.get("CELUNE_TEST_HARDWARE_DISABLED") == "1"
+            or "PYTEST_CURRENT_TEST" in os.environ
+        ):
+            raise RuntimeError(
+                "Error: real Thor 660 HID access is disabled during tests"
+            )
         try:
             module = importlib.import_module("hid")
         except ImportError as error:

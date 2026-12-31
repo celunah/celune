@@ -8,12 +8,20 @@ from ..tts import (
     VOXCPM2_MODEL_ID,
     DOTS_TTS_MODEL_ID,
     POCKET_TTS_MODEL_ID,
+    ZONOS3_TTS_MODEL_ID,
+    ZONOS3_TTS_REVISION,
+    FIREREDTTS3_MODEL_ID,
+    SOULX_SINGER_MODEL_ID,
     QWEN3_TTS_0_6B_MODEL_ID,
     QWEN3_TTS_1_7B_MODEL_ID,
+    QWEN3_VOICEDESIGN_MODEL_ID,
 )
 
 AUDIOCPP_GGUF_REPO = "audio-cpp/audio.cpp-gguf"
 AUDIOCPP_GGUF_REVISION = "73ce4162f6cce370dd533c6782b772135c1b2a8e"
+AUDIOCPP_ADDITIONAL_GGUF_REVISION = "83c5d96c03023ff5a7712570d057ce26c8769f98"
+AUDIOCPP_SOULX_GGUF_REPO = "audio-cpp/SoulX-Singer-GGUF"
+AUDIOCPP_SOULX_GGUF_REVISION = "ded36295f789661e590e4bf6ad49a25470cf830d"
 
 
 @dataclass(frozen=True)
@@ -27,6 +35,23 @@ class AudioCppModelArtifact:
     family: str
     model_id: str
     language: Optional[str] = None
+    repo_id: str = AUDIOCPP_GGUF_REPO
+    revision: str = AUDIOCPP_GGUF_REVISION
+    task: str = "tts"
+    mode: str = "streaming"
+
+
+@dataclass(frozen=True)
+class AudioCppModelPackage:
+    """Describe a verified multi-file model package for audio.cpp."""
+
+    primary: AudioCppModelArtifact
+    supporting: tuple[AudioCppModelArtifact, ...] = ()
+
+    @property
+    def artifacts(self) -> tuple[AudioCppModelArtifact, ...]:
+        """Return the model GGUF and its required support files."""
+        return (self.primary, *self.supporting)
 
 
 def _artifact(
@@ -37,6 +62,11 @@ def _artifact(
     family: str,
     model_id: str,
     language: Optional[str] = None,
+    *,
+    repo_id: str = AUDIOCPP_GGUF_REPO,
+    revision: str = AUDIOCPP_GGUF_REVISION,
+    task: str = "tts",
+    mode: str = "streaming",
 ) -> AudioCppModelArtifact:
     """Create one pinned package entry without repeating shared fields."""
     return AudioCppModelArtifact(
@@ -47,6 +77,10 @@ def _artifact(
         family=family,
         model_id=model_id,
         language=language,
+        repo_id=repo_id,
+        revision=revision,
+        task=task,
+        mode=mode,
     )
 
 
@@ -208,6 +242,121 @@ _QWEN = {
     ),
 }
 
+_FIRERED = {
+    True: _artifact(
+        "FireRedTTS3-Base-GGUF/fireredtts3-base-q8_0.gguf",
+        4_180_334_848,
+        "68acd5bce0d87a53bb5b88255c65e19df4cbc6017b4bab0824e96f1e2351c3a7",
+        "Q8_0",
+        "fireredtts3",
+        FIREREDTTS3_MODEL_ID,
+        revision=AUDIOCPP_ADDITIONAL_GGUF_REVISION,
+        task="clon",
+        mode="offline",
+    ),
+    False: _artifact(
+        "FireRedTTS3-Base-GGUF/fireredtts3-base-orig.gguf",
+        12_301_253_120,
+        "1af06f341044121ddebb389c1e6e5181a43f65e2591f77c7eda2ca5810e484c8",
+        "F16",
+        "fireredtts3",
+        FIREREDTTS3_MODEL_ID,
+        revision=AUDIOCPP_ADDITIONAL_GGUF_REVISION,
+        task="clon",
+        mode="offline",
+    ),
+}
+
+_SOULX_SINGER = {
+    True: _artifact(
+        "SoulX-Singer-GGUF/soulx-singer-q8_0.gguf",
+        1_173_681_632,
+        "c146c09427f88202db37a71869cdd498e6c0e92fa2cd08065bd5c2f735eb82fd",
+        "Q8_0",
+        "soulx_singer",
+        SOULX_SINGER_MODEL_ID,
+        repo_id=AUDIOCPP_SOULX_GGUF_REPO,
+        revision=AUDIOCPP_SOULX_GGUF_REVISION,
+        task="gen",
+        mode="offline",
+    ),
+    False: _artifact(
+        "SoulX-Singer-GGUF/soulx-singer-f16.gguf",
+        1_536_394_464,
+        "1b346c8b61b0bc2655dfb48ef8b52f58f4692d247c81230808f8addf057edc3b",
+        "F16",
+        "soulx_singer",
+        SOULX_SINGER_MODEL_ID,
+        repo_id=AUDIOCPP_SOULX_GGUF_REPO,
+        revision=AUDIOCPP_SOULX_GGUF_REVISION,
+        task="gen",
+        mode="offline",
+    ),
+}
+
+_QWEN_VOICEDESIGN = {
+    "q8_0": _artifact(
+        "Qwen3-TTS-12Hz-1.7B-VoiceDesign-GGUF/"
+        "qwen3-tts-12hz-1.7b-voicedesign-q8_0.gguf",
+        2_816_988_960,
+        "1bcef9a8c021072fca40e00498e00af9091fbe6d3ae4f87567cfee885d6c7554",
+        "Q8_0",
+        "qwen3_tts",
+        QWEN3_VOICEDESIGN_MODEL_ID,
+        revision=AUDIOCPP_ADDITIONAL_GGUF_REVISION,
+        task="vdes",
+    ),
+    "bf16": _artifact(
+        "Qwen3-TTS-12Hz-1.7B-VoiceDesign-GGUF/"
+        "qwen3-tts-12hz-1.7b-voicedesign-bf16.gguf",
+        4_179_089_248,
+        "f4cebcd68023a2db7c3fc8d52d1d28eafb22d4e3b7a64e12c4f946a300536f86",
+        "BF16",
+        "qwen3_tts",
+        QWEN3_VOICEDESIGN_MODEL_ID,
+        revision=AUDIOCPP_ADDITIONAL_GGUF_REVISION,
+        task="vdes",
+    ),
+}
+
+_ZONOS3 = AudioCppModelPackage(
+    primary=_artifact(
+        "gguf/backbone-ptq.gguf",
+        663_150_624,
+        "66fceb6d73a8c30bde80249e4112bb308380ab7f3384fa11c8e4048115e4ceec",
+        "PTQ",
+        "zonos3",
+        ZONOS3_TTS_MODEL_ID,
+        repo_id=ZONOS3_TTS_MODEL_ID,
+        revision=ZONOS3_TTS_REVISION,
+        task="clon",
+    ),
+    supporting=(
+        _artifact(
+            "gguf/zac-keep2.gguf",
+            452_325_440,
+            "834e5b70b88294afc3c702a478487e0664dcc6b574c16fc6167d72444aabeafd",
+            "PTQ",
+            "zonos3",
+            ZONOS3_TTS_MODEL_ID,
+            repo_id=ZONOS3_TTS_MODEL_ID,
+            revision=ZONOS3_TTS_REVISION,
+            task="clon",
+        ),
+        _artifact(
+            "gguf/spk-encoder.gguf",
+            45_385_728,
+            "9539f340b70be246005403b9c254732e180e85e0b3c57fb1973f0d6bc6c59bdc",
+            "PTQ",
+            "zonos3",
+            ZONOS3_TTS_MODEL_ID,
+            repo_id=ZONOS3_TTS_MODEL_ID,
+            revision=ZONOS3_TTS_REVISION,
+            task="clon",
+        ),
+    ),
+)
+
 _DOTS = {
     "q8_0": _artifact(
         "DotTTS-MF-GGUF/dots-tts-mf-q8_0.gguf",
@@ -262,9 +411,28 @@ def audio_cpp_model_artifact(
             return language_artifacts[0 if quantize else 1]
         return None
     if backend_id == "qwen3":
+        if model_id == QWEN3_VOICEDESIGN_MODEL_ID:
+            return _QWEN_VOICEDESIGN[quantization]
         return _QWEN.get((model_id, quantization))
+    if backend_id == "fireredtts3" and model_id == FIREREDTTS3_MODEL_ID:
+        return _FIRERED[quantize]
+    if backend_id == "soulxsinger" and model_id == SOULX_SINGER_MODEL_ID:
+        return _SOULX_SINGER[quantize]
     if backend_id == "dotstts" and model_id == DOTS_TTS_MODEL_ID:
         return _DOTS[quantization]
     if backend_id == "voxcpm2" and model_id == VOXCPM2_MODEL_ID:
         return _VOXCPM2[quantization]
+    return None
+
+
+def audio_cpp_model_package(
+    backend_id: str,
+    model_id: str,
+    *,
+    quantize: bool,
+) -> Optional[AudioCppModelPackage]:
+    """Resolve one exact, pinned multi-file audio.cpp model package."""
+    del quantize
+    if backend_id == "zonos3" and model_id == ZONOS3_TTS_MODEL_ID:
+        return _ZONOS3
     return None

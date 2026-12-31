@@ -5,9 +5,9 @@ import os
 import atexit
 import shutil
 import tempfile
+from typing import Union, Literal, Optional
 from pathlib import Path
 from collections.abc import Iterator
-from typing import Union, Literal, Optional
 
 import pytest
 
@@ -63,6 +63,7 @@ def pytest_configure(config: pytest.Config) -> None:
     from celune.utils import discard
 
     discard(config)
+    os.environ["CELUNE_TEST_HARDWARE_DISABLED"] = "1"
     _configure_worker_data_root()
 
 

@@ -15,9 +15,11 @@ ModelCategory = Literal["tts", "llm", "asr", "other"]
 class ModelMetadata:
     """Describe a model artifact and the terms Celune has reviewed.
 
-    ``revision`` is an immutable repository commit or artifact digest. ``None``
-    for a license or restriction flag means Celune does not know that value.
-    Unknown terms require an explicit acknowledgement before use.
+    ``revision`` is the canonical immutable repository commit or artifact digest.
+    ``additional_revisions`` contains other explicitly reviewed commits for
+    variants of the same repository. ``None`` for a license or restriction
+    flag means Celune does not know that value. Unknown terms require an explicit
+    acknowledgement before use.
     """
 
     model_id: str
@@ -34,6 +36,12 @@ class ModelMetadata:
     supports_vision: Optional[bool] = None
     terms_review_required: bool = False
     user_acknowledgement_required: bool = False
+    additional_revisions: tuple[str, ...] = ()
+
+    @property
+    def pinned_revisions(self) -> tuple[str, ...]:
+        """Return the canonical revision and any reviewed variant revisions."""
+        return (self.revision, *self.additional_revisions)
 
     @property
     def requires_consent(self) -> bool:
@@ -67,6 +75,9 @@ class ModelMetadata:
             "display_name": self.display_name,
             "category": self.category,
             "revision": self.revision,
+            "additional_revisions": cast(
+                JSONSerializable, list(self.additional_revisions)
+            ),
             "license": self.license_id,
             "license_url": self.license_url,
             "non_commercial": self.non_commercial,

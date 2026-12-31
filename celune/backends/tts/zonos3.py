@@ -7,30 +7,37 @@ import queue
 import base64
 import warnings
 import threading
+from typing import Union, Optional, Protocol, cast
 from pathlib import Path
 from dataclasses import dataclass
 from collections.abc import Callable, Iterator
-from typing import Optional, Protocol, Union, cast
 
-import torch
 import numpy as np
+import torch
 from huggingface_hub import snapshot_download, try_to_load_from_cache
 
+from .base import CeluneBackend
+from ...paths import huggingface_progress, huggingface_hub_cache_dir
+from ...cevoice import CEVoiceLoader, default_loader
+from .audio.cpp import (
+    AudioCppRuntime,
+    ensure_audio_cpp_server,
+    load_audio_cpp_tts_model,
+)
 from ...registry.tts import (
     TTS_DEFAULT_VOICE,
     ZONOS3_TTS_MODEL_ID,
     ZONOS3_TTS_REVISION,
 )
-from .base import CeluneBackend
+from ...typing.common import JSON
 from ...typing.aliases import AudioChunk
-from ...cevoice import CEVoiceLoader, default_loader
-from ...registry.consent import require_model_consent
-from ...paths import huggingface_hub_cache_dir, huggingface_progress
 from ...typing.backends import (
-    BackendArgumentValue,
     BackendArguments,
     BackendGeneration,
+    BackendArgumentValue,
 )
+from ...registry.consent import require_model_consent
+from ...registry.audio.cpp import audio_cpp_model_package
 
 _SAMPLE_RATE = 44_100
 _MODEL_PATH = "lm/zonos3_mini"
@@ -252,10 +259,11 @@ class _SynthesisCancelled(Exception):
     """Stop upstream synthesis after a consumer closes the stream."""
 
 
-class Zonos3(CeluneBackend[Zonos3Runtime]):
+class Zonos3(CeluneBackend[Union[Zonos3Runtime, AudioCppRuntime]]):
     """ZONOS3-Mini TTS with streaming PCM and CEVOICE voice references."""
 
     name: str = "zonos3"
+    supports_audio_cpp = True
     chunk_rate: float = 15.0
     max_new_tokens: int = 4096
     supported_languages: tuple[str, ...] = _SUPPORTED_LANGUAGES
@@ -349,7 +357,22 @@ class Zonos3(CeluneBackend[Zonos3Runtime]):
         return True, str(snapshot_path)
 
     def preload_models(self) -> None:
-        """Download the pinned model, tokenizer, codec, and speaker encoder files."""
+        """Prepare audio.cpp or download native model and reference assets."""
+        if self.effective_inference_mode == "audio_cpp":
+            for model_id in self.all_model_ids:
+                require_model_consent(model_id)
+            try:
+                if not torch.cuda.is_available():
+                    raise RuntimeError("audio.cpp requires an available CUDA device")
+                ensure_audio_cpp_server(
+                    report_progress=self.report_progress,
+                    log=self.log,
+                    backend_name=self.name,
+                )
+            except Exception as error:
+                self.fallback_audio_cpp_to_native(error)
+            if self.effective_inference_mode == "audio_cpp":
+                return
         if not torch.cuda.is_available():
             raise RuntimeError("ZONOS3-Mini requires an available CUDA device")
 
@@ -406,16 +429,54 @@ class Zonos3(CeluneBackend[Zonos3Runtime]):
         )
 
     def load_model(
-        self, model_id: str, **kwargs: BackendArgumentValue
-    ) -> Zonos3Runtime:
-        """Load the pinned BF16 reference model and its lazy codec assets."""
+        self,
+        model_id: str,
+        **kwargs: BackendArgumentValue,
+    ) -> Union[Zonos3Runtime, AudioCppRuntime]:
+        """Load the pinned audio.cpp package or native ZONOS3 reference model."""
         del kwargs
         if model_id != ZONOS3_TTS_MODEL_ID:
             raise ValueError(f"unsupported ZONOS3 model identifier: {model_id}")
-        if not torch.cuda.is_available():
-            raise RuntimeError("ZONOS3-Mini requires an available CUDA device")
 
         require_model_consent(model_id)
+        if self.effective_inference_mode == "audio_cpp":
+            package = audio_cpp_model_package(
+                self.name,
+                model_id,
+                quantize=self.quantization_requested,
+            )
+            if package is None:
+                self.fallback_audio_cpp_to_native(
+                    RuntimeError(
+                        f"audio.cpp has no verified ZONOS3 package for '{model_id}'"
+                    )
+                )
+            else:
+                try:
+                    if not torch.cuda.is_available():
+                        raise RuntimeError(
+                            "audio.cpp requires an available CUDA device"
+                        )
+                    runtime = load_audio_cpp_tts_model(
+                        package,
+                        backend_id=self.name,
+                        sample_rate=_SAMPLE_RATE,
+                        torch_root=Path(torch.__file__).resolve().parent,
+                        device=torch.cuda.current_device(),
+                        log=self.log,
+                        report_progress=self.report_progress,
+                    )
+                except Exception as error:
+                    self.fallback_audio_cpp_to_native(error)
+                else:
+                    self.quantization_attempted = False
+                    self.quantization_active = False
+                    self.quantization_mode = None
+                    self.model = runtime
+                    return runtime
+
+        if not torch.cuda.is_available():
+            raise RuntimeError("ZONOS3-Mini requires an available CUDA device")
         available, snapshot_path_value = self.model_is_available_locally(model_id)
         if not available or snapshot_path_value is None:
             raise RuntimeError("ZONOS3-Mini assets are not downloaded")
@@ -426,9 +487,9 @@ class Zonos3(CeluneBackend[Zonos3Runtime]):
         self.report_progress(0.0, 1.0)
         self._pin_upstream_assets(snapshot_path)
 
-        from zonos3.models.text_extra import TextExtraRows
         from zonos3.reference.lm import Zonos3LM
         from zonos3.reference.synth import ReferenceAssets
+        from zonos3.models.text_extra import TextExtraRows
 
         backend_log = self.log
 
@@ -552,10 +613,14 @@ class Zonos3(CeluneBackend[Zonos3Runtime]):
 
     def generate_stream(
         self,
-        model: Zonos3Runtime,
+        model: Union[Zonos3Runtime, AudioCppRuntime],
         **kwargs: BackendArgumentValue,
     ) -> Iterator[BackendGeneration]:
-        """Yield progressive ZONOS3 PCM chunks as they are decoded."""
+        """Yield ZONOS3 PCM chunks from its native or audio.cpp runtime."""
+        if isinstance(model, AudioCppRuntime):
+            yield from self._generate_audio_cpp_stream(model, kwargs)
+            return
+
         text = kwargs.pop("text", None)
         if not isinstance(text, str) or not text.strip():
             raise ValueError("expected text to say")
@@ -695,6 +760,62 @@ class Zonos3(CeluneBackend[Zonos3Runtime]):
                     "is_final": True,
                 },
             )
+
+    def _generate_audio_cpp_stream(
+        self,
+        model: AudioCppRuntime,
+        kwargs: dict[str, BackendArgumentValue],
+    ) -> Iterator[BackendGeneration]:
+        """Stream audio.cpp ZONOS3-Mini from the selected voice reference."""
+        text = kwargs.pop("text", None)
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("expected text to say")
+        voice_value = kwargs.pop("voice", self.default_voice)
+        voice = voice_value if isinstance(voice_value, str) else self.default_voice
+        if voice is None:
+            raise ValueError("ZONOS3-Mini requires a selected voice")
+        compatible_bundle = self._require_compatible_bundle()
+        if compatible_bundle is None:
+            return
+        loader, voice_names = compatible_bundle
+        if voice not in voice_names:
+            raise ValueError(f"unknown voice '{voice}' for backend '{self.name}'")
+        reference_path = self._truncate_reference(loader.materialize(voice, "wav"))
+
+        language_value = kwargs.pop("language", kwargs.pop("lang", None))
+        if language_value is not None and not isinstance(language_value, str):
+            raise TypeError("language must be a string")
+        language = self.resolve_generation_language(language_value)
+        maximum = kwargs.pop("max_new_tokens", self.max_new_tokens)
+        if not isinstance(maximum, (int, float, str)) or isinstance(maximum, bool):
+            raise TypeError("max_new_tokens must be an integer")
+        max_tokens = int(maximum)
+        if max_tokens < 1:
+            raise ValueError("max_new_tokens must be greater than zero")
+
+        self._apply_seed()
+        options: JSON = {"max_tokens": max_tokens}
+        if self.current_seed is not None:
+            options["seed"] = self.current_seed
+        for source, target in (
+            ("temperature", "temperature"),
+            ("top_k", "top_k"),
+            ("top_p", "top_p"),
+            ("speaker_cfg_scale", "guidance_scale"),
+        ):
+            value = kwargs.pop(source, None)
+            if value is not None:
+                options[target] = value
+        request_body: JSON = {
+            "model": model.server_model_id,
+            "input": text.strip(),
+            "language": language,
+            "voice_ref": reference_path.resolve().as_posix(),
+            "response_format": "pcm",
+            "stream_format": "sse",
+            "options": options,
+        }
+        yield from model.stream_speech(request_body, default_sample_rate=_SAMPLE_RATE)
 
     def unload_model(self, release_cuda_cache: bool = True) -> None:
         """Release ZONOS3 language, speaker, and decoder weights."""

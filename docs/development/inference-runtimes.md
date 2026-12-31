@@ -15,8 +15,9 @@ normal configuration error path.
 Persona and TTS resolve independently. In `gguf` mode Persona selects a
 reviewed llama.cpp package only for the exact model and quantization pair in
 the matrix below. Other Persona models use Transformers. A supported TTS
-backend selects audio.cpp. Native-only backends such as SoulX-Singer continue
-to use their native adapter. Ming3 requires audio.cpp in both modes.
+backend selects audio.cpp when its model package and requested options are
+verified. Unsupported modes continue through the native adapter. Ming3 requires
+audio.cpp in both modes.
 
 When a GGUF runtime or package cannot initialize, the application closes the
 candidate and attempts native inference once. It logs the reason and keeps
@@ -109,63 +110,77 @@ audio.cpp worker closes. If the shared server cannot start, optional backends
 fall back to native inference. Ming3 reports a startup failure because it
 requires audio.cpp.
 
-| Backend           | audio.cpp flags | `native` mode  | `gguf` mode                                                                                                          |
-|-------------------|-----------------|----------------|----------------------------------------------------------------------------------------------------------------------|
-| Mini / Pocket TTS | `true / false`  | Native adapter | audio.cpp for verified English, French, German, Italian, Portuguese, and Spanish packages. Otherwise native          |
-| Qwen3 TTS         | `true / false`  | Native adapter | audio.cpp for verified 0.6B and 1.7B Base packages. Other variants fall back to native                               |
-| FireRedTTS3       | `false / false` | Native adapter | Native fallback. Audio.cpp v0.9.8-mr3-acemusic FireRedTTS3 is offline-only                                           |
-| Dots TTS MeanFlow | `true / false`  | Native adapter | audio.cpp for the verified MeanFlow package. Unsupported model IDs fall back to native                               |
-| VoxCPM2           | `true / false`  | Native adapter | audio.cpp for the verified VoxCPM2 package. Unsupported load options fall back to native                             |
-| Ming3             | `true / true`   | audio.cpp      | audio.cpp                                                                                                            |
-| ZONOS3-Mini       | `false / false` | Native adapter | Native fallback. Upstream supports ZONOS3 in v0.9.8-mr3-acemusic, but Celune has not registered an audio.cpp adapter |
-| SoulX-Singer      | `false / false` | Native adapter | Native fallback                                                                                                      |
+| Backend           | audio.cpp flags | `native` mode  | `gguf` mode                                                                                                                       |
+|-------------------|-----------------|----------------|-----------------------------------------------------------------------------------------------------------------------------------|
+| Mini / Pocket TTS | `true / false`  | Native adapter | audio.cpp for verified English, French, German, Italian, Portuguese, and Spanish packages. Otherwise native                       |
+| Qwen3 TTS         | `true / false`  | Native adapter | audio.cpp for 0.6B and 1.7B Base, plus 1.7B VoiceDesign. CustomVoice falls back to native                                        |
+| FireRedTTS3       | `true / false`  | Native adapter | audio.cpp Base package. It runs offline and returns one complete WAV chunk rather than incremental audio                         |
+| Dots TTS MeanFlow | `true / false`  | Native adapter | audio.cpp for the verified MeanFlow package. Unsupported model IDs fall back to native                                            |
+| VoxCPM2           | `true / false`  | Native adapter | audio.cpp for the verified VoxCPM2 package. Unsupported load options fall back to native                                          |
+| Ming3             | `true / true`   | audio.cpp      | audio.cpp                                                                                                                         |
+| ZONOS3-Mini       | `true / false`  | Native adapter | audio.cpp with the pinned backbone, decoder, and speaker-encoder files. The upstream PTQ package is fixed for both quantize modes |
+| SoulX-Singer      | `true / false`  | Native adapter | audio.cpp SVS with verified F16 or Q8_0. Offline mode returns one complete WAV per CESN section. Streaming, F0 mode, and MeanFlow use native |
 
-The enabled streaming adapters use the exact GGUF filenames, sizes, SHA-256
-digests, model IDs, quantization labels, and package revision recorded in
-`celune/registry/audio/cpp.py`. All package files come from
+The audio.cpp runtime is pinned to `v0.9.10-preview`. It uses the official
+Windows x64 CUDA 13.3 and Linux x86_64 CUDA 13.0 release archives. Celune checks
+each archive SHA-256 before extraction. Model files are pinned separately by
+repository revision and checked by exact size and SHA-256 before load.
+
+The established package catalog remains pinned to
 `audio-cpp/audio.cpp-gguf` revision
-`73ce4162f6cce370dd533c6782b772135c1b2a8e`. Each downloaded file is checked
-against its pinned size and SHA-256 before the runtime can load it. The runtime
-is audio.cpp `v0.9.8-mr3-acemusic`, packaged by Celune for Windows x64 with CUDA
-13.3 and Linux x86_64 with CUDA 12.8.
+`73ce4162f6cce370dd533c6782b772135c1b2a8e`. The FireRedTTS3 Base and Qwen3
+VoiceDesign packages use revision
+`83c5d96c03023ff5a7712570d057ce26c8769f98`. SoulX-Singer SVS uses
+`audio-cpp/SoulX-Singer-GGUF` revision
+`ded36295f789661e590e4bf6ad49a25470cf830d`, with separate F16 and Q8_0
+artifacts. ZONOS3-Mini uses its own
+`Zyphra/ZONOS3-Mini` repository pinned to
+`2921b8821772b0bd10a04456863d21abf9d2f283` and downloads the backbone,
+KEEP-2 decoder, and speaker encoder together. These independent immutable pins
+are recorded in `celune/registry/audio/cpp.py`. Artifact hashes protect downloads
+from corruption or revision drift. They do not establish Celune live-inference
+validation. The runtime and model weights remain third-party assets under their
+respective licenses, not under Celune's license.
 
-| Backend and package | Verified streaming inputs and options                                                                                                                         |
-|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Mini / Pocket TTS   | English, French, German, Italian, Portuguese, and Spanish. Reference WAV, temperature, and seed.                                                              |
-| Qwen3 TTS Base      | 0.6B and 1.7B. Reference WAV and transcript, language, x-vector-only mode, sampling controls, maximum tokens, and seed.                                       |
-| Dots TTS MeanFlow   | Reference WAV and transcript, language, maximum tokens, seed, 4 Euler steps, and speaker scale 1.5.                                                           |
+| Backend and package | Implemented request inputs and mode                                                                                                                    |
+|---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Mini / Pocket TTS   | English, French, German, Italian, Portuguese, and Spanish. Reference WAV, temperature, and seed.                                                      |
+| Qwen3 TTS Base      | 0.6B and 1.7B. Reference WAV and transcript, language, x-vector-only mode, sampling controls, maximum tokens, and seed.                               |
+| Qwen3 VoiceDesign   | 1.7B. No reference WAV. Requires language and a non-empty design instruction. Streaming PCM, sampling controls, and seed.                             |
+| FireRedTTS3 Base    | Reference WAV and transcript, language, DiT steps, guidance, stop threshold, and seed. Offline inference is returned as one complete WAV.             |
+| SoulX-Singer SVS    | Reference singing WAV and aligned phoneme/note metadata, score control, and seed. Offline inference returns one complete WAV per CESN section.          |
+| ZONOS3-Mini         | Reference WAV, language, maximum tokens, sampling controls, speaker guidance, and seed. Streaming PCM at 44.1 kHz.                                   |
+| Dots TTS MeanFlow   | Reference WAV and transcript, language, maximum tokens, seed, 4 Euler steps, and speaker scale 1.5.                                                   |
 | VoxCPM2             | Reference WAV and transcript, style instruction prefix, voice CFG scale, 4 inference steps, maximum tokens, seed, and streaming with bad-case retry disabled. |
 
-FireRedTTS3 remains native because the pinned audio.cpp guide marks its TTS
-implementation offline-only, which cannot satisfy Celune's streaming contract.
-ZONOS3 remains Celune-native even though upstream supports it in this release,
-because Celune has not registered an audio.cpp adapter for the backend. Seed-VC
-is a voice-conversion backend and does not participate in TTS runtime selection.
-The feature audit uses the pinned [audio.cpp v0.9.8-mr3-acemusic TTS
-guide](https://github.com/0xShug0/audio.cpp/blob/v0.9.8-mr3-acemusic/docs/tts.md),
+The feature audit uses the pinned [audio.cpp v0.9.10-preview TTS
+guide](https://github.com/0xShug0/audio.cpp/blob/v0.9.10-preview/docs/tts.md),
 the [Qwen3 TTS
-guide](https://github.com/0xShug0/audio.cpp/blob/v0.9.8-mr3-acemusic/docs/models/qwen3_tts.md),
-and the [DotTTS
-guide](https://github.com/0xShug0/audio.cpp/blob/v0.9.8-mr3-acemusic/docs/models/dots_tts.md).
+guide](https://github.com/0xShug0/audio.cpp/blob/v0.9.10-preview/docs/models/qwen3_tts.md),
+the [FireRedTTS3 guide](https://github.com/0xShug0/audio.cpp/blob/v0.9.10-preview/docs/models/fireredtts3.md),
+and the [ZONOS3-Mini guide](https://github.com/0xShug0/audio.cpp/blob/v0.9.10-preview/docs/models/zonos3.md),
+and the [SoulX-Singer guide](https://github.com/0xShug0/audio.cpp/blob/v0.9.10-preview/docs/models/soulx_singer.md).
+Celune currently uses only SoulX-Singer's SVS task. Upstream SVC is a separate
+voice-conversion task and is not exposed by this TTS adapter. Seed-VC is a
+voice-conversion backend and does not participate in TTS runtime selection.
 
-Ming3 uses audio.cpp release `v0.9.8-mr3-acemusic`. Its GGUF files are pinned
-to repository revision `2eb8d37c7f10672e69c8aa33091baa04c461b66c`:
+Ming3's GGUF files remain pinned to repository revision
+`2eb8d37c7f10672e69c8aa33091baa04c461b66c`:
 
 | File                          | Size in bytes | SHA-256                                                            | `quant` metadata |
 |-------------------------------|--------------:|--------------------------------------------------------------------|------------------|
 | `ming-3.0-tts-0.5b-bf16.gguf` | 2,998,284,288 | `43f108a4e6bb54af13071d0cb345a094e0b011b3b8318d8fb2c61753733f5312` | `full`           |
 | `ming-3.0-tts-0.5b-q8_0.gguf` | 1,742,280,896 | `fcf2aa25e8e9cf2065a936e506581735c64d6255fb7869f09fbb61a2dde09aa1` | `Q8_0`           |
 
-The audio.cpp runtime supports Windows x64 with CUDA 13.3 and Ubuntu Linux x64
-with CUDA 12.8. Windows downloads both
-[`audio-v0.9.8-mr3-acemusic-bin-windows-x64-cuda13.3.zip`](https://github.com/0xShug0/audio.cpp/releases/download/v0.9.8-mr3-acemusic/audio-v0.9.8-mr3-acemusic-bin-windows-x64-cuda13.3.zip)
-(`4483603b89947f53c26b85a94a23dd4281ded7e20a105741b98bdef5760920e9`) and
-[`audio-v0.9.8-mr3-acemusic-cudart-windows-x64-cuda13.3.zip`](https://github.com/0xShug0/audio.cpp/releases/download/v0.9.8-mr3-acemusic/audio-v0.9.8-mr3-acemusic-cudart-windows-x64-cuda13.3.zip)
-(`995d2dc2525d7672cb3b763efa6448939a5a0ad9bd23b8ddf977f03a0a993472`). Linux
-downloads [`audio-v0.9.8-mr3-acemusic-bin-ubuntu-x64-cuda12.8-colab.tar.gz`](https://github.com/0xShug0/audio.cpp/releases/download/v0.9.8-mr3-acemusic/audio-v0.9.8-mr3-acemusic-bin-ubuntu-x64-cuda12.8-colab.tar.gz)
-(`509b75baeb8473c02f117c2dcf58433f8c44f9097e16834b99bf6ca64fd9a7e7`). Celune
-checks the archive SHA-256 and model size/checksum before launching the
-loopback streaming server.
+Runtime archives for the pinned preview:
+
+| Platform and archive | SHA-256 |
+|----------------------|---------|
+| [Windows x64 CUDA 13.3 ZIP](https://github.com/0xShug0/audio.cpp/releases/download/v0.9.10-preview/audio-v0.9.10-preview-bin-windows-x64-cuda13.3.zip) | `399ad229aee4892398a2350b27679760ee99c2300a8af399d4067f00fce35246` |
+| [Linux x64 CUDA 13.0 tarball](https://github.com/0xShug0/audio.cpp/releases/download/v0.9.10-preview/audio-v0.9.10-preview-bin-ubuntu-x64-cuda13.0-colab.tar.gz) | `16c62af3be6266df81f77de6e57d9d696676a079831cf5a5a356f826d4d6dcc5` |
+
+Celune verifies these archives and every model file before launching the
+loopback audio.cpp server.
 
 ## Failure behavior and verification
 

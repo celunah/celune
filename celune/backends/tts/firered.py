@@ -10,43 +10,49 @@ import tempfile
 import threading
 import contextlib
 import urllib.request
+from typing import TYPE_CHECKING, Union, ClassVar, Optional, Protocol, cast
 from pathlib import Path
 from collections import OrderedDict
 from collections.abc import Callable, Iterator, Generator
-from typing import TYPE_CHECKING, ClassVar, Optional, Protocol, cast
 
-
+import numpy as np
 import torch
 import torchaudio
-import numpy as np
 from huggingface_hub import snapshot_download
 
-from ...i18n import string
-from ...utils import discard
-from ...typing.aliases import AudioChunk
-from ...typing.backends import BackendArgumentValue, BackendGeneration, BackendModel
-from ...modeling import create_quantized_kv_cache
-from ...cevoice import CEVoiceLoader, default_loader
-from ...registry.consent import require_model_consent
-from ...registry.tts import (
-    FIREREDTTS3_MODEL_ID,
-    FIREREDTTS3_SOURCE_REVISION,
-    TTS_DEFAULT_VOICE,
-)
 from .base import (
-    _pop_backend_float,
-    _pop_backend_integer,
-    _pop_backend_string,
     CeluneBackend,
-    cached_hf_snapshot_path,
-    local_hf_offline_mode,
     to_numpy_audio,
+    _pop_backend_float,
+    _pop_backend_string,
+    _pop_backend_integer,
+    local_hf_offline_mode,
+    cached_hf_snapshot_path,
 )
+from ...i18n import string
 from ...paths import (
     runtime_data_dir,
     huggingface_progress,
     huggingface_hub_cache_dir,
 )
+from ...utils import discard
+from ...cevoice import CEVoiceLoader, default_loader
+from .audio.cpp import (
+    AudioCppRuntime,
+    ensure_audio_cpp_server,
+    load_audio_cpp_tts_model,
+)
+from ...modeling import create_quantized_kv_cache
+from ...registry.tts import (
+    TTS_DEFAULT_VOICE,
+    FIREREDTTS3_MODEL_ID,
+    FIREREDTTS3_SOURCE_REVISION,
+)
+from ...typing.common import JSON
+from ...typing.aliases import AudioChunk
+from ...typing.backends import BackendModel, BackendGeneration, BackendArgumentValue
+from ...registry.consent import require_model_consent
+from ...registry.audio.cpp import audio_cpp_model_artifact
 
 if TYPE_CHECKING:
     from transformers.cache_utils import Cache
@@ -579,10 +585,11 @@ def create_firered_model(
         redae_module.Qwen3Config = original_qwen3_config
 
 
-class FireRedTTS3(CeluneBackend[FireRedModel]):
+class FireRedTTS3(CeluneBackend[Union[FireRedModel, AudioCppRuntime]]):
     """Celune FireRedTTS3 zero-shot voice-cloning backend."""
 
     name: str = "fireredtts3"
+    supports_audio_cpp = True
     uses_voice_bundles: bool = True
     # 4 RedAE frames @ 25 Hz
     chunk_rate: float = 6.25
@@ -1050,8 +1057,31 @@ class FireRedTTS3(CeluneBackend[FireRedModel]):
                     prompt_sample_rate,
                 )
 
+    def preload_models(self) -> None:
+        """Prepare audio.cpp when selected, or preload native FireRed weights."""
+        if self.effective_inference_mode != "audio_cpp":
+            super().preload_models()
+            return
+
+        for model_id in self.all_model_ids:
+            require_model_consent(model_id)
+        try:
+            if not torch.cuda.is_available():
+                raise RuntimeError("audio.cpp requires an available CUDA device")
+            ensure_audio_cpp_server(
+                report_progress=self.report_progress,
+                log=self.log,
+                backend_name=self.name,
+            )
+        except Exception as error:
+            self.fallback_audio_cpp_to_native(error)
+        if self.effective_inference_mode == "native":
+            super().preload_models()
+
     def prepare_model_loading(self) -> None:
-        """Prepare the source-only FireRedTTS3 package before CEDTS readiness."""
+        """Prepare native FireRed modules only when native inference is selected."""
+        if self.effective_inference_mode == "audio_cpp":
+            return
         source_root = self._ensure_source_root()
         with (
             self._source_context(source_root),
@@ -1059,10 +1089,49 @@ class FireRedTTS3(CeluneBackend[FireRedModel]):
         ):
             self._preload_source_modules()
 
-    def load_model(self, model_id: str, **kwargs: BackendArgumentValue) -> FireRedModel:
-        """Load FireRedTTS3 model assets and configure its BF16 path."""
+    def load_model(
+        self,
+        model_id: str,
+        **kwargs: BackendArgumentValue,
+    ) -> Union[FireRedModel, AudioCppRuntime]:
+        """Load the verified audio.cpp package or native FireRedTTS3 assets."""
         del kwargs
         metadata = require_model_consent(model_id)
+        if self.effective_inference_mode == "audio_cpp":
+            artifact = audio_cpp_model_artifact(
+                self.name,
+                model_id,
+                quantize=self.quantization_requested,
+            )
+            if artifact is None:
+                self.fallback_audio_cpp_to_native(
+                    RuntimeError(
+                        f"audio.cpp has no verified FireRedTTS3 package for '{model_id}'"
+                    )
+                )
+            else:
+                try:
+                    if not torch.cuda.is_available():
+                        raise RuntimeError(
+                            "audio.cpp requires an available CUDA device"
+                        )
+                    runtime = load_audio_cpp_tts_model(
+                        artifact,
+                        backend_id=self.name,
+                        sample_rate=24_000,
+                        torch_root=Path(torch.__file__).resolve().parent,
+                        device=torch.cuda.current_device(),
+                        log=self.log,
+                        report_progress=self.report_progress,
+                    )
+                except Exception as error:
+                    self.fallback_audio_cpp_to_native(error)
+                else:
+                    self.quantization_attempted = self.quantization_requested
+                    self.quantization_active = artifact.quantization == "Q8_0"
+                    self.model = runtime
+                    return runtime
+
         available, path = self.model_is_available_locally(model_id)
         if not available or path is None:
             self.log(string("tts.model_download_start"), "info")
@@ -1091,6 +1160,8 @@ class FireRedTTS3(CeluneBackend[FireRedModel]):
         self.report_progress(3, 4)
         model = self._configure_bfloat16(model)
         model = self.apply_runtime_quantization(model, model_id)
+        if not isinstance(model, FireRedModel):
+            raise TypeError("native FireRed quantization returned an invalid model")
         if getattr(self, "quantization_mode", None) is not None:
             model = self._move_quantized_model_to_cuda(model)
         self.report_progress(4, 4)
@@ -1098,9 +1169,15 @@ class FireRedTTS3(CeluneBackend[FireRedModel]):
         return model
 
     def generate_stream(
-        self, model: FireRedModel, **kwargs: BackendArgumentValue
+        self,
+        model: Union[FireRedModel, AudioCppRuntime],
+        **kwargs: BackendArgumentValue,
     ) -> Iterator[BackendGeneration]:
-        """Generate progressive Celune-compatible audio chunks with FireRedTTS3."""
+        """Generate Celune-compatible audio with native or audio.cpp FireRedTTS3."""
+        if isinstance(model, AudioCppRuntime):
+            yield from self._generate_audio_cpp_stream(model, kwargs)
+            return
+
         text = kwargs.pop("text", None)
         if not isinstance(text, str) or not text.strip():
             raise ValueError("expected text to say")
@@ -1286,3 +1363,73 @@ class FireRedTTS3(CeluneBackend[FireRedModel]):
                         "is_final": True,
                     },
                 )
+
+    def _generate_audio_cpp_stream(
+        self,
+        model: AudioCppRuntime,
+        kwargs: dict[str, BackendArgumentValue],
+    ) -> Iterator[BackendGeneration]:
+        """Return one completed WAV from audio.cpp's offline FireRed path."""
+        text_value = kwargs.pop("text", None)
+        if not isinstance(text_value, str) or not text_value.strip():
+            raise ValueError("expected text to say")
+        voice_value = kwargs.pop("voice", self.default_voice)
+        if not isinstance(voice_value, str):
+            raise TypeError(f"unknown voice: {voice_value}")
+        compatible_bundle = self._require_compatible_bundle()
+        if compatible_bundle is None:
+            return
+        loader, voice_names = compatible_bundle
+        if voice_value not in voice_names:
+            raise ValueError(f"unknown voice: {voice_value}")
+        reference_path = loader.materialize(voice_value, "wav")
+        reference_text = loader.bundle.voices[voice_value].get("reference_text")
+        if not isinstance(reference_text, str) or not reference_text.strip():
+            raise ValueError(f"unknown voice: {voice_value}")
+
+        language = self.resolve_generation_language(
+            _pop_backend_string(kwargs, "language")
+        )
+        kwargs.pop("chunk_size", None)
+        kwargs.pop("instruct", None)
+        kwargs.pop("temperature", None)
+        kwargs.pop("top_k", None)
+        kwargs.pop("top_p", None)
+        kwargs.pop("repetition_penalty", None)
+        options: JSON = {
+            "num_inference_steps": _pop_backend_integer(kwargs, "n_timesteps", 10),
+            "guidance_scale": _pop_backend_float(kwargs, "inference_cfg", 2.0),
+            "stop_threshold": _pop_backend_float(kwargs, "stop_threshold", 0.5),
+        }
+        self._apply_seed()
+        seed = kwargs.pop("seed", self.current_seed)
+        if seed is not None:
+            if not isinstance(seed, int) or isinstance(seed, bool):
+                raise TypeError("Error: seed must be an integer")
+            if not 0 <= seed <= 0xFFFFFFFF:
+                raise ValueError("seed must be an unsigned 32-bit integer")
+            options["seed"] = seed
+
+        request_body: JSON = {
+            "model": model.server_model_id,
+            "input": text_value,
+            "voice_ref": reference_path.resolve().as_posix(),
+            "reference_text": reference_text.strip(),
+            "response_format": "wav",
+            "options": options,
+        }
+        if language:
+            request_body["language"] = language
+        audio, sample_rate = model.generate_speech(request_body)
+        if not np.isfinite(audio).all():
+            raise RuntimeError("audio.cpp FireRedTTS3 returned non-finite audio")
+        np.clip(audio, -1.0, 1.0, out=audio)
+        yield (
+            audio,
+            sample_rate,
+            {
+                "backend": self.name,
+                "chunk_index": 0,
+                "is_final": True,
+            },
+        )

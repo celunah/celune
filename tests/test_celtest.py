@@ -4,12 +4,12 @@
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 import time
-from pathlib import Path
+import subprocess
 from types import SimpleNamespace
 from typing import cast
+from pathlib import Path
 
 import pytest
 
@@ -56,6 +56,7 @@ def test_stalled():
     if parallel:
         arguments.extend(("-n", "2"))
     arguments.append(str(test_file))
+    _use_live_temp_directory(environment, tmp_path)
     return subprocess.run(
         arguments,
         cwd=project_root,
@@ -66,6 +67,12 @@ def test_stalled():
         env=environment,
         timeout=15,
     )
+
+
+def _use_live_temp_directory(environment: dict[str, str], tmp_path: Path) -> None:
+    """Keep nested tests from inheriting a stale Celune-managed temp path."""
+    for key in ("TEMP", "TMP", "TMPDIR"):
+        environment[key] = str(tmp_path)
 
 
 class TestCeltest:
@@ -360,6 +367,7 @@ def test_stalled_subprocess():
         environment.pop("PYTEST_ADDOPTS", None)
         environment["PYTHONPATH"] = project_root
         environment["PYTHONIOENCODING"] = "utf-8"
+        _use_live_temp_directory(environment, tmp_path)
         result = subprocess.run(
             [
                 sys.executable,

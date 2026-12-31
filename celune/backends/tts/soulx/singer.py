@@ -24,6 +24,11 @@ import torch
 import numpy.typing as npt
 from huggingface_hub import snapshot_download
 
+from ..audio.cpp import (
+    AudioCppRuntime,
+    ensure_audio_cpp_server,
+    load_audio_cpp_tts_model,
+)
 from ..base import CeluneBackend, to_numpy_audio, cached_hf_snapshot_path
 from ....cesn import (
     CESNSection,
@@ -73,6 +78,7 @@ from ....registry.tts import (
     SOULX_SINGER_MEANFLOW_REVISION,
 )
 from ....typing.common import JSON, JSONSerializable
+from ....registry.audio.cpp import audio_cpp_model_artifact
 from ....registry.other import SOULX_SINGER_RMVPE_MODEL_ID
 from ....typing.backends import BackendArgumentValue, BackendGeneration
 from ....registry.consent import require_model_consent
@@ -218,6 +224,19 @@ class _SoulXDataProcessorModule(Protocol):
     """Module function replaced to decode reference audio through soundfile."""
 
     load_wav: Callable[[str, int], torch.Tensor]
+
+
+class _OmegaConfLoader(Protocol):
+    """Loader surface exposed by the optional OmegaConf package."""
+
+    @staticmethod
+    def load(path: str) -> object: ...
+
+
+class _OmegaConfModule(Protocol):
+    """Module surface used for SoulX checkpoint configuration."""
+
+    OmegaConf: _OmegaConfLoader
 
 
 class _SoulXF0Extractor(Protocol):
@@ -1473,12 +1492,13 @@ def _configuration_float(value: object, name: str) -> float:
     raise TypeError(f"SoulX-Singer configuration field '{name}' must be numeric")
 
 
-class SoulXSinger(CeluneBackend[_SoulXRuntime]):
+class SoulXSinger(CeluneBackend[Union[_SoulXRuntime, AudioCppRuntime]]):
     """Score- or F0-controlled singing backend using a CECHAR v5 ``sing`` voice."""
 
     name = "soulxsinger"
     chunk_rate = 1.0
     singing = True
+    supports_audio_cpp = True
     uses_voice_bundles = True
     supported_languages = ("en",)
     default_voice = TTS_DEFAULT_VOICE
@@ -1499,7 +1519,7 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
         Args:
             log: Backend logging callback.
             fatal: Optional callback for unrecoverable worker failures.
-            quantize: Shared quantization request, ignored by this backend.
+            quantize: Select Q8_0 instead of F16 for audio.cpp, otherwise ignored.
             quantize_kv_cache: Shared cache policy, ignored by this backend.
             high_precision: Use frame-aligned F0 conditioning instead of score
                 conditioning.
@@ -1511,7 +1531,6 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
             TypeError: If a boolean option or the step count has the wrong type.
             ValueError: If the MeanFlow step count is not positive.
         """
-        discard(quantize)
         discard(quantize_kv_cache)
         if not isinstance(high_precision, bool):
             raise TypeError("high_precision must be a boolean")
@@ -1531,6 +1550,7 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
             quantize_kv_cache=False,
             singing=True,
         )
+        self.quantization_requested = quantize
         self.high_precision = high_precision
         self.streaming = streaming
         self.meanflow = meanflow
@@ -1585,8 +1605,9 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
         return source_modules
 
     def prepare_model_loading(self) -> None:
-        """Prime pinned SoulX imports before CEDTS starts request threads."""
-        self._prepare_source_modules()
+        """Prime native SoulX imports before CEDTS starts request threads."""
+        if self.effective_inference_mode != "audio_cpp":
+            self._prepare_source_modules()
 
     @staticmethod
     def _get_default_loader() -> Optional[CEVoiceLoader]:
@@ -1684,8 +1705,34 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
         return checkpoint
 
     def preload_models(self) -> None:
-        """Prepare the reviewed model weights and pinned SoulX source."""
-        require_model_consent(SOULX_SINGER_MODEL_ID)
+        """Prepare the selected audio.cpp package or native SoulX checkpoint."""
+        if self.effective_inference_mode == "audio_cpp":
+            unsupported_options = self.high_precision or self.streaming or self.meanflow
+            if unsupported_options:
+                self.fallback_audio_cpp_to_native(
+                    RuntimeError(
+                        "audio.cpp SoulX-Singer supports score-controlled offline "
+                        "generation only"
+                    )
+                )
+            else:
+                require_model_consent(SOULX_SINGER_MODEL_ID, SOULX_SINGER_REVISION)
+                try:
+                    if not torch.cuda.is_available():
+                        raise RuntimeError(
+                            "audio.cpp requires an available CUDA device"
+                        )
+                    ensure_audio_cpp_server(
+                        report_progress=self.report_progress,
+                        log=self.log,
+                        backend_name=self.name,
+                    )
+                except Exception as error:
+                    self.fallback_audio_cpp_to_native(error)
+                if self.effective_inference_mode == "audio_cpp":
+                    return
+
+        require_model_consent(SOULX_SINGER_MODEL_ID, self._model_revision())
         available, _ = self.model_is_available_locally(SOULX_SINGER_MODEL_ID)
         if not available:
             with huggingface_progress(self.report_progress):
@@ -1704,15 +1751,61 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
 
     def load_model(
         self, model_id: str, **kwargs: BackendArgumentValue
-    ) -> _SoulXRuntime:
-        """Load the pinned checkpoint and prepare the score processor."""
+    ) -> Union[_SoulXRuntime, AudioCppRuntime]:
+        """Load the verified audio.cpp SVS package or native SoulX checkpoint."""
         del kwargs
         if model_id != SOULX_SINGER_MODEL_ID:
             raise BackendError(
                 f"SoulX-Singer does not support model {model_id!r}",
                 error_code="soulx_unsupported_model",
             )
-        require_model_consent(model_id)
+        require_model_consent(model_id, self._model_revision())
+        if self.effective_inference_mode == "audio_cpp" and (
+            self.high_precision or self.streaming or self.meanflow
+        ):
+            self.fallback_audio_cpp_to_native(
+                RuntimeError(
+                    "audio.cpp SoulX-Singer supports score-controlled offline "
+                    "generation only"
+                )
+            )
+        if self.effective_inference_mode == "audio_cpp":
+            artifact = audio_cpp_model_artifact(
+                self.name,
+                model_id,
+                quantize=self.quantization_requested,
+            )
+            if artifact is None:
+                self.fallback_audio_cpp_to_native(
+                    RuntimeError(
+                        f"audio.cpp has no verified SoulX-Singer package for {model_id!r}"
+                    )
+                )
+            else:
+                try:
+                    if not torch.cuda.is_available():
+                        raise RuntimeError(
+                            "audio.cpp requires an available CUDA device"
+                        )
+                    runtime = load_audio_cpp_tts_model(
+                        artifact,
+                        backend_id=self.name,
+                        sample_rate=24_000,
+                        torch_root=Path(torch.__file__).resolve().parent,
+                        device=torch.cuda.current_device(),
+                        log=self.log,
+                        report_progress=self.report_progress,
+                        task=artifact.task,
+                        mode=artifact.mode,
+                    )
+                except Exception as error:
+                    self.fallback_audio_cpp_to_native(error)
+                else:
+                    self.quantization_attempted = self.quantization_requested
+                    self.quantization_active = artifact.quantization == "Q8_0"
+                    self.model = runtime
+                    return runtime
+
         if not torch.cuda.is_available():
             raise BackendError(
                 "SoulX-Singer requires a CUDA-capable GPU",
@@ -1729,7 +1822,10 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
         module = source_modules.model
         processor_module = source_modules.processor
         try:
-            from omegaconf import OmegaConf
+            omega_conf = cast(
+                _OmegaConfModule,
+                importlib.import_module("omegaconf"),
+            )
         except ImportError as error:
             raise BackendError(
                 "SoulX-Singer requires the OmegaConf package",
@@ -1748,7 +1844,7 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
 
         snapshot = Path(snapshot_path)
         report_stage(1)
-        config = OmegaConf.load(str(snapshot / "config.yaml"))
+        config = omega_conf.OmegaConf.load(str(snapshot / "config.yaml"))
         config_values = cast(Mapping[str, object], config)
         audio_config = cast(Mapping[str, object], config_values["audio"])
         inference_config = cast(Mapping[str, object], config_values["infer"])
@@ -1944,7 +2040,7 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
     def _metadata(
         events: tuple[_ScoreEvent, ...],
         bpm: int,
-        runtime: _SoulXRuntime,
+        runtime: Optional[_SoulXRuntime],
         character_name: Optional[str] = None,
         pitch_range: Optional[tuple[int, int]] = None,
     ) -> dict[str, str]:
@@ -1985,7 +2081,7 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
                     _UnrepresentableIPASymbol(event.ipa, 0),
                 )
             for symbol, (_phone, start, end) in zip(phone_symbols, phone_spans):
-                if symbol not in runtime.processor.phone2idx:
+                if runtime is not None and symbol not in runtime.processor.phone2idx:
                     _raise_unrepresentable_ipa(
                         event,
                         _UnrepresentableIPASymbol(event.ipa[start:end], start),
@@ -2024,6 +2120,26 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
         return metadata
 
     @staticmethod
+    def _audio_cpp_score_fields(
+        events: tuple[_ScoreEvent, ...],
+        bpm: int,
+        character_name: str,
+        pitch_range: tuple[int, int],
+    ) -> tuple[dict[str, str], float]:
+        """Build score strings accepted by audio.cpp and return their duration."""
+        metadata = SoulXSinger._metadata(
+            events,
+            bpm,
+            None,
+            character_name=character_name,
+            pitch_range=pitch_range,
+        )
+        duration = math.fsum(float(value) for value in metadata["duration"].split())
+        if not math.isfinite(duration) or duration <= 0:
+            raise CESNBackendFormatError("SoulX-Singer score duration must be positive")
+        return metadata, duration
+
+    @staticmethod
     def _extract_performance_f0(
         runtime: _SoulXRuntime,
         audio: np.ndarray,
@@ -2044,12 +2160,164 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
             sf.write(audio_path, audio, runtime.sample_rate, subtype="FLOAT")
             return runtime.f0_extractor.process(str(audio_path), verbose=False)
 
-    def generate_stream(
+    def _generate_audio_cpp_stream(
         self,
-        model: _SoulXRuntime,
+        model: AudioCppRuntime,
         **kwargs: BackendArgumentValue,
     ) -> Iterator[BackendGeneration]:
-        """Generate one waveform using score or framewise F0 conditioning."""
+        """Run each CESN section as one complete audio.cpp SVS task."""
+        if self.high_precision or self.streaming or self.meanflow:
+            raise BackendError(
+                "audio.cpp SoulX-Singer supports score-controlled offline generation only",
+                error_code="soulx_audio_cpp_mode_unsupported",
+            )
+        text = kwargs.pop("text", None)
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("text must be a non-empty string")
+        if not text.lstrip().startswith("{"):
+            if not contains_cesn_note_event(text):
+                raise CESNValidationError("No CESN notation found")
+            text = self.cesn_to_model(text)
+        sections = decode_score(text)
+        if not sections:
+            raise CESNBackendFormatError("SoulX-Singer score has no sections")
+        requested_seed = kwargs.pop("seed", None)
+        if requested_seed is not None and (
+            not isinstance(requested_seed, int) or isinstance(requested_seed, bool)
+        ):
+            raise TypeError("Error: seed must be an integer")
+        self._apply_seed()
+        base_seed = (
+            requested_seed
+            if isinstance(requested_seed, int)
+            else self.current_seed
+            if self.current_seed is not None
+            else 2026
+        )
+        owned_loaders: dict[str, CEVoiceLoader] = {}
+        first_chunk_time: Optional[float] = None
+        try:
+            for section_index, section in enumerate(sections):
+                if section.language.split("-")[0].casefold() != "en":
+                    raise CESNUnsupportedFeatureError(
+                        "SoulX-Singer supports English CESN only"
+                    )
+                loader = self._singer_loader(section.singer_path, owned_loaders)
+                reference_score, reference_wav = self._validate_singing_voice(loader)
+                reference_sections = parse_cesn(
+                    reference_score,
+                    supported_languages=self.supported_languages,
+                )
+                if not reference_sections or any(
+                    reference_section.language.split("-")[0].casefold() != "en"
+                    for reference_section in reference_sections
+                ):
+                    raise CESNUnsupportedFeatureError(
+                        "SoulX-Singer reference scores must use English"
+                    )
+                character_name = (
+                    bundle_character_name(loader.bundle) or loader.bundle.path.stem
+                )
+                pitch_range = loader.bundle.singing_pitch_range or (0, 127)
+                reference_parts = tuple(
+                    self._audio_cpp_score_fields(
+                        tuple(
+                            _score_event(event)
+                            for block in reference_section.blocks
+                            for event in block.events
+                        ),
+                        reference_section.bpm,
+                        character_name,
+                        pitch_range,
+                    )
+                    for reference_section in reference_sections
+                )
+                reference_fields = {
+                    key: " ".join(fields[key] for fields, _duration in reference_parts)
+                    for key in reference_parts[0][0]
+                }
+                reference_duration = math.fsum(
+                    duration for _fields, duration in reference_parts
+                )
+                target_fields, target_duration = self._audio_cpp_score_fields(
+                    section.events,
+                    section.bpm,
+                    character_name,
+                    pitch_range,
+                )
+                reference_segment: dict[str, JSONSerializable] = dict(reference_fields)
+                reference_segment["time"] = [0.0, reference_duration * 1000.0]
+                target_segment: dict[str, JSONSerializable] = dict(target_fields)
+                target_segment["time"] = [0.0, target_duration * 1000.0]
+                with tempfile.TemporaryDirectory(
+                    prefix="celune-soulx-audio-cpp-",
+                    dir=temp_data_dir(create=True),
+                ) as directory:
+                    reference_metadata_path = Path(directory) / "reference.json"
+                    target_metadata_path = Path(directory) / "target.json"
+                    reference_metadata_path.write_text(
+                        json.dumps([reference_segment], ensure_ascii=False),
+                        encoding="utf-8",
+                    )
+                    target_metadata_path.write_text(
+                        json.dumps([target_segment], ensure_ascii=False),
+                        encoding="utf-8",
+                    )
+                    request_body: JSON = {
+                        "voice_ref": reference_wav.resolve().as_posix(),
+                        "options": {
+                            "reference_metadata_file": (
+                                reference_metadata_path.resolve().as_posix()
+                            ),
+                            "target_metadata_file": (
+                                target_metadata_path.resolve().as_posix()
+                            ),
+                            "control": "score",
+                            "seed": (base_seed + section_index) & 0xFFFFFFFF,
+                        },
+                    }
+                    audio, sample_rate = model.run_offline_task(
+                        request_body,
+                        maximum_audio_seconds=max(10.0, target_duration + 2.0),
+                    )
+                if not np.isfinite(audio).all():
+                    raise RuntimeError(
+                        "audio.cpp SoulX-Singer returned non-finite audio"
+                    )
+                audio = np.ascontiguousarray(
+                    np.clip(audio, -1.0, 1.0),
+                    dtype=np.float32,
+                )
+                if first_chunk_time is None:
+                    first_chunk_time = time.monotonic()
+                yield (
+                    audio,
+                    sample_rate,
+                    {
+                        "backend": self.name,
+                        "chunk_index": section_index,
+                        "chunk_steps": len(sections),
+                        "total_steps_so_far": section_index + 1,
+                        "section_caption": section.display_text,
+                        "section_final": True,
+                        "first_chunk_time": first_chunk_time,
+                        "is_final": section_index + 1 == len(sections),
+                    },
+                )
+        finally:
+            for loader in owned_loaders.values():
+                loader.close()
+
+    def generate_stream(
+        self,
+        model: Union[_SoulXRuntime, AudioCppRuntime],
+        **kwargs: BackendArgumentValue,
+    ) -> Iterator[BackendGeneration]:
+        """Generate with native score conditioning or audio.cpp offline SVS."""
+        if isinstance(model, AudioCppRuntime):
+            yield from self._generate_audio_cpp_stream(model, **kwargs)
+            return
+
         high_precision = getattr(self, "high_precision", False) is True
         streaming = getattr(self, "streaming", False) is True
         text = kwargs.pop("text", None)

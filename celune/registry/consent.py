@@ -8,6 +8,7 @@ import re
 import json
 import tempfile
 import threading
+from dataclasses import replace
 from pathlib import Path
 from typing import Optional
 from collections.abc import Callable
@@ -136,10 +137,24 @@ def _catalog_model(model_id: str) -> Optional[ModelMetadata]:
     return get_model_metadata(model_id)
 
 
+def _metadata_for_revision(metadata: ModelMetadata, revision: str) -> ModelMetadata:
+    """Return registry metadata with one approved revision selected as primary."""
+    additional_revisions = tuple(
+        pinned_revision
+        for pinned_revision in metadata.pinned_revisions
+        if pinned_revision != revision
+    )
+    return replace(
+        metadata,
+        revision=revision,
+        additional_revisions=additional_revisions,
+    )
+
+
 def is_pinned_model_revision(model_id: str, revision: str) -> bool:
-    """Return whether a built-in model uses its catalog-pinned revision."""
+    """Return whether a built-in model uses one of its catalog-pinned revisions."""
     metadata = _catalog_model(model_id)
-    return metadata is not None and metadata.revision == revision
+    return metadata is not None and revision in metadata.pinned_revisions
 
 
 def set_commercial_mode(enabled: bool) -> None:
@@ -167,15 +182,18 @@ def resolve_model_metadata(
 ) -> ModelMetadata:
     """Resolve a model to catalog metadata and an immutable commit SHA.
 
-    Built-in models always use the registry pin. Custom repositories resolve
-    through Hugging Face before the caller can download or load them.
+    Built-in models use only a canonical or explicitly reviewed registry pin.
+    Custom repositories resolve through Hugging Face before the caller can
+    download or load them.
     """
     registered = _catalog_model(model_id)
     if registered is not None:
-        if revision is not None and revision != registered.revision:
+        if revision is not None and revision not in registered.pinned_revisions:
             raise ValueError(
-                f"built-in model {model_id} must use its reviewed registry revision"
+                f"built-in model {model_id} must use a reviewed registry revision"
             )
+        if revision is not None and revision != registered.revision:
+            return _metadata_for_revision(registered, revision)
         return registered
 
     if _COMMIT_SHA_PATTERN.fullmatch(revision or "") is not None:
@@ -267,8 +285,8 @@ def record_model_consent(
     """Record or decline consent for one exact model revision."""
     if _IMMUTABLE_REVISION_PATTERN.fullmatch(revision) is None:
         raise ValueError("model consent requires an immutable revision or digest")
-    metadata = _catalog_model(model_id)
-    if metadata is None:
+    registered = _catalog_model(model_id)
+    if registered is None:
         metadata = ModelMetadata(
             model_id=model_id,
             display_name=model_id,
@@ -280,8 +298,10 @@ def record_model_consent(
             research_only=None,
             repository_url=f"https://huggingface.co/{model_id}",
         )
-    elif metadata.revision != revision:
-        raise ValueError("consent revision does not match the registry pin")
+    elif revision not in registered.pinned_revisions:
+        raise ValueError("consent revision does not match a registry pin")
+    else:
+        metadata = _metadata_for_revision(registered, revision)
     _require_commercial_compatibility(metadata)
     with _PENDING_LOCK:
         _PENDING_CONSENTS.pop((model_id, revision), None)
@@ -363,9 +383,9 @@ def model_metadata_for_revision(model_id: str, revision: str) -> ModelMetadata:
     """Resolve listed API metadata for a static or caller-supplied exact SHA."""
     metadata = _catalog_model(model_id)
     if metadata is not None:
-        if metadata.revision != revision:
-            raise ValueError("model revision does not match the registry pin")
-        return metadata
+        if revision not in metadata.pinned_revisions:
+            raise ValueError("model revision does not match a registry pin")
+        return _metadata_for_revision(metadata, revision)
     if _IMMUTABLE_REVISION_PATTERN.fullmatch(revision) is None:
         raise ValueError("model revision must be an immutable SHA or digest")
     return ModelMetadata(
