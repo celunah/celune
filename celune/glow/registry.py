@@ -14,7 +14,7 @@ class GlowDriver(Protocol):
 
     name: str
     supports_realtime: bool
-    supports_low_rate_updates: bool
+    supports_static_updates: bool
 
     @property
     def connected(self) -> bool:

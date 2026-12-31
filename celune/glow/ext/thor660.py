@@ -261,16 +261,16 @@ class Thor660ProfileTransport(Protocol):
 
 
 class Thor660Driver:
-    """Queue low-rate Thor fades through a verified flash-profile writer."""
+    """Queue discrete static color changes through a verified flash writer."""
 
     name = "genesis-thor-660"
     supports_realtime = False
-    supports_low_rate_updates = True
+    supports_static_updates = True
     supports_per_key = True
-    native_effects = True
+    native_effects = False
     persistence = "flash"
     correction_is_provisional = True
-    MAX_UPDATE_HZ = 5.0
+    MAX_STATIC_UPDATE_HZ = 5.0
     LOGGER = logging.getLogger(__name__)
 
     def __init__(self, transport: Optional[Thor660ProfileTransport] = None) -> None:
@@ -317,7 +317,7 @@ class Thor660Driver:
                     or profile[ACTIVE_BASE : ACTIVE_BASE + 16] != profile[:16]
                 ):
                     self.last_error = (
-                        "Thor 660 low-rate effects require the verified static mode"
+                        "Thor 660 static updates require the verified static mode"
                     )
                     self._transport.disconnect()
                     return False
@@ -334,7 +334,7 @@ class Thor660Driver:
             self.last_error = None
             self._writer_thread = threading.Thread(
                 target=self._write_pending_colors,
-                name="celune-thor660-writer",
+                name="celune-thor660-static-writer",
                 daemon=True,
             )
             self._writer_thread.start()
@@ -365,7 +365,7 @@ class Thor660Driver:
                 self._transport.disconnect()
 
     def set_color(self, rgb: RGB) -> bool:
-        """Queue a corrected profile update for the low-rate writer thread."""
+        """Queue one corrected static profile color change."""
         validate_color(rgb)
         with self._condition:
             if (
@@ -382,9 +382,9 @@ class Thor660Driver:
         return True
 
     def _write_pending_colors(self) -> None:
-        """Serialize coalesced colors, never exceeding five profile writes/sec."""
+        """Serialize coalesced static changes, capped at five writes/sec."""
         last_write_at = 0.0
-        minimum_interval = 1.0 / self.MAX_UPDATE_HZ
+        minimum_interval = 1.0 / self.MAX_STATIC_UPDATE_HZ
         while True:
             with self._condition:
                 while self._pending_rgb is None and not self._writer_stop:
@@ -423,7 +423,7 @@ class Thor660Driver:
             last_write_at = time.monotonic()
 
     def disconnect(self) -> None:
-        """Drain queued low-rate output and verify the final profile by readback."""
+        """Drain static changes and verify the profile by readback."""
         with self._condition:
             self._writer_stop = True
             self._condition.notify_all()

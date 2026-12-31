@@ -14,7 +14,7 @@ class OpenRGBDriver:
 
     name = "openrgb"
     supports_realtime = True
-    supports_low_rate_updates = False
+    supports_static_updates = False
 
     def __init__(self, host: str = "127.0.0.1", port: int = 6742) -> None:
         """Configure the OpenRGB service endpoint without connecting.

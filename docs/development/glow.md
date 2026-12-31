@@ -14,7 +14,7 @@ the safety limits of the supported device adapters.
 - `celune/glow/ext/chroma/kraken.py` owns direct Kraken V4 HID output, collection
   matching, correction, and frame pacing.
 - `celune/glow/ext/thor660.py` owns Thor profile validation, correction,
-  readback-gated preparation, and the low-rate queued driver.
+  readback-gated preparation, and the queued static-color driver.
 - `celune/glow/ext/transport/thor660.py` owns exact MI_00 feature access,
   captured read/write transactions, and profile/checksum verification.
 - `celune/glow/ext/wear/thor660.py` owns the durable cross-process flash-wear
@@ -58,9 +58,9 @@ this direct path.
 ### Thor 660
 
 The Thor 660 adapter targets VID/PID `331A:5006`, firmware v1.03. It is marked
-`supports_realtime=False`, `supports_low_rate_updates=True`,
-`supports_per_key=True`, `native_effects=True`, and `persistence="flash"`. Its
-proposed color correction remains provisional. Low-rate writes are enabled only
+`supports_realtime=False`, `supports_static_updates=True`,
+`supports_per_key=True`, `native_effects=False`, and `persistence="flash"`. Its
+proposed color correction remains provisional. Static writes are enabled only
 when the live profile is in the captured static mode. Other active modes, including
 the custom per-key mode, are left untouched.
 
@@ -80,24 +80,17 @@ the static mode's RGB bytes and matching active record, preserving every other
 byte. It requires a live readback in the current connection and fails closed if
 the active profile is not the verified static mode.
 
-Startup and shutdown fades are sent through a single-slot worker queue at no
-more than five updates per second. New pending values replace stale queued frames,
-and writes never block OpenRGB or Kraken. Thor's startup fade maps the engine's
-idle transition to full selected-color brightness, then bypasses the shared
-output gate for its final frame. Its shutdown fade starts from that full
-brightness and returns to black. Realtime drivers retain the engine's normal
-idle-level fade. The writer verifies the captured handshake, page-count ACK,
-device checksum, and a complete profile readback when the device connection
-closes. It does not retry an ambiguous commit. Profile transactions take
-substantially longer than a direct RGB HID frame, so five FPS is a ceiling, not
-a guaranteed physical update rate.
-
-Speech-reactive brightness is never routed to Thor. Seasonal updates are
-simplified to one static palette color per effect change: June lavender,
-Halloween red, and Christmas blue. Thor does not run the existing pulse,
-brightness-cycle, or rotating Christmas animation. The captured write protocol
-persists every profile update to flash, so changes are limited to startup and
-shutdown fades plus these discrete seasonal changes.
+Thor receives discrete static color changes only. It gets one selected color at
+startup and one black reset at shutdown, but never fade, sleep, wake, brightness,
+speech-reactive, or seasonal animation frames. A user color change or a seasonal
+effect change sends one selected color, while OpenRGB and Kraken retain their
+existing transitions and speech response. The worker coalesces pending static
+changes and limits profile writes to five per second. This limit is a safety
+ceiling, not an animation cadence. Profile writes never block OpenRGB or Kraken.
+The writer verifies the captured handshake, page-count ACK, device checksum, and
+a complete profile readback when the device connection closes. It does not retry
+an ambiguous commit. Firmware may still blink briefly while applying an
+individual flash-backed color change.
 
 The wear ledger at Celune's app-data path `glow/thor660-wear.json` records two
 worst-page program operations before each `04 13` attempt, including ambiguous
@@ -124,10 +117,11 @@ for the exact verified Kraken collection.
   `prepare_per_key_colors(updates: dict[int, RGB], custom_active: bytes) -> bytes`
   each require a fresh live readback and return modified copies without writing.
   They raise `RuntimeError` for failed readback and `ValueError` for invalid data.
-- `set_color(rgb: RGB) -> bool` queues one corrected static-mode update for the
-  background writer. It returns `False` when disconnected, failed, or duplicate,
-  and `True` when queued. It raises `ValueError` for invalid RGB. Completion is
-  asynchronous, and a queued value may replace an older pending frame.
+- `set_color(rgb: RGB) -> bool` queues one corrected static-mode color change
+  for the background writer. It returns `False` when disconnected, failed, or
+  duplicate, and `True` when queued. It raises `ValueError` for invalid RGB.
+  Completion is asynchronous, and a newer request may replace an older pending
+  color. It does not interpolate between colors.
 - `Thor660Transport.write_profile(profile: bytes) -> None` requires a successful
   live profile read in the current connection and the captured static active
   mode. It preserves unrelated bytes, durably charges wear before `04 13`, and
@@ -185,11 +179,11 @@ The Kraken frame was also compared with the supplied HID capture. The Thor
 codec was compared with the supplied static and per-key transactions, including
 all captured checksums. Automated tests cover both read response orders, the
 captured write handshake and page sequence, device checksums, final readback,
-ambiguous failures, the wear ledger, low-rate coalescing, and speech isolation.
-On the attached keyboard, one update through the integrated driver passed the
-full checksum/readback path, then the original 1152-byte profile was restored
-and verified byte-for-byte. This single controlled test does not establish
-sustained fade cadence or visually validate the provisional color correction.
+ambiguous failures, the wear ledger, static update coalescing, and animation
+isolation. On the attached keyboard, one update through the integrated driver
+passed the full checksum/readback path, then the original 1152-byte profile was
+restored and verified byte-for-byte. This single controlled test does not
+establish behavior across repeated updates or validate the provisional correction.
 
 ## Troubleshooting
 

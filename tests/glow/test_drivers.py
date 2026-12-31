@@ -234,13 +234,13 @@ class TestThor660:
             == profile[KEY_BASE + 57 * 4 : ACTIVE_BASE]
         )
 
-    def test_low_rate_writer_is_separate_from_realtime_support(self) -> None:
-        """Advertise flash persistence separately from realtime device output."""
+    def test_static_writer_is_separate_from_realtime_support(self) -> None:
+        """Advertise static profile changes separately from realtime output."""
         driver = Thor660Driver()
         assert not driver.supports_realtime
-        assert driver.supports_low_rate_updates
-        assert driver.MAX_UPDATE_HZ == 5.0
-        assert driver.native_effects
+        assert driver.supports_static_updates
+        assert driver.MAX_STATIC_UPDATE_HZ == 5.0
+        assert not driver.native_effects
         assert driver.persistence == "flash"
         assert not driver.connected
         assert not driver.set_color((1, 2, 3))

@@ -10,7 +10,7 @@ import random
 import datetime
 import threading
 import contextlib
-from typing import TYPE_CHECKING, Union, ClassVar, Optional
+from typing import TYPE_CHECKING, Union, Optional
 from collections import deque
 
 import numpy as np
@@ -40,12 +40,6 @@ class AudioRGBGlow:
     JUNE_CYCLE_SECONDS = 12.0
     HALLOWEEN_PULSE_SECONDS = 4.12
     HALLOWEEN_FADE_SECONDS = 1.0
-    LOW_RATE_UPDATE_HZ = 5.0
-    THOR_SEASONAL_COLORS: ClassVar[dict[str, RGB]] = {
-        "june": (206, 186, 255),
-        "halloween": (157, 16, 23),
-        "christmas": (159, 207, 255),
-    }
 
     def __init__(
         self,
@@ -103,7 +97,6 @@ class AudioRGBGlow:
         self.idle_brightness = self._base_idle_brightness
 
         self.max_brightness = 1.0
-        self._low_rate_current_brightness = self.max_brightness
 
         self.input_gain = 4.0
         self.gamma = 1.8
@@ -133,8 +126,6 @@ class AudioRGBGlow:
         self._custom_color_transition_seconds = 0.0
         self._effect_date = datetime.date.today()
         self._special_effect = self._select_special_effect(self._effect_date)
-        self._slow_effect_dirty = True
-        self._last_slow_update_at = 0.0
         self._brightness_effect_elapsed = 0.0
         self._last_christmas_color: Optional[str] = None
         self._christmas_color_start = self._current_color.copy()
@@ -307,6 +298,7 @@ class AudioRGBGlow:
             self._custom_color_transition_elapsed = 0.0
             self._custom_color_transition_seconds = transition_seconds
             self._target_color = target_color.copy()
+        self._set_static_devices(self._target_static_rgb())
 
     def activate_special_effect(self, name: str) -> None:
         """Activate one built-in seasonal effect until it is reset.
@@ -326,7 +318,6 @@ class AudioRGBGlow:
             self._manual_special_effect = True
             self._suppressed_effect_date = None
             self._special_effect = name
-            self._slow_effect_dirty = True
             self._brightness_effect_elapsed = 0.0
             self._custom_color_override = False
             self._custom_color_transition_active = False
@@ -334,6 +325,7 @@ class AudioRGBGlow:
             self._refresh_idle_brightness()
             if not self._audio_reactivity_active:
                 self._target_brightness = self.idle_brightness
+        self._set_static_devices(self._target_static_rgb())
 
     def reset_special_effects(self) -> None:
         """Cancel seasonal effects and restore the pack's default glow color."""
@@ -343,7 +335,6 @@ class AudioRGBGlow:
             self._manual_special_effect = False
             self._suppressed_effect_date = current_date
             self._special_effect = None
-            self._slow_effect_dirty = True
             self._brightness_effect_elapsed = 0.0
             self._custom_color_override = False
             self._custom_color_transition_active = False
@@ -352,6 +343,7 @@ class AudioRGBGlow:
                 self._target_color = self.base_color.copy()
             self._refresh_idle_brightness()
             self._target_brightness = self.idle_brightness
+        self._set_static_devices(self._target_static_rgb())
 
     def _sync_special_effect(self, current_date: datetime.date) -> None:
         """Refresh the selected calendar effect when the local date changes."""
@@ -367,12 +359,13 @@ class AudioRGBGlow:
             else:
                 self._suppressed_effect_date = None
                 self._special_effect = self._select_special_effect(current_date)
-            self._slow_effect_dirty = True
             self._brightness_effect_elapsed = 0.0
             self._apply_special_effect_color()
             self._refresh_idle_brightness()
             if not self._speaking:
                 self._target_brightness = self.idle_brightness
+            target_rgb = self._target_static_rgb()
+        self._set_static_devices(target_rgb)
 
     def _advance_idle_brightness(self, elapsed: float, state: str) -> None:
         """Advance calendar brightness only while idle audio is inactive."""
@@ -389,6 +382,7 @@ class AudioRGBGlow:
     def _set_color(self, color: str) -> None:
         """Update the selected pack's glow color and active target."""
         base_color = np.array(to_rgb(color), dtype=np.float32)
+        update_static_color = False
         with self._lock:
             self.base_color = base_color
             if (
@@ -397,16 +391,19 @@ class AudioRGBGlow:
                 and not self._custom_color_override
             ):
                 self._target_color = base_color.copy()
+                update_static_color = True
+        if update_static_color:
+            self._set_static_devices(self._target_static_rgb())
 
     def connect(self) -> bool:
-        """Connect all registered realtime and low-rate drivers.
+        """Connect realtime adapters and static-color drivers.
 
         Returns:
             bool: ``True`` when at least one output driver is ready.
         """
         connected = False
         for driver in self.drivers:
-            if not (driver.supports_realtime or driver.supports_low_rate_updates):
+            if not (driver.supports_realtime or driver.supports_static_updates):
                 continue
             if driver.connected:
                 connected = True
@@ -431,6 +428,7 @@ class AudioRGBGlow:
         if not self.connect():
             return False
 
+        self._set_static_devices(self._target_static_rgb())
         self._stop_event.clear()
         self.finished.clear()
         self._worker = threading.Thread(
@@ -447,7 +445,7 @@ class AudioRGBGlow:
         finally:
             for driver in self.drivers:
                 if (
-                    driver.supports_realtime or driver.supports_low_rate_updates
+                    driver.supports_realtime or driver.supports_static_updates
                 ) and driver.connected:
                     with contextlib.suppress(Exception):
                         driver.disconnect()
@@ -467,30 +465,27 @@ class AudioRGBGlow:
         self._worker = None
         if reset:
             self._set_all_devices((0, 0, 0))
-            self._set_low_rate_devices((0, 0, 0), force=True)
+            self._set_static_devices((0, 0, 0))
 
     def enter(self) -> None:
-        """Fade in from black, with low-rate drivers reaching full brightness."""
+        """Fade realtime drivers in and select Thor's static color once."""
         if not self.start():
             return
 
         with self._lock:
             self._state = "entering"
             self._current_brightness = 0.0
-            self._low_rate_current_brightness = 0.0
             self._target_brightness = self.idle_brightness
-            self._slow_effect_dirty = False
-            self._apply_special_effect_color()
 
     def fatal(self) -> None:
-        """Fade the glow into Celune's fixed fatal-error color."""
-        if not self.start():
-            return
-
+        """Fade realtime devices and set static drivers to the fatal color."""
         with self._lock:
             self._state = "fatal"
             self._target_brightness = max(self.idle_brightness, 0.2)
             self._target_color = self.fatal_color.copy()
+        if not self.start():
+            return
+        self._set_static_devices(self._target_static_rgb())
 
     def sleep(self) -> None:
         """Fade the glow down to Celune's sleeping brightness."""
@@ -645,15 +640,10 @@ class AudioRGBGlow:
         level = level ** (1.0 / self.gamma)
         return float(np.clip(level, 0.0, 1.0))
 
-    def _low_rate_seasonal_rgb(self, brightness: float) -> RGB:
-        """Return one static palette color instead of pulsing Thor flash."""
-        effect = self._special_effect
-        color = self.THOR_SEASONAL_COLORS.get(effect) if effect is not None else None
-        if color is None:
-            color = tuple(int(channel) for channel in self.base_color)
-        channels = np.clip(np.asarray(color, dtype=np.float32) * brightness, 0, 255)
-        result = channels.astype(int)
-        return (int(result[0]), int(result[1]), int(result[2]))
+    def _target_static_rgb(self) -> RGB:
+        """Return the selected color without applying brightness animation."""
+        channels = np.clip(self._target_color, 0, 255).astype(int)
+        return (int(channels[0]), int(channels[1]), int(channels[2]))
 
     def _set_all_devices(self, rgb: Union[RGB, AudioChunkBroad]) -> None:
         """Send canonical brightness-scaled frames to realtime output drivers."""
@@ -665,18 +655,10 @@ class AudioRGBGlow:
             with contextlib.suppress(Exception):
                 driver.set_color(current_rgb)
 
-    def _set_low_rate_devices(self, rgb: RGB, force: bool = False) -> None:
-        """Send low-rate effects, allowing final resets to bypass the shared gate."""
-        now = time.monotonic()
-        with self._lock:
-            if (
-                not force
-                and now - self._last_slow_update_at < 1.0 / self.LOW_RATE_UPDATE_HZ
-            ):
-                return
-            self._last_slow_update_at = now
+    def _set_static_devices(self, rgb: RGB) -> None:
+        """Send one discrete color change to connected static-only drivers."""
         for driver in self.drivers:
-            if not driver.supports_low_rate_updates or not driver.connected:
+            if not driver.supports_static_updates or not driver.connected:
                 continue
             with contextlib.suppress(Exception):
                 driver.set_color(rgb)
@@ -715,17 +697,8 @@ class AudioRGBGlow:
                     "none",
                 }:
                     self._advance_christmas_color(frame_sleep)
-                low_rate_effect_dirty = (
-                    self._slow_effect_dirty
-                    and not self._speaking
-                    and not self._audio_reactivity_active
-                    and state not in {"fatal", "entering", "leaving", "none"}
-                )
-                if low_rate_effect_dirty:
-                    self._slow_effect_dirty = False
                 target = self._target_brightness
 
-            force_low_rate_update = False
             if state == "entering":
                 target = self.idle_brightness
                 alpha = self.transition_rate
@@ -736,7 +709,6 @@ class AudioRGBGlow:
                     with self._lock:
                         if self._state == "entering":
                             self._state = "normal"
-                    force_low_rate_update = True
 
             elif state == "leaving":
                 target = 0.0
@@ -746,7 +718,6 @@ class AudioRGBGlow:
                 if self._current_brightness <= 0.001:
                     self._current_brightness = 0.0
                     self._set_all_devices((0, 0, 0))
-                    self._set_low_rate_devices((0, 0, 0), force=True)
                     self._stop_event.set()
                     self.finished.clear()
                     break
@@ -795,22 +766,6 @@ class AudioRGBGlow:
                     )
                 )
 
-            if state == "entering":
-                progress = (
-                    self._current_brightness / self.idle_brightness
-                    if self.idle_brightness > 0.0
-                    else 0.0
-                )
-                self._low_rate_current_brightness = min(
-                    self.max_brightness,
-                    max(0.0, progress * self.max_brightness),
-                )
-            elif state == "leaving":
-                self._low_rate_current_brightness = max(
-                    0.0,
-                    self._low_rate_current_brightness * (1.0 - self.transition_rate),
-                )
-
             if not custom_color_active and (
                 self._special_effect != "christmas"
                 or state in {"fatal", "leaving", "none"}
@@ -819,34 +774,11 @@ class AudioRGBGlow:
                     self._target_color - self._current_color
                 ) * self.color_transition_rate
             current_rgb = self._current_color * self._current_brightness
-            low_rate_rgb: Optional[RGB] = None
-            if state in {"entering", "leaving"}:
-                if self._special_effect is not None:
-                    low_rate_rgb = self._low_rate_seasonal_rgb(
-                        self._low_rate_current_brightness
-                    )
-                else:
-                    channels = np.clip(
-                        self._current_color * self._low_rate_current_brightness,
-                        0,
-                        255,
-                    ).astype(int)
-                    low_rate_rgb = (
-                        int(channels[0]),
-                        int(channels[1]),
-                        int(channels[2]),
-                    )
-            elif low_rate_effect_dirty:
-                low_rate_rgb = self._low_rate_seasonal_rgb(
-                    self._low_rate_current_brightness
-                )
             self._set_all_devices(current_rgb)
-            if low_rate_rgb is not None:
-                self._set_low_rate_devices(low_rate_rgb, force=force_low_rate_update)
             time.sleep(frame_sleep)
 
         self._set_all_devices((0, 0, 0))
-        self._set_low_rate_devices((0, 0, 0), force=True)
+        self._set_static_devices((0, 0, 0))
 
     process_glow_chunk = _process_glow_chunk
     to_mono = _to_mono

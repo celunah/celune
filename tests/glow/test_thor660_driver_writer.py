@@ -65,14 +65,14 @@ class FakeTransport(Thor660ProfileTransport):
         self._connected = False
 
 
-class TestThor660LowRateWriter:
+class TestThor660StaticWriter:
     """Check the worker reads first, queues one corrected update, then verifies."""
 
-    def test_driver_requires_live_readback_before_low_rate_write(self) -> None:
+    def test_driver_requires_live_readback_before_static_write(self) -> None:
         """Read and validate the profile before allowing a queued write."""
         transport = FakeTransport()
         driver = Thor660Driver(transport)
-        assert driver.supports_low_rate_updates
+        assert driver.supports_static_updates
         assert not driver.supports_realtime
         assert driver.connect()
         assert transport.read_count == 1
@@ -90,8 +90,8 @@ class TestThor660LowRateWriter:
         assert driver.last_error is None
         assert not transport.connected
 
-    def test_writer_coalesces_stale_colors_and_keeps_five_fps_ceiling(self) -> None:
-        """Drop stale queued colors and space commits at the five FPS ceiling."""
+    def test_writer_coalesces_colors_and_keeps_five_write_ceiling(self) -> None:
+        """Drop stale colors and space static commits at five writes per second."""
 
         class BlockingTransport(FakeTransport):
             """Hold one mock commit until the test releases it."""
