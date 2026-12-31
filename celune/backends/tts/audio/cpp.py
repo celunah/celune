@@ -27,6 +27,7 @@ from pathlib import Path
 from dataclasses import field, dataclass
 from collections.abc import Callable, Iterator
 
+import httpx
 import numpy as np
 from huggingface_hub import hf_hub_download
 
@@ -311,12 +312,6 @@ class AudioCppRuntime:
             _MAX_AUDIO_SECONDS,
             max(10.0, len(text.strip()) * _MAX_AUDIO_SECONDS_PER_CHARACTER),
         )
-        request = urllib.request.Request(
-            f"{self.base_url}/v1/audio/speech",
-            data=json.dumps(request_body).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
         with self.request_lock:
             if self.process is not None and self.process.poll() is not None:
                 raise RuntimeError(
@@ -324,17 +319,20 @@ class AudioCppRuntime:
                     + server_log_tail(self.log_path)
                 )
             try:
-                with urllib.request.urlopen(
-                    request,
+                response = httpx.post(
+                    f"{self.base_url}/v1/audio/speech",
+                    json=request_body,
                     timeout=_SERVER_REQUEST_TIMEOUT_SECONDS,
-                ) as response:
-                    payload = response.read()
-            except urllib.error.HTTPError as error:
-                details = error.read().decode("utf-8", errors="replace")
+                )
+                response.raise_for_status()
+                payload = response.content
+            except httpx.HTTPStatusError as error:
+                details = error.response.text
                 raise RuntimeError(
-                    f"audio.cpp rejected the request ({error.code}): {details}"
+                    "audio.cpp rejected the request "
+                    f"({error.response.status_code}): {details}"
                 ) from error
-            except urllib.error.URLError as error:
+            except httpx.RequestError as error:
                 details = server_log_tail(self.log_path) if self.shared_server else ""
                 details_suffix = f"\n{details}" if details else ""
                 raise RuntimeError(
