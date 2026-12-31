@@ -35,7 +35,6 @@ dependencies = [
     "sounddevice",
     # For zstd-compressed CECHAR v5 packs.
     "zstandard",
-
     # UX & UI
     "textual",
     "rich",
@@ -47,7 +46,6 @@ dependencies = [
     "openrgb-python",
     # For plotting her voice stats on a cool-looking graph.
     "matplotlib",
-
     # Others
     # For detecting if she is already running.
     "psutil",
