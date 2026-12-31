@@ -354,9 +354,29 @@ data directory when server startup or inference fails.
 source](https://github.com/Soul-AILab/SoulX-Singer/tree/81aeb3ae772c70093c3de74dc23c92d983801ae4).
 The model repository is licensed under Apache-2.0. Its terms are separate from
 Celune's source license. The registry pins both model weights and source code.
-The worker downloads only `config.yaml` and `model.pt` from the reviewed model
-revision, then strictly loads the checkpoint state dictionary. Preloading also
-prepares the pinned source checkout. High-precision mode additionally downloads
+The worker downloads only `config.yaml` and the selected checkpoint from its
+reviewed model revision, then strictly loads the state dictionary with
+`weights_only=True`. The original `model.pt` retains its existing model and
+source revisions, including offline cache compatibility.
+
+The optional MeanFlow variant selects `model-mf.pt` from the
+[distilled model revision](https://huggingface.co/Soul-AILab/SoulX-Singer/tree/ecbb8cd605dcd557e15637b3327230cd933dcad8)
+and uses the immutable
+[upstream contributor patch](https://github.com/Soul-AILab/SoulX-Singer/pull/52)
+at commit `c6cffefe012bc31de9271d39daf4b7064846fede`, fetched from the official
+repository. It is not merged upstream as of this integration. The worker keeps
+the original source revision separate. Celune attaches the interval projection
+before strict checkpoint loading, rejects mismatched variants, and uses the
+upstream two-dimensional time conditioning and left-endpoint sampler. The model
+weights remain FP32, with selective CUDA autocast rather than blanket FP16.
+The original CFM path keeps the existing FP16 behavior. MeanFlow's guidance is
+fixed at zero, with any positive integer step count selected through the backend
+option (8 by default). Four and eight are useful comparison points; other counts
+are experimental. No modified checkpoint, voice reference, or weights are
+distributed with Celune.
+
+Preloading also prepares the selected pinned source checkout. High-precision
+mode additionally downloads
 the pinned `rmvpe/rmvpe.pt` checkpoint from the
 [SoulX-Singer preprocessing
 model](https://huggingface.co/Soul-AILab/SoulX-Singer-Preprocess),
