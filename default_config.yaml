@@ -52,6 +52,10 @@ backend_options:
     high_precision: true
     # generate singing in chunks while preserving CESN event behavior across them
     streaming: false
+    # opt in to the distilled checkpoint for faster singing inference
+    meanflow: false
+    # choose 4 steps for speed or 8 for quality
+    meanflow_steps: 8
 
 # Character selection
 #

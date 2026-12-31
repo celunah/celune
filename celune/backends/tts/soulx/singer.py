@@ -69,6 +69,8 @@ from ....registry.tts import (
     SOULX_SINGER_REVISION,
     SOULX_SINGER_CODE_REVISION,
     SOULX_SINGER_CODE_REPOSITORY,
+    SOULX_SINGER_MEANFLOW_CODE_REVISION,
+    SOULX_SINGER_MEANFLOW_REVISION,
 )
 from ....typing.common import JSON, JSONSerializable
 from ....registry.other import SOULX_SINGER_RMVPE_MODEL_ID
@@ -84,6 +86,9 @@ __all__ = [
 
 _DEFAULT_TIME_SIGNATURE = CESNTimeSignature(4, 4)
 _MODEL_FILES = ["config.yaml", "model.pt"]
+_MEANFLOW_MODEL_FILES = ["config.yaml", "model-mf.pt"]
+_MEANFLOW_INTERVAL_KEY = "cfm_decoder.model.diff_estimator.interval.weight"
+_MEANFLOW_STEPS = (4, 8)
 _MODEL_LOAD_STEPS = 8
 _MODEL_ONSET_PREROLL_SECONDS = 2.0
 _SOULX_STREAMING_BOUNDARY_OVERLAP_SECONDS = 0.08
@@ -1305,13 +1310,26 @@ def _serialize_f0(values: np.ndarray) -> str:
     return " ".join(f"{frequency:.10g}" for frequency in frequencies)
 
 
-def load_upstream_source() -> Path:
-    """Return the exact pinned SoulX source checkout, downloading it once if needed."""
+def load_upstream_source(meanflow: bool = False) -> Path:
+    """Return the exact pinned SoulX source checkout, downloading it once if needed.
+
+    The legacy code remains intact. The optional MeanFlow variant uses the
+    reviewed immutable contributor commit from the upstream pull request.
+
+    Args:
+        meanflow: Select the MeanFlow-compatible source instead of legacy CFM.
+
+    Returns:
+        Path: Verified checkout directory.
+    """
     from git import Repo
 
     source_parent = backend_environments_dir(create=True) / "soulxsinger-source"
     source_parent.mkdir(parents=True, exist_ok=True)
-    source_root = source_parent / SOULX_SINGER_CODE_REVISION
+    revision = (
+        SOULX_SINGER_MEANFLOW_CODE_REVISION if meanflow else SOULX_SINGER_CODE_REVISION
+    )
+    source_root = source_parent / revision
     package_path = source_root / "soulxsinger" / "models" / "soulxsinger.py"
     try:
         with exclusive_lock(source_parent / ".install.lock", timeout=300.0):
@@ -1323,10 +1341,7 @@ def load_upstream_source() -> Path:
                         "Unable to prepare the pinned SoulX-Singer source",
                         error_code="soulx_source_revision_mismatch",
                     ) from error
-                if (
-                    repository.head.commit.hexsha != SOULX_SINGER_CODE_REVISION
-                    or repository.is_dirty()
-                ):
+                if repository.head.commit.hexsha != revision or repository.is_dirty():
                     raise BackendError(
                         "Unable to prepare the pinned SoulX-Singer source",
                         error_code="soulx_source_revision_mismatch",
@@ -1342,8 +1357,10 @@ def load_upstream_source() -> Path:
                     no_checkout=True,
                     multi_options=["--filter=blob:none"],
                 )
-                repository.git.checkout(SOULX_SINGER_CODE_REVISION)
-                if repository.head.commit.hexsha != SOULX_SINGER_CODE_REVISION:
+                if meanflow:
+                    repository.git.fetch("origin", revision)
+                repository.git.checkout(revision)
+                if repository.head.commit.hexsha != revision:
                     raise BackendError(
                         "Unable to prepare the pinned SoulX-Singer source",
                         error_code="soulx_source_revision_mismatch",
@@ -1365,6 +1382,47 @@ def load_upstream_source() -> Path:
             error_code="soulx_source_unavailable",
         ) from error
     return source_root
+
+
+def _configure_meanflow_checkpoint(
+    model: torch.nn.Module,
+    state_dict: Mapping[str, torch.Tensor],
+    meanflow: bool,
+) -> None:
+    """Attach the interval projection only to the selected MeanFlow checkpoint.
+
+    Args:
+        model: Fresh SoulX model built from the reviewed config.
+        state_dict: Checkpoint tensors obtained with the safe weights-only loader.
+        meanflow: Whether the user selected MeanFlow.
+
+    Raises:
+        BackendError: If the selected checkpoint has the wrong architecture.
+    """
+    interval = state_dict.get(_MEANFLOW_INTERVAL_KEY)
+    if (interval is not None) != meanflow:
+        raise BackendError(
+            "SoulX-Singer checkpoint does not match the selected variant",
+            error_code="soulx_checkpoint_variant_mismatch",
+        )
+    if interval is None:
+        return
+
+    estimator = model.get_submodule("cfm_decoder.model.diff_estimator")
+    embedding = estimator.get_submodule("diff_step_embedding")
+    dim = getattr(embedding, "dim", None)
+    if (
+        not isinstance(dim, int)
+        or dim <= 0
+        or interval.shape != (dim, dim)
+        or not interval.is_floating_point()
+    ):
+        raise BackendError(
+            "SoulX-Singer MeanFlow interval projection has the wrong shape or dtype",
+            error_code="soulx_checkpoint_variant_mismatch",
+        )
+    estimator.add_module("interval", torch.nn.Linear(dim, dim, bias=False))
+    model.meanflow = True
 
 
 def _load_soulx_reference_wav(
@@ -1428,6 +1486,8 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
         quantize_kv_cache: bool = True,
         high_precision: bool = False,
         streaming: bool = False,
+        meanflow: bool = False,
+        meanflow_steps: int = 8,
     ) -> None:
         """Initialize SoulX-Singer with selected conditioning and streaming modes.
 
@@ -1439,10 +1499,12 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
             high_precision: Use frame-aligned F0 conditioning instead of score
                 conditioning.
             streaming: Split long score sections into shorter inference calls.
+            meanflow: Opt into the distilled MeanFlow singing checkpoint.
+            meanflow_steps: MeanFlow sampling steps, either 4 or 8.
 
         Raises:
-            TypeError: If ``high_precision`` is not a boolean.
-            TypeError: If ``streaming`` is not a boolean.
+            TypeError: If a boolean option or the step count has the wrong type.
+            ValueError: If the MeanFlow step count is not supported.
         """
         discard(quantize)
         discard(quantize_kv_cache)
@@ -1450,6 +1512,12 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
             raise TypeError("high_precision must be a boolean")
         if not isinstance(streaming, bool):
             raise TypeError("streaming must be a boolean")
+        if not isinstance(meanflow, bool):
+            raise TypeError("meanflow must be a boolean")
+        if isinstance(meanflow_steps, bool) or not isinstance(meanflow_steps, int):
+            raise TypeError("meanflow_steps must be an integer")
+        if meanflow_steps not in _MEANFLOW_STEPS:
+            raise ValueError("meanflow_steps must be 4 or 8")
         super().__init__(
             log=log,
             model_name=SOULX_SINGER_MODEL_ID,
@@ -1460,6 +1528,8 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
         )
         self.high_precision = high_precision
         self.streaming = streaming
+        self.meanflow = meanflow
+        self.meanflow_steps = meanflow_steps
         self._source_modules: Optional[_SoulXSourceModules] = None
         self._validate_refs()
 
@@ -1469,7 +1539,23 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
         if isinstance(source_modules, _SoulXSourceModules):
             return source_modules
 
-        source_root = load_upstream_source()
+        source_root = (
+            load_upstream_source(meanflow=True)
+            if getattr(self, "meanflow", False)
+            else load_upstream_source()
+        )
+        # An isolated worker owns one variant. Never reuse imported modules
+        # from a different checkout after changing the checkpoint option.
+        for package_name in ("soulxsinger", "preprocess.tools.f0_extraction"):
+            loaded_package = sys.modules.get(package_name)
+            package_file = getattr(loaded_package, "__file__", None)
+            if isinstance(package_file, str) and not Path(
+                package_file
+            ).resolve().is_relative_to(source_root.resolve()):
+                raise BackendError(
+                    "Restart the SoulX-Singer worker before changing checkpoint variants",
+                    error_code="soulx_source_revision_mismatch",
+                )
         if str(source_root) not in sys.path:
             sys.path.insert(0, str(source_root))
 
@@ -1532,6 +1618,20 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
             return []
         return list(compatible_bundle[1])
 
+    def _model_files(self) -> list[str]:
+        """Return the files required by the selected checkpoint."""
+        return (
+            _MEANFLOW_MODEL_FILES if getattr(self, "meanflow", False) else _MODEL_FILES
+        )
+
+    def _model_revision(self) -> str:
+        """Keep the original cached model snapshot independent of MeanFlow."""
+        return (
+            SOULX_SINGER_MEANFLOW_REVISION
+            if getattr(self, "meanflow", False)
+            else SOULX_SINGER_REVISION
+        )
+
     def model_is_available_locally(
         self,
         model: str,
@@ -1543,8 +1643,8 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
             return False, None
         available, snapshot_path = cached_hf_snapshot_path(
             model,
-            _MODEL_FILES,
-            SOULX_SINGER_REVISION,
+            self._model_files(),
+            self._model_revision(),
         )
         if available and getattr(self, "high_precision", False):
             f0_available, _ = cached_hf_snapshot_path(
@@ -1580,19 +1680,22 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
 
     def preload_models(self) -> None:
         """Prepare the reviewed model weights and pinned SoulX source."""
-        metadata = require_model_consent(SOULX_SINGER_MODEL_ID)
+        require_model_consent(SOULX_SINGER_MODEL_ID)
         available, _ = self.model_is_available_locally(SOULX_SINGER_MODEL_ID)
         if not available:
             with huggingface_progress(self.report_progress):
                 snapshot_download(
                     repo_id=SOULX_SINGER_MODEL_ID,
-                    revision=metadata.revision,
-                    allow_patterns=_MODEL_FILES,
+                    revision=self._model_revision(),
+                    allow_patterns=self._model_files(),
                     cache_dir=str(huggingface_hub_cache_dir(create=True)),
                 )
         if getattr(self, "high_precision", False):
             self._ensure_f0_checkpoint()
-        load_upstream_source()
+        if getattr(self, "meanflow", False):
+            load_upstream_source(meanflow=True)
+        else:
+            load_upstream_source()
 
     def load_model(
         self, model_id: str, **kwargs: BackendArgumentValue
@@ -1604,7 +1707,7 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
                 f"SoulX-Singer does not support model {model_id!r}",
                 error_code="soulx_unsupported_model",
             )
-        metadata = require_model_consent(model_id)
+        require_model_consent(model_id)
         if not torch.cuda.is_available():
             raise BackendError(
                 "SoulX-Singer requires a CUDA-capable GPU",
@@ -1633,8 +1736,8 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
             with huggingface_progress(self.report_progress):
                 snapshot_path = snapshot_download(
                     repo_id=model_id,
-                    revision=metadata.revision,
-                    allow_patterns=_MODEL_FILES,
+                    revision=self._model_revision(),
+                    allow_patterns=self._model_files(),
                     cache_dir=str(huggingface_hub_cache_dir(create=True)),
                 )
 
@@ -1648,6 +1751,10 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
         hop_size = _configuration_int(audio_config["hop_size"], "hop_size")
         inference_steps = _configuration_int(inference_config["n_steps"], "n_steps")
         cfg = _configuration_float(inference_config["cfg"], "cfg")
+        meanflow = getattr(self, "meanflow", False)
+        if meanflow:
+            inference_steps = self.meanflow_steps
+            cfg = 0.0
         device = torch.device("cuda")
         model_type = cast(Callable[..., torch.nn.Module], module.SoulXSinger)
         report_stage(2)
@@ -1661,19 +1768,25 @@ class SoulXSinger(CeluneBackend[_SoulXRuntime]):
             # `weights_only=True` restricts unpickling to allowed globals,
             # reducing the risk of arbitrary code execution
             torch.load(  # nosemgrep: trailofbits.python.pickles-in-pytorch.pickles-in-pytorch
-                snapshot / "model.pt",
+                snapshot / ("model-mf.pt" if meanflow else "model.pt"),
                 map_location="cpu",
                 weights_only=True,
             ),
         )
         state_dict = cast(Mapping[str, torch.Tensor], checkpoint["state_dict"])
         report_stage(4)
+        _configure_meanflow_checkpoint(model, state_dict, meanflow)
         model.load_state_dict(state_dict, strict=True)
         report_stage(5)
-        model.half()
-        mel = getattr(model, "mel", None)
-        if isinstance(mel, torch.nn.Module):
-            mel.float()
+        if meanflow:
+            # Keep diffusion time/interval layers, mel and vocoder in FP32.
+            # The pinned MeanFlow inference path uses selective CUDA autocast.
+            model.float()
+        else:
+            model.half()
+            mel = getattr(model, "mel", None)
+            if isinstance(mel, torch.nn.Module):
+                mel.float()
         model.eval()
         model.to(device)
 

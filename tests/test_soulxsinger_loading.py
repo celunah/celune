@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for SoulX-Singer model loading progress and preparation."""
 
-from types import SimpleNamespace
+from typing import Optional
 from pathlib import Path
 from unittest import mock
+from types import SimpleNamespace
 
 import pytest
 
@@ -141,16 +142,28 @@ def test_soulxsinger_reference_wav_loader_uses_soundfile_and_resamples() -> None
 
 
 @pytest.mark.parametrize("high_precision", (False, True))
+@pytest.mark.parametrize("meanflow", (False, True))
 def test_soulxsinger_load_model_reports_progress_without_stage_logs(
     tmp_path: Path,
     high_precision: bool,
+    meanflow: bool,
 ) -> None:
     """Report numeric loading progress without logging internal setup steps."""
     backend = object.__new__(soulxsinger.SoulXSinger)
     backend.log = mock.Mock()
     backend._progress_callback = mock.Mock()
     backend.high_precision = high_precision
+    backend.meanflow = meanflow
+    backend.meanflow_steps = 8
     model = mock.Mock()
+    estimator = mock.Mock()
+    model.get_submodule.return_value = estimator
+    estimator.get_submodule.return_value = SimpleNamespace(dim=4)
+    state_dict = (
+        {soulxsinger._MEANFLOW_INTERVAL_KEY: soulxsinger.torch.zeros((4, 4))}
+        if meanflow
+        else {}
+    )
     processor = mock.Mock()
     model_module = SimpleNamespace(SoulXSinger=mock.Mock(return_value=model))
     processor_module = SimpleNamespace(
@@ -198,7 +211,7 @@ def test_soulxsinger_load_model_reports_progress_without_stage_logs(
         mock.patch.object(
             soulxsinger.torch,
             "load",
-            return_value={"state_dict": {}},
+            return_value={"state_dict": state_dict},
         ) as load_checkpoint,
         mock.patch.object(soulxsinger.sys, "path", [*soulxsinger.sys.path]),
         mock.patch.dict(soulxsinger.sys.modules, {"omegaconf": omega_module}),
@@ -214,6 +227,24 @@ def test_soulxsinger_load_model_reports_progress_without_stage_logs(
         expected_imports.append(mock.call("preprocess.tools.f0_extraction"))
     assert import_module.call_args_list == expected_imports
     assert load_checkpoint.call_args.kwargs["weights_only"] is True
+    assert load_checkpoint.call_args.args[0] == tmp_path / (
+        "model-mf.pt" if meanflow else "model.pt"
+    )
+    model.load_state_dict.assert_called_once_with(state_dict, strict=True)
+    if meanflow:
+        assert runtime.inference_steps == 8
+        assert runtime.cfg == 0.0
+        assert model.meanflow is True
+        model.float.assert_called_once_with()
+        model.half.assert_not_called()
+        assert isinstance(
+            estimator.add_module.call_args.args[1], soulxsinger.torch.nn.Linear
+        )
+    else:
+        assert runtime.inference_steps == 4
+        assert runtime.cfg == 1.5
+        model.half.assert_called_once_with()
+        model.float.assert_not_called()
     assert backend._progress_callback.call_args_list == [
         mock.call(step, 8) for step in range(9)
     ]
@@ -233,3 +264,128 @@ def test_soulxsinger_load_model_reports_progress_without_stage_logs(
         ensure_f0.assert_not_called()
         assert runtime.f0_extractor is None
     backend.log.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("meanflow", "shape"),
+    ((True, None), (False, (4, 4)), (True, (3, 4))),
+)
+def test_meanflow_checkpoint_rejects_mismatched_variant(
+    meanflow: bool, shape: Optional[tuple[int, int]]
+) -> None:
+    """Reject missing, unexpected, or incompatible interval weights."""
+    model = mock.Mock()
+    model.get_submodule.return_value.get_submodule.return_value = SimpleNamespace(dim=4)
+    state_dict = (
+        {soulxsinger._MEANFLOW_INTERVAL_KEY: soulxsinger.torch.zeros(shape)}
+        if shape is not None
+        else {}
+    )
+
+    with pytest.raises(BackendError, match="checkpoint|interval projection"):
+        soulxsinger._configure_meanflow_checkpoint(model, state_dict, meanflow)
+    model.load_state_dict.assert_not_called()
+
+
+def test_meanflow_preload_selects_only_the_distilled_weights(tmp_path: Path) -> None:
+    """Download only the respective model files and matching pinned source."""
+    backend = object.__new__(soulxsinger.SoulXSinger)
+    backend.high_precision = False
+    backend.meanflow = True
+    backend._progress_callback = mock.Mock()
+    metadata = SimpleNamespace(revision=soulxsinger.SOULX_SINGER_REVISION)
+
+    with (
+        mock.patch.object(soulxsinger, "require_model_consent", return_value=metadata),
+        mock.patch.object(
+            backend, "model_is_available_locally", return_value=(False, None)
+        ),
+        mock.patch.object(soulxsinger, "snapshot_download") as download,
+        mock.patch.object(soulxsinger, "huggingface_progress"),
+        mock.patch.object(
+            soulxsinger, "huggingface_hub_cache_dir", return_value=tmp_path
+        ),
+        mock.patch.object(soulxsinger, "load_upstream_source") as load_source,
+    ):
+        backend.preload_models()
+
+    assert download.call_args.kwargs["allow_patterns"] == ["config.yaml", "model-mf.pt"]
+    assert (
+        download.call_args.kwargs["revision"]
+        == soulxsinger.SOULX_SINGER_MEANFLOW_REVISION
+    )
+    load_source.assert_called_once_with(meanflow=True)
+
+
+@pytest.mark.parametrize("steps", (4, 8))
+def test_meanflow_option_preserves_explicit_step_count(steps: int) -> None:
+    """The optional checkpoint accepts both reviewed inference step counts."""
+    with (
+        mock.patch.object(CeluneBackend, "__init__"),
+        mock.patch.object(soulxsinger.SoulXSinger, "_validate_refs"),
+    ):
+        backend = soulxsinger.SoulXSinger(
+            mock.Mock(), meanflow=True, meanflow_steps=steps
+        )
+    assert backend.meanflow
+    assert backend.meanflow_steps == steps
+
+
+@pytest.mark.parametrize("steps", (0, 3, 32, True))
+def test_meanflow_rejects_unsupported_step_counts(steps: int) -> None:
+    """Reject invalid or boolean step values rather than silently clamping."""
+    with pytest.raises((TypeError, ValueError), match="meanflow_steps"):
+        soulxsinger.SoulXSinger(mock.Mock(), meanflow=True, meanflow_steps=steps)
+
+
+def test_meanflow_loads_tiny_interval_projection_strictly() -> None:
+    """Exercise the actual torch Module with the extra MeanFlow checkpoint tensor."""
+    torch = soulxsinger.torch
+    estimator = torch.nn.Module()
+
+    class Embedding(torch.nn.Identity):
+        """Minimal upstream diffusion-step embedding interface."""
+
+        dim = 4
+
+    embedding = Embedding()
+    estimator.add_module("diff_step_embedding", embedding)
+    flow = torch.nn.Module()
+    flow.add_module("diff_estimator", estimator)
+    decoder = torch.nn.Module()
+    decoder.add_module("model", flow)
+    model = torch.nn.Module()
+    model.add_module("cfm_decoder", decoder)
+    interval = torch.ones((4, 4))
+    state_dict = {soulxsinger._MEANFLOW_INTERVAL_KEY: interval}
+
+    soulxsinger._configure_meanflow_checkpoint(model, state_dict, True)
+    model.load_state_dict(state_dict, strict=True)
+    assert torch.equal(model.state_dict()[soulxsinger._MEANFLOW_INTERVAL_KEY], interval)
+    projection = estimator.get_submodule("interval")
+    assert isinstance(projection, torch.nn.Linear)
+    assert projection.bias is None
+
+
+@pytest.mark.parametrize("meanflow", (False, True))
+def test_soulxsinger_cache_lookup_selects_the_requested_weights(meanflow: bool) -> None:
+    """A cached original model does not satisfy the MeanFlow file requirement."""
+    backend = object.__new__(soulxsinger.SoulXSinger)
+    backend.high_precision = False
+    backend.meanflow = meanflow
+    with mock.patch.object(
+        soulxsinger, "cached_hf_snapshot_path", return_value=(False, None)
+    ) as cached:
+        assert backend.model_is_available_locally(
+            soulxsinger.SOULX_SINGER_MODEL_ID
+        ) == (
+            False,
+            None,
+        )
+    cached.assert_called_once_with(
+        soulxsinger.SOULX_SINGER_MODEL_ID,
+        ["config.yaml", "model-mf.pt" if meanflow else "model.pt"],
+        soulxsinger.SOULX_SINGER_MEANFLOW_REVISION
+        if meanflow
+        else soulxsinger.SOULX_SINGER_REVISION,
+    )

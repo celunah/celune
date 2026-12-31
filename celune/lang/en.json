@@ -1261,6 +1261,8 @@
     "ui.settings_explanation.sleep.unload.persona": "Unload Persona resources when sleep mode begins.",
     "ui.settings_explanation.sleep.unload.tts": "Unload the TTS backend when sleep mode begins.",
     "ui.settings_explanation.soulxsinger.precision": "Use two-pass singing inference for finer pitch control and advanced musical features.",
+    "ui.settings_explanation.soulxsinger.meanflow": "Use the optional distilled SoulX-Singer checkpoint for faster inference.",
+    "ui.settings_explanation.soulxsinger.meanflow_steps": "Use 4 or 8 MeanFlow inference steps. Standard SoulX-Singer is unaffected.",
     "ui.settings_explanation.soulxsinger.streaming": "Generate long singing sections in short event-aware chunks to begin playback earlier.",
     "ui.settings_explanation.theme": "Choose the interface color theme.",
     "ui.settings_explanation.use_normalizer": "Enable text normalization to make input more suitable for speech.",
