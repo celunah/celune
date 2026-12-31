@@ -182,7 +182,7 @@ dev = [
 # Example:
 # `uv sync --extra all --extra cu132`
 all = [
-    "celune[api,captions,duplex-voice]",
+    "celune[api,captions,duplex-voice,glow-hid]",
 ]
 
 # Install to run Celune's web integrations, such as the API, web interface and MCP servers.

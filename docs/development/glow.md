@@ -42,10 +42,10 @@ supplied capture and the hardware report. Nine independent physical lighting
 zones and sustained update smoothness are not confirmed.
 
 HID support is an optional dependency. The setup helper installs the
-`glow-hid` extra into the matching `.venv`, and manual sync commands must include
-that extra. At runtime, compiled releases resolve `hid` from their matching
-`.venv`; Nuitka does not bundle it or other third-party Python packages. For
-example, with the CUDA 13.2 extra:
+`glow-hid` extra into the matching `.venv`. Manual sync commands can request
+`glow-hid` directly or use `all`, which includes it. At runtime, compiled
+releases resolve `hid` from their matching `.venv`; Nuitka does not bundle it or
+other third-party Python packages. For example, with the CUDA 13.2 extra:
 
 ```bash
 uv sync --extra glow-hid --extra cu132

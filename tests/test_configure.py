@@ -68,6 +68,15 @@ def test_sync_arguments_can_omit_cuda_extra() -> None:
     ]
 
 
+def test_all_extra_includes_hid_support() -> None:
+    """Include direct HID support in the convenient all extra."""
+    pyproject_path = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+    all_extra = pyproject["project"]["optional-dependencies"]["all"]
+
+    assert any("glow-hid" in requirement for requirement in all_extra)
+
+
 def test_sync_arguments_can_pin_the_compiled_python_version() -> None:
     """Verify compiled runtime setup uses its matching Python release."""
     command = sync_arguments("Windows", Path("uv.exe"), python_version="3.13")

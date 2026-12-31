@@ -94,16 +94,17 @@ For a dependency-only manual setup, select one CUDA extra. The `cu132` examples
 below use the recommended index:
 
 ```bash
-uv sync --dev --extra all --extra cechar4-openzl --extra cu132 --extra glow-hid
+uv sync --dev --extra all --extra cechar4-openzl --extra cu132
 ```
 
 ```powershell
-uv sync --dev --extra all --extra cu132 --extra glow-hid
+uv sync --dev --extra all --extra cu132
 ```
 
 Do not use `--all-extras`, because the CUDA extras are mutually exclusive. Keep
-the selected CUDA extra and `glow-hid` on every `uv sync` command so VAD and
-PyTorch stay on the matching CUDA build and Kraken support remains installed.
+the selected CUDA extra and either `all` or `glow-hid` on every `uv sync`
+command. The `all` extra includes direct HID support, so Kraken support remains
+installed alongside the API, captions, and duplex-voice dependencies.
 Without a CUDA extra, uv does not install PyTorch. The CI runner uses
 `uv run --no-sync` after syncing to preserve that selected environment.
 

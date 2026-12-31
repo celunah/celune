@@ -358,6 +358,7 @@ dependencies = [
 all = [
     { name = "fastapi" },
     { name = "gradio" },
+    { name = "hidapi" },
     { name = "mcp" },
     { name = "onnxruntime-gpu" },
     { name = "pydantic" },
@@ -462,7 +463,7 @@ requires-dist = [
     { name = "bitsandbytes", marker = "extra == 'cu130'" },
     { name = "bitsandbytes", marker = "extra == 'cu132'" },
     { name = "bitsandbytes", marker = "extra == 'cu134'" },
-    { name = "celune", extras = ["api", "captions", "duplex-voice"], marker = "extra == 'all'" },
+    { name = "celune", extras = ["api", "captions", "duplex-voice", "glow-hid"], marker = "extra == 'all'" },
     { name = "cryptography" },
     { name = "fastapi", marker = "extra == 'api'" },
     { name = "gitpython" },
