@@ -112,6 +112,7 @@ class AssociatedFileBroker:
         if os.name != "nt":
             return None
         selected_address = address or _pipe_address()
+        listener: Optional[Listener] = None
         try:
             listener = Listener(
                 selected_address,
@@ -120,7 +121,9 @@ class AssociatedFileBroker:
             )
         except (OSError, ValueError):
             return None
-        return cls(listener, initial_path)
+        if listener is not None:
+            return cls(listener, initial_path)
+        return None
 
     @staticmethod
     def forward(path: Path, address: Optional[str] = None) -> bool:
