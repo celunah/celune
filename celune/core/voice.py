@@ -34,6 +34,7 @@ from ..backends.vc import VC_BACKENDS, CeluneVCBackend
 from ..backends.tts import BACKENDS, CeluneBackend
 from ..registry.tts import QWEN3_06B_MODEL_ID
 from ..typing.celune import BundleWithPath, CoreBackendSpec
+from ..typing.modes import OperationState
 from ..extensions.base import CeluneContext
 from ..pipeline.playback import play_signal
 from ..pipeline.playback import force_stop_speech as force_stop_pipeline
@@ -512,34 +513,16 @@ def recover_failed_backend(
     self: Celune,
     backend_slot: Literal["left", "right"] = "left",
 ) -> bool:
-    """Recover a backend after its CEDTS worker exits.
+    """Enter recoverable degraded mode after a CEDTS worker exits.
 
     Args:
         backend_slot: Runtime slot whose worker exited.
 
     Returns:
-        bool: Whether a background reload was started.
+        bool: Whether the engine entered degraded mode.
     """
-    if backend_slot == "right":
-        backend = self.right_backend
-        if backend is None or getattr(backend, "worker_running", None) is not False:
-            return False
-        self.backend_pipe.clear("right")
-        self.right_backend = None
-        self.log(
-            string("status.backend_recovery_failed", app_name=APP_NAME),
-            "warning",
-        )
-        core_reload.close_backend(backend)
-        return False
-
-    operation_state = getattr(
-        getattr(self, "operation_state", None),
-        "value",
-        "normal",
-    )
     if (
-        operation_state != "normal"
+        self.operation_state is not OperationState.NORMAL
         or getattr(self, "_closed", False)
         or getattr(self, "exit_requested", False)
         or getattr(self, "_reload_pending", False)
@@ -547,35 +530,51 @@ def recover_failed_backend(
     ):
         return False
 
-    backend = (
-        self.vc_backend
-        if core_lifecycle.is_voice_conversion_mode(self)
-        else self.backend
-    )
-    if backend is None or getattr(backend, "worker_running", None) is not False:
-        return False
+    if backend_slot == "right":
+        backend = self.right_backend
+        if backend is None or getattr(backend, "worker_running", None) is not False:
+            return False
+        self.backend_pipe.clear("right")
+        self.right_backend = None
+        self._right_backend_spec = None
+        self._right_backend_kwargs = {}
+    else:
+        backend = (
+            self.vc_backend
+            if core_lifecycle.is_voice_conversion_mode(self)
+            else self.backend
+        )
+        if backend is None or getattr(backend, "worker_running", None) is not False:
+            return False
+        self.backend_pipe.clear("left")
+        self.backend = None
+        self._backend_spec = None
+        self._backend_kwargs = {}
+        self.tts_backend = ""
+        self.vc_backend = None
+        self._vc_backend_spec = None
+        self.voice_conversion_backend = ""
+        self.input_mode = "text_to_speech"
+        self.model = None
+        self.model_name = ""
 
-    backend_spec = core_reload.restorable_active_backend_spec(self)
-    if backend_spec is None:
-        return False
     if isinstance(backend, CeluneBackend):
         backend.model = None
-    self.model = None
-    self.model_name = ""
-    self.loaded = False
-    self.cur_state = "error"
-    self.log(
-        "[RECOVERY] CEDTS worker exited: reloading the active backend",
-        "warning",
-    )
     core_reload.close_backend(backend)
+    self.loaded = self.backend_pipe.safe
     failure_message = string(
         "status.backend_recovery_failed",
         app_name=APP_NAME,
     )
-    if _start_backend_reload(self, backend_spec, failure_message):
+    if core_lifecycle.degrade(self):
+        self.log(
+            "[RECOVERY] CEDTS worker exited: no V-pipe backend remains loaded",
+            "warning",
+        )
         return True
 
+    self.cur_state = "idle"
+    self.status(failure_message, "warning")
     self.error_callback(failure_message)
     return False
 

@@ -16,6 +16,7 @@ class OperationState(str, Enum):
     """Low-level engine state independent of ordinary runtime activity."""
 
     NORMAL = "normal"
+    DEGRADED = "degraded"
     STOPPED = "stopped"
     SEMI_FATAL = "semi_fatal"
     FATAL = "fatal"

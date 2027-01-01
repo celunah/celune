@@ -121,6 +121,23 @@ class TestStaticGlow:
         assert driver.colors == [(157, 16, 23), (206, 186, 255)]
         driver.disconnect()
 
+    def test_degraded_glow_turns_yellow_and_restores_pack_color(self) -> None:
+        """Use a stable yellow recovery color, then restore the selected color."""
+        driver = FakeStaticDriver()
+        glow = self.make_glow(driver)
+
+        glow.degraded()
+
+        assert glow._state == "degraded"
+        assert driver.colors[-1] == (240, 230, 140)
+
+        glow.enter()
+
+        assert glow._state == "entering"
+        assert tuple(glow._target_color.astype(int)) == (206, 186, 255)
+        assert driver.colors[-1] == (206, 186, 255)
+        glow.stop(reset=False, wait=True)
+
     def test_lifecycle_and_speech_frames_never_reach_static_driver(self) -> None:
         """Keep startup, shutdown, and speech animation off static adapters."""
         for state in ("entering", "leaving", "normal"):

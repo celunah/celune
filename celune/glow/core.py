@@ -19,7 +19,7 @@ import numpy.typing as npt
 from ..utils import to_rgb, discard, lunar_info, is_celune_day, range_interpolated
 from .registry import GlowDriver, GlowRegistry
 from ..constants import BASE_SR
-from ..theme.colors import ERROR
+from ..theme.colors import DEGRADED_COLOR, ERROR
 from ..typing.common import RGB
 
 if TYPE_CHECKING:
@@ -128,6 +128,7 @@ class AudioRGBGlow:
         self._special_effect = self._select_special_effect(self._effect_date)
         self._brightness_effect_elapsed = 0.0
         self._last_christmas_color: Optional[str] = None
+        self._degraded_restore_color: Optional[npt.NDArray[np.float32]] = None
         self._christmas_color_start = self._current_color.copy()
         self._christmas_color_target = self._current_color.copy()
         self._christmas_transition_elapsed = 0.0
@@ -185,7 +186,7 @@ class AudioRGBGlow:
 
     def _apply_special_effect_color(self) -> None:
         """Set the active seasonal color target without replacing the pack color."""
-        if self._state == "fatal" or self._custom_color_override:
+        if self._state in {"degraded", "fatal"} or self._custom_color_override:
             return
 
         effect_color = None
@@ -289,7 +290,7 @@ class AudioRGBGlow:
 
         target_color = np.array(to_rgb(color), dtype=np.float32)
         with self._lock:
-            if self._state == "fatal":
+            if self._state in {"degraded", "fatal"}:
                 return
             self._custom_color_override = True
             self._custom_color_transition_active = True
@@ -313,7 +314,7 @@ class AudioRGBGlow:
             raise ValueError("unknown glow effect")
 
         with self._lock:
-            if self._state == "fatal":
+            if self._state in {"degraded", "fatal"}:
                 return
             self._manual_special_effect = True
             self._suppressed_effect_date = None
@@ -339,7 +340,7 @@ class AudioRGBGlow:
             self._custom_color_override = False
             self._custom_color_transition_active = False
             self._last_christmas_color = None
-            if self._state != "fatal":
+            if self._state not in {"degraded", "fatal"}:
                 self._target_color = self.base_color.copy()
             self._refresh_idle_brightness()
             self._target_brightness = self.idle_brightness
@@ -386,7 +387,7 @@ class AudioRGBGlow:
         with self._lock:
             self.base_color = base_color
             if (
-                self._state != "fatal"
+                self._state not in {"degraded", "fatal"}
                 and self._special_effect is None
                 and not self._custom_color_override
             ):
@@ -473,9 +474,32 @@ class AudioRGBGlow:
             return
 
         with self._lock:
+            restore_degraded_color = self._state == "degraded"
+            if restore_degraded_color and self._degraded_restore_color is not None:
+                self._target_color = self._degraded_restore_color
+                self._degraded_restore_color = None
             self._state = "entering"
             self._current_brightness = 0.0
             self._target_brightness = self.idle_brightness
+        if restore_degraded_color:
+            self._set_static_devices(self._target_static_rgb())
+
+    def degraded(self) -> None:
+        """Hold the glow in yellow while the runtime awaits a backend."""
+        with self._lock:
+            if self._state == "fatal":
+                return
+            if self._state != "degraded":
+                self._degraded_restore_color = self._target_color.copy()
+            self._state = "degraded"
+            self._target_color = np.array(to_rgb(DEGRADED_COLOR), dtype=np.float32)
+            self._target_brightness = max(self.idle_brightness, 0.2)
+            self._scheduled_chunks.clear()
+            self._speaking = False
+            self._audio_reactivity_active = False
+        if not self.start():
+            return
+        self._set_static_devices(self._target_static_rgb())
 
     def fatal(self) -> None:
         """Fade realtime devices and set static drivers to the fatal color."""
@@ -566,7 +590,14 @@ class AudioRGBGlow:
             self._smoothed_level = 0.0
             self._speaking = False
             self._audio_reactivity_active = False
-            if self._state not in {"fatal", "sleeping", "waking", "leaving", "none"}:
+            if self._state not in {
+                "degraded",
+                "fatal",
+                "sleeping",
+                "waking",
+                "leaving",
+                "none",
+            }:
                 self._state = "normal"
                 self._target_brightness = self.idle_brightness
 
@@ -576,7 +607,7 @@ class AudioRGBGlow:
             return
 
         with self._lock:
-            if self._state in {"fatal", "sleeping", "leaving", "none"}:
+            if self._state in {"degraded", "fatal", "sleeping", "leaving", "none"}:
                 return
             if self._speaking:
                 return
@@ -603,7 +634,14 @@ class AudioRGBGlow:
         smoothed_level = float(np.clip(self._smoothed_level, 0.0, 1.0))
 
         with self._lock:
-            if self._state in {"fatal", "sleeping", "waking", "leaving", "none"}:
+            if self._state in {
+                "degraded",
+                "fatal",
+                "sleeping",
+                "waking",
+                "leaving",
+                "none",
+            }:
                 return
             self._state = "normal"
             self._audio_reactivity_active = True
@@ -685,6 +723,7 @@ class AudioRGBGlow:
                 state = self._state
                 self._advance_idle_brightness(frame_sleep, state)
                 custom_color_active = self._custom_color_override and state not in {
+                    "degraded",
                     "fatal",
                     "leaving",
                     "none",
@@ -692,6 +731,7 @@ class AudioRGBGlow:
                 if custom_color_active:
                     self._advance_custom_color(frame_sleep)
                 elif self._special_effect == "christmas" and state not in {
+                    "degraded",
                     "fatal",
                     "leaving",
                     "none",

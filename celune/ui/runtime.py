@@ -119,18 +119,30 @@ def _severity_color(self: _app.CeluneUI, severity: str = "info") -> str:
 
 
 def _runtime_theme_name(self: _app.CeluneUI) -> str:
-    """Return the current Textual theme name, including runtime error overrides."""
+    """Return the active theme including runtime degraded and error overrides."""
     if self._fatal_error_active:
         if self.active_theme_name == "celune_light":
             return "celune_light_error"
         return "celune_error"
+    if (
+        self.celune is not None
+        and getattr(self.celune, "operation_state", None)
+        is _app.OperationState.DEGRADED
+    ):
+        if self.active_theme_name == "celune_light":
+            return "celune_light_degraded"
+        return "celune_degraded"
     return self.active_theme_name
 
 
 def _ensure_themes_registered(self: _app.CeluneUI) -> None:
     """Register Celune's built-in themes when the app is not fully mounted yet."""
     if self._is_ui_test_mode():
-        for theme in (*_app.default_theme_family(), *_app.default_error_theme_family()):
+        for theme in (
+            *_app.default_theme_family(),
+            *_app.default_error_theme_family(),
+            *_app.default_degraded_theme_family(),
+        ):
             if theme.name not in self.available_themes:
                 self.register_theme(theme)
         return
@@ -138,6 +150,9 @@ def _ensure_themes_registered(self: _app.CeluneUI) -> None:
     self.register_theme(_app.colors.THEME)
     self.register_theme(_app.colors.THEME_LIGHT)
     self.register_theme(_app.colors.THEME_APRIL_FOOLS)
+    for theme in _app.default_degraded_theme_family():
+        if theme.name not in self.available_themes:
+            self.register_theme(theme)
     self._register_runtime_error_themes()
 
 

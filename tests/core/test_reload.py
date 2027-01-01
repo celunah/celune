@@ -69,11 +69,11 @@ class TestCeluneReload(CeluneCoreTestSupport):
         unload_model.assert_not_called()
         close_backend.assert_called_once()
 
-    def test_failed_cedts_worker_clears_and_reloads_the_active_backend(
+    def test_failed_cedts_worker_enters_recoverable_degraded_state(
         self,
         request: pytest.FixtureRequest,
     ) -> None:
-        """Rebuild the selected backend after its isolated worker exits."""
+        """Clear the dead slot and prompt for a manual V-pipe reload."""
         celune = self._make_celune(request, {})
         assert celune.backend is not None
         previous_backend = celune.backend
@@ -82,25 +82,21 @@ class TestCeluneReload(CeluneCoreTestSupport):
         celune.model = {"model_id": "fake/balanced", "kwargs": {}}
         previous_backend.model = celune.model
         celune.model_name = "fake/balanced"
-        patch_owner(request, core_loading, "warmup", return_value=True)
+        fatal = mock.Mock()
+        celune.fatal = fatal
 
-        with (
-            mock.patch.object(previous_backend, "worker_running", False, create=True),
-            mock.patch(
-                "celune.core.voice.threading.Thread",
-                side_effect=self._immediate_thread,
-            ),
-            mock.patch("celune.core.voice.play_signal", return_value=False),
-        ):
+        with mock.patch.object(previous_backend, "worker_running", False, create=True):
             assert core_voice.recover_failed_backend(celune)
 
-        assert celune.backend is not previous_backend
-        assert celune.backend.name == "fake"
-        assert celune.loaded
-        assert celune.model is not None
-        assert celune.backend.model is celune.model
-        assert celune.model_name == "fake/balanced"
-        assert celune.cur_state == "idle"
+        assert celune.backend is None
+        assert celune.backend_pipe.left is None
+        assert celune.model is None
+        assert celune.model_name == ""
+        assert not celune.loaded
+        assert celune.cur_state == "degraded"
+        assert celune.operation_state.value == "degraded"
+        assert self._fake_glow(celune).degraded_called
+        fatal.assert_not_called()
 
     def test_right_recreation_rejects_legacy_worker_before_disposing_current(
         self,
@@ -130,43 +126,29 @@ class TestCeluneReload(CeluneCoreTestSupport):
         assert right_slot is not None
         assert right_slot.backend is current_backend
 
-    def test_failed_backend_recovery_stays_recoverable_when_reload_cannot_start(
+    def test_right_worker_death_degrades_when_no_other_slot_remains(
         self,
         request: pytest.FixtureRequest,
     ) -> None:
-        """Leave Celune recoverable and nonfatal when recovery cannot start."""
+        """Apply the same recoverable state when the right slot was the last one."""
         celune = self._make_celune(request, {})
         assert celune.backend is not None
+        celune.backend_pipe.clear("left")
+        celune.backend = None
         celune.loaded = True
-        celune.cur_state = "error"
-        celune.model = {"model_id": "fake/balanced", "kwargs": {}}
-        celune.backend.model = celune.model
-        celune.model_name = "fake/balanced"
-        original_operation_state = celune.operation_state
-        error_callback = mock.Mock()
-        celune._callbacks.error_callback = error_callback
+        right_backend = FakeBackend(singing=True)
+        celune.right_backend = right_backend
+        celune._right_backend_spec = FakeBackend
+        celune.backend_pipe.assign("right", "singing", right_backend)
 
-        with (
-            mock.patch.object(
-                celune.backend,
-                "worker_running",
-                False,
-                create=True,
-            ),
-            mock.patch("celune.core.voice._start_backend_reload", return_value=False),
-            mock.patch.object(celune, "fatal") as fatal,
-        ):
-            assert not core_voice.recover_failed_backend(celune)
+        with mock.patch.object(right_backend, "worker_running", False, create=True):
+            assert core_voice.recover_failed_backend(celune, "right")
 
-        assert celune.model is None
-        assert celune.backend.model is None
-        assert celune.model_name == ""
+        assert celune.right_backend is None
+        assert celune.backend_pipe.right is None
+        assert celune.operation_state.value == "degraded"
         assert not celune.loaded
-        assert celune.cur_state == "error"
-        assert celune.operation_state is original_operation_state
-        fatal.assert_not_called()
-        error_callback.assert_called_once()
-        assert "switch to another backend manually" in error_callback.call_args.args[0]
+        assert self._fake_glow(celune).degraded_called
 
     def test_backend_recovery_reload_failure_prompts_manual_switch(
         self,

@@ -32,6 +32,7 @@ from ..persona.conversation import (
     classify_persona_memories,
 )
 from ..dataclasses.celune import PersonaTurnInput
+from ..typing.modes import OperationState
 
 if TYPE_CHECKING:
     from ..celune import Celune
@@ -55,6 +56,11 @@ def _submit_think(
     capture: Optional[SpeechCapture],
 ) -> tuple[bool, bool]:
     """Queue a turn and report whether capture ownership moved to its worker."""
+    if (
+        getattr(engine, "operation_state", OperationState.NORMAL)
+        is OperationState.DEGRADED
+    ):
+        return False, False
     if engine.test_finished or engine.backend_mode == "agent_test":
         return False, False
     if not persona_enabled(engine.config):

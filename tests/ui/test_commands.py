@@ -251,6 +251,22 @@ class TestUICommand:
             "warning",
         )
 
+    def test_degraded_state_allows_only_backend_recovery_command(self) -> None:
+        """Keep the explicit backend slot command available while degraded."""
+        self.ui.celune.operation_state = OperationState.DEGRADED
+
+        self._process_command("help", [])
+
+        assert self.logs[-1] == (
+            string("operation_state.degraded_backend_only"),
+            "warning",
+        )
+
+        self.logs.clear()
+        self._process_command("backend", [])
+
+        assert self.logs[-1] == (string("commands.usage_backend"), "warning")
+
     def test_vram_command_renders_driver_and_backend_memory_separately(self) -> None:
         """Show device/process accounting without merging allocator estimates."""
         report = {

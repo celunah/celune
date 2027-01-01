@@ -1294,15 +1294,23 @@ def _submit_text(self: _app.CeluneUI, text: str, process_commands: bool = True) 
         "operation_state",
         OperationState.NORMAL,
     )
-    if operation_state in {OperationState.FATAL, OperationState.STOPPED} or (
-        operation_state is OperationState.SEMI_FATAL
-        and (not process_commands or not text.startswith("/"))
-    ):
-        message_key = (
-            "operation_state.recovery_settings_only"
-            if operation_state is OperationState.SEMI_FATAL
-            else "operation_state.unavailable"
+    if (
+        operation_state in {OperationState.FATAL, OperationState.STOPPED}
+        or (
+            operation_state is OperationState.SEMI_FATAL
+            and (not process_commands or not text.startswith("/"))
         )
+        or (
+            operation_state is OperationState.DEGRADED
+            and (not process_commands or not text.startswith("/"))
+        )
+    ):
+        if operation_state is OperationState.DEGRADED:
+            message_key = "operation_state.degraded_backend_only"
+        elif operation_state is OperationState.SEMI_FATAL:
+            message_key = "operation_state.recovery_settings_only"
+        else:
+            message_key = "operation_state.unavailable"
         self._suppress_input_change = True
         try:
             self.input_box.load_text("")
@@ -1721,6 +1729,26 @@ def on_key(self: _app.CeluneUI, event: _app.events.Key) -> None:
             "operation_state",
             OperationState.NORMAL,
         )
+        if operation_state is OperationState.DEGRADED:
+            if event.key in {"ctrl+j", "ctrl+enter"}:
+                event.prevent_default()
+                event.stop()
+                self._submit_text(self.input_box.text)
+                return
+            focused = self.focused
+            if isinstance(focused, _app.Input) and event.key == "enter":
+                event.prevent_default()
+                event.stop()
+                self._submit_text(self.input_box.text)
+                return
+            if (
+                isinstance(focused, (_app.Input, _app.TextArea))
+                and event.key not in _FATAL_TEXT_EDITOR_BLOCKED_KEYS
+            ):
+                return
+            event.prevent_default()
+            event.stop()
+            return
         if operation_state in {OperationState.FATAL, OperationState.STOPPED}:
             focused = self.focused
             if (

@@ -55,6 +55,7 @@ from ..server.runtime import (
 )
 from ..server.session import ServerSession, server_session
 from ..typing.aliases import LogLevel
+from ..typing.modes import OperationState
 from ..server.constants import (
     WEBUI_GENERATION_API_NAMES,
     WEBUI_RESOURCE_ROTATE_SECONDS,
@@ -495,6 +496,11 @@ def set_webui_status(
 
 def _probed_status_text(celune: Celune) -> tuple[str, str]:
     """Return the best-effort footer status derived from Celune's live state."""
+    if (
+        getattr(celune, "operation_state", OperationState.NORMAL)
+        is OperationState.DEGRADED
+    ):
+        return string("status.no_backends_loaded"), "warning"
     if not celune.current_voice and not celune.voices:
         return string("status.could_not_start", app_name=APP_NAME), "error"
 

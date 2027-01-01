@@ -1666,6 +1666,63 @@ def _abort_backend_operations(self: Celune, *, force_active: bool = False) -> No
                 abort()
 
 
+def degrade(self: Celune) -> bool:
+    """Block normal operations while no backend slot is available.
+
+    Args:
+        self: Celune runtime whose state should be degraded.
+
+    Returns:
+        bool: Whether the runtime entered the recoverable degraded state.
+    """
+    if self.operation_state is not OperationState.NORMAL:
+        return self.operation_state is OperationState.DEGRADED
+    if self.backend_pipe.safe:
+        return False
+
+    self.operation_state = OperationState.DEGRADED
+    self.loaded = False
+    self.locked = True
+    self.cur_state = "degraded"
+    self._ready_announced = False
+    glow = self.glow
+    if glow is not None:
+        degraded_glow = getattr(glow, "degraded", None)
+        if callable(degraded_glow):
+            degraded_glow()
+    self.change_input_state_callback(locked=True)
+    self.change_voice_lock_state_callback(locked=True)
+    self.status(string("status.no_backends_loaded"), "warning")
+    return True
+
+
+def restore_degraded(self: Celune) -> bool:
+    """Return to normal once a V-pipe backend has loaded successfully.
+
+    Args:
+        self: Celune runtime whose backend slot has recovered.
+
+    Returns:
+        bool: Whether the runtime left the degraded state.
+    """
+    if (
+        self.operation_state is not OperationState.DEGRADED
+        or not self.backend_pipe.safe
+    ):
+        return False
+
+    self.operation_state = OperationState.NORMAL
+    self.loaded = True
+    self.locked = False
+    self.cur_state = "idle"
+    self._ready_announced = False
+    glow = self.glow
+    if glow is not None:
+        glow.enter()
+    self.status(string("status.idle"))
+    return True
+
+
 # noinspection PyIncorrectDocstring
 def fatal(self: Celune, *, semi_fatal: bool = False) -> None:
     """Mark an unrecoverable runtime failure and trigger fatal handlers.

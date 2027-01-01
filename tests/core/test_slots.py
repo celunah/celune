@@ -9,6 +9,7 @@ import pytest
 
 from celune.core import slots as core_slots
 from celune.celune import Celune
+from celune.typing.modes import OperationState
 from ..support import FakeBackend, patch_owner
 from .fixtures import CeluneCoreTestSupport
 
@@ -96,6 +97,47 @@ class TestBackendSlots(CeluneCoreTestSupport):
 
         assert engine.right_backend is None
         assert engine.backend_pipe.right is None
+
+    def test_loading_a_backend_slot_restores_degraded_engine(
+        self,
+        request: pytest.FixtureRequest,
+    ) -> None:
+        """Return to normal only after a replacement backend is committed."""
+        engine = self._make_celune(request, {})
+        previous_backend = engine.backend
+        assert previous_backend is not None
+        engine.backend_pipe.clear("left")
+        engine.backend = None
+        engine.model = None
+        engine.loaded = False
+        engine.operation_state = OperationState.DEGRADED
+        engine.cur_state = "degraded"
+        candidate = FakeBackend()
+        candidate.model = candidate.load_model("fake/balanced")
+        patch_owner(
+            request,
+            core_slots.lifecycle,
+            "acquire_model_loading_lease",
+            return_value=(True, None),
+        )
+        patch_owner(
+            request,
+            core_slots,
+            "_load_tts_candidate",
+            return_value=candidate,
+        )
+
+        with (
+            mock.patch.object(engine, "force_stop_speech"),
+            mock.patch("celune.core.voice.try_play_signal", return_value=False),
+        ):
+            assert core_slots.set_backend_slot(engine, "left", "mini")
+
+        assert engine.backend is candidate
+        assert engine.backend_pipe.left is not None
+        assert engine.operation_state.value == "normal"
+        assert engine.loaded
+        assert engine.cur_state == "idle"
 
     def test_unloading_and_reloading_left_slot_keeps_singer_available(
         self,

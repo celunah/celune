@@ -1137,6 +1137,37 @@ class TestUIInteractions:
         event.prevent_default.assert_called_once_with()
         event.stop.assert_called_once_with()
 
+    def test_degraded_state_keeps_backend_recovery_command_submittable(
+        self,
+        request: pytest.FixtureRequest,
+    ) -> None:
+        """Allow the user to type and submit a backend reload while degraded."""
+        ui = CeluneUI()
+        request.addfinalizer(partial(setattr, CeluneUI, "_instance", None))
+        ui.input_box = TextArea()
+        ui.input_box.load_text("/backend left mini")
+        ui._submit_text = mock.Mock(return_value=True)
+        ui.celune = cast(
+            Celune,
+            SimpleNamespace(
+                test_finished=False,
+                cur_state="degraded",
+                operation_state=OperationState.DEGRADED,
+            ),
+        )
+
+        event = SimpleNamespace(
+            key="ctrl+j",
+            prevent_default=mock.Mock(),
+            stop=mock.Mock(),
+        )
+
+        ui.on_key(cast(events.Key, event))
+
+        ui._submit_text.assert_called_once_with("/backend left mini")
+        event.prevent_default.assert_called_once_with()
+        event.stop.assert_called_once_with()
+
     def test_graceful_exit_uses_live_vc_shutdown_path(
         self, request: pytest.FixtureRequest
     ) -> None:
@@ -1515,6 +1546,7 @@ class TestUIInteractions:
         ("operation_state", "placeholder_key"),
         (
             (OperationState.NORMAL, "ui.error_placeholder"),
+            (OperationState.DEGRADED, "ui.degraded_placeholder"),
             (OperationState.SEMI_FATAL, "ui.fatal_error_placeholder"),
             (OperationState.FATAL, "ui.fatal_error_placeholder"),
         ),
@@ -1545,10 +1577,12 @@ class TestUIInteractions:
 
         ui.change_input_state(locked=True)
 
-        assert ui.input_box.placeholder == string(
-            placeholder_key,
-            app_name=APP_NAME,
+        expected_placeholder = (
+            string(placeholder_key)
+            if operation_state is OperationState.DEGRADED
+            else string(placeholder_key, app_name=APP_NAME)
         )
+        assert ui.input_box.placeholder == expected_placeholder
 
     def test_idle_error_restores_singing_input_placeholder(self) -> None:
         """Restore the active CESN prompt after a rejected singing request."""
@@ -2479,6 +2513,37 @@ class TestUIInteractions:
 
         assert ui.theme == "celune"
         assert not ui._fatal_error_active
+
+    def test_degraded_status_uses_yellow_theme_until_backend_returns(self) -> None:
+        """Show a yellow recovery state, then restore the selected theme."""
+        ui = CeluneUI()
+        ui._is_ui_test_mode = mock.Mock(return_value=True)
+        ui._ensure_themes_registered()
+        ui.status = Label()
+        ui.active_theme_name = "celune_light"
+        ui.theme = "celune_light"
+        ui.celune = cast(
+            Celune,
+            SimpleNamespace(
+                test_finished=False,
+                cur_state="degraded",
+                operation_state=OperationState.DEGRADED,
+            ),
+        )
+        ui.refresh_css = mock.Mock()
+
+        ui.safe_status("Idle")
+
+        assert ui._status_text == "No backends loaded"
+        assert ui.status_severity == "warning"
+        assert ui.theme == "celune_light_degraded"
+
+        ui.celune.operation_state = OperationState.NORMAL
+        ui.celune.cur_state = "idle"
+        ui.safe_status("Idle")
+
+        assert ui._status_text == "Idle"
+        assert ui.theme == "celune_light"
 
     def test_wrapped_fatal_glow_activates_error_theme(self) -> None:
         """Verify the fatal theme only activates through wrapped ``glow.fatal()``."""

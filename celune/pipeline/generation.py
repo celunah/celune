@@ -212,6 +212,11 @@ def _recover_quantized_tts(
     """
     if backend is None:
         raise NotAvailableError("quantized recovery requires a loaded TTS backend")
+    if getattr(backend, "worker_running", None) is False:
+        raise BackendError(
+            "cannot recover quantized TTS after its worker exited",
+            error_code="tts_quantization_recovery_failed",
+        )
     try:
         backend.disable_runtime_quantization()
         backend.unload_model()
@@ -228,7 +233,10 @@ def _recover_quantized_tts(
             engine.model = model
             engine.model_name = model_id
     except Exception as error:
-        if backend_slot == "left":
+        if (
+            backend_slot == "left"
+            and getattr(backend, "worker_running", None) is not False
+        ):
             engine.fatal()
         if isinstance(error, BackendError):
             raise
@@ -1243,6 +1251,7 @@ def _process_generation_request(
                 not cuda_oom
                 and not isinstance(original_error, CESNError)
                 and getattr(backend, "quantization_active", False)
+                and getattr(backend, "worker_running", None) is not False
             ):
                 try:
                     _recover_quantized_tts(
@@ -1297,7 +1306,11 @@ def _process_generation_request(
             release_pipeline(engine)
             if cesn_error:
                 engine.status_callback(string("status.idle"))
-            if fatal_model_reload and item.backend_slot == "left":
+            if (
+                fatal_model_reload
+                and item.backend_slot == "left"
+                and getattr(backend, "worker_running", None) is not False
+            ):
                 engine.fatal()
             engine.progress_callback(0, 1)
             if short_input_error:

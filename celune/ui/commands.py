@@ -1334,6 +1334,9 @@ def process_command(ui: CeluneUI, command: str, args: list[str]) -> None:
     if operation_state is OperationState.SEMI_FATAL and command != "settings":
         ui.safe_log(string("operation_state.recovery_settings_only"), "warning")
         return
+    if operation_state is OperationState.DEGRADED and command != "backend":
+        ui.safe_log(string("operation_state.degraded_backend_only"), "warning")
+        return
     if operation_state in {OperationState.FATAL, OperationState.STOPPED}:
         ui.safe_log(string("operation_state.unavailable"), "warning")
         return

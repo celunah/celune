@@ -69,7 +69,11 @@ from ..typing.locks import (
 from ..typing.modes import UIWorkspace, OperationMode, OperationState, LifecycleAction
 from ..typing.common import JSONSerializable
 from ..typing.config import AudioDeviceInfoValue
-from ..theme.defaults import default_theme_family, default_error_theme_family
+from ..theme.defaults import (
+    default_theme_family,
+    default_error_theme_family,
+    default_degraded_theme_family,
+)
 from ..typing.aliases import VCAudioCallback
 from ..process.control import WindowsControlEventListener
 from ..typing.registry import ModelMetadata
@@ -235,6 +239,7 @@ _UI_RUNTIME_EXPORTS = (
     ComponentLockRequirement,
     default_error_theme_family,
     default_theme_family,
+    default_degraded_theme_family,
     launcher_loss_requested,
 )
 

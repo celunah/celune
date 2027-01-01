@@ -30,6 +30,7 @@ from celune.pipeline import (
     submission,
 )
 from celune.constants import BASE_SR, PipelineStates
+from celune.exceptions import BackendError
 from celune.cedts.vpipe import VBackendPipe
 from celune.dataclasses import pipeline as pipeline_types
 from celune.typing.agent import (
@@ -38,6 +39,7 @@ from celune.typing.agent import (
     AgentRequest,
 )
 from celune.typing.locks import ComponentLockName
+from celune.typing.modes import OperationState
 from celune.typing.common import JSON, JSONSerializable
 from celune.audio.speakers import SpeakerChannel
 from celune.typing.aliases import AudioChunk
@@ -223,6 +225,74 @@ class TestPipeline:
         assert submission._prepare_speech_readiness(cast(Celune, engine))
         engine.wake_from_sleep.assert_called_once_with()
         assert engine.sleeping is False
+
+    def test_degraded_runtime_rejects_normal_speech_submission(self) -> None:
+        """Prevent a queued utterance from reaching a missing backend slot."""
+        engine = make_pipeline_engine()
+        engine.operation_state = OperationState.DEGRADED
+
+        assert not submission._prepare_speech_readiness(cast(Celune, engine))
+
+    def test_degraded_runtime_rejects_persona_input_before_queueing(self) -> None:
+        """Avoid starting normal Persona work while backend recovery is required."""
+        engine = make_pipeline_engine()
+        engine.operation_state = OperationState.DEGRADED
+
+        with mock.patch.object(core_conversation, "persona_enabled") as persona_enabled:
+            assert not core_conversation.think(cast(Celune, engine), "hello")
+
+        persona_enabled.assert_not_called()
+        assert engine.persona_queue.empty()
+
+    def test_dead_worker_language_reload_failure_does_not_enter_fatal_state(
+        self,
+    ) -> None:
+        """Keep the dead-worker language reload path available for slot recovery."""
+        engine = make_pipeline_engine()
+        engine.fatal = mock.Mock()
+        backend = engine.backend
+
+        def fail_language_reload(_language: Optional[str]) -> None:
+            engine.model = None
+            raise RuntimeError("CEDTS worker exited")
+
+        with mock.patch.object(backend, "worker_running", False, create=True):
+            generation._process_generation_request(
+                cast(Celune, engine),
+                SpeechRequest(text="hello", display_text="hello", save=False),
+                None,
+                fail_language_reload,
+            )
+
+        engine.fatal.assert_not_called()
+        assert engine.errors
+
+    def test_dead_worker_skips_quantized_tts_recovery_without_fatal_state(self) -> None:
+        """Do not send fallback RPCs or enter fatal state after worker exit."""
+        engine = make_pipeline_engine()
+        backend = engine.backend
+        engine.fatal = mock.Mock()
+        disable_quantization = mock.Mock()
+
+        with (
+            mock.patch.object(backend, "worker_running", False, create=True),
+            mock.patch.object(
+                backend,
+                "disable_runtime_quantization",
+                disable_quantization,
+                create=True,
+            ),
+            pytest.raises(BackendError, match="worker exited"),
+        ):
+            generation._recover_quantized_tts(
+                cast(Celune, engine),
+                None,
+                backend,
+                "left",
+            )
+
+        disable_quantization.assert_not_called()
+        engine.fatal.assert_not_called()
 
     def test_speech_submission_stops_when_on_demand_wake_fails(self) -> None:
         """Do not queue speech if restoring the sleeping engine fails."""

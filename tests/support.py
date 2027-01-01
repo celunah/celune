@@ -177,6 +177,7 @@ class FakeGlow:
         self.started = False
         self.entered = False
         self.fatal_called = False
+        self.degraded_called = False
         self.sleep_called = False
         self.wake_called = False
         self.finished = threading.Event()
@@ -203,6 +204,10 @@ class FakeGlow:
     def fatal(self) -> None:
         """Record that Celune entered a fatal glow state."""
         self.fatal_called = True
+
+    def degraded(self) -> None:
+        """Record that Celune entered recoverable degraded mode."""
+        self.degraded_called = True
 
     def sleep(self) -> None:
         """Record that Celune requested sleep dimming."""

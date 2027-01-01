@@ -184,6 +184,16 @@ immediately without waiting for the heartbeat timeout. The worker disables the
 heartbeat watchdog when it receives a graceful shutdown packet so its shutdown
 cleanup can complete.
 
+When the core observes that an assigned worker exited, it removes that dead
+backend from its V-pipe slot instead of sending recovery RPCs to the closed
+connection. If no routable backend remains, the engine enters the recoverable
+`DEGRADED` operation state. Normal input is blocked, the UI and glow turn yellow,
+and the TUI status reads `No backends loaded`. Use `/backend <slot> <backend>`
+to load a replacement into either supported slot. A successful slot load
+returns the engine to `NORMAL`; a failed load leaves it degraded so another
+backend can be tried. If another healthy V-pipe slot remains, Celune keeps
+operating through that slot and asks the user to replace the failed backend.
+
 ## Media and typed values
 
 Supported media types include:

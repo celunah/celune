@@ -174,6 +174,12 @@ and requires a CECHAR pack with a `sing` voice. Unload the current right
 backend before selecting a replacement. Celune will not unload the last loaded
 slot. A left-side VC backend temporarily masks right-side singing.
 
+If a CEDTS worker exits and no backend slot remains, Celune enters recoverable
+`DEGRADED` mode. Normal operations are blocked, the status reads
+`No backends loaded`, and the theme and glow turn yellow. The input prompt shows
+the recovery command. Only `/backend SLOT NAME` is accepted until a backend
+loads successfully, after which normal operation resumes.
+
 `/help` hides commands that the current backend cannot use, so the list is a
 capability report rather than a fixed promise. Unknown commands are logged as a
 warning and do not terminate the runtime.

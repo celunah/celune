@@ -580,6 +580,8 @@ def change_input_state(self: _app.CeluneUI, locked: bool) -> None:
 
         if engine_state == "stopped":
             placeholder = _app.string("ui.stopped_placeholder", app_name=APP_NAME)
+        elif operation_state is OperationState.DEGRADED and engine_state != "reloading":
+            placeholder = _app.string("ui.degraded_placeholder")
         elif locked and engine_state == "sleeping":
             placeholder = _app.string(
                 "ui.wake_placeholder", character_name=character_name
@@ -631,6 +633,14 @@ def safe_status(self: _app.CeluneUI, msg: str, severity: str = "info") -> None:
 
     if (
         self.celune is not None
+        and getattr(self.celune, "operation_state", None) is OperationState.DEGRADED
+        and getattr(self.celune, "cur_state", None) != "reloading"
+    ):
+        msg = _app.string("status.no_backends_loaded")
+        severity = "warning"
+
+    if (
+        self.celune is not None
         and msg in {_app.string("status.idle"), _app.string("ui.idle_status")}
         and getattr(self.celune, "voice_session_state", "off")
         in {"starting", "armed", "active"}
@@ -655,6 +665,10 @@ def safe_status(self: _app.CeluneUI, msg: str, severity: str = "info") -> None:
     terminal_state, terminal_action = self._terminal_status_for(msg, severity)
 
     def update() -> None:
+        runtime_theme = self._runtime_theme_name()
+        if self.theme != runtime_theme and runtime_theme in self.available_themes:
+            self.theme = runtime_theme
+            self.refresh_css(animate=False)
         self._status_text = msg
         self._status_marquee_offset = 0
         self._refresh_theme_text()

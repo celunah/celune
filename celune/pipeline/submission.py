@@ -61,6 +61,7 @@ from .sequencing import get_speech_sequencer
 from ..exceptions import NotAvailableError
 from ..normalization.en import prepare_english_speech_text
 from ..typing.aliases import AudioChunk, AudioChunks
+from ..typing.modes import OperationState
 from ..typing.pipeline import SpeechStreamQueue
 from ..core.concurrency import run_in_daemon_thread
 from ..dataclasses.pipeline import (
@@ -626,6 +627,12 @@ def convert_audio_input(
     Returns:
         Optional[AudioOutput]: The converted audio output, or ``None`` when voice conversion is unavailable.
     """
+    if (
+        getattr(engine, "operation_state", OperationState.NORMAL)
+        is OperationState.DEGRADED
+    ):
+        return None
+
     backend = getattr(engine, "vc_backend", None)
     if backend is None:
         engine.log(string("pipeline.vc_backend_unconfigured"), "warning")
@@ -867,8 +874,11 @@ def _prepare_speech_readiness(
     Returns:
         bool: ``True`` when speech may proceed.
     """
-    if getattr(engine, "test_finished", False) or (
-        cancel_event is not None and cancel_event.is_set()
+    if (
+        getattr(engine, "test_finished", False)
+        or getattr(engine, "operation_state", OperationState.NORMAL)
+        is OperationState.DEGRADED
+        or (cancel_event is not None and cancel_event.is_set())
     ):
         return False
     if engine.is_in_tutorial and not allow_tutorial:

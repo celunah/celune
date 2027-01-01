@@ -35,6 +35,7 @@ from celune.typing.celune import ChunkCaptionProgressCallback
 from celune.dataclasses.ui import UiTimedUpdate
 from celune.server.session import ServerSession
 from celune.typing.pipeline import SpeechStreamQueue
+from celune.typing.modes import OperationState
 from celune.server.constants import WEBUI_CONVERT_API_NAME, WEBUI_SPEAK_INPUT_API_NAME
 
 from ..celtest import celtest
@@ -164,6 +165,17 @@ class TestApiWebUI:
         api.server_session.webui_log_lines.extend(self.previous_logs)
         self.webui_auth_cache_path_patcher.stop()
         shutil.rmtree(self.webui_auth_cache_directory)
+
+    def test_degraded_runtime_keeps_no_backends_status_in_webui(self) -> None:
+        """Keep the browser footer aligned with the degraded engine state."""
+        status = webui._probed_status_text(
+            cast(
+                Celune,
+                SimpleNamespace(operation_state=OperationState.DEGRADED),
+            )
+        )
+
+        assert status == (string("status.no_backends_loaded"), "warning")
 
     @staticmethod
     async def _passthrough_response(_request: Request) -> Response:

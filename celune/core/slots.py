@@ -13,6 +13,7 @@ from ..backends.environment import backend_manifest
 from ..backends.tts import BACKENDS, CeluneBackend
 from ..backends.vc import VC_BACKENDS, CeluneVCBackend
 from ..typing.backends import BackendSlotName
+from ..typing.modes import OperationState
 from ..cevoice import default_loader
 from ..exceptions import BackendError
 from ..i18n import string
@@ -268,12 +269,26 @@ def _finish_slot_reload(engine: Celune) -> None:
     # noinspection PyProtectedMember
     engine._model_ready.set()
     engine._last_component_busy = None
-    if not engine.exit_requested:
-        engine.cur_state = "idle"
-        engine.status_callback(string("status.idle"))
+    if not engine.exit_requested and not lifecycle.restore_degraded(engine):
+        if engine.operation_state is OperationState.DEGRADED:
+            engine.cur_state = "degraded"
+            engine.status(
+                string("status.no_backends_loaded"),
+                "warning",
+            )
+        else:
+            engine.cur_state = "idle"
+            engine.status_callback(string("status.idle"))
     engine.progress_callback(1, 1)
-    engine.change_input_state_callback(locked=False)
-    engine.change_voice_lock_state_callback(locked=len(engine.voices) < 2)
+    engine.change_input_state_callback(
+        locked=engine.operation_state is not OperationState.NORMAL
+    )
+    engine.change_voice_lock_state_callback(
+        locked=(
+            engine.operation_state is not OperationState.NORMAL
+            or len(engine.voices) < 2
+        )
+    )
 
 
 def _load_tts_candidate(
