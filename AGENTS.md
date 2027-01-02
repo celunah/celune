@@ -63,7 +63,7 @@ browser UI, API, and extension surfaces.
   packages belong in backend code or isolated workers. Guard platform-specific
   APIs so other supported platforms can type-check, and skip tests for other
   platforms. Use `uv`. Run `python configure.py` for setup. It selects CUDA
-  13.2 by default; use `--cuda-index cu128`, `cu130`, or `cu134` to choose
+  13.2 by default. Use `--cuda-index cu128`, `cu130`, or `cu134` to choose
   another PyTorch index. If `uv` reports access denied, retry with `--no-cache`.
   Do not alter the environment to work around failures.
 - **Preserve runtime contracts.** Keep startup's default theme and loading

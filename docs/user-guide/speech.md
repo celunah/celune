@@ -23,7 +23,7 @@ and its manifest-specific environment. This includes `mini`, even though Mini
 supports CPU-only systems. Passing a backend class or instance directly to
 `resolve_backend()` is the in-process path: it uses the application's current
 environment and does not create a managed worker environment. Inference modes
-such as `native` and `audio_cpp` select execution inside a worker; they do not
+such as `native` and `audio_cpp` select execution inside a worker. They do not
 switch a registered backend to the application environment.
 
 ## Voice selection

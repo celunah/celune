@@ -145,7 +145,7 @@ Supported optional metadata fields are:
 | `voice_order`     | Preferred UI order for voices                                             |
 | `theme`           | Optional colors: `background`, `accent`, `glow_color`, and `faded_accent` |
 | `persona`         | Optional character metadata used for naming and Persona-facing behavior   |
-| `spec_version`    | CECHAR metadata revision, such as `"5.1"`; absent on older v5 packs means `"5.0"` |
+| `spec_version`    | CECHAR metadata revision, such as `"5.1"`. Older v5 packs without this field use `"5.0"`. |
 | `aliases`         | In v5.1, optional list of unique shorthand names for the character        |
 | `preferred_alias` | In v5.1, preferred shorthand, which must appear in `aliases`              |
 

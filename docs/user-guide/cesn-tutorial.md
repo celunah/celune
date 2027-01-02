@@ -9,7 +9,7 @@ pronunciation, shape note connections, and paste short example songs.
 Configure a singing-capable backend in `right_backend` and use a CECHAR v5
 pack with a `sing` voice. A left TTS backend is optional for singing, but is
 needed for ordinary speech. Enter a CESN score in Celune's TUI or WebUI input
-and submit it with `^ENTER`; Celune routes explicit CESN scores to the singer.
+and submit it with `^ENTER`. Celune routes explicit CESN scores to the singer.
 The examples here use English and stay within Celune's default singing range,
 F#3-F5 (MIDI 54-77). A different character pack can declare another range.
 

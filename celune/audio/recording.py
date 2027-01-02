@@ -505,7 +505,7 @@ class PersonaRecorder:
                             )
                         except Exception as error:
                             self._engine.log(
-                                "Duplex audio processing failed; using raw microphone "
+                                "Duplex audio processing failed. Using raw microphone "
                                 f"audio: {error}",
                                 "warning",
                             )

@@ -170,7 +170,7 @@ own. It is the index to use when a feature needs a precise code entrypoint.
 | `scripts/celune-bin.cmd`                        | Windows compiled-binary handoff.                                                                |
 | `scripts/ci_warnings.py`                        | CI warning annotations.                                                                         |
 | `scripts/write_update_manifest.py`              | Release update metadata.                                                                        |
-| `launcher/release_keys.h`                       | Empty source-build header; signed builds generate root trust only under the build directory.       |
+| `launcher/release_keys.h`                       | Empty source-build header. Signed builds generate root trust only under the build directory.       |
 | `celune/lang/`                                  | Localized runtime strings.                                                                      |
 | `voices/`                                       | Bundled CEVOICE packs.                                                                          |
 

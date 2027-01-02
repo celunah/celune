@@ -169,8 +169,8 @@ Protocol-level operations include `cancel`, `fatal`, `handshake`, `heartbeat`,
 ## Heartbeats and worker failure
 
 For negotiated versions 1.4, 1.5, and 2.0, the core sends an empty `ping`
-packet every five seconds. Version 1.4 uses operation `protocol`; versions 1.5
-and 2.0 use `heartbeat`. The worker replies with a matching empty `pong`, and
+packet every five seconds. Version 1.4 uses operation `protocol`, while versions
+1.5 and 2.0 use `heartbeat`. The worker replies with a matching empty `pong`, and
 the core consumes these pongs outside request response queues. Versions 1.0
 through 1.3 do not run the heartbeat protocol.
 
@@ -190,7 +190,7 @@ connection. If no routable backend remains, the engine enters the recoverable
 `DEGRADED` operation state. Normal input is blocked, the UI and glow turn yellow,
 and the TUI status reads `No backends loaded`. Use `/backend <slot> <backend>`
 to load a replacement into either supported slot. A successful slot load
-returns the engine to `NORMAL`; a failed load leaves it degraded so another
+returns the engine to `NORMAL`. A failed load leaves it degraded so another
 backend can be tried. If another healthy V-pipe slot remains, Celune keeps
 operating through that slot and asks the user to replace the failed backend.
 

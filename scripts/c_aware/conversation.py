@@ -218,8 +218,8 @@ class FullStackConversationProbe:
         if not stopped:
             raise TimeoutError(
                 "engine voice-session worker did not reach OFF within "
-                f"{self.shutdown_timeout_seconds:.1f} seconds; "
-                "stopping the benchmark before another session starts"
+                f"{self.shutdown_timeout_seconds:.1f} seconds. "
+                "Stopping the benchmark before another session starts"
             )
         return time.perf_counter() - started_at
 

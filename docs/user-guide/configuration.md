@@ -123,7 +123,7 @@ stability matters more than expressive conditioning.
 Set `backend_options.soulxsinger.meanflow: true` to opt into the distilled
 SoulX-Singer checkpoint. Choose `meanflow_steps: 8` (the default) for the
 initial quality audition or `4` for lower inference work. Any positive integer
-is accepted, including `6` for an intermediate audition; other counts are
+is accepted, including `6` for an intermediate audition. Other counts are
 experimental and their quality is not guaranteed. MeanFlow uses fixed guidance
 of zero because guidance is distilled into its weights. Celune loads
 the selected checkpoint only. The original CFM checkpoint remains the default

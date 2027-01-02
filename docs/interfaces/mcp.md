@@ -20,8 +20,8 @@ Authorization: Bearer YOUR_API_KEY
 ```
 
 The API key is the configured `api.token`, `CELUNE_API_TOKEN`, or generated key
-stored in the app-data `api.key` file. The endpoint shares API authentication;
-its separate per-client request buckets are described below. For network access,
+stored in the app-data `api.key` file. The endpoint shares API authentication. Its
+separate per-client request buckets are described below. For network access,
 use the machine address accepted by the API listener. MCP validates the Host
 against loopback and the machine's active network interfaces.
 

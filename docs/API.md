@@ -587,7 +587,7 @@ source ID and kind. Speech events also include `request_id` and the `say` or
 `sing` operation when the request supplied an identity. `playback_start` marks
 the first audio block submitted to the playback writer, not a measured physical
 speaker onset. `speech_request_done` reports when all sources for one request
-have drained, or when that request is cancelled; unlike `playback_done`, it
+have drained, or when that request is cancelled. Unlike `playback_done`, it
 aggregates the request rather than an individual playback source:
 
 ```json

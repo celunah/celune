@@ -126,10 +126,10 @@ remain in the loading screen or main log.
 2. The engine validates the current mode and component locks.
 3. Text is normalized/segmented and placed in the bounded text queue.
 4. English speech requests receive context-specific preparation in
-   `celune/normalization/en.py`; language modules use ISO 639-1 codes such as
-   `en.py`. It changes synthesis text only and reads cardinal values, decimal
-   digits, signs, percentages, currencies, dates,
-   units, and numeric ranges. IPv4 address separators are spoken as "point",
+   `celune/normalization/en.py`. Language modules use ISO 639-1 codes such as
+   `en.py`. This preparation changes synthesis text only and reads cardinal
+   values, decimal digits, signs, percentages, currencies, dates, units, and
+   numeric ranges. IPv4 address separators are spoken as "point",
    and likely Git hashes are spelled character by character. Recognized
    uppercase identifiers such as `README` and `PYTHONDONTWRITEBYTECODE` are
    segmented into words. Unknown tokens retain letter spelling. CEVOICE and
@@ -167,7 +167,7 @@ references on its audio worker, and runs AEC/noise suppression before VAD and
 ASR. A reference discontinuity resets WebRTC's adaptive filters and supplies
 the latest reported output latency as its delay hint. If the optional provider
 is unavailable or fails, capture falls back to the existing VAD/RMS path. The
-writer itself only publishes references; it never performs AEC or waits for the
+writer itself only publishes references. It never performs AEC or waits for the
 capture worker.
 
 `celune.audio.session.VoiceSession` is a separate engine-owned listener state
@@ -178,7 +178,7 @@ It acquires the microphone lease immediately before opening the input stream,
 then retains both leases through armed and active states. The ASR lease stays
 held for the entire session, so other ASR operations are busy until the listener
 stops. The pinned KWS artifact is downloaded only after model
-acknowledgement; the archive is SHA-256 verified before selective safe
+acknowledgement. The archive is SHA-256 verified before selective safe
 extraction. Its GigaSpeech-derived license and training-data terms remain
 unreviewed, so commercial mode rejects it until those rights are cleared. By
 default, wake phrases use the selected CECHAR identity name, with `Cel` as a
@@ -194,15 +194,15 @@ model slots are not unloaded by this session cleanup. With a continuous,
 gap-free playback reference, the listener runs wake detection while armed and
 debounced VAD while active during assistant output. A wake hit or 180 ms of
 sustained post-AEC user speech invalidates the current Persona turn and cancels
-its sequenced speech source. The mixer preserves unrelated SFX; a mixed block
+its sequenced speech source. The mixer preserves unrelated SFX. A mixed block
 already submitted to the output writer may still drain. Turn-generation checks
 suppress late Persona and agent responses. During output, barge-in is gated off
-when AEC is absent or its reference is discontinuous; ordinary capture
+when AEC is absent or its reference is discontinuous. Ordinary capture
 continues while output is idle.
 
 `celune.persona.asr.WhisperTranscriber` remains the shared ASR boundary for
 Persona recording, voice sessions, and API transcription. Each VoiceSession
-owns and preloads its own transcriber instance; its session-long ASR lease
+owns and preloads its own transcriber instance. Its session-long ASR lease
 serializes competing consumers rather than sharing a model object. For the configured
 default Whisper model, it selects `celune.persona.cpp.WhisperCppTranscriber`
 only when the optional `pywhispercpp` extension reports a CUDA build. The
@@ -218,7 +218,7 @@ prompted name was not spoken. Native token timing
 is adapted into Celune's existing segment and word records. PyTorch cannot see
 the native CUDA allocator, so `/vram` marks that component's detailed memory
 report unavailable rather than reporting a misleading zero. The PyPI
-`pywhispercpp` wheels are CPU-only; CUDA selection requires a CUDA-enabled
+`pywhispercpp` wheels are CPU-only. CUDA selection requires a CUDA-enabled
 source build. A Windows 11, Python 3.13, RTX 5070 build was verified, while
 Linux CUDA packaging and release-bundle inclusion still need validation. On a
 3.76-second synthetic TTS clip, native warm decode median was 85.6 ms (RTF

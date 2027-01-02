@@ -247,9 +247,9 @@ run outside the caller's UI thread. Callers must marshal presentation updates
 to their own event loop. The engine owns the microphone stream, VAD, Whisper
 worker, locks, and teardown. Whisper loads only
 when transcription begins and is unloaded after the recording. The configured
-default model can use the optional CUDA-enabled whisper.cpp backend; otherwise
+default model can use the optional CUDA-enabled whisper.cpp backend. Otherwise,
 Celune retains the Transformers path. Final text is returned through
-`on_complete`; callers can route it through `think()`.
+`on_complete`. Callers can route it through `think()`.
 
 Install the `duplex-voice` extra to enable WebRTC echo cancellation and noise
 suppression during Persona capture. The engine aligns captured blocks with the
@@ -277,26 +277,26 @@ for now.
 Prompting biases ASR spelling only and does not change Sherpa wake detection.
 Whisper is preloaded before the microphone stream opens. The session acquires
 ASR before provider loading, then acquires the microphone immediately before
-capture opens; both leases remain held while armed or active. It keeps Whisper,
+capture opens, and both leases remain held while armed or active. It keeps Whisper,
 KWS, VAD, and available AEC warm through idle periods, and returns to armed after
 Persona's 5-second no-input timeout or 30 seconds idle after a turn without
 evicting Whisper. On explicit stop or cancellation, it unloads only its
 session-owned providers and Whisper instance, then releases the microphone and
 ASR leases. Other engine model slots remain loaded. The `duplex-voice` extra
 provides the Sherpa KWS
-runtime and optional AEC provider; AEC-based barge-in also requires a continuous
+runtime and optional AEC provider. AEC-based barge-in also requires a continuous
 playback reference.
 A wake hit or 180 ms of sustained post-AEC speech cancels only the current
 sequenced speech request, preserves unrelated SFX, and invalidates late Persona
 responses. A block already submitted to the output writer may finish. Playback-
 time barge-in is disabled when AEC is unavailable or its reference is
-interrupted; capture still works while output is idle. The engine routes final
-transcripts through `think()`; callbacks may run on worker threads and callers
+interrupted. Capture still works while output is idle. The engine routes final
+transcripts through `think()`. Callbacks may run on worker threads and callers
 must marshal UI updates themselves.
 
 Celune core routes `say()` to the left TTS slot and `sing()` to the right
 singing slot, independently of worker protocol version. Legacy CEDTS 1.x
-workers can serve the left slot; a worker in the right slot must negotiate
+workers can serve the left slot. A worker in the right slot must negotiate
 CEDTS 2.0. A loaded left VC backend masks singing until it is unloaded or
 replaced. A right-only runtime can sing but cannot speak. The public methods
 remain available when their selected slot is unavailable and return `False`

@@ -56,7 +56,7 @@ def _check_backend(backend_id: str, environment_root: Path) -> None:
     if backend_id not in manifests:
         available_backends = ", ".join(sorted(manifests))
         raise ValueError(
-            f"Unknown backend {backend_id!r}; available backends: {available_backends}"
+            f"Unknown backend {backend_id!r}. Available backends: {available_backends}"
         )
 
     manifest = manifests[backend_id]
@@ -121,8 +121,8 @@ def _check_backend(backend_id: str, environment_root: Path) -> None:
     ]
 
     print(
-        f"Checking {backend_id} adapter with Python {python_version}; "
-        "adapter implementation is not imported or executed."
+        f"Checking {backend_id} adapter with Python {python_version}. "
+        "Adapter implementation is not imported or executed."
     )
     _run([ruff, "format", "--check", str(source_path)], analysis_environment)
     _run([ruff, "check", str(source_path)], analysis_environment)

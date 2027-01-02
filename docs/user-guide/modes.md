@@ -40,7 +40,7 @@ audition:
 Entering Audition interactively captures the current engine mode instead. Escape
 stops a preview, cancels active generation, and returns to the speech workspace
 without restarting Celune or changing the active voice. Audition changes the
-interface workspace only; the engine keeps using the captured or configured
+interface workspace only. The engine keeps using the captured or configured
 operation mode.
 
 ## Text-to-speech flow

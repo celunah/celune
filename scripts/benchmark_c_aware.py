@@ -1259,8 +1259,8 @@ def _stop_session(
     if session.state is not VoiceSessionState.OFF:
         raise TimeoutError(
             "voice-session worker did not reach OFF within "
-            f"{timeout_seconds:.1f} seconds (state: {session.state.value}); "
-            "stopping the benchmark to avoid reusing its microphone or ASR lease"
+            f"{timeout_seconds:.1f} seconds (state: {session.state.value}). "
+            "Stopping the benchmark to avoid reusing its microphone or ASR lease"
         )
     return time.perf_counter() - started_at
 

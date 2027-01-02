@@ -443,7 +443,7 @@ class VoiceSession:
                         reference_queue = None
                     reference_aligner = None
                     engine.log(
-                        "Duplex AEC unavailable; wake listening will use raw input",
+                        "Duplex AEC unavailable. Wake listening will use raw input",
                         "warning",
                     )
                 except Exception:
@@ -710,7 +710,7 @@ class VoiceSession:
                             )
                         except Exception as error:
                             self._engine.log(
-                                "Duplex audio processing failed; using raw microphone "
+                                "Duplex audio processing failed. Using raw microphone "
                                 f"audio: {error}",
                                 "warning",
                             )

@@ -97,8 +97,8 @@ not guess ambiguous paths.
 
 When the verified Needle selector is available, it chooses only from registered
 tool schemas. The runtime validates each call and checks availability and
-approval before execution. You can name a tool directly with `Use <tool_id>`;
-if multiple calls remain plausible, Celune asks you to choose. Optional
+approval before execution. You can name a tool directly with `Use <tool_id>`.
+If multiple calls remain plausible, Celune asks you to choose. Optional
 arguments may use their registered defaults, but required arguments must be
 provided. If no valid call can be selected, the task ends without executing a
 tool.

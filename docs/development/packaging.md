@@ -101,7 +101,7 @@ selected file path. Source launches do not write associations. A pack opened
 while Celune is running switches the existing instance to that pack. A CESN
 score opened while running is submitted through the singing runtime. If no
 singing backend is loaded, Celune tries to load SoulX-Singer into the right
-V-pipe slot. The active pack must provide a singing voice; Celune does not
+V-pipe slot. The active pack must provide a singing voice. Celune does not
 silently replace it with another character.
 
 The packaged Windows app owns a per-user named pipe before runtime startup.

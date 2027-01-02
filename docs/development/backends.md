@@ -382,8 +382,8 @@ upstream two-dimensional time conditioning and left-endpoint sampler. The model
 weights remain FP32, with selective CUDA autocast rather than blanket FP16.
 The original CFM path keeps the existing FP16 behavior. MeanFlow's guidance is
 fixed at zero, with any positive integer step count selected through the backend
-option (8 by default). Four and eight are useful comparison points; other counts
-are experimental. No modified checkpoint, voice reference, or weights are
+option (8 by default). Four and eight are useful comparison points, while other
+counts are experimental. No modified checkpoint, voice reference, or weights are
 distributed with Celune.
 
 Preloading also prepares the selected pinned source checkout. High-precision
