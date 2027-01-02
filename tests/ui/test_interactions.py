@@ -2519,6 +2519,14 @@ class TestUIInteractions:
         ui = CeluneUI()
         ui._is_ui_test_mode = mock.Mock(return_value=True)
         ui._ensure_themes_registered()
+        dark_degraded_theme = ui.get_theme("celune_degraded")
+        light_degraded_theme = ui.get_theme("celune_light_degraded")
+        assert dark_degraded_theme is not None
+        assert light_degraded_theme is not None
+        assert dark_degraded_theme.background == "#2b2914"
+        assert dark_degraded_theme.surface == "#2b2914"
+        assert light_degraded_theme.background == "#fff9d6"
+        assert light_degraded_theme.surface == "#fff9d6"
         ui.status = Label()
         ui.active_theme_name = "celune_light"
         ui.theme = "celune_light"

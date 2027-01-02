@@ -129,7 +129,7 @@ class TestStaticGlow:
         glow.degraded()
 
         assert glow._state == "degraded"
-        assert driver.colors[-1] == (240, 230, 140)
+        assert driver.colors[-1] == (255, 215, 0)
 
         glow.enter()
 

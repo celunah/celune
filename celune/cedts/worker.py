@@ -1074,6 +1074,18 @@ def _negotiate_hello(
     return selected_version, negotiated
 
 
+def _heartbeat_timeout_elapsed(
+    last_heartbeat_at: float,
+    current_time: float,
+    request_active: bool,
+) -> bool:
+    """Return whether an idle worker exceeded its heartbeat deadline."""
+    return (
+        not request_active
+        and current_time - last_heartbeat_at >= HEARTBEAT_TIMEOUT_SECONDS
+    )
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     """Run the backend request loop until the core closes the pipe.
 
@@ -1275,8 +1287,14 @@ def main(argv: Optional[list[str]] = None) -> int:
         """Exit the worker when Celune stops sending heartbeats."""
         while not heartbeat_stop.wait(HEARTBEAT_CHECK_INTERVAL_SECONDS):
             with heartbeat_lock:
-                heartbeat_age = time.monotonic() - last_heartbeat_at
-            if heartbeat_age >= HEARTBEAT_TIMEOUT_SECONDS:
+                heartbeat_time = last_heartbeat_at
+            with active_request_lock:
+                request_is_active = active_request_id is not None
+            if _heartbeat_timeout_elapsed(
+                heartbeat_time,
+                time.monotonic(),
+                request_is_active,
+            ):
                 _worker_log(
                     "[IPC] Celune heartbeat timed out, exiting worker",
                     "error",
@@ -1369,7 +1387,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         """Run one backend operation while the control loop handles packets."""
         nonlocal active_request_id, active_request_operation
         nonlocal active_cancel_event, active_request_terminal
-        nonlocal active_thread, next_model_id
+        nonlocal active_thread, next_model_id, last_heartbeat_at
         response_kind = "response"
         try:
             response, updated_model_id = _run_request(
@@ -1423,13 +1441,6 @@ def main(argv: Optional[list[str]] = None) -> int:
         ):
             response = {"ok": False, "cancelled": True, "done": True}
 
-        with active_request_lock:
-            if active_request_id == request_id:
-                active_request_id = None
-                active_request_operation = None
-                active_cancel_event = None
-                active_request_terminal = False
-                active_thread = None
         try:
             _send_request_response(
                 protocol_stream,
@@ -1443,6 +1454,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                 cedts_version=negotiated_version,
             )
         finally:
+            with heartbeat_lock:
+                last_heartbeat_at = time.monotonic()
             with active_request_lock:
                 if active_request_id == request_id:
                     active_request_id = None

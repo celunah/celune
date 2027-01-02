@@ -464,15 +464,27 @@ class TestWorkerProtocol:
             "quant": "Q4_K_M",
         }
 
+    def test_worker_heartbeat_deadline_pauses_for_active_requests(self) -> None:
+        """Let active requests outlast the idle heartbeat deadline."""
+        timeout = worker.HEARTBEAT_TIMEOUT_SECONDS
+
+        assert not worker._heartbeat_timeout_elapsed(0.0, timeout - 1.0, False)
+        assert worker._heartbeat_timeout_elapsed(0.0, timeout, False)
+        assert not worker._heartbeat_timeout_elapsed(0.0, timeout + 1.0, True)
+
     @LINUX_ONLY
     def test_worker_subprocess_completes_cedts_lifecycle_without_backend_dependencies(
         self,
     ) -> None:
         """Verify a real worker process performs handshake, request, and shutdown."""
         child_code = """
+import time
+
 from celune.cedts import worker
 from celune.utils import discard
 
+worker.HEARTBEAT_TIMEOUT_SECONDS = 1.0
+worker.HEARTBEAT_CHECK_INTERVAL_SECONDS = 0.05
 
 class FakeBackend:
     name = "subprocess-fake"
@@ -489,6 +501,7 @@ class FakeBackend:
 
     def load_model(self, model_id):
         print("backend load diagnostic", flush=True)
+        time.sleep(1.5)
         return model_id
 
     def unload_model(self, release_cuda_cache=True):
@@ -592,6 +605,16 @@ raise SystemExit(worker.main())
             assert response["reply_to"] == "describe-request"
             assert cast(dict, response["data"])["ok"]
 
+            load_heartbeat_id = "load-heartbeat-request"
+            send_no_payload_packet(
+                process.stdin,
+                core_binary_output,
+                build_packet("ping", "heartbeat", message_id=load_heartbeat_id),
+            )
+            load_heartbeat = receive_worker_message()
+            assert load_heartbeat["kind"] == "pong"
+            assert load_heartbeat["reply_to"] == load_heartbeat_id
+
             load_request = build_packet(
                 "request",
                 "load_model",
@@ -602,6 +625,17 @@ raise SystemExit(worker.main())
                 message_id="load-request",
             )
             send_no_payload_packet(process.stdin, core_binary_output, load_request)
+            time.sleep(1.1)
+            assert process.poll() is None
+            active_heartbeat_id = "active-load-heartbeat-request"
+            send_no_payload_packet(
+                process.stdin,
+                core_binary_output,
+                build_packet("ping", "heartbeat", message_id=active_heartbeat_id),
+            )
+            active_heartbeat = receive_worker_message()
+            assert active_heartbeat["kind"] == "pong"
+            assert active_heartbeat["reply_to"] == active_heartbeat_id
             load_response = receive_worker_message()
             assert load_response["kind"] == "response"
             assert load_response["reply_to"] == "load-request"

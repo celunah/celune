@@ -18,7 +18,7 @@ ERROR_BACKGROUND: Final[str] = "#26181a"
 ERROR_LIGHT_BACKGROUND: Final[str] = "#ffe8e8"
 ERROR_HIGHLIGHT: Final[str] = "#ff999e"
 ERROR_DARK_ACCENT: Final[str] = "#d46169"
-DEGRADED_COLOR: Final[str] = "#f0e68c"
+DEGRADED_COLOR: Final[str] = "#ffd700"
 
 
 def random_hex() -> str:

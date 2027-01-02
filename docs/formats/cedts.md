@@ -175,14 +175,18 @@ the core consumes these pongs outside request response queues. Versions 1.0
 through 1.3 do not run the heartbeat protocol.
 
 For versions with heartbeats, the worker tracks the most recent ping using a
-monotonic clock. If it receives no ping for 30 seconds, it logs the timeout and
-exits with status 1, even if a backend operation is still running. Process
-termination releases resources owned by the worker, including its GPU
-allocations. This forced exit skips Python backend unload hooks. A normal core
-process exit closes the worker's input stream, which makes the worker exit
-immediately without waiting for the heartbeat timeout. The worker disables the
-heartbeat watchdog when it receives a graceful shutdown packet so its shutdown
-cleanup can complete.
+monotonic clock. If it receives no ping for 30 seconds while no request is
+active, it logs the timeout and exits with status 1. The worker's control loop
+reads pings while accepted backend requests run on a separate request thread.
+The watchdog pauses from request acceptance through response transmission, so
+backend request duration does not cause a false worker death. Request payloads
+are decoded before acceptance, so an unusually long payload transfer remains
+subject to the 30-second idle deadline. Process termination releases resources
+owned by the worker, including its GPU allocations. This forced exit skips
+Python backend unload hooks. A normal core process exit closes the worker's
+input stream, which makes the worker exit immediately without waiting for the
+heartbeat timeout. The worker disables the heartbeat watchdog when it receives a
+graceful shutdown packet so its shutdown cleanup can complete.
 
 When the core observes that an assigned worker exited, it removes that dead
 backend from its V-pipe slot instead of sending recovery RPCs to the closed
