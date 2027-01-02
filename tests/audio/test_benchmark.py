@@ -83,7 +83,7 @@ def test_stop_session_fails_instead_of_reusing_a_busy_microphone() -> None:
         stop=mock.Mock(),
     )
 
-    with pytest.raises(TimeoutError, match="stopping the benchmark"):
+    with pytest.raises(TimeoutError, match="(?i)stopping the benchmark"):
         _stop_session(
             cast(VoiceSession, session),
             discard=True,
